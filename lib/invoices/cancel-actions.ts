@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { En16931CheckError } from '@/lib/invoicing/check-en16931';
 import { logError } from '@/lib/logging';
 import { resolveManagerContext } from '@/lib/org/manager-context';
@@ -50,6 +50,7 @@ const refusal = writeRefusalFor(
 
 export type CancelInvoiceResult =
   | ActionResult<{ stornoNumber: string; originalFiled: boolean; correctionId: string | null }>
+  | (ActionFailure<'attempt_changed'> & { stornoId: string })
   | InvoiceCheckFailure;
 
 const cancelledSchema = z.object({
@@ -76,7 +77,8 @@ async function cancelChecked(
   checked: NextIssue,
   stored: StoredOriginal | null,
 ): Promise<CancelInvoiceResult> {
-  const { data, error } = await createSupabaseAdminClient().rpc('cancel_invoice', {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.rpc('cancel_invoice', {
     p_actor_id: context.userId,
     p_organization_id: context.orgId,
     p_invoice_id: input.invoiceId,
@@ -97,6 +99,25 @@ async function cancelChecked(
   const registeredOther = cancelled.success && cancelled.data.originalDocumentId !== stored?.documentId;
   if (stored && (isConfirmedWriteRefusal(error) || registeredOther)) {
     await discardInvoiceOriginal(context.orgId, stored);
+  }
+  // A key can also belong to another operation. Link only this caller's cancellation of this invoice.
+  if (error?.message === 'attempt_changed') {
+    const event = await admin
+      .from('invoice_events')
+      .select('payload')
+      .eq('organization_id', context.orgId)
+      .eq('actor_id', context.userId)
+      .eq('invoice_id', input.invoiceId)
+      .eq('attempt_key', input.attemptKey)
+      .eq('event_type', 'cancelled')
+      .maybeSingle();
+    if (event.error) {
+      return refusal(event.error, 'cancel_failed', 'cancelInvoice: replay history read failed');
+    }
+    if (event.data) {
+      const { stornoId } = cancelledSchema.pick({ stornoId: true }).parse(event.data.payload);
+      return { success: false, error: 'attempt_changed', stornoId };
+    }
   }
   if (error || !cancelled.success) {
     return refusal(error, 'cancel_failed', 'cancelInvoice: cancel_invoice failed');
@@ -160,7 +181,7 @@ export async function cancelInvoice(rawInput: CancelInvoiceInput): Promise<Cance
             (next, stored) => cancelChecked(context, input, next, stored),
           );
     // The page the dialog leaves renders Storniert into this response, so Back after „Korrigieren“ shows it.
-    if (result.success) revalidatePath(`/rechnungen/${input.invoiceId}`);
+    if (result.success || 'stornoId' in result) revalidatePath(`/rechnungen/${input.invoiceId}`);
     return result;
   } catch (error) {
     if (error instanceof En16931CheckError) {

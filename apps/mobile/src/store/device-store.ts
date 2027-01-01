@@ -1,3 +1,4 @@
+import type { TimeStop, WaitingStops } from '@/outbox/time-stop';
 import { createRefusals, type Refusal } from '@/store/refusals';
 import type { Binding } from '@/session/session';
 import { createQueue } from '@/store/queue';
@@ -17,6 +18,9 @@ export type Database = {
 export type DatabaseParts = {
   readRefusals: () => Promise<string | null>;
   writeRefusals: (value: string | null) => Promise<void>;
+  /** The stops of unsent time, apart: an app version from before them fails on one in the list above. */
+  readTimeStops: () => Promise<string | null>;
+  writeTimeStops: (value: string | null) => Promise<void>;
   readKey: () => Promise<string | null>;
   writeKey: (key: string) => Promise<void>;
   deleteKey: () => Promise<void>;
@@ -243,6 +247,14 @@ async function migrate(database: Database, from: number, migrations: readonly st
 export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
   let opened: Database | null = null;
   const refusals = createRefusals(parts, inTransaction);
+  const stopListeners = new Set<() => void>();
+  const timeStops = createRefusals(
+    { readRefusals: () => parts.readTimeStops(), writeRefusals: (value) => parts.writeTimeStops(value) },
+    inTransaction,
+    () => {
+      for (const listener of stopListeners) listener();
+    },
+  );
   let damaged = false;
   const listeners = new Set<() => void>();
   const discarded = new Set<() => void>();
@@ -334,6 +346,21 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
           return work(database);
         }),
       ),
+    /** Keeps a stop the database did not take: beside it, and at least in the open app. The next use stores it. */
+    rememberTimeStop: (stop: TimeStop): Promise<void> =>
+      inTurn(() => timeStops.remember(stop).catch(() => undefined)),
+    /** As `use`, for unsent time: a stop that still cannot be stored fails nothing, and `work` gets it. */
+    useWithTimeStops: <T>(work: (database: Database, waiting: WaitingStops) => Promise<T>): Promise<T> =>
+      inTurn(() =>
+        run(async (database) => {
+          await timeStops.apply(database).catch(() => undefined);
+          return work(database, timeStops.timeStops());
+        }),
+      ),
+    /** Calls `listener` once the phone knows the stops that waited since an earlier run. What was read before lacks them. */
+    onTimeStops(listener: () => void): void {
+      stopListeners.add(listener);
+    },
     /** A day read can succeed even when a page of the outbox is damaged. */
     damaged: () => damaged,
     onDiscard(listener: () => void): void {

@@ -18,6 +18,7 @@
 // refuse as the functions do.
 import assert from 'node:assert/strict';
 import { z } from '@/lib/zod';
+import { holdsStorableText } from '@werkflow/contracts/storable-text';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -271,6 +272,7 @@ function recordUse(raw: Record<string, unknown>) {
 
 world.rpc = ({ name, args }) => {
   if (rpcFailure) return refuse(rpcFailure);
+  if (!holdsStorableText(args)) return refuse('unsupported Unicode escape sequence');
   if (name === 'record_inventory_movement') return bookMovement(args);
   if (name === 'take_unplanned_inventory_material') return takeUnplanned(args);
   if (name === 'record_job_material_use') return recordUse(args);
@@ -563,6 +565,25 @@ for (const payload of [
     outcome: 'rejected',
     code: 'invalid',
   });
+}
+// A note Postgres cannot hold is refused before the database, and the booking behind it goes on.
+for (const note of ['Rohr\u0000neu', 'Rohr neu \ud83d', '\udc00 Rohr neu']) {
+  for (const payload of [take({ note }), usage({ note }), giveBack({ note })]) {
+    const unstorable = operation(payload);
+    const behind = operation(take({ note: 'Rohr neu 😀' }));
+    const line = findLine(plannedLine);
+    const before = { stock: stock.get(`${item}:${lager}`), taken: line?.taken_quantity };
+    assert.deepEqual(await sendAll(bearerRequest({ operations: [unstorable, behind] })), [
+      { operationId: unstorable.operationId, outcome: 'rejected', code: 'invalid' },
+      { operationId: behind.operationId, outcome: 'accepted', code: 'accepted' },
+    ]);
+    // Only the booking behind it counts. Put its piece back for the cases below.
+    assert.equal(stock.get(`${item}:${lager}`), Number(before.stock) - 1);
+    stock.set(`${item}:${lager}`, Number(before.stock));
+    assert.ok(line);
+    line.taken_quantity = before.taken;
+    tableRows(world, 'inventory_movements').pop();
+  }
 }
 world.memberships = [];
 for (const request of [

@@ -1,9 +1,10 @@
 import { storedClockFacts } from '@werkflow/domain/stored-clock-facts';
-import { outboxWithoutEvents } from '@werkflow/domain/time-outbox';
+import { DEVICE_CLOCK_WRONG, outboxWithoutEvents } from '@werkflow/domain/time-outbox';
 import type { StoredTimeEvent, TimeOutbox } from '@werkflow/domain/time-outbox-record';
 import { storedHolderClockSchema, storedTimeEventSchema } from '@werkflow/domain/time-outbox-schema';
 import { z } from '@werkflow/contracts/zod';
 import type { SeenClock } from '@/outbox/outbox';
+import { readRecord, withStop, type TimeStop, type WaitingStops } from '@/outbox/time-stop';
 import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
@@ -19,7 +20,7 @@ export type KeptTime = {
    * row changes, but for a stop the server just answered and the person's own „Erneut senden“ and „Löschen“.
    */
   readable: boolean;
-  /** The event that is sent next. */
+  /** The event that is sent next. None while the phone cannot tell which event the server stopped. */
   next: StoredTimeEvent | undefined;
 };
 
@@ -42,20 +43,19 @@ const countsByOrganization = z.array(
   z.object({ organization_id: z.string(), waiting: z.number(), latest: z.number() }),
 );
 
-/** The stored text as `schema` reads it, or null: a newer app version may have written it. */
-function readRecord<T>(schema: z.ZodType<T>, text: string): T | null {
-  try {
-    return schema.safeParse(JSON.parse(text)).data ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /** The person's unsent time events on the phone (decision 0010, "The time outbox"). They are work, not a cache: no wipe names them. */
 export function createOutboxStore(device: DeviceStore) {
   const listeners = new Set<() => void>();
+  function notify(): void {
+    for (const listener of listeners) listener();
+  }
+  device.onTimeStops(notify);
 
-  async function readRows(database: Database, { userId, organizationId }: Owner): Promise<KeptTime> {
+  async function readRows(
+    database: Database,
+    { userId, organizationId }: Owner,
+    { stops, known }: WaitingStops,
+  ): Promise<KeptTime> {
     const owner = [userId, organizationId];
     const rows = eventRows.parse(
       await database.all(
@@ -70,7 +70,7 @@ export function createOutboxStore(device: DeviceStore) {
     const unreadable: UnreadableEvent[] = [];
     for (const { operation_id: operationId, captured_at: capturedAt, record } of rows) {
       const event = readRecord(storedTimeEventSchema, record);
-      if (event) events.push(event);
+      if (event) events.push(withStop(event, stops));
       else unreadable.push({ operationId, capturedAt, first: rows[0]?.operation_id === operationId });
     }
     const kept = clock && readRecord(storedHolderClockSchema, clock.record);
@@ -79,7 +79,7 @@ export function createOutboxStore(device: DeviceStore) {
       outbox: { clock: kept, events },
       unreadable,
       readable,
-      next: readable ? events[0] : undefined,
+      next: readable && known ? events[0] : undefined,
     };
   }
 
@@ -118,13 +118,15 @@ export function createOutboxStore(device: DeviceStore) {
   /** One change of what the phone holds of `owner`, all of it or nothing. */
   const transact = (
     owner: Owner,
-    work: (database: Database, held: KeptTime) => Promise<void>,
+    work: (database: Database, held: KeptTime, waiting: WaitingStops) => Promise<void>,
   ): Promise<void> =>
     device
-      .use((database) => inTransaction(database, async () => work(database, await readRows(database, owner))))
-      .then(() => {
-        for (const listener of listeners) listener();
-      });
+      .useWithTimeStops((database, waiting) =>
+        inTransaction(database, async () =>
+          work(database, await readRows(database, owner, waiting), waiting),
+        ),
+      )
+      .then(notify);
 
   /**
    * Changes the outbox of `owner` by one rule of `@werkflow/domain/time-outbox`. The rule gets what the
@@ -143,15 +145,17 @@ export function createOutboxStore(device: DeviceStore) {
   /**
    * Deletes exactly the events `operationIds` names, at their person's wish, the ones this version cannot
    * read included. What stays goes on from `resume`, the clock the server confirmed, or from what the chain
-   * left since that was read; null when unknown.
+   * left since that was read; null when unknown. What stays behind a time of a wrong clock is a note and must
+   * not go out as a tap. So this fails when an event would stay and a stop that waits cannot be read, or the
+   * stop belongs to a deleted event this version cannot read.
    */
   const remove = (owner: Owner, operationIds: readonly string[], resume: SeenClock): Promise<void> =>
-    transact(owner, async (database, { unreadable }) => {
+    transact(owner, async (database, { unreadable }, waiting) => {
       for (const { operationId } of unreadable)
         if (operationIds.includes(operationId))
           await database.run(DELETE_EVENT, [operationId, owner.userId, owner.organizationId]);
       const head = unreadable[0];
-      const held = await readRows(database, owner);
+      const held = await readRows(database, owner, waiting);
       const readAt = resume?.readAt ?? null;
       const next = outboxWithoutEvents(
         held.outbox,
@@ -165,6 +169,14 @@ export function createOutboxStore(device: DeviceStore) {
           !held.unreadable[0]?.first &&
           held.outbox.events.length > 0,
       );
+      const stays = held.unreadable.length + (next ?? held.outbox).events.length > 0;
+      const leavesNotes = waiting.stops.some(
+        ({ timeEventId, code }) =>
+          code === DEVICE_CLOCK_WRONG &&
+          operationIds.includes(timeEventId) &&
+          unreadable.some(({ operationId }) => operationId === timeEventId),
+      );
+      if (stays && (!waiting.known || leavesNotes)) throw new Error('What stays may be a note.');
       if (next) await write(database, owner, held, next, true);
     });
 
@@ -179,12 +191,14 @@ export function createOutboxStore(device: DeviceStore) {
      * keeps one. No reader gets another's, so a deletion that fails holds nothing up, and the next read repeats it.
      */
     read: (owner: Owner): Promise<KeptTime> =>
-      device.use(async (database) => {
+      device.useWithTimeStops(async (database, waiting) => {
         await database.run(DELETE_OTHER_CLOCKS, [owner.userId, owner.organizationId]).catch(() => undefined);
-        return readRows(database, owner);
+        return readRows(database, owner, waiting);
       }),
     change,
     remove,
+    /** Keeps a stop that `change` could not store. The event stays stopped, whatever the database takes. */
+    keepStop: (stop: TimeStop): Promise<void> => device.rememberTimeStop(stop).then(notify),
     /** Calls `listener` after each change of any person's events. Answers the call that ends it. */
     subscribe,
     /** The last position distinguishes a new tap from one sent while the server checked a switch. */
@@ -223,18 +237,18 @@ export function createOutboxStore(device: DeviceStore) {
           )) !== null,
       ),
     /**
-     * Whether a send cannot help the person's events: the server refused the first one, or this version cannot
-     * read them. Asked for one organization, or with null for all of theirs.
+     * Whether a send cannot help the person's events: the server refused the first one, this version cannot
+     * read them, or a stop that waits cannot be read. Asked for one organization, or with null for all of theirs.
      */
     isStopped: (userId: string, organizationId: string | null): Promise<boolean> =>
-      device.use(async (database) => {
+      device.useWithTimeStops(async (database, stops) => {
         const waiting = organizationRows.parse(
           await database.all('SELECT DISTINCT organization_id FROM time_events WHERE user_id = ?', [userId]),
         );
         for (const { organization_id: id } of waiting) {
           if (id !== (organizationId ?? id)) continue;
-          const { next } = await readRows(database, { userId, organizationId: id });
-          if (!next || next.verdict !== null) return true;
+          const { readable, outbox } = await readRows(database, { userId, organizationId: id }, stops);
+          if (!stops.known || !readable || outbox.events[0]?.verdict) return true;
         }
         return false;
       }),
