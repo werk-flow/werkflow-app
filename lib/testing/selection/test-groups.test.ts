@@ -312,7 +312,7 @@ describe('component contract areas', () => {
     expect(componentAreaOwns('customer-', 'tests/ui-contracts/customer.spec.ts')).toBe(false);
   });
 
-  test('the former group id ui:contracts runs every component area beside the other named groups', () => {
+  test('the former group id ui:contracts runs every component area, and other ids stay as given', () => {
     const groups = getTestGroups(root);
     const ids = areas.map((area) => area.id);
     expect(expandGroupAliases(['ui:contracts'], groups)).toEqual(ids);
@@ -321,5 +321,7 @@ describe('component contract areas', () => {
       ...ids,
       'sql:planning',
     ]);
+    // An inherited name is no alias: it stays as given, so verify refuses it as unknown.
+    expect(expandGroupAliases(['constructor', 'toString'], groups)).toEqual(['constructor', 'toString']);
   });
 });

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 
-function verify(args: string[] = []) {
+function verify(args: string[] = [], env: Record<string, string> = {}) {
   return spawnSync(
     process.execPath,
     [
@@ -16,7 +16,7 @@ function verify(args: string[] = []) {
     ],
     {
       encoding: 'utf8',
-      env: { NODE_ENV: 'test', HOME: temporaryDirectory('verify-home-'), PATH: process.env.PATH },
+      env: { NODE_ENV: 'test', HOME: temporaryDirectory('verify-home-'), PATH: process.env.PATH, ...env },
     },
   );
 }
@@ -54,6 +54,20 @@ test('Boat-only SQL requires one fresh registered group and normal local-target 
     const { status, stdout, stderr } = verify(args);
     expect(stdout, args.join(' ')).toBe('');
     expect(stderr).toContain('--boat-sql-only');
+    expect(status).toBe(1);
+  }
+});
+
+test('a local override, CI, a remote machine or alert priority refuses Boat-only SQL before dispatch', () => {
+  for (const [name, value] of [
+    ['WERKFLOW_VERIFY_LOCAL', '1'],
+    ['CI', 'true'],
+    ['WERKFLOW_BOAT_MACHINE', '1'],
+    ['WERKFLOW_BOAT_ALERT', '123'],
+  ] as const) {
+    const { status, stdout, stderr } = verify(measurement, { [name]: value });
+    expect(stdout, name).toBe('');
+    expect(stderr).toContain(name);
     expect(status).toBe(1);
   }
 });
