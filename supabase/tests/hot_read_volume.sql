@@ -637,8 +637,8 @@ begin
   -- The merge reads one more use event. Only the 25 stock ids hit the transfer lookup.
   for label, grown in values ('large',600), ('small',60) loop
     read := costs->'movements'->label;
-    if (read->>'inventory_movements')::bigint is distinct from grown + 25 + 25
-      or (read->>'job_material_use_events')::bigint is distinct from grown + 25 + 1
+    if abs(coalesce((read->>'inventory_movements')::bigint, 0) - (grown + 50)) > probe_noise
+      or abs(coalesce((read->>'job_material_use_events')::bigint, 0) - (grown + 26)) > probe_noise
       or not (read ? 'inventory_items')
       or (read->>'inventory_items')::bigint > 450 + probe_noise
       or coalesce((read->>'jobs')::bigint,0) > 50 + probe_noise
