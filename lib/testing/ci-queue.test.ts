@@ -145,6 +145,9 @@ test('a week over the runner, Fast and browser ceilings names each of them', () 
     [60, 60, 60, 60, 60, 60, 60, 660, 660],
     [ranJob(660), ranJob(20, 'failure'), ranJob(20, 'failure')],
   );
+  // Only the pushes to main wait 12 min; the full runs below started at once.
+  writeRuns('push', [21]);
+  writeJobs(21, [720]);
   writeRuns('full_run', [31]);
   writeJobs(
     31,
@@ -159,7 +162,9 @@ test('a week over the runner, Fast and browser ceilings names each of them', () 
   writeMerges([[10860]]);
   const result = check('10');
   expect(result.status).toBe(1);
-  expect(result.stdout).toContain('longer for a runner than 10 min at p90: pull requests 11 min.');
+  expect(result.stdout).toContain(
+    'longer for a runner than 10 min at p90: pull requests 11 min; pushes to main 12 min.',
+  );
   expect(result.stdout).toContain('Fast took longer than 10 min');
   expect(result.stdout).toContain('Browser 10 took 45 min');
   expect(result.stdout).toContain('Component contracts 2 took 17 min');
