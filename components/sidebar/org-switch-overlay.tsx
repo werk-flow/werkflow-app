@@ -118,8 +118,9 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   ],
   [
     '/service/bereitschaft',
-    service(),
-    () => import('@/components/loading-states/on-call-skeletons').then((m) => service(m.OnCallWeekSkeleton)),
+    ServiceListSwitchPlaceholder,
+    () =>
+      import('@/components/loading-states/on-call-skeletons').then((m) => page(m.OnCallWeekSwitchSkeleton)),
   ],
   [
     '/service/wartung',

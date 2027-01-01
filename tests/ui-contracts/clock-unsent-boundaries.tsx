@@ -42,7 +42,7 @@ export function ManualEntryDialog({
           void Promise.resolve(
             // An employee's own earlier day answers no entries until the office approves it.
             onSuccess?.([], { userId: preselectedUserId ?? COLLEAGUE_ID, day: filedDay(preselectedDate) }),
-          ).then(() => onOpenChange?.(false))
+          ).then(() => onOpenChange(false))
         }
       >
         Korrektur einreichen
@@ -52,12 +52,12 @@ export function ManualEntryDialog({
         onClick={() =>
           void Promise.resolve(
             onSuccess?.([], { userId: COLLEAGUE_ID, day: filedDay(preselectedDate) }),
-          ).then(() => onOpenChange?.(false))
+          ).then(() => onOpenChange(false))
         }
       >
         Für Kollegin einreichen
       </button>
-      <button type="button" onClick={() => onOpenChange?.(false)}>
+      <button type="button" onClick={() => onOpenChange(false)}>
         Formular schließen
       </button>
     </div>
@@ -107,7 +107,7 @@ export function TimeCorrectionDialog({ open, onOpenChange, entry, onSubmitted }:
         type="button"
         onClick={() => {
           // The real form closes, then reports the filed request.
-          onOpenChange?.(false);
+          onOpenChange(false);
           onSubmitted?.({ kind: 'edit' });
         }}
       >
@@ -117,13 +117,13 @@ export function TimeCorrectionDialog({ open, onOpenChange, entry, onSubmitted }:
         type="button"
         onClick={() => {
           // The person switched the form to another kind: it leaves the recorded end as it is.
-          onOpenChange?.(false);
+          onOpenChange(false);
           onSubmitted?.({ kind: 'reclassify' });
         }}
       >
         Andere Korrektur einreichen
       </button>
-      <button type="button" onClick={() => onOpenChange?.(false)}>
+      <button type="button" onClick={() => onOpenChange(false)}>
         Formular schließen
       </button>
     </div>

@@ -1,0 +1,10 @@
+# Closes the keyboard by a drag and brings TEXT of the microphone's row to the middle.
+appId: ${APP_ID}
+---
+- swipe:
+    start: 50%,45%
+    end: 50%,20%
+- scrollUntilVisible:
+    element: ${TEXT}
+    centerElement: true
+- waitForAnimationToEnd

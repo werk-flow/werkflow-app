@@ -1,14 +1,17 @@
 'use client';
 
-import { useContext, useCallback, useEffect, useMemo, useRef } from 'react';
-import { Undo2 } from 'lucide-react';
+import { useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDragProvider } from './drag-engine/drag-engine';
 import { CalendarLiveRegion, useCalendarAnnounce } from './surface/live-region';
 import { useCalendarMutations, type CalendarMutations } from './mutations/use-calendar-mutations';
 import { useQualificationWarningConfirmation } from '@/components/auftraege/shared/qualification-warning-dialog-lazy';
-import { CalendarTimeCorrectionDialog } from './calendar-time-correction-dialog';
 import { useBanner } from '@/components/ui/banner';
-import { CalendarPage } from '@/components/shared/calendar-page';
+import {
+  CalendarPage,
+  CalendarQueueContext,
+  CalendarUndoIcon,
+  useCalendarQueue,
+} from '@/components/shared/calendar-page';
 import { PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { EmbeddedCalendarContext } from './embedded-calendar-context';
 import { usePlanningWarningConfirmation } from './use-planning-warning-dialog';
@@ -47,10 +50,10 @@ export interface CalendarContainerProps {
   isAdminOrManager: boolean;
   members: CalendarMember[];
   organizationSettings: OrganizationTimeTrackingSettings;
-  holidayCalendar?: OrganizationHolidayCalendar;
+  holidayCalendar?: OrganizationHolidayCalendar | undefined;
   /** Server-rendered window with the exact range it was read for (PF-17). */
   initialData?: CalendarInitialData | undefined;
-  initialDate?: string;
+  initialDate?: string | undefined;
   /** The caller's saved preferences (P1-24a, criterion 20). */
   initialPreferences: CalendarPreferences;
   /** The landing view the page resolved from the preferences and the role (D1). */
@@ -63,7 +66,7 @@ export function CalendarContainer(props: CalendarContainerProps): React.JSX.Elem
       <CalendarDragProvider>
         <ScopedCalendarContainer
           key={`${props.organizationId}:${props.currentUserId}:${props.currentUserRole}:${props.initialDate ?? ''}`}
-          {...props}
+          scope={props}
         />
       </CalendarDragProvider>
     </CalendarLiveRegion>
@@ -99,6 +102,7 @@ function useScopedCalendarReads({
   const todayIso = getBusinessTodayIso();
   const viewState = useCalendarViewState({
     phone,
+    isAdminOrManager,
     organizationId,
     initialPreferences,
     initialView,
@@ -159,7 +163,7 @@ function useScopedCalendarMutations({
         if (!scopeActive.current) return () => {};
         return showBanner({
           ...banner,
-          ...(banner.actionLabel ? { actionIcon: <Undo2 className="size-3.5" /> } : {}),
+          ...(banner.actionLabel ? { actionIcon: <CalendarUndoIcon /> } : {}),
         });
       },
       [scopeActive, showBanner],
@@ -200,6 +204,17 @@ function useCalendarCommandKeys(
   });
 }
 
+/** The office week shows its skeleton only on arrival. Once the range has
+ * settled, a join catch-up must not take the same window back to that frame. */
+function useWeekPresented(viewState: CalendarViewState, office: boolean, pending: boolean) {
+  const { view, needed } = viewState;
+  const week = office && view === 'week' ? `${needed.start.getTime()}:${needed.end.getTime()}` : null;
+  const [presented, setPresented] = useState(pending ? null : week);
+  const next = pending && week !== presented ? null : week;
+  if (next !== presented) setPresented(next);
+  return week !== null && week === presented;
+}
+
 /**
  * The second half of the scoped calendar's hooks, built on the reads: the
  * optimistic owner, the manual-entry bridge, the shortcuts, the
@@ -216,7 +231,10 @@ function useScopedCalendarFlows(
   // The skeleton replaces the grid only while no data exists at all (first
   // open, organization switch). Navigating to an uncovered window keeps the
   // grid mounted and marks it busy.
-  const isLoading = readiness.kind === 'loading' && !readiness.hasData;
+  const weekPresented = useWeekPresented(viewState, isAdminOrManager, readiness.kind === 'loading');
+  const awaitingFirstData = readiness.kind === 'loading' && !readiness.hasData;
+  const isLoading = awaitingFirstData && !weekPresented;
+  const showUnavailable = readiness.kind === 'unavailable' || (awaitingFirstData && weekPresented);
   const isReloading = readiness.kind === 'loading' && readiness.hasData;
 
   const mutations = useScopedCalendarMutations(reads);
@@ -260,11 +278,10 @@ function useScopedCalendarFlows(
     members,
   });
 
-  const showUnavailable = !isLoading && readiness.kind === 'unavailable';
   const calendarStale = readiness.kind === 'ready' && readiness.isStale;
   const verticalScroller = useCallback(() => scrollContainerRef.current, []);
   useCalendarStateMarker(scrollContainerRef, {
-    readinessKind: readiness.kind,
+    readinessKind: showUnavailable ? 'unavailable' : readiness.kind,
     calendarStale,
     view,
     neededStartIso: needed.start.toISOString(),
@@ -293,73 +310,85 @@ function useScopedCalendarFlows(
  * Parkplatz reads, the optimistic owner, then the manual-entry bridge, the
  * shortcuts and the readiness marker.
  */
-function ScopedCalendarContainer(props: CalendarContainerProps) {
-  const { organizationId, currentUserId, currentUserRole, isAdminOrManager, members } = props;
-  const reads = useScopedCalendarReads(props);
+function ScopedCalendarContainer({ scope }: { scope: CalendarContainerProps }) {
+  const { organizationId, currentUserId, currentUserRole, isAdminOrManager, members } = scope;
+  const reads = useScopedCalendarReads(scope);
   const { phone, todayIso, viewState, overlays, data, showBanner, announce } = reads;
-  const flows = useScopedCalendarFlows(props, reads);
+  const flows = useScopedCalendarFlows(scope, reads);
   const { mutations, parkFlow, viewScope, handleManualEntrySuccess } = flows;
   const { handleSilentRefresh } = data;
   const boardRows = data.range.board.rows;
-  const viewer = { currentUserId, currentUserRole, isAdminOrManager };
-  const shared = { overlays, parkFlow, data, viewScope, mutations, ...viewer };
   // The board, its card popovers, the header's create dialog and the overlay
   // dialogs all mark absent people from the days this range loaded.
   const absences = useIndexedBoardAbsences(data.range.board);
+  const queue = useCalendarQueue(isAdminOrManager && viewState.view === 'week', phone, {
+    total: data.undated?.failed ? undefined : data.undated?.shown?.total,
+    inert: flows.calendarStale || flows.isReloading,
+  });
 
   return (
     <BoardAbsencesContext value={absences}>
-      <CalendarPage embedded={reads.embedded}>
-        <PageHeaderSlotProvider>
-          {mutations.timeCorrectionDraft && (
-            <CalendarTimeCorrectionDialog
-              organizationId={organizationId}
-              draft={mutations.timeCorrectionDraft}
-              rows={boardRows}
-              onClose={mutations.closeTimeCorrection}
-              onSubmitted={handleSilentRefresh}
+      <CalendarQueueContext value={queue}>
+        <CalendarPage embedded={reads.embedded}>
+          <PageHeaderSlotProvider>
+            <CalendarToolbar
+              undated={data.undated}
+              undatedLayout={queue.layout}
+              viewState={viewState}
+              viewScope={viewScope}
+              overlays={overlays}
+              members={members}
+              isAdminOrManager={isAdminOrManager}
+              phone={phone}
+              parkingFailed={data.parkingFailed}
+              parkingLoading={data.parkingLoading}
+              parkplatzButtonRef={reads.parkplatzButtonRef}
+              onManualEntrySuccess={handleManualEntrySuccess}
+              onSilentRefresh={handleSilentRefresh}
             />
-          )}
-          <CalendarToolbar
-            viewState={viewState}
-            viewScope={viewScope}
-            overlays={overlays}
-            members={members}
-            isAdminOrManager={isAdminOrManager}
-            phone={phone}
-            parkingFailed={data.parkingFailed}
-            parkingLoading={data.parkingLoading}
-            parkplatzButtonRef={reads.parkplatzButtonRef}
-            onManualEntrySuccess={handleManualEntrySuccess}
-            onSilentRefresh={handleSilentRefresh}
-          />
-          <CalendarBody
-            {...shared}
-            scrollContainerRef={flows.scrollContainerRef}
-            isLoading={flows.isLoading}
-            isReloading={flows.isReloading}
-            calendarStale={flows.calendarStale}
-            showUnavailable={flows.showUnavailable}
-            viewState={viewState}
-            surfaceActions={flows.surfaceActions}
-            phone={phone}
-            organizationSettings={props.organizationSettings}
-            onSessionClick={flows.handleSessionClick}
-            verticalScroller={flows.verticalScroller}
-            todayIso={todayIso}
-          />
-          <CalendarDialogs
-            {...shared}
-            members={members}
-            boardRows={boardRows}
-            showBanner={showBanner}
-            announce={announce}
-            onManualEntrySuccess={handleManualEntrySuccess}
-          />
-          {reads.warningDialog}
-          {reads.planningWarningDialog}
-        </PageHeaderSlotProvider>
-      </CalendarPage>
+            <CalendarBody
+              overlays={overlays}
+              parkFlow={parkFlow}
+              data={data}
+              viewScope={viewScope}
+              mutations={mutations}
+              currentUserId={currentUserId}
+              currentUserRole={currentUserRole}
+              isAdminOrManager={isAdminOrManager}
+              scrollContainerRef={flows.scrollContainerRef}
+              isLoading={flows.isLoading}
+              isReloading={flows.isReloading}
+              calendarStale={flows.calendarStale}
+              showUnavailable={flows.showUnavailable}
+              viewState={viewState}
+              surfaceActions={flows.surfaceActions}
+              phone={phone}
+              organizationSettings={scope.organizationSettings}
+              onSessionClick={flows.handleSessionClick}
+              verticalScroller={flows.verticalScroller}
+              todayIso={todayIso}
+            />
+            <CalendarDialogs
+              organizationId={organizationId}
+              overlays={overlays}
+              parkFlow={parkFlow}
+              data={data}
+              viewScope={viewScope}
+              mutations={mutations}
+              currentUserId={currentUserId}
+              currentUserRole={currentUserRole}
+              isAdminOrManager={isAdminOrManager}
+              members={members}
+              boardRows={boardRows}
+              showBanner={showBanner}
+              announce={announce}
+              onManualEntrySuccess={handleManualEntrySuccess}
+            />
+            {reads.warningDialog}
+            {reads.planningWarningDialog}
+          </PageHeaderSlotProvider>
+        </CalendarPage>
+      </CalendarQueueContext>
     </BoardAbsencesContext>
   );
 }

@@ -407,3 +407,22 @@ Play App Signing holds the key for installs from Play. The different signatures 
 ## Amendment 2026-12-30: the move PR follows the usual merge gate
 
 No PR waits for the owner because of its files ([decision 0012](0012-pull-requests-ci-and-releases.md)). This withdraws the owner's merge of the PR that moves the web app to `apps/web`, and of the `AGENTS.md` change that adds Android and iOS. The move's window with no other open PR stays.
+
+## Amendment 2026-12-30: the dictation engine is our own module
+
+Decided for werk-flow/werkflow-planning#707. It replaces the engine in [Dictation](#dictation) and the dictation line of [iOS work in the first children](#ios-work-in-the-first-children). Whisper stays the fallback.
+
+- **No package.** `expo-speech-recognition` shares one listener between all dictations and its events name none, so a late result of a cancelled dictation could land in the next field. On iPhone it also reports every supported language as installed. `apps/mobile/modules/dictation` gives each attempt its own recognizer and listener, and native code attaches the attempt's number. A new attempt never waits for the end of an old one.
+- **Never the network.** Android uses only `createOnDeviceSpeechRecognizer`, from Android 13, where the app can also ask for the German model. The iPhone uses `SFSpeechRecognizer` with `requiresOnDeviceRecognition` before iOS 26 and `DictationTranscriber` from iOS 26. Without them there is no dictation. Android's reference already marks its call as deprecated in a coming version and names the general recognizer with `EXTRA_PREFER_OFFLINE` instead, which promises nothing (developer.android.com, `SpeechRecognizer`, read 2026-12-30). That replacement needs a new decision.
+- **"Unclear" allows an attempt.** Before iOS 26 the phone says only that it is able to, never that German is there. From iOS 26, German that the system or another app loaded can still need this app's own installation request, which then ends at once (Apple, `AssetInventory`, read 2026-12-30). An attempt without a model fails with its own error. The state names its reason for a test build.
+- **A model is loaded only on request.** Afterwards the app reads the state again, because neither phone's "scheduled" or "finished" proves that German is usable.
+- **Sound stays in memory.** The module writes no file and logs no words. The microphone goes off at the end, on cancel, on an error or interruption, when the app leaves the screen and when the module ends. Words spoken before that may still arrive.
+- **Permissions.** Before iOS 26 Apple asks for speech recognition besides the microphone, even when the sound stays on the phone. From iOS 26 the microphone is enough. The app asks before an attempt, never during one.
+
+## Amendment 2026-12-30: dictated words enter the field as one native edit
+
+Decided for werk-flow/werkflow-planning#707. It adds to [Dictation](#dictation).
+
+- **The phone inserts, not the app.** Only the phone knows what was typed a moment ago; the app's copy lags behind, and writing it back lost letters in a trial. `apps/mobile/modules/text-insertion` checks and edits in one step on the UI thread. If the text or the cursor changed since the start, the words stay out of the field and go back to the app, which offers them for that field only.
+- **An unfinished word on Android refuses nothing.** Its keyboards keep the last word open until a space follows, so "type, tap the microphone, speak" would always fail. Noting the place closes the word. The edit then also closes the keyboard's old connection, because a late call would write the old word over the new ones.
+- **Marked text on the iPhone refuses.** There it is an unfinished choice, as with a Japanese keyboard, and the edit would end it.

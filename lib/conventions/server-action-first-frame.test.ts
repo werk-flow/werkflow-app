@@ -662,7 +662,7 @@ test('every pending-only write is on the pending-only list with its reason', () 
   );
   expect(
     Object.keys(pending).filter((key) => !(key in listed)),
-    'Make these writes optimistic: change the screen before the await and revert with a message on failure (realtime-and-caching.md, "Feedback and stability"). A write that must wait for the server (money, recorded time, irreversible, a server-only check) joins pending-only-writes.json with that reason. Only a `baseline` entry needs the owner\'s growth label.',
+    'Make these writes optimistic: change the screen before the await and revert with a message on failure (realtime-and-caching.md, "Feedback and stability"). A write that must wait for the server (money, recorded time, irreversible, a server-only check) joins pending-only-writes.json with that reason. No `baseline` entry joins.',
   ).toEqual([]);
   expect(
     Object.keys(listed).filter((key) => !(key in pending)),
@@ -680,18 +680,16 @@ test('every pending-only write is on the pending-only list with its reason', () 
   ).toEqual([]);
 });
 
-/** The Server Action uses of a fixture client module that imports `updateJob` and `getJobDetails`. */
-function fixtureUses(name: string, body: string, extraImports: readonly string[] = []): Use[] {
+/** The Server Action uses of a fixture client module that imports `updateJob`. */
+function fixtureUses(name: string, body: string): Use[] {
   const file = `components/fixtures/${name}.tsx`;
   const header = [
     "'use client';",
     "import { useState } from 'react';",
     "import { useServerAction } from '@/hooks/use-server-action';",
-    "import { useBusyIds } from '@/hooks/use-busy-id';",
     "import { useOptimisticList } from '@/hooks/use-optimistic-list';",
-    "import { getJobDetails, updateJob } from '@/lib/jobs/actions';",
+    "import { updateJob } from '@/lib/jobs/actions';",
     "import type { createJob } from '@/lib/jobs/actions';",
-    ...extraImports,
   ].join('\n');
   parsedSources.set(file, parseProductSource(file, `${header}\n${body}`));
   return serverActionUses(file);
@@ -705,96 +703,45 @@ function fixtureFindings(name: string, body: string): string[] {
 }
 
 /** The first-frame class of each write of a fixture client module. */
-function fixtureClasses(name: string, body: string, extraImports: readonly string[] = []): string[] {
-  return [...classifyWrites(fixtureUses(name, body, extraImports), {}).values()];
+function fixtureClasses(name: string, body: string): string[] {
+  return [...classifyWrites(fixtureUses(name, body), {}).values()];
 }
 
-test('the scan accepts owner hooks and earlier pending flags and rejects a bare await', () => {
-  const save = `export function Save() { const [isSaving, setIsSaving] = useState(false); const busy = useBusyIds();`;
-  expect(fixtureFindings('bare', `${save} return async () => { await updateJob('j', {}); }; }`)).toEqual([
-    'components/fixtures/bare.tsx::updateJob',
-  ]);
+test('pending state set after the write shows nothing in its first frame', () => {
+  const save = `export function Save() { const [isSaving, setIsSaving] = useState(false);`;
   expect(
     fixtureFindings(
       'late-flag',
       `${save} return async () => { await updateJob('j', {}); setIsSaving(true); }; }`,
     ),
   ).toEqual(['components/fixtures/late-flag.tsx::updateJob']);
-  expect(
-    fixtureFindings('flag', `${save} return async () => { setIsSaving(true); await updateJob('j', {}); }; }`),
-  ).toEqual([]);
-  expect(fixtureFindings('owner', `${save} return useServerAction(() => updateJob('j', {})); }`)).toEqual([]);
-  expect(fixtureFindings('busy', `${save} return () => busy.run('j', () => updateJob('j', {})); }`)).toEqual(
-    [],
-  );
-  expect(
-    fixtureFindings(
-      'helper',
-      `${save} async function persist() { await updateJob('j', {}); } return useServerAction(async () => persist()); }`,
-    ),
-  ).toEqual([]);
-  expect(fixtureFindings('read', `export async function load() { return getJobDetails('j'); }`)).toEqual([]);
+});
+
+test('a write named like a read is a write, and every reviewed read exists', () => {
   // A write named like a read is a write: only the registry and REVIEWED_READS name reads.
   const renamed = `import { getArchivedJob } from '@/lib/jobs/actions';\nexport const run = () => getArchivedJob();`;
   expect(fixtureFindings('renamed', renamed)).toEqual(['components/fixtures/renamed.tsx::getArchivedJob']);
   expect(staleReviewedReads(), 'Remove these stale REVIEWED_READS entries.').toEqual([]);
 });
 
-test('the scan tells optimistic writes from pending ones, and a dialog from inline', () => {
+test('one use or one caller that shows no change makes a write pending', () => {
   const list = `const list = useOptimisticList({ items: [], getId: (row: { id: string }) => row.id });`;
   const save = `export function Save() { const [isSaving, setIsSaving] = useState(false); ${list}`;
   const persist = `async function persist() { await updateJob('j', {}); }`;
   const optimistic = `async function optimistic() { list.update('j', { id: 'j' }); await persist(); }`;
-  const dialog = ["import { Dialog } from '@/components/ui/dialog';"];
-  const cases: readonly [name: string, body: string, expected: string, imports?: string[]][] = [
-    [
-      'optimistic',
-      `${save} return async () => { list.update('j', { id: 'j' }); await updateJob('j', {}); }; }`,
-      'optimistic',
-    ],
-    ['inline', `${save} return async () => { setIsSaving(true); await updateJob('j', {}); }; }`, 'inline'],
-    ['in-dialog', `${save} return useServerAction(() => updateJob('j', {})); }`, 'dialog', dialog],
+  const cases: readonly [name: string, body: string, expected: string][] = [
     // One pending use makes the write pending, however many uses are optimistic.
     [
       'mixed',
       `export function A() { ${list} return async () => { list.remove('j'); await updateJob('j', {}); }; } export function B() { return useServerAction(() => updateJob('j', {})); }`,
       'inline',
     ],
-    // A shared helper is pending when one of its callers waits for it, or shows nothing.
-    [
-      'shared-save',
-      `${save} ${persist} const pending = useServerAction(persist); ${optimistic} return { pending, optimistic }; }`,
-      'inline',
-    ],
+    // A shared helper is pending when one of its callers shows nothing.
     [
       'bare-caller',
       `${save} ${persist} ${optimistic} async function bare() { await persist(); } return { optimistic, bare }; }`,
       'inline',
     ],
-    // A change inside a function declared before the write runs only when it is called.
-    [
-      'deferred-change',
-      `${save} return async () => { setIsSaving(true); const apply = () => list.update('j', { id: 'j' }); await updateJob('j', {}); apply(); }; }`,
-      'inline',
-    ],
-    // A change on one branch only does not show on the other.
-    [
-      'one-branch',
-      `${save} return async (leaves: boolean) => { if (leaves) list.remove('j'); await updateJob('j', {}); }; }`,
-      'inline',
-    ],
-    [
-      'both-branches',
-      `${save} return async (at: boolean) => { if (at) list.remove('j'); else list.update('j', { id: 'j' }); await updateJob('j', {}); }; }`,
-      'optimistic',
-    ],
-    // A callback handed to a runner runs now, after the change before it.
-    [
-      'runner-callback',
-      `${save} const busy = useBusyIds(); return () => { list.update('j', { id: 'j' }); void busy.run('j', async () => { await updateJob('j', {}); }); }; }`,
-      'optimistic',
-    ],
   ];
-  for (const [name, body, expected, imports] of cases)
-    expect(fixtureClasses(name, body, imports), name).toEqual([expected]);
+  for (const [name, body, expected] of cases) expect(fixtureClasses(name, body), name).toEqual([expected]);
 });

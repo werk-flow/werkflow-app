@@ -24,7 +24,6 @@ export async function waitForLocalStackHealth(signal: AbortSignal): Promise<void
           onStdout: (chunk) => {
             output += chunk.toString();
           },
-          onStderr: () => {},
         },
       );
       if (code !== 0)

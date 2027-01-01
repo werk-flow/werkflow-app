@@ -34,7 +34,7 @@ import {
   workCreateButton,
   workCreateTab,
 } from '../../golden/support/steps/work-creation';
-import { jobEditDialog, workEditField } from '../../golden/support/steps/work-detail';
+import { jobDetailAction, jobEditDialog, workEditField } from '../../golden/support/steps/work-detail';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
 import { customerContactRow, customerSiteRow } from '../support/a2-steps';
 
@@ -234,8 +234,7 @@ test.describe('A2 Kundenstamm @AUDIT-W1-A2', () => {
     expect(before.jobs[1]?.contactId).not.toBe(before.contactId);
 
     await adminPage.goto(`/auftraege/${projectNumber}-2`);
-    await adminPage.getByRole('button', { name: SHARED_COPY.action.openActions }).click();
-    await adminPage.getByRole('menuitem', { name: SHARED_COPY.action.edit }).click();
+    await (await jobDetailAction(adminPage, 'edit')).click();
     const jobDialog = jobEditDialog(adminPage);
     await selectFromSearchable(adminPage, workEditField(jobDialog, 'jobSite'), inheritedSite);
     await selectFromSearchable(adminPage, workEditField(jobDialog, 'jobContact'), inheritedContact);

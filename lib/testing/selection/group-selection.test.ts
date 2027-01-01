@@ -647,9 +647,12 @@ test('a layout sweep runs when a product file its audited surfaces render change
   ).toBe(false);
 });
 
-test('the visual references run on any product change and on a changed reference, never for docs or other tests', () => {
+test('the visual references and the drift checks run on any product change and on a changed reference, never for docs or other tests', () => {
   const spec = 'tests/audit/visual/references.spec.ts';
   const visual = browser('audit:visual', 'release-only', [], [spec]);
+  const drift = ['admin', 'team'].map((part) =>
+    browser(`audit:visual:drift:${part}`, 'release-only', [], [`tests/audit/visual/drift-${part}.spec.ts`]),
+  );
   const plan = (changedFiles: string[]) =>
     groupSelections({ mode: 'change', groups: [visual], changedFiles, unresolvedGroupIds: [] }).get(
       visual.id,
@@ -665,6 +668,14 @@ test('the visual references run on any product change and on a changed reference
     reason: 'Audited surface changed',
     changedFiles: offer,
   });
+  // The drift checks run on the same product change, each part of them.
+  const parts = groupSelections({
+    mode: 'change',
+    groups: drift,
+    changedFiles: offer,
+    unresolvedGroupIds: [],
+  });
+  expect([...parts.keys()]).toEqual(drift.map((group) => group.id));
   // Another family, a shared control, a deleted layout, an asset loaded by URL, the CSS toolchain and an
   // unknown kind of input each can move references too.
   for (const file of [

@@ -279,11 +279,13 @@ export function changesOnlyRows(file: string, before: string, after: string): bo
 const VISUAL_GROUP = /^audit:visual(:|$)/;
 /**
  * A browser shard holds about this many seconds of tests by the recorded durations
- * (group-durations.ts), besides a setup of about 5 min (disk, install, stack, Playwright). A
- * selection takes as few shards as hold it at this, so a product change's critical journeys and lab
- * groups (about 9 min) pay one setup, and a full run spreads evenly over `MAX_SHARDS`.
+ * (group-durations.ts), besides a setup of about 3 to 5 min (install, stack, Playwright). A
+ * selection takes as few shards as hold it at this, and a full run spreads evenly over `MAX_SHARDS`.
+ * The longest shard decides how long a merge queue run takes. On the 37 queue runs of the night to
+ * 2026-12-31 this target, with `audit:visual` in three groups, takes about 8 min off a product
+ * change's run against 15 min, and six runs at once stay under the 60 runners of the account.
  */
-export const TARGET_SHARD_SECONDS = 15 * 60;
+export const TARGET_SHARD_SECONDS = 8 * 60;
 /**
  * A selection never takes more shards than this. A full one fills them: the visual ones and the
  * others, each with about 21 to 25 min of tests. ci-plan.test.ts fails when the longest no longer
@@ -314,7 +316,7 @@ const SHARD_KINDS: readonly { kind: string; holds: (group: CiGroup) => boolean }
   { kind: 'critical', holds: (group) => group.trigger === 'critical' },
 ];
 
-/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Lint and Check run in every run. */
+/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Lint, Build and Check run in every run. */
 const FAST_KINDS_OF_JOB: Readonly<Partial<Record<CiJob, readonly FastKind[]>>> = {
   fast: ['static'],
   sql: ['sql'],
@@ -651,6 +653,8 @@ export function plannerOutputs(input: {
   /** `step:android-app` when a change reaches the phone app, else empty. */
   selectedDevices: string;
   componentShards: readonly CiShard[];
+  /** The specs of each component area that does not run whole (component-specs.ts). */
+  componentSpecs: Readonly<Record<string, readonly string[]>>;
 }): Record<string, string> {
   const { groups, plan, fast } = input;
   const oneLine = (text: string): string => text.replace(/\s+/g, ' ');
@@ -670,6 +674,7 @@ export function plannerOutputs(input: {
       .join(),
     selected_components: fast.components.join(),
     component_shards: JSON.stringify(input.componentShards),
+    component_specs: JSON.stringify(input.componentSpecs),
     selected_unit: fast.unit.join(),
     selected_sql: fast.sql.join(),
     selected_static: fast.static.join(),

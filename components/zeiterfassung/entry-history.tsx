@@ -34,7 +34,7 @@ import {
   HISTORY_TITLE,
   HISTORY_NAME,
   HistoryFrame,
-  OfficeHistoryTable,
+  OfficeHistory,
   EntryHistorySkeleton,
 } from './entry-history-skeleton';
 import { DirectEntryChanges } from './direct-entry-changes';
@@ -168,46 +168,38 @@ function officeAction(entry: EntryWithProfile, intervals: OfficeRowsProps['inter
   return { entry, timeOnly: correctsTimeOnly(entry), interval: intervals.get(entry.id) };
 }
 
-/* Mobile cards */
-function EntryHistoryCards({ entries, intervals, ...actionProps }: OfficeRowsProps) {
+/** The office reads one row per entry: a table, or stacked rows where the table has no room. */
+function EntryHistoryEntries({ entries, intervals, ...actionProps }: OfficeRowsProps) {
+  const stacked = entries.map((entry) => (
+    <ListRow
+      key={entry.id}
+      variant="result"
+      className="space-y-1 text-action wrap-anywhere"
+      data-time-entry={entry.id}
+      data-time-entry-status={entry.status}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 text-sm font-semibold">{getEntryTypeLabel(entry)}</span>
+        <StatusPill domain="timeEntry" state={entry.status} size="sm">
+          {TIME_ENTRY_STATUS_LABELS[entry.status]}
+        </StatusPill>
+      </div>
+      <p>{getEntryHistoryDisplayName(entry)}</p>
+      <p className="text-muted-foreground">
+        <span className="tabular-nums whitespace-nowrap">{formatBerlinDateTime(entry.timestamp)}</span>
+        {entry.isManual && ' · Manuell'}
+      </p>
+      {entry.reviewedAt && (
+        <p className="text-muted-foreground">
+          Bearbeitet am{' '}
+          <span className="tabular-nums whitespace-nowrap">{formatBerlinDateTime(entry.reviewedAt)}</span>
+        </p>
+      )}
+      <EntryHistoryRowAction {...officeAction(entry, intervals)} {...actionProps} />
+    </ListRow>
+  ));
   return (
-    <div className="divide-y md:hidden">
-      {entries.map((entry) => (
-        <ListRow
-          key={entry.id}
-          variant="result"
-          className="space-y-1 text-action wrap-anywhere"
-          data-time-entry={entry.id}
-          data-time-entry-status={entry.status}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <span className="min-w-0 text-sm font-semibold">{getEntryTypeLabel(entry)}</span>
-            <StatusPill domain="timeEntry" state={entry.status} size="sm">
-              {TIME_ENTRY_STATUS_LABELS[entry.status]}
-            </StatusPill>
-          </div>
-          <p>{getEntryHistoryDisplayName(entry)}</p>
-          <p className="text-muted-foreground">
-            <span className="tabular-nums whitespace-nowrap">{formatBerlinDateTime(entry.timestamp)}</span>
-            {entry.isManual && ' · Manuell'}
-          </p>
-          {entry.reviewedAt && (
-            <p className="text-muted-foreground">
-              Bearbeitet am{' '}
-              <span className="tabular-nums whitespace-nowrap">{formatBerlinDateTime(entry.reviewedAt)}</span>
-            </p>
-          )}
-          <EntryHistoryRowAction {...officeAction(entry, intervals)} {...actionProps} />
-        </ListRow>
-      ))}
-    </div>
-  );
-}
-
-/* Desktop table */
-function EntryHistoryTable({ entries, intervals, ...actionProps }: OfficeRowsProps) {
-  return (
-    <OfficeHistoryTable>
+    <OfficeHistory stacked={stacked}>
       {entries.map((entry) => (
         <TableRow key={entry.id} data-time-entry={entry.id} data-time-entry-status={entry.status}>
           <TableCell className="font-semibold">
@@ -235,7 +227,7 @@ function EntryHistoryTable({ entries, intervals, ...actionProps }: OfficeRowsPro
           <EntryHistoryActionCell {...officeAction(entry, intervals)} {...actionProps} />
         </TableRow>
       ))}
-    </OfficeHistoryTable>
+    </OfficeHistory>
   );
 }
 
@@ -304,10 +296,7 @@ function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: Ent
       )}
       {inClosedMonth && <ClosedMonthNote />}
       {office ? (
-        <>
-          <EntryHistoryCards {...rows} />
-          <EntryHistoryTable {...rows} />
-        </>
+        <EntryHistoryEntries {...rows} />
       ) : (
         <EntryHistoryActivities
           days={activityPage(days, offset)}
@@ -475,7 +464,6 @@ export function EntryHistory({
           history={view.data ?? undefined}
           latestEntry={latestEntry ?? null}
           open
-          hideTrigger
           closedPeriods={closedPeriods}
           onOpenChange={(nextOpen) => {
             if (!nextOpen) setCorrection(undefined);

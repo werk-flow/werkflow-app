@@ -6,10 +6,10 @@ import { Phone } from 'lucide-react';
 import {
   OnCallShiftRow,
   OnCallNowRowsSkeleton,
-  onCallNowHeading,
+  OnCallNowSection,
 } from '@/components/loading-states/on-call-now-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
-import { Section, type RegionState } from '@/components/shared/section';
+import type { RegionState } from '@/components/shared/section';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
@@ -28,12 +28,13 @@ import { shiftSpanLabel } from './on-call-labels';
  * outside the dashboard's server render: the clock actions render the
  * dashboard again, and none of them changes who is on call.
  */
-export function OnCallNowCard(): ReactElement | null {
+export function OnCallNowCard({ employeeDay = false }: { employeeDay?: boolean }): ReactElement | null {
   const { activeOrg } = useOrganization();
   if (!activeOrg) return null;
   return (
     <OnCallNow
       key={activeOrg.orgId}
+      employeeDay={employeeDay}
       organizationId={activeOrg.orgId}
       canPlan={canDoOfficeWork(activeOrg.role)}
     />
@@ -43,7 +44,9 @@ export function OnCallNowCard(): ReactElement | null {
 function OnCallNow({
   organizationId,
   canPlan,
+  employeeDay,
 }: {
+  employeeDay: boolean;
   organizationId: string;
   /** Admin and Büro get the way to the planning. */
   canPlan: boolean;
@@ -70,7 +73,7 @@ function OnCallNow({
       ? { kind: 'loading', skeleton: <OnCallNowRowsSkeleton /> }
       : // A first read that failed leaves no data and no stale mark: the section shows the failure, never a lasting skeleton.
         { kind: 'failed', message: 'Die Bereitschaft konnte nicht geladen werden', retry: live.replace };
-  return <Section {...onCallNowHeading(canPlan)} state={state} />;
+  return <OnCallNowSection employeeDay={employeeDay} canPlan={canPlan} state={state} />;
 }
 
 /** setTimeout holds at most 2^31 - 1 ms; a later change waits in steps. */

@@ -11627,25 +11627,6 @@ export type Database = {
           },
         ];
       };
-      organization_join_attempts: {
-        Row: {
-          attempted_at: string;
-          id: string;
-          user_id: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          attempted_at?: string;
-          id?: string;
-          user_id: string;
-        };
-        Update: {
-          attempted_at?: string;
-          id?: string;
-          user_id?: string;
-        };
-        Relationships: [];
-      };
       organization_join_requests: {
         Row: {
           decided_at: string | null;

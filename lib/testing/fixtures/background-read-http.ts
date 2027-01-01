@@ -101,6 +101,7 @@ function selfSeam(kind: string) {
     return { success: true, kind, input: readerArguments[0] };
   };
 }
+mock.module('@/lib/calendar/calendar-undated-read', () => ({ readCalendarQueues: seam('parked-jobs') }));
 mock.module('@/lib/time-tracking/entry-read-actions', () => ({
   getTimeEntries: seam('time-entries'),
   getTimeEntriesForJob: seam('time-entries-for-job'),
@@ -111,6 +112,9 @@ mock.module('@/lib/time-tracking/review-actions', () => ({
   getPendingSessionDetails: seam('pending-session-details'),
   getPendingSessions: seam('pending-sessions'),
   getPendingChangeRequests: seam('pending-change-requests'),
+}));
+mock.module('@/lib/weekly-numbers/reads', () => ({
+  readWeeklyOutcomeNumbers: seam('weekly-outcome-numbers'),
 }));
 mock.module('@/lib/personnel/target-actions', () => ({ getWeeklyTargets: seam('weekly-targets') }));
 mock.module('@/lib/vacation/actions', () => ({
@@ -125,6 +129,9 @@ mock.module('@/lib/jobs/instruction-items-actions', () => ({
   getProjectInstructionItems: seam('instruction-items'),
 }));
 mock.module('@/lib/jobs/list-actions', () => ({ getProjectJobPage: seam('project-job-page') }));
+mock.module('@/lib/jobs/work-list-read', () => ({
+  readWorkListPreview: seam('work-list-preview'),
+}));
 mock.module('@/lib/projects/actions', () => ({
   getNextProjectNumber: seam('next-project-number'),
   getProjectDetails: seam('project-details'),
@@ -194,7 +201,6 @@ mock.module('@/lib/members/actions', () => ({
 }));
 mock.module('@/lib/wholesaler-access/connection-read', () => ({ readShopChoices: seam('shop-choices') }));
 mock.module('@/lib/jobs/actions', () => ({
-  getParkedJobs: seam('parked-jobs'),
   getNextJobNumber: seam('next-job-number'),
   getJobDetails: seam('job-details'),
 }));
@@ -502,6 +508,7 @@ const inputs: Record<string, unknown> = {
   'provisional-time-summary': { organizationId, userId: jobId },
   'profiles-by-ids': { userIds: [jobId] },
   'pending-session-details': [{ id: jobId, version: '2026-07-14T06:00:00.000Z' }],
+  'weekly-outcome-numbers': { organizationId },
   'pending-sessions': { organizationId },
   'pending-change-requests': { organizationId },
   'time-correction-requests': { organizationId, scope: 'approvals' },
@@ -512,6 +519,7 @@ const inputs: Record<string, unknown> = {
   'break-policy': { organizationId },
   'time-approval-holder': { organizationId },
   'time-entries-for-job': { jobId },
+  'parked-jobs': { organizationId },
   'job-dispatch-cards': { jobId },
   'job-qualification-detail': { jobId },
   'job-material-lines': { jobId },
@@ -581,6 +589,7 @@ const inputs: Record<string, unknown> = {
     dayPortion: 'full',
   },
   'project-job-page': { projectId: jobId, page: 2 },
+  'work-list-preview': { organizationId, targetType: 'job', targetId: jobId },
   'job-details': { jobId },
   'project-details': { projectId: jobId },
   'project-capability-requirements': { projectId: jobId },
@@ -601,6 +610,8 @@ const readerArguments: Record<string, unknown> = {
   'completed-maintenance-visits': { page: 2 },
   'organization-member-options': organizationId,
   'profiles-by-ids': [jobId],
+  // The reader takes the organization from the session.
+  'weekly-outcome-numbers': undefined,
   'pending-sessions': organizationId,
   'pending-change-requests': organizationId,
   'on-call-overview': organizationId,
@@ -678,6 +689,9 @@ for (const kind of Object.keys(BACKGROUND_READS)) {
 reads = [];
 await GET(request('instruction-items', { targetType: 'job', targetId: jobId }));
 assert.deepEqual(reads, [{ kind: 'instruction-items:job', input: jobId }]);
+// A tab from before a deployment names no organization for the Parkplatz.
+reads = [];
+await check(request('parked-jobs', {}), 200, { success: true, kind: 'parked-jobs', input: {} });
 // The dependency dialog opens with the first predecessors; one typed character is no search.
 reads = [];
 await GET(request('work-predecessor-search', { organizationId, type: 'project', query: '' }));
@@ -707,6 +721,7 @@ assert.equal(reads.length, 0);
 // The moved effect reads that name no record, or sign a file address, name
 // their organization; the id reads rely on their reader's organization filter.
 for (const kind of [
+  'parked-jobs',
   'next-job-number',
   'next-project-number',
   'next-request-number',
@@ -716,6 +731,7 @@ for (const kind of [
   'responsibility-substitute-absences',
   'vacation-days-preview',
   'work-predecessor-search',
+  'work-list-preview',
   'time-correction-planned-visits',
   'global-search',
 ]) {

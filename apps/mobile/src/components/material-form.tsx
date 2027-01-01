@@ -110,6 +110,8 @@ export function MaterialForm({
   const typed = useRef(initial);
   const oldNote = replaces?.note ?? '';
   const note = useRef(oldNote);
+  /** What the note's field shows when it locks and unlocks. */
+  const [shownNote, setShownNote] = useState(oldNote);
   const { marked, requestFocus, cancelFocus } = useMarkedFields();
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -143,12 +145,14 @@ export function MaterialForm({
     }
     if (!draft) return;
     const current = bindQuestion();
+    setShownNote(note.current);
     setSaving(true);
     const result = await saveBooking(draft, { quantity, place, note: note.current });
     if (!current()) return;
     if (result === 'on_device') return onSaved();
     if (result === 'invalid_note') requestFocus();
     setFailure(result);
+    setShownNote(note.current);
     setSaving(false);
   };
 
@@ -206,8 +210,9 @@ export function MaterialForm({
         ref={failure === 'invalid_note' ? marked : null}
         label={NOTE}
         kind="lines"
+        editable={!saving}
         optional
-        initial={oldNote}
+        initial={shownNote}
         error={failure === 'invalid_note' ? NOTE_TOO_LONG : undefined}
         onChange={(text) => {
           note.current = text;

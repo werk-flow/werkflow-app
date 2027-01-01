@@ -97,7 +97,6 @@ test('a refresh takes each shard of the newest ended full runs once, from a CI r
     groups: [{ id: 'golden:gg-00', outcome: 'passed', durationMs: 40_000 }],
     planReason: 'Every browser group: Nightly run',
     reusedFrom: null,
-    listGrowthApproved: false,
     producer: 'github-actions',
     runUrl: 'run-2',
     startedAt: '2026-11-20T01:00:00.000Z',

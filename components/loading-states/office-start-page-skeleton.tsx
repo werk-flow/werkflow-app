@@ -1,25 +1,30 @@
-import { OFFICE_START_PANE_LABELS, OfficeStartFrame } from '@/components/dashboard/office-start-frame';
+import type { ReactNode } from 'react';
+
+import { OFFICE_START_SIDE_LABEL, OfficeStartTabs } from '@/components/dashboard/office-start-tabs';
 import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
 import { OfficeStartSkeleton } from '@/components/loading-states/office-start-skeleton';
-import { PageShell } from '@/components/shared/page-shell';
-import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
+import { ListPanes } from '@/components/shared/list-panes';
+import { Section } from '@/components/shared/section';
 
-/** The office's start page while it loads: the calendar's skeleton with the task sections' beside it. */
-export function OfficeStartPageSkeleton() {
+const PENDING = { kind: 'loading', skeleton: <OfficeStartSkeleton /> } as const;
+
+/** The office's start page while it loads. Only Admin has `figures`, and with them the open decisions. */
+export function OfficeStartPanesSkeleton({ figures }: { figures?: ReactNode }) {
   return (
-    <PageShell>
-      <OfficeStartFrame
-        pane="calendar"
-        switcher={<TabStripSkeleton labels={Object.values(OFFICE_START_PANE_LABELS)} viewSwitch />}
-        calendar={<KalenderPageSkeleton embedded />}
-        tasks={
-          <div className="mx-auto max-w-3xl space-y-6">
-            <OnCallNowSkeleton canPlan />
-            <OfficeStartSkeleton />
-          </div>
-        }
-      />
-    </PageShell>
+    <ListPanes
+      figures={figures}
+      shown="result"
+      tabs={<OfficeStartTabs loading />}
+      result={<KalenderPageSkeleton embedded />}
+      sideLabel={OFFICE_START_SIDE_LABEL}
+      side={
+        <>
+          <OnCallNowSkeleton canPlan />
+          {figures && <Section title="Braucht deine Entscheidung" state={PENDING} />}
+          <Section title="Was jetzt ansteht" state={PENDING} />
+        </>
+      }
+    />
   );
 }

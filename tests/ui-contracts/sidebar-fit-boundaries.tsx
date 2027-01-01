@@ -6,6 +6,7 @@ import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountingMonthFixture } from './accounting-month-fixture';
+import { MaintenanceContractFixture } from './maintenance-contract-boundaries';
 import { AccountSecuritySettings } from '@/components/settings/account-security-settings';
 import { AccountSecuritySkeleton } from '@/components/loading-states/account-security-skeleton';
 import type { EmailChangeWizardState } from '@/lib/settings/email-change.types';
@@ -427,6 +428,8 @@ export function SidebarFitContractFixture(): ReactElement {
               <AccountingHandoverFixture />
             ) : window.monthView ? (
               <AccountingMonthFixture />
+            ) : window.maintenanceContract ? (
+              <MaintenanceContractFixture world={window.maintenanceContract} />
             ) : window.sidebarSettings ? (
               <SettingsFixture />
             ) : (

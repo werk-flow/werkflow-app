@@ -41,6 +41,7 @@ const plan = (
     everyGroupOf?: Partial<Record<'ui' | 'sql' | 'static', string>>;
     rowChanges?: string[];
     graph?: Map<string, string[]>;
+    loads?: Record<string, { data?: string[]; anything?: boolean }>;
     tailwindScans?: ((file: string) => boolean) | undefined;
   } = {},
 ): ReturnType<typeof fastTierPlan> =>
@@ -53,6 +54,15 @@ const plan = (
     fullReason: options.fullReason ?? options.fullRun,
     everyGroupOf: options.everyGroupOf ?? {},
     rowChanges: options.rowChanges ?? [],
+    specFiles: () =>
+      new Map(
+        groups.flatMap(({ files }) =>
+          files.map((file) => {
+            const { data = [], anything = false } = options.loads?.[file] ?? {};
+            return [file, { modules: new Set([file]), data: new Set(data), anything }];
+          }),
+        ),
+      ),
     // Tailwind scans the components here; a scanned file is covered by its own test.
     tailwindScans:
       'tailwindScans' in options ? options.tailwindScans : (file) => file.startsWith('components/'),
@@ -259,6 +269,19 @@ test('a component area runs for its own spec and what only that spec imports, an
   expect(plan(['lib/time-tracking/business-day.ts']).components).toEqual(['ui:contracts:time']);
   expect(plan(['tests/ui-contracts/calendar.spec.ts']).components).toEqual(['ui:contracts:calendar']);
   expect(plan(['lib/jobs/actions.ts', 'tests/audit/wave-1/a5.spec.ts']).components).toEqual([]);
+});
+
+test('a component area runs for a file its spec loads by its path, and for any code when only the run knows the path', () => {
+  const font = 'fonts/text.woff2';
+  const clock = 'tests/ui-contracts/clock.spec.ts';
+  expect(plan([font]).components).toEqual([]);
+  const loaded = plan([font], { loads: { [clock]: { data: [font] } } });
+  expect(loaded.components).toEqual(['ui:contracts:time']);
+  // A spec can name a folder that holds most of the repository, which covers none of its files.
+  expect(loaded.pathSelections.has('ui:contracts:time')).toBe(false);
+  const unknown = { loads: { [clock]: { anything: true } } };
+  expect(plan([font], unknown).components).toEqual(['ui:contracts:time']);
+  expect(plan(['docs/README.md'], unknown).components).toEqual([]);
 });
 
 test('an unresolved import takes every component area when the bundle reaches it, and its own area when a spec does', () => {

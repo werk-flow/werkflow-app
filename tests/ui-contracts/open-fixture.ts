@@ -1,6 +1,7 @@
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { expect, type Page } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { z } from 'zod';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
 
@@ -10,12 +11,20 @@ const bundleUrl = 'http://localhost/ui-contract-bundle.js';
 const fixtureOf = (page: Page): Promise<string | undefined> =>
   page.evaluate(() => document.getElementById('hydration-root')?.dataset.fixture ?? window.uiContractFixture);
 
-/** Why the open page's fixture has no bundle: no such file, or a name the runner could not read. */
-function missingBundle(fixture: string | undefined): string {
+/**
+ * Fails a test that opens a fixture openedFixtures did not read in its spec, in a run of every spec
+ * too: a change to that fixture would otherwise select a run without this spec.
+ */
+function assertReadFixture(listing: string, fixture: string | undefined): void {
+  const spec = basename(test.info().file);
+  const opened = z.record(z.string(), z.array(z.string())).parse(JSON.parse(readFileSync(listing, 'utf8')));
+  if (fixture !== undefined && opened[spec]?.includes(fixture)) return;
   const fixtures = readdirSync('tests/ui-contracts/fixtures').map((file) => file.replace(/\.tsx$/, ''));
-  return fixture !== undefined && fixtures.includes(fixture)
-    ? `The fixture ${fixture} was not built for this run: openedFixtures (lib/testing/selection/opened-fixtures.ts) read no such name in the spec. Write the name out in the spec or its support module.`
-    : `No fixture is named ${fixture}. The fixtures are: ${fixtures.join(', ')}.`;
+  throw new Error(
+    fixture !== undefined && fixtures.includes(fixture)
+      ? `openedFixtures (lib/testing/selection/opened-fixtures.ts) did not read the fixture ${fixture} in ${spec}, so a change to it would not run this spec. Write the name out in the spec or its support module.`
+      : `No fixture is named ${fixture}. The fixtures are: ${fixtures.join(', ')}.`,
+  );
 }
 
 /**
@@ -27,10 +36,11 @@ function missingBundle(fixture: string | undefined): string {
  */
 export async function loadContractBundle(page: Page, entry?: string): Promise<void> {
   const bundles = process.env.WERKFLOW_UI_CONTRACT_BUNDLES;
-  if (!bundles) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  const listing = process.env.WERKFLOW_UI_CONTRACT_OPENED;
+  if (!bundles || !listing) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const fixture = entry ?? (await fixtureOf(page));
+  assertReadFixture(listing, fixture);
   const path = join(bundles, `${fixture}.js`);
-  if (!existsSync(path)) throw new Error(missingBundle(fixture));
   await page.route(bundleUrl, (route) =>
     route.fulfill({ path, contentType: 'text/javascript; charset=utf-8' }),
   );
