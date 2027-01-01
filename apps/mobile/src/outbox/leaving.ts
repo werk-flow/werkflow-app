@@ -10,7 +10,7 @@ import { StoreRefusedError } from '@/store/device-store';
 export type LeavingQuestion = {
   work?: UnsentCount[];
   counts: UnsentCounts | 'unreadable' | null;
-  /** Whether a send can still help. The server has refused an event that is stopped. */
+  /** Whether no send can help: the server refused an event, or the phone cannot read what it needs to know first. */
   stopped: boolean;
   /** The server no longer answers this version of the app, so nothing goes out before the update. */
   outdated: boolean;
