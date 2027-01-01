@@ -48,6 +48,12 @@ test('other costs that grow leave less for builds', () => {
   expect(withinBuildBudget(chargeDays(JANUARY, 10, 0.3, 0.2), twoBuildsADay(now), now)).toBe(true);
 });
 
+test('charges below a cent count in full', () => {
+  // 10 days at 0.648 leave 13.52 for 21 days, 0.644 each. Rounded to cents, 0.64 a day would fit.
+  const now = JANUARY.periodStart + 10 * DAY + HOUR;
+  expect(withinBuildBudget(chargeDays(JANUARY, 10, 0.644, 0.004), twoBuildsADay(now), now)).toBe(false);
+});
+
 test('the first day of a period counts from the full credit, with the last period’s averages', () => {
   const now = FEBRUARY.periodStart + 9 * HOUR;
   // The last period used far more than its credit. None of it counts against the new one.
