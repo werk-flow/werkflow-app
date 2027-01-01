@@ -797,23 +797,29 @@ describe('the choice of an organization', () => {
     }
   });
 
-  test('a replaced choice that hears after a confirmation that no membership is left asks once more', async () => {
-    const held = Promise.withResolvers<Response>();
-    const { session, client, sent } = await annaWith((request, count) => {
-      if (count === 2) return held.promise;
-      return count === 4 ? verdict(403, 'forbidden') : me(request);
-    });
-    await client.checkAccess();
-    const choice = client.chooseOrganization(OTHER_ORGANIZATION);
-    await settled();
-    await client.checkAccess();
-    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
-    held.resolve(verdict(403, 'forbidden'));
-    expect(await choice).toBe('replaced');
-    await settled();
-    expect(sent).toHaveLength(4);
-    expect(session.state()).toEqual(signedOut('no_membership'));
-  });
+  test.each([
+    ['no membership is left asks once more', 'forbidden', 4, signedOut('no_membership')],
+    ['this app is too old asks nothing', 'outdated', 3, { status: 'signedIn', check: 'outdated' }],
+  ] as const)(
+    'a replaced choice that hears after a confirmation that %s',
+    async (_, answer, requests, state) => {
+      const held = Promise.withResolvers<Response>();
+      const { session, client, sent } = await annaWith((request, count) => {
+        if (count === 2) return held.promise;
+        return count === 4 ? verdict(403, 'forbidden') : me(request);
+      });
+      await client.checkAccess();
+      const choice = client.chooseOrganization(OTHER_ORGANIZATION);
+      await settled();
+      await client.checkAccess();
+      expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+      held.resolve(answer === 'forbidden' ? verdict(403, answer) : tooOld());
+      expect(await choice).toBe('replaced');
+      await settled();
+      expect(sent).toHaveLength(requests);
+      expect(session.state()).toEqual(state);
+    },
+  );
 
   test.each(['before the return', 'in the background', 'after the return'])(
     'a choice repeated %s with a new token can move the session only in the visit that sent it',

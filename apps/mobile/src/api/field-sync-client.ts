@@ -308,9 +308,9 @@ export function createFieldSyncClient({
       const { visit, known } = answer.kind === 'ok' ? answer : asked;
       const isLate = visit === null || session.visit() !== visit || confirmations !== known;
       if (isReplaced() && (isLate || answer.kind !== 'ok')) {
-        // A list or a refusal: either can say that a membership ended.
-        const isAnswered = answer.kind === 'ok' || answer.kind === 'refused';
-        if (isAnswered && confirmations !== known) void checkAfterReplacedChoice(binding);
+        // A list and a `forbidden` can both say that a membership ended.
+        const isAboutAccess = answer.kind === 'ok' || (answer.kind === 'refused' && isForbidden(answer));
+        if (isAboutAccess && confirmations !== known) void checkAfterReplacedChoice(binding);
         return 'replaced';
       }
       if (answer.kind === 'ended') return 'failed';
