@@ -3,21 +3,25 @@
 import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 
+import type { RetryStale } from '@/components/dokumente/stale-record-guard';
 import { SiteContactFields } from '@/components/auftraege/shared/site-contact-fields';
 import { SiteRecipientChoice } from '@/components/auftraege/shared/site-recipient-choice';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-body';
+import { RegionLoadError } from '@/components/shared/region-load-error';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
 import type { ManagerAssigneeOption } from '@/lib/members/manager-assignees';
 import { updateOffer } from '@/lib/offers/actions';
 import { ownWrites } from '@/lib/realtime/own-writes';
@@ -36,6 +40,7 @@ import {
   OfferTitleField,
   offerTitleError,
 } from './offer-customer-fields';
+import { useKeptOfferGuard } from './kept-offer';
 import { OfferSkontoTierFields } from './offer-skonto-tier-fields';
 import { TextBlockPicker } from './textbausteine/text-block-picker';
 
@@ -51,9 +56,10 @@ const HEADER_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   offer_not_found: 'Das Angebot gibt es nicht mehr.',
   recipient_not_found: 'Den Rechnungsempfänger gibt es nicht mehr. Wähle einen anderen.',
   recipient_archived: 'Der Rechnungsempfänger ist archiviert. Wähle einen anderen.',
-  owner_not_found: 'Diese Person kann aktuell nicht als zuständig ausgewählt werden. Wähle eine andere.',
+  owner_not_found: ASSIGNEE_UNAVAILABLE,
 };
 const SAVE_FAILED = OFFER_FAILURE_MESSAGES.save_failed ?? '';
+const OWNERS_FAILED = 'Die Personen des Büros konnten nicht geladen werden.';
 
 type HeaderForm = {
   title: string;
@@ -111,23 +117,65 @@ function headerInput(offer: OfferDetail, expectedVersion: number, attemptKey: st
   };
 }
 
-/** „Bearbeiten“ on the page of an offer in „Entwurf“. */
-export function EditOfferHeaderButton({
+/**
+ * „Bearbeiten“ of a draft with the office's members its picker offers. A refresh that fails to read them
+ * keeps the open dialog and what was typed in it.
+ */
+export function OfferHeaderEdit({
   offer,
   owners,
 }: {
   offer: OfferDetail;
+  /** Null when this render could not read them. */
+  owners: readonly ManagerAssigneeOption[] | null;
+}) {
+  const { shown, stale } = useGroupRead(owners, offer.id);
+  // The offer stays on screen; only its editing waits for the office's members.
+  if (!shown) {
+    return <RegionLoadError title="Bearbeiten ist gerade nicht möglich">{OWNERS_FAILED}</RegionLoadError>;
+  }
+  return (
+    <StaleRegion {...stale} notice={OWNERS_FAILED}>
+      <EditOfferHeaderButton
+        offer={offer}
+        owners={shown}
+        retryOwners={stale.stale ? stale.onRetry : undefined}
+      />
+    </StaleRegion>
+  );
+}
+
+/** „Bearbeiten“ on the page of an offer in „Entwurf“. */
+function EditOfferHeaderButton({
+  offer,
+  owners,
+  retryOwners,
+}: {
+  offer: OfferDetail;
   owners: readonly ManagerAssigneeOption[];
+  retryOwners: RetryStale;
 }) {
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)} disabled={!hydrated}>
+      <Button
+        variant="outline"
+        data-focus-key="offer-edit"
+        onClick={() => setOpen(true)}
+        disabled={!hydrated}
+      >
         <Pencil className="size-4" />
         Bearbeiten
       </Button>
-      {open && <OfferHeaderDialog offer={offer} owners={owners} onClose={() => setOpen(false)} />}
+      {open && (
+        <OfferHeaderDialog
+          offer={offer}
+          owners={owners}
+          retryOwners={retryOwners}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
@@ -187,13 +235,17 @@ function useOfferHeader(offer: OfferDetail, onClose: () => void) {
 function OfferHeaderDialog({
   offer,
   owners,
+  retryOwners,
   onClose,
 }: {
   offer: OfferDetail;
   owners: readonly ManagerAssigneeOption[];
+  /** Set while the last read of the office's members failed. */
+  retryOwners: RetryStale;
   onClose: () => void;
 }) {
   const { form, setForm, shown, pending, submit, error } = useOfferHeader(offer, onClose);
+  const guard = useKeptOfferGuard(submit, retryOwners);
   return (
     <DialogLayout
       open
@@ -206,7 +258,8 @@ function OfferHeaderDialog({
         kind: 'form',
         form: {
           kind: 'ready',
-          onSubmit: submit,
+          onSubmit: guard.onWrite,
+          feedback: guard.feedback,
           submit: { label: 'Speichern', pending },
           error,
           sections: [
@@ -326,40 +379,44 @@ function OfferTextFields({
 }: Pick<HeaderFieldsProps, 'form' | 'setForm' | 'pending'>) {
   return (
     <>
-      <Field density="form" label="Einleitung" htmlFor="offer-opening-text">
-        <Textarea
-          value={form.openingText}
-          onChange={(event) => setForm({ ...form, openingText: event.target.value })}
-          maxLength={4000}
-          rows={3}
+      <div className="min-w-0 space-y-2">
+        <Field density="form" label="Einleitung" htmlFor="offer-opening-text">
+          <Textarea
+            value={form.openingText}
+            onChange={(event) => setForm({ ...form, openingText: event.target.value })}
+            maxLength={4000}
+            rows={3}
+            disabled={pending}
+          />
+        </Field>
+        <TextBlockPicker
+          kind="einleitung"
+          id="offer-opening-text-block"
+          label="Textbaustein in die Einleitung einfügen"
+          current={form.openingText}
+          onInsert={(openingText) => setForm({ ...form, openingText })}
           disabled={pending}
         />
-      </Field>
-      <TextBlockPicker
-        kind="einleitung"
-        id="offer-opening-text-block"
-        label="Textbaustein in die Einleitung einfügen"
-        current={form.openingText}
-        onInsert={(openingText) => setForm({ ...form, openingText })}
-        disabled={pending}
-      />
-      <Field density="form" label="Schluss" htmlFor="offer-closing-text">
-        <Textarea
-          value={form.closingText}
-          onChange={(event) => setForm({ ...form, closingText: event.target.value })}
-          maxLength={4000}
-          rows={3}
+      </div>
+      <div className="min-w-0 space-y-2">
+        <Field density="form" label="Schluss" htmlFor="offer-closing-text">
+          <Textarea
+            value={form.closingText}
+            onChange={(event) => setForm({ ...form, closingText: event.target.value })}
+            maxLength={4000}
+            rows={3}
+            disabled={pending}
+          />
+        </Field>
+        <TextBlockPicker
+          kind="schluss"
+          id="offer-closing-text-block"
+          label="Textbaustein in den Schluss einfügen"
+          current={form.closingText}
+          onInsert={(closingText) => setForm({ ...form, closingText })}
           disabled={pending}
         />
-      </Field>
-      <TextBlockPicker
-        kind="schluss"
-        id="offer-closing-text-block"
-        label="Textbaustein in den Schluss einfügen"
-        current={form.closingText}
-        onInsert={(closingText) => setForm({ ...form, closingText })}
-        disabled={pending}
-      />
+      </div>
     </>
   );
 }

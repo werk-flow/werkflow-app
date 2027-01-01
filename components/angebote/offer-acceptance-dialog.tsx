@@ -1,6 +1,5 @@
 'use client';
 
-import { CheckCircle2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { UPLOAD_ORGANIZATION_CHANGED } from '@/components/dokumente/document-upload-rows';
@@ -14,7 +13,7 @@ import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { useHydrated } from '@/hooks/use-hydrated';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -37,6 +36,7 @@ import {
   type OfferDetail,
   type OfferRevision,
 } from '@/lib/offers/types';
+import type { OfferExtraBlock } from '@/lib/orders/types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatGermanDate, toLocalDateString } from '@/lib/utils';
@@ -46,7 +46,13 @@ import {
   type AcceptanceSkontoChoice,
   AcceptanceSkontoTier,
 } from './offer-acceptance-choices';
-import { DECISION_FAILED, DECISION_FAILURE_MESSAGES, OfferDraftClosingNote } from './offer-decision-reason';
+import { useKeptOfferGuard } from './kept-offer';
+import {
+  DECISION_FAILED,
+  DECISION_FAILURE_MESSAGES,
+  OfferDraftClosingNote,
+  ORDER_EXTRA_CHANGED,
+} from './offer-decision-reason';
 
 const FIELD = {
   name: 'offer-accept-name',
@@ -75,42 +81,6 @@ const ACCEPT_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
 export type AcceptanceRevision = SentRevision & { organizationId: string };
 
 type AcceptableOffer = Pick<OfferDetail, 'id' | 'offerNumber' | 'version' | 'status'>;
-
-/**
- * „Annahme erfassen“ of the newest sent revision: who accepted it, on which
- * day and how, with the chosen Bedarfs- and Alternativpositionen and, when the
- * revision offers „Skonto für Anzahlung“, the tier the customer ticked. The
- * office states what it observed; WerkFlow checks no signature. Once the page
- * shows the decision (`sent` null) the trigger goes, but an open dialog stays
- * on the revision it opened with until its Annahme has settled and its banner
- * shows.
- */
-export function AcceptOfferButton({
-  offer,
-  revision,
-  sent,
-}: {
-  offer: AcceptableOffer;
-  revision: Pick<OfferRevision, 'revision' | 'sentOn' | 'validUntil'>;
-  /** The revision's content and tiers while the customer's decision is open; null once it is decided. */
-  sent: AcceptanceRevision | null;
-}) {
-  const hydrated = useHydrated();
-  const [opened, setOpened] = useState<AcceptanceRevision | null>(null);
-  return (
-    <>
-      {sent && (
-        <Button type="button" disabled={!hydrated} onClick={() => setOpened(sent)}>
-          <CheckCircle2 className="size-4" />
-          Annahme erfassen
-        </Button>
-      )}
-      {opened && (
-        <AcceptOfferDialog offer={offer} revision={revision} sent={opened} onClose={() => setOpened(null)} />
-      )}
-    </>
-  );
-}
 
 type Revision = Pick<OfferRevision, 'revision' | 'sentOn' | 'validUntil'>;
 /** With the tier the customer ticked, or none; one is required when the revision offers tiers. */
@@ -241,21 +211,33 @@ function useAcceptOffer(
   return { form, update, errors: attempted ? errors : {}, error, isPending, submit };
 }
 
-function AcceptOfferDialog({
+/**
+ * „Annahme erfassen“ of the newest sent revision: who accepted it, on which
+ * day and how, with the chosen Bedarfs- and Alternativpositionen and, when the
+ * revision offers „Skonto für Anzahlung“, the tier the customer ticked. The
+ * office states what it observed; WerkFlow checks no signature. `sent` is the
+ * revision the dialog opened with, also once the page shows the decision.
+ */
+export function AcceptOfferDialog({
   offer,
   revision,
   sent,
+  extraBlock,
   onClose,
 }: {
   offer: AcceptableOffer;
   revision: Revision;
   sent: AcceptanceRevision;
+  /** Why its Nachtrag keeps the offer from being accepted, also once the dialog is open. */
+  extraBlock: OfferExtraBlock;
   onClose: () => void;
 }) {
   // The revision, its content and tiers and the version the office opened the dialog on: a page refresh
   // while it is open never moves the choices to another revision; a changed offer refuses the Annahme.
   const [opened] = useState(() => ({ revision, ...sent, expectedVersion: offer.version }));
   const { form, update, errors, error, isPending, submit } = useAcceptOffer(offer, opened, onClose);
+  const extra = useGroupRead(extraBlock === 'unknown' ? null : true).stale;
+  const guard = useKeptOfferGuard(submit, extra.stale ? extra.onRetry : undefined);
   const options = offerOptions(opened.content);
   const totals = acceptedScopeTotals(opened.content, form.chosen);
   const fields = (
@@ -304,8 +286,13 @@ function AcceptOfferDialog({
         kind: 'form',
         form: {
           kind: 'ready',
-          onSubmit: submit,
-          submit: { label: 'Annahme erfassen', pending: isPending },
+          onSubmit: guard.onWrite,
+          feedback: guard.feedback,
+          submit: {
+            label: 'Annahme erfassen',
+            pending: isPending,
+            ...(extraBlock === 'outdated' && { blockedReason: ORDER_EXTRA_CHANGED }),
+          },
           error,
           sections: [{ fields }],
         },

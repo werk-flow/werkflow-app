@@ -105,7 +105,7 @@ A reader cached across requests throws `CachedReadError` on a failed read; the c
 
 ### Supply chain
 
-Releases, full runs and dependency changes audit dependencies. Nightly and look-ahead update `CI alert: dependency advisories`. Unreviewed findings, registry silence and invalid exceptions fail. Only releases may [carry](../decisions/0012-pull-requests-ci-and-releases.md#amendment-2026-12-28-release-fixes-when-production-already-has-the-advisory) production's exact package version and advisory without new runtime use. Pin outside actions by SHA and release.
+Releases, full runs and dependency changes audit dependencies. Nightly and look-ahead update `CI alert: dependency advisories`. Unreviewed findings, registry silence and invalid exceptions fail. Only releases and full runs of `main` may [carry](../decisions/0012-pull-requests-ci-and-releases.md#amendment-2027-01-01-a-full-run-of-main-passes-an-advisory-production-already-has) production's exact package version and advisory without new runtime use. Pin outside actions by SHA and release.
 
 `bunfig.toml` gates release age, `dependency-reasons.json` new dependencies.
 
@@ -131,7 +131,7 @@ Releases, full runs and dependency changes audit dependencies. Nightly and look-
 
 1. `Check` is green.
 2. For a migration, a policy or a privileged function: `bun run test:verify --group sql:security`, plus the table's or function's SQL group. Then `bun run migrations:check` and `bun run types:check -- --local`.
-3. For a dependency change: `bun run security:dependencies`. A network failure proves nothing.
+3. For a dependency change: `bun run security:dependencies`.
 4. `staging.yml` checks staging's grants, publication and deletion triggers per merge. Failure opens `CI alert: staging`. Before releases, the [cloud canary](testing.md#commands) adds mail authorization and Realtime delivery to foreign or removed receivers.
 5. Record which permission check guards each new operation and why it fits, and every residual exposure with the owner's acceptance, in the slice record or the commit body.
 

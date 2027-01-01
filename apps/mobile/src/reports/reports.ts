@@ -29,8 +29,8 @@ export type OpenReport = {
   unsaved?: boolean;
   /** In memory only. An editor opened before a store replacement cannot repopulate it. */
   generation?: number;
-  /** The sign-in that opened it. A lost membership voids it (session/losses.ts). */
-  signIn?: number | undefined;
+  /** The session's generation that opened it. A lost membership voids it (session/losses.ts). */
+  openedIn?: number | undefined;
 };
 /** The job a report is started for, and since when the person's clock runs on it, if it does. */
 type ReportStart = {
@@ -66,6 +66,7 @@ export type PhotosTaken = {
   left: readonly TakenPhoto[];
 };
 
+const fileNameOf = (uri: string): string => uri.slice(uri.lastIndexOf('/') + 1);
 const arrivedSchema = z
   .object({ artifactId: z.string(), jobId: z.string(), title: z.string() })
   .transform(({ artifactId, jobId, title }) => ({ reportId: artifactId, jobId, title }));
@@ -130,7 +131,8 @@ export function createReports({
   }
   // The rows are stopped, and what only the open app holds goes. A queued write asks `editable` in its turn.
   const isLost = watchLosses(session, (loss, isIn) => {
-    void store.revoke(loss).catch(() => set({ failed: true }));
+    const stopped = 'memberships' in loss ? store.revokeUnlisted(loss) : store.revoke(loss);
+    void stopped.catch(() => set({ failed: true }));
     for (const [id, { owner }] of failedEdits) if (isIn(owner)) failedEdits.delete(id);
     const sources: string[] = [];
     for (const [id, { owner, left }] of imports)
@@ -179,7 +181,8 @@ export function createReports({
       failedEdits.delete(id);
       for (const [key, batch] of imports) if (batch.reportId === id) imports.delete(key);
     }
-    if (expired.length) await photos.tidy();
+    // Also with nothing expired: at a start, the picker may have left a file of an earlier run.
+    await photos.tidy();
     return expired.length > 0 || decisions;
   }
 
@@ -265,8 +268,8 @@ export function createReports({
   const editable = (report: OpenReport) =>
     (report.generation ?? 0) === generation &&
     !deleted.has(report.reportId) &&
-    !isLost(report.owner, report.signIn);
-  const opened = () => ({ generation, signIn: session.binding()?.signIn });
+    !isLost(report.owner, report.openedIn);
+  const opened = () => ({ generation, openedIn: session.binding()?.generation });
   store.onDiscard(() => {
     generation++;
     unwritten.clear();
@@ -379,8 +382,9 @@ export function createReports({
   };
   const imports = new Map<string, PhotoImport>();
   photos.protectImports((source) => {
+    // By name, which the picker makes unique: a listed folder can spell the same path differently.
     for (const batch of imports.values())
-      if (batch.left.some((photo) => photo.source === source)) return true;
+      if (batch.left.some((photo) => fileNameOf(photo.source) === fileNameOf(source))) return true;
     return false;
   });
   const importKey = (owner: Owner, id: string) => `${keyOf(owner)} ${id}`;
@@ -540,10 +544,13 @@ export function createReports({
       }
       return discarded;
     },
-    canRecover: ({ owner, reportId }: OpenReport) =>
-      keyOf(ownerNow()) === keyOf(owner)
-        ? store.canRecover(owner, reportId).catch(() => false)
-        : Promise.resolve(false),
+    picker: { clear: store.clearPicker, empty: photos.emptyPicker, recover: photos.recoverPicker },
+    /** Whether the report may take its picture back. Asked for the folder, a store that does not answer throws. */
+    async canRecover({ owner, reportId }: OpenReport, fromFolder = false): Promise<boolean> {
+      if (keyOf(ownerNow()) !== keyOf(owner)) return false;
+      const answer = store.canRecover(owner, reportId, fromFolder);
+      return fromFolder ? answer : answer.catch(() => false);
+    },
     /** On leaving and before reopening, wait for the last letters and require a current read. */
     async left(): Promise<boolean> {
       const current = session.binding();

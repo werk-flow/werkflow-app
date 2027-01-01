@@ -54,6 +54,12 @@ describe('a customer page hears the changes its roles show', () => {
     expect(isCustomerDetailEvent(request('other-request'), page, related)).toBe(false);
   });
 
+  test('a member who loses access refreshes it, because they can no longer own a follow-up', () => {
+    expect(
+      isCustomerDetailEvent(update('personnel_access_lifecycles', { id: 'lifecycle' }), page, related),
+    ).toBe(true);
+  });
+
   test('an unrelated customer or Einsatzort leaves it alone', () => {
     expect(isCustomerDetailEvent(update('clients', { id: 'other' }), page, related)).toBe(false);
     expect(

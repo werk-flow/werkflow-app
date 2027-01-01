@@ -32,29 +32,17 @@ async function openLink(page: Page, kind: 'job' | 'project'): Promise<void> {
 const refreshes = (page: Page) =>
   page.evaluate(() => window.uiContractServices.navigation.filter((step) => step === 'refresh').length);
 
-async function emit(page: Page, table: 'jobs' | 'projects', row: Record<string, unknown>): Promise<void> {
+async function emit(
+  page: Page,
+  table: 'jobs' | 'projects' | 'work_artifacts',
+  row: Record<string, unknown>,
+): Promise<void> {
   await page.evaluate(([changed, values]) => window.calendarContract.emit(changed, values), [
     table,
     row,
   ] as const);
   await page.clock.runFor(1_100);
 }
-
-test('a renumbered job reads the offer page again, another job or project does not', async ({ page }) => {
-  await openLink(page, 'job');
-  const link = page.getByRole('link', { name: 'AUF-2026-041 „Heizung Ahornweg 7“' });
-  await expect(link).toHaveAttribute('href', '/auftraege/AUF-2026-041');
-
-  await emit(page, 'jobs', { id: '96000000-0000-4000-8000-000000000009', job_number: 'AUF-2026-099' });
-  await emit(page, 'projects', {
-    id: '96000000-0000-4000-8000-000000000002',
-    project_number: 'PRJ-2026-099',
-  });
-  expect(await refreshes(page)).toBe(1);
-
-  await emit(page, 'jobs', { id: '96000000-0000-4000-8000-000000000001', job_number: 'AUF-2026-042' });
-  expect(await refreshes(page)).toBe(2);
-});
 
 test('a renumbered project reads the offer page again, a job of the same id does not', async ({ page }) => {
   await openLink(page, 'project');
@@ -76,3 +64,21 @@ test('a renumbered project reads the offer page again, a job of the same id does
   });
   expect(await refreshes(page)).toBe(2);
 });
+
+for (const [kind, column, id] of [
+  ['job', 'job_id', '96000000-0000-4000-8000-000000000001'],
+  ['project', 'project_id', '96000000-0000-4000-8000-000000000002'],
+] as const) {
+  test(`a Nachtragsangebot on a ${kind} reads its page again when a Nachweis of that ${kind} changes`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.uiContractOfferPricesExtra = true;
+    });
+    await openLink(page, kind);
+    await emit(page, 'work_artifacts', { id: 'other', [column]: '96000000-0000-4000-8000-000000000009' });
+    expect(await refreshes(page)).toBe(1);
+    await emit(page, 'work_artifacts', { id: 'own', [column]: id });
+    expect(await refreshes(page)).toBe(2);
+  });
+}

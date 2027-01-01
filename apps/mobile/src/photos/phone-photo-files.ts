@@ -1,7 +1,9 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
 import { cleanJpeg } from '@/photos/clean-jpeg';
 import { Directory, File, FileMode, Paths, UploadType } from 'expo-file-system';
 import { TYPE_BYTES } from '@/photos/image-type';
+import { pickerActivity } from '@/photos/picker-activity';
 import { readDirectoryAsync } from 'expo-file-system/legacy';
 import type { PhotoFiles } from '@/photos/photos';
 import { protect } from '../../modules/file-protection';
@@ -59,6 +61,28 @@ export const phonePhotoFiles: PhotoFiles = {
     const cache = new Directory(Paths.cache, 'ImageManipulator');
     if (!cache.exists) return;
     for (const entry of cache.list()) if (entry instanceof File && entry.uri.endsWith('.jpg')) entry.delete();
+  },
+  // expo-image-picker names this folder on both platforms, and only this app's reports open it.
+  pickerFiles: async (underLock = false) => {
+    const cache = new Directory(Paths.cache, 'ImagePicker');
+    if (underLock) {
+      // Only a successful listing proves the folder empty. Directory.list can hide a read failure.
+      if (!cache.exists && !(await readDirectoryAsync(Paths.cache.uri)).includes('ImagePicker')) return [];
+      return (await readDirectoryAsync(cache.uri)).map((name) => new File(cache, name).uri);
+    }
+    if (pickerActivity.open || !cache.exists) return [];
+    return cache.list().map((entry) => new File(cache, entry.name).uri);
+  },
+  pickerJpeg: async (uri) => {
+    const file = new File(uri);
+    const size = file.size;
+    if (size > DOCUMENT_MAX_FILE_SIZE_BYTES) throw new Error('Camera output too large.');
+    const bytes = await file.bytes();
+    if (bytes.length !== size) throw new Error('Camera output changed.');
+    if (!size) return false;
+    // Walk the original through its main scan. The renderer can decode a truncated JPEG.
+    if (!cleanJpeg(bytes)) throw new Error('Incomplete camera output.');
+    return true;
   },
   keep: async (uri, name) => {
     const bytes = await render(uri);

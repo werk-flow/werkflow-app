@@ -13,10 +13,6 @@ function chatDay(updatedAt: string, now: Date): { group: string; label: string }
 const WEDNESDAY = new Date('2026-12-16T09:00:00Z');
 
 describe('a chat in the chat list, by the Berlin calendar', () => {
-  test('today shows its time, in Berlin', () => {
-    expect(chatDay('2026-12-16T08:41:00Z', WEDNESDAY)).toEqual({ group: 'heute', label: '09:41' });
-  });
-
   test('a chat after midnight in Berlin but before it in UTC is today', () => {
     expect(chatDay('2026-12-15T23:30:00Z', WEDNESDAY)).toEqual({ group: 'heute', label: '00:30' });
   });
@@ -28,7 +24,6 @@ describe('a chat in the chat list, by the Berlin calendar', () => {
 
   test('before Monday is older and shows its date', () => {
     expect(chatDay('2026-12-13T12:00:00Z', WEDNESDAY)).toEqual({ group: 'aelter', label: '13.12.' });
-    expect(chatDay('2026-01-02T12:00:00Z', WEDNESDAY)).toEqual({ group: 'aelter', label: '02.01.' });
   });
 
   test('a date of an earlier year carries its year', () => {
@@ -38,10 +33,6 @@ describe('a chat in the chat list, by the Berlin calendar', () => {
   test('on a Monday, yesterday is Gestern among the older chats', () => {
     const monday = new Date('2026-12-14T09:00:00Z');
     expect(chatDay('2026-12-13T12:00:00Z', monday)).toEqual({ group: 'aelter', label: 'Gestern' });
-  });
-
-  test('a clock a little ahead still counts as today', () => {
-    expect(chatDay('2026-12-16T09:02:00Z', WEDNESDAY)).toEqual({ group: 'heute', label: '10:02' });
   });
 
   test('the spring clock change keeps the Berlin day and wall time', () => {

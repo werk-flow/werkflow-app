@@ -38,6 +38,10 @@ const PHONES_OWN = [
   'Buchung löschen?',
   'Was du danach auf diese Entnahme gebucht hast,',
   ': Eine Materialbuchung wurde nicht übertragen.',
+  'Übertragung gestoppt',
+  'Du hattest vorübergehend keinen Zugriff.',
+  'von diesem Gerät gelöscht. Prüfe die Mengen,',
+  ': Die Übertragung einer Materialbuchung wurde gestoppt.',
 ];
 /** What the web writes around a value, with the list's length from its own constant. */
 const WRITTEN_APART: Record<string, string> = {

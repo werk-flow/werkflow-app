@@ -1,19 +1,31 @@
 import { useEffect, useState } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 
 import { CreateOfferDialog } from '@/components/angebote/create-offer-dialog';
-import { AcceptOfferButton } from '@/components/angebote/offer-acceptance-dialog';
-import { ConvertOfferButton } from '@/components/angebote/offer-conversion-dialog';
-import { OfferReasonButton } from '@/components/angebote/offer-decision-reason';
 import { OfferContentEditor } from '@/components/angebote/editor/offer-content-editor';
-import { EditOfferHeaderButton } from '@/components/angebote/offer-header-dialog';
-import { StartOfferRevisionButton } from '@/components/angebote/offer-revision-start';
-import { OfferSendActions } from '@/components/angebote/offer-sending';
+import { KeptOffer, KeptOfferRecord } from '@/components/angebote/kept-offer';
+import { OfferDraftFrame } from '@/components/angebote/offer-draft-frame';
+import { OfferHeaderEdit } from '@/components/angebote/offer-header-dialog';
+import { OfferKi, OfferKiButton } from '@/components/angebote/offer-ki';
+import { OfferRevisionDelivery } from '@/components/angebote/offer-revision-delivery';
+import {
+  OfferAcceptanceStep,
+  OfferConversionStep,
+  OfferDraftAcceptance,
+  OfferPreviewButton,
+  OfferToolsMenu,
+} from '@/components/angebote/offer-step-controls';
+import { OfferSteps } from '@/components/angebote/offer-steps';
+import { OfferUnsavedProvider } from '@/components/angebote/offer-unsaved';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { UserProfileProvider, useUserProfile } from '@/components/user/user-profile-context';
+import { useUserProfile } from '@/components/user/user-profile-context';
+import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import type { RevisionContent } from '@/lib/offers/accepted-scope';
 import type { SkontoTier } from '@/lib/offers/skonto-tiers';
-import type { OfferCostedSection, OfferWithCosts } from '@/lib/offers/types';
+import type { OfferCostedSection, OfferRevision, OfferWithCosts } from '@/lib/offers/types';
+import type { OfferExtraBlock } from '@/lib/orders/types';
 
 // „Angebot anlegen“: a press without title or customer marks both fields,
 // focuses the first and sends nothing. „Angebotskopf bearbeiten“ of a draft
@@ -24,6 +36,7 @@ import type { OfferCostedSection, OfferWithCosts } from '@/lib/offers/types';
 // With `uiContractOfferSent` set before the bundle loads, the offer is sent
 // as revision 1, „Bearbeiten“ starts revision 2 instead, and „Annahme
 // erfassen“ records its Annahme with a Bedarfsposition to choose; with
+// `uiContractOfferRevised` set too, revision 2 is a draft; with
 // `uiContractOfferSkontoTiers` set too, revision 1 offers two „Skonto für
 // Anzahlung“ tiers, of which the Annahme records one. With
 // `uiContractOfferAccepted` set, the offer is accepted and „In Arbeit
@@ -33,6 +46,12 @@ import type { OfferCostedSection, OfferWithCosts } from '@/lib/offers/types';
 // customer became the default wrote it.
 // `uiContractOfferMovedOnRender` renders the page after a send, a started
 // revision or an Annahme: no action of the earlier state is offered any more.
+// With `uiContractOfferKi` set, the organization has „Mit KI erstellen“.
+// With `uiContractOfferDraftPage` set, the draft stands in its page's own frame.
+// `uiContractOfferFailedRender` renders the page after a refresh that failed,
+// `uiContractOfferOwnersFailedRender` after one that failed only for the office's members.
+// `uiContractOfferExtraBlock` says why its Nachtrag keeps the offer from being sent or accepted;
+// `uiContractOfferExtraRender` renders the page with another answer.
 declare global {
   interface Window {
     uiContractOfferUserId?: string;
@@ -46,6 +65,12 @@ declare global {
     uiContractOfferAccepted?: boolean;
     uiContractOfferLegacyRecipient?: boolean;
     uiContractOfferConvertedRender: ((version: number) => void) | null;
+    uiContractOfferKi?: boolean;
+    uiContractOfferDraftPage?: boolean;
+    uiContractOfferFailedRender: ((failed: boolean) => void) | null;
+    uiContractOfferOwnersFailedRender: ((failed: boolean) => void) | null;
+    uiContractOfferExtraBlock?: OfferExtraBlock;
+    uiContractOfferExtraRender: ((block: OfferExtraBlock) => void) | null;
     uiContractOfferServerRender: ((version: number) => void) | null;
     uiContractOfferContentRender: ((contentVersion: number, sections: OfferCostedSection[]) => void) | null;
   }
@@ -146,6 +171,67 @@ const SENT_TIERS: SkontoTier[] = [
   { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 },
 ];
 
+const REVISION: OfferRevision = {
+  revision: 1,
+  sentOn: '2026-01-02',
+  channel: 'email',
+  validUntil: '2099-12-31',
+  grossCents: 581910,
+  recipientName: 'WEG Lindenstraße 5',
+  documentId: '96000000-0000-4000-8000-000000000001',
+  sentBy: 'Erika Musterfrau',
+};
+
+const OWNERS = [{ userId: '93000000-0000-4000-8000-000000000001', name: 'Erika Musterfrau' }];
+
+type PageState = 'entwurf' | 'revidiert' | 'gesendet' | 'angenommen';
+
+/** What the page shows of the offer's state; a change takes the controls of the earlier one away. */
+function OfferControls({
+  state,
+  skontoTiers,
+  header,
+  ownersFailed,
+}: {
+  state: PageState | 'fertig';
+  skontoTiers: SkontoTier[];
+  header: OfferWithCosts;
+  ownersFailed: boolean;
+}) {
+  const sent = { content: SENT_CONTENT, skontoTiers, organizationId: 'contract-organization' };
+  if (state === 'fertig') return null;
+  if (state === 'angenommen') {
+    return (
+      <>
+        <OfferToolsMenu reasons={['annahme']} />
+        <OfferConversionStep />
+      </>
+    );
+  }
+  if (state === 'gesendet') {
+    return (
+      <>
+        <OfferToolsMenu revisable reasons={['abgelehnt', 'zurueckgezogen']} />
+        <OfferAcceptanceStep sent={sent} detail="Revision 1 · gültig bis 31.12.2099" />
+      </>
+    );
+  }
+  if (state === 'revidiert') {
+    return (
+      <>
+        <OfferDraftAcceptance sent={sent} />
+        <OfferToolsMenu reasons={['abgelehnt', 'zurueckgezogen']} />
+      </>
+    );
+  }
+  return (
+    <>
+      <OfferHeaderEdit offer={header} owners={ownersFailed ? null : OWNERS} />
+      <OfferPreviewButton />
+    </>
+  );
+}
+
 export function OffersContractFixture(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState(1);
@@ -153,9 +239,12 @@ export function OffersContractFixture(): React.JSX.Element {
     contentVersion: window.uiContractContentStore?.version ?? 1,
     sections: OFFER.sections,
   });
-  const [sent] = useState(() => window.uiContractOfferSent === true);
+  const [initial] = useState((): PageState => {
+    if (window.uiContractOfferAccepted) return 'angenommen';
+    if (!window.uiContractOfferSent) return 'entwurf';
+    return window.uiContractOfferRevised ? 'revidiert' : 'gesendet';
+  });
   const [skontoTiers] = useState(() => (window.uiContractOfferSkontoTiers === true ? SENT_TIERS : []));
-  const [accepted] = useState(() => window.uiContractOfferAccepted === true);
   const [headerOffer] = useState(() =>
     window.uiContractSavedRelations
       ? {
@@ -169,59 +258,57 @@ export function OffersContractFixture(): React.JSX.Element {
         ? LEGACY_RECIPIENT_OFFER
         : OFFER,
   );
-  const status = window.uiContractOfferRevised ? 'entwurf' : 'gesendet';
   const work = window.uiContractOfferWork
     ? { kind: window.uiContractOfferWork, id: 'contract-work', label: 'Heizung Hofweg' }
     : null;
-  const [converted, setConverted] = useState(false);
   const [movedOn, setMovedOn] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [ownersFailed, setOwnersFailed] = useState(false);
+  const [extraBlock, setExtraBlock] = useState(window.uiContractOfferExtraBlock ?? null);
+  // Only a send moves the draft on; from then on the page shows its revision.
+  const shown = movedOn && initial === 'entwurf' ? 'gesendet' : initial;
   useEffect(() => {
-    window.uiContractOfferMovedOnRender = (next) => {
+    const moveOn = (next: number) => {
       setVersion(next);
       setMovedOn(true);
     };
-    window.uiContractOfferConvertedRender = (next) => {
-      setVersion(next);
-      setConverted(true);
-    };
+    window.uiContractOfferMovedOnRender = moveOn;
+    window.uiContractOfferConvertedRender = moveOn;
     window.uiContractOfferServerRender = setVersion;
+    window.uiContractOfferFailedRender = setFailed;
+    window.uiContractOfferOwnersFailedRender = setOwnersFailed;
+    window.uiContractOfferExtraRender = setExtraBlock;
     window.uiContractOfferContentRender = (contentVersion, sections) =>
       setContent({ contentVersion, sections });
   }, []);
+  const editor = <OfferContentEditor offer={{ ...OFFER, version, ...content }} />;
+  const controls = (
+    <OfferControls
+      state={movedOn ? 'fertig' : initial}
+      skontoTiers={skontoTiers}
+      header={{ ...headerOffer, version }}
+      ownersFailed={ownersFailed}
+    />
+  );
+  const draft = window.uiContractOfferKi ? (
+    <OfferKi
+      organizationId="contract-organization"
+      userId="93000000-0000-4000-8000-000000000001"
+      role="buero"
+      offer={{ id: OFFER.id, contentVersion: content.contentVersion, empty: content.sections.length === 0 }}
+    >
+      <OfferKiButton />
+      {editor}
+    </OfferKi>
+  ) : (
+    editor
+  );
   return (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
         <Button onClick={() => setOpen(true)}>Neues Angebot</Button>
         {open && <CreateOfferDialog onClose={() => setOpen(false)} />}
-        {accepted && (
-          <>
-            <ConvertOfferButton offer={{ ...OFFER, version, work }} converted={converted} />
-            <OfferReasonButton offer={{ ...OFFER, version, status: 'angenommen' }} step="annahme" />
-          </>
-        )}
-        {sent ? (
-          <>
-            <StartOfferRevisionButton offer={{ ...OFFER, version }} sentRevision={1} startable={!movedOn} />
-            <OfferReasonButton offer={{ ...OFFER, status, version }} step="abgelehnt" />
-            <OfferReasonButton offer={{ ...OFFER, status, version }} step="zurueckgezogen" />
-            <AcceptOfferButton
-              offer={{ ...OFFER, status, version }}
-              revision={{ revision: 1, sentOn: '2026-01-02', validUntil: '2099-12-31' }}
-              sent={
-                movedOn
-                  ? null
-                  : { content: SENT_CONTENT, skontoTiers, organizationId: 'contract-organization' }
-              }
-            />
-          </>
-        ) : (
-          <EditOfferHeaderButton
-            offer={{ ...headerOffer, version }}
-            owners={[{ userId: '93000000-0000-4000-8000-000000000001', name: 'Erika Musterfrau' }]}
-          />
-        )}
-        <OfferSendActions offer={{ ...OFFER, version, ...content }} sendable={!sent && !movedOn} />
         <UserProfileProvider
           initialProfile={
             window.uiContractOfferNoProfile
@@ -237,7 +324,36 @@ export function OffersContractFixture(): React.JSX.Element {
           }
         >
           <ProfileReady />
-          <OfferContentEditor offer={{ ...OFFER, version, ...content }} />
+          <KeptOffer offerId={OFFER.id} failed={failed}>
+            {failed ? (
+              <p>Kein Angebot</p>
+            ) : (
+              <OfferUnsavedProvider>
+                <OfferSteps
+                  offer={{
+                    ...OFFER,
+                    ...content,
+                    version,
+                    work,
+                    status: shown === 'revidiert' ? 'entwurf' : shown,
+                  }}
+                  newest={shown === 'entwurf' ? undefined : REVISION}
+                  extraBlock={extraBlock}
+                >
+                  {window.uiContractOfferDraftPage ? (
+                    <OfferDraftFrame offer={OFFER} sentRevision={0} tools={controls}>
+                      {draft}
+                    </OfferDraftFrame>
+                  ) : (
+                    <KeptOfferRecord>
+                      {controls}
+                      {draft}
+                    </KeptOfferRecord>
+                  )}
+                </OfferSteps>
+              </OfferUnsavedProvider>
+            )}
+          </KeptOffer>
         </UserProfileProvider>
       </main>
     </BannerProvider>
@@ -251,4 +367,36 @@ function ProfileReady() {
     window.uiContractOfferProfileId = profile?.id ?? null;
   }, [profile]);
   return null;
+}
+
+/** Leave the populated server form on screen until the contract releases its script. */
+export function mountOfferEditorHydration(root: HTMLElement): void {
+  const editor = (contentVersion: number, sections: OfferCostedSection[]) => (
+    <BannerProvider>
+      <UserProfileProvider>
+        <ProfileReady />
+        <OfferSteps offer={OFFER} newest={REVISION} extraBlock={null}>
+          <OfferToolsMenu revisable reasons={['abgelehnt', 'zurueckgezogen']} />
+        </OfferSteps>
+        {[undefined, 2].map((replacedBy) => (
+          <OfferRevisionDelivery
+            key={replacedBy ?? 'newest'}
+            offerId={OFFER.id}
+            revision={REVISION.revision}
+            recipientName={REVISION.recipientName}
+            replacedBy={replacedBy}
+          />
+        ))}
+        <OfferContentEditor offer={{ ...OFFER, contentVersion, sections }} />
+      </UserProfileProvider>
+    </BannerProvider>
+  );
+  const page = editor(OFFER.contentVersion, [
+    { title: 'Montage', positions: [{ kind: 'text', name: 'Hinweis', description: 'Alt' }] },
+  ]);
+  root.innerHTML = renderToString(page);
+  window.uiContractHydrateEditor = () => {
+    const hydrated = hydrateRoot(root, page);
+    window.uiContractOfferContentRender = (version, sections) => hydrated.render(editor(version, sections));
+  };
 }

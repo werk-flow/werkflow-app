@@ -1,3 +1,4 @@
+import { OfferExtraNote } from '@/components/angebote/offer-extra-note';
 import { OfferWorkLink } from '@/components/angebote/offer-work-link';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
@@ -7,9 +8,11 @@ import type { OfferWork } from '@/lib/orders/types';
 // `uiContractOfferWorkKind` set to `project` before the bundle loads, a
 // project. It is live on the Realtime stub of calendar-service-boundaries.tsx:
 // the spec emits row changes and reads the route refreshes the stub records.
+// With `uiContractOfferPricesExtra` set, the page is a Nachtragsangebot's.
 declare global {
   interface Window {
     uiContractOfferWorkKind?: OfferWork['kind'];
+    uiContractOfferPricesExtra?: boolean;
   }
 }
 
@@ -34,7 +37,13 @@ export function OfferWorkLinkContractFixture(): React.JSX.Element {
     <OpenDialogProvider>
       <RealtimeProvider>
         <main>
-          <OfferWorkLink work={work} />
+          {window.uiContractOfferPricesExtra ? (
+            <OfferExtraNote
+              extra={{ extraId: 'extra', title: 'Heizkörper', current: true, orderOfferNumber: null, work }}
+            />
+          ) : (
+            <OfferWorkLink work={work} />
+          )}
         </main>
       </RealtimeProvider>
     </OpenDialogProvider>

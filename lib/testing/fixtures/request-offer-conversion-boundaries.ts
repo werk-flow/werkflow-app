@@ -108,6 +108,7 @@ assert.deepEqual(world.rpcCalls, []);
 // The function's refusals keep their codes; any other failure is create_failed.
 for (const refusal of [
   'already_converted',
+  'attempt_changed',
   'client_required',
   'request_changed',
   'title_required',

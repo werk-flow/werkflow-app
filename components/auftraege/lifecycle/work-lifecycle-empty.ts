@@ -16,3 +16,6 @@ export const NO_DEPENDENCIES = {
 
 /** The next step always keeps the lines these words need, so its schedule never moves the page. */
 export const SCHEDULE_PLACEHOLDER = 'Termin und eingeteiltes Team';
+
+export const PROJECT_READINESS =
+  'Projektweite Einsatzbereitschaft wird aus den einzelnen Aufträgen beurteilt.';

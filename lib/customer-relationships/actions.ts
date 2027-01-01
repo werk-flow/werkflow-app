@@ -3,10 +3,11 @@
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { requireManagerAndClient, type ClientManagerContext } from '@/lib/clients/manager-access';
 import { logReadFailure } from '@/lib/data/read-request-cache';
+import { getManagerAssigneeOptions } from '@/lib/members/manager-assignees';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { captureUsage } from '@/lib/usage-statistics/capture';
-import { loadFollowUpOwners, loadFollowUps } from './follow-up-reads';
+import { loadFollowUps } from './follow-up-reads';
 import { isStoredPreference, isStoredSettings, resolveCommunicationGuidance } from './resolution';
 import {
   communicationExceptionInputSchema,
@@ -35,6 +36,7 @@ import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
+const followUpRefusal = writeRefusalFor(new Set(['owner_not_found']));
 const exceptionRefusal = writeRefusalFor(new Set(['exception_not_required']));
 
 async function loadCommunicationConfiguration(
@@ -104,26 +106,21 @@ export async function getCustomerRelationshipBundle(
   const auth = await requireManagerAndClient(clientId);
   if (!auth.success) return auth;
   const [ownersResult, timelineResult, communicationResult] = await Promise.all([
-    loadFollowUpOwners(auth.context),
+    getManagerAssigneeOptions(auth.context.admin, auth.context.orgId),
     loadTimeline(auth.context, clientId, cursor),
     loadCommunicationConfiguration(auth.context, clientId),
   ]);
   if (!ownersResult.success) return ownersResult;
   if (!timelineResult.success) return timelineResult;
   if (!communicationResult.success) return communicationResult;
-  const followUpsResult = await loadFollowUps(
-    auth.context,
-    clientId,
-    ownersResult.owners,
-    ownersResult.managerUserIds,
-  );
+  const followUpsResult = await loadFollowUps(auth.context, clientId, ownersResult.options);
   if (!followUpsResult.success) return followUpsResult;
   return {
     success: true,
     data: {
       timeline: timelineResult.timeline,
       followUps: followUpsResult.followUps,
-      followUpOwners: ownersResult.owners,
+      followUpOwners: ownersResult.options,
       communicationSettings: communicationResult.settings,
       communicationPreferences: communicationResult.preferences,
     },
@@ -153,10 +150,7 @@ export async function createCustomerFollowUp(
     p_actor_id: auth.context.userId,
   });
   const { error } = await auth.context.admin.rpc('create_client_follow_up', args);
-  if (error) {
-    logError('Failed to create customer follow-up:', error);
-    return { success: false, error: 'create_failed' };
-  }
+  if (error) return followUpRefusal(error, 'create_failed', 'Failed to create customer follow-up:');
   captureUsage(auth.context.orgId, 'follow_up', 'started');
   return { success: true };
 }
@@ -188,10 +182,7 @@ export async function updateCustomerFollowUp(
     p_reason: validatedInput.reason ?? null,
   });
   const { error } = await auth.context.admin.rpc('update_client_follow_up', args);
-  if (error) {
-    logError('Failed to update customer follow-up:', error);
-    return { success: false, error: 'update_failed' };
-  }
+  if (error) return followUpRefusal(error, 'update_failed', 'Failed to update customer follow-up:');
   return { success: true };
 }
 

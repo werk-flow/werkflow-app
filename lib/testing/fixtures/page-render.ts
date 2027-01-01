@@ -103,14 +103,17 @@ export async function renderTree(
   return elements;
 }
 
-/** The element a page shows. A job page's code download stands beside it and draws nothing. */
-export async function shownElement(page: Render): Promise<ReactElement> {
+/**
+ * The element a page shows. A job page's code download stands beside it and draws nothing; `download`
+ * names the one of another page.
+ */
+export async function shownElement(page: Render, download?: ReactElement['type']): Promise<ReactElement> {
   const elements = await renderTree(page);
   // Imported here: a fixture replaces modules before the first component loads.
   const { JobDetailContentDownload } = await import(
     '@/components/auftraege/job-detail/job-detail-content-loader'
   );
-  const shown = elements.find((element) => element.type !== JobDetailContentDownload);
+  const shown = elements.find(({ type }) => type !== JobDetailContentDownload && type !== download);
   assert.ok(shown, 'the page rendered nothing');
   return shown;
 }
