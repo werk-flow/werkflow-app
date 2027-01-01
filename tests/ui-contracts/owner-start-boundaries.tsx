@@ -31,10 +31,22 @@ function callback(sourceId: string, requestNumber: string, callbackDueAt: string
 }
 
 /**
- * Admin's Aufgaben on Thursday, 19 November 2026: two corrections and a vacation request Admin
- * approves, a colleague's account deletion, a session approval and an open dispatch question.
+ * Admin's Aufgaben on Thursday, 19 November 2026: an overdue callback past the
+ * threshold and a blocker past its review date, both of a colleague, two corrections and a vacation
+ * request Admin approves, a colleague's account deletion, a session approval and an open dispatch question.
  */
 const TASKS: AttentionTask[] = [
+  callback('00000000-0000-4000-8000-000000000101', 'AN-2026-101', '2026-11-12T09:00:00.000Z'),
+  {
+    sourceType: 'work_blocker_review',
+    sourceId: '00000000-0000-4000-8000-000000000401',
+    targetLabel: 'A-2026-401 · Bad sanieren',
+    targetHref: '/auftraege/A-2026-401',
+    blockerKind: 'blocker',
+    nextReviewDate: '2026-11-17',
+    responsibleName: 'Erika Musterfrau',
+    stateVersion: 'review:1:2026-11-17',
+  },
   {
     sourceType: 'time_correction_approval',
     sourceId: '00000000-0000-4000-8000-000000000301',
@@ -94,8 +106,10 @@ const NO_EXCEPTIONS: AttentionTask[] = [
 
 const replace = () => Promise.resolve();
 
-/** A read in the state the live view reports: current, or stale with its last data. */
-function read<T>(state: 'current' | 'stale', data: T): OfficeStartRead<T> {
+/** A read in the state the live view reports: current, stale with its last data, still loading, or failed without data. */
+function read<T>(state: 'current' | 'stale' | 'loading' | 'failed', data: T): OfficeStartRead<T> {
+  if (state === 'loading') return { data: undefined, isLoading: true, isStale: false, replace };
+  if (state === 'failed') return { data: undefined, isLoading: false, isStale: true, replace };
   return { data, isLoading: false, isStale: state === 'stale', replace };
 }
 
@@ -104,6 +118,8 @@ const attention = (tasks: AttentionTask[]) => ({ tasks, businessDate: BUSINESS_D
 const CASES = [
   ['filled', read('current', attention(TASKS))],
   ['empty', read('current', attention(NO_EXCEPTIONS))],
+  ['attention-failed', read('failed', attention([]))],
+  ['attention-loading', read('loading', attention([]))],
   ['attention-stale-empty', read('stale', attention([]))],
 ] as const;
 

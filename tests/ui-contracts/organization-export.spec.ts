@@ -171,6 +171,25 @@ test('each part shows its state and offers only the step that state allows', asy
   await answerHeldWrite(page, null);
 });
 
+test('a stale read keeps the history visible and blocks both downloads and new exports until retry', async ({
+  page,
+}) => {
+  const ready = [{ ...EXPORT, parts: [{ ...PARTS.data, ...READY }] }];
+  await renderRead(page, ready);
+  await renderRead(page, null);
+  const held = page.getByRole('main').locator('[inert]');
+  for (const name of ['Herunterladen', 'Export starten'])
+    await expect(held.getByRole('button', { name, includeHidden: true })).toHaveCount(1);
+  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await renderRead(page, ready);
+  await expect(retry).toHaveCount(0);
+  await page.getByRole('button', { name: 'Herunterladen' }).click();
+  await expect(page.getByRole('alert')).toHaveText(
+    'Der Download konnte nicht vorbereitet werden. Versuche es erneut.',
+  );
+});
+
 test('a failed refresh keeps the running export and holds the page until a read works again', async ({
   page,
 }) => {

@@ -29,6 +29,7 @@ const openPage = (page: Page) =>
 type Change = Parameters<NonNullable<Window['uiContractPersonnelSettings']>>[0];
 const show = (page: Page, change: Change) =>
   page.evaluate((next) => window.uiContractPersonnelSettings?.(next), change);
+const STALE = 'Diese Angaben konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
 const inputs = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
 const rule = (page: Page, responsibility = 'time_approval') =>
   page.getByTestId(`responsibility-${responsibility}`);
@@ -181,6 +182,45 @@ test('a change in office membership invalidates the role preview even with the s
   await expect(visibleText(dialog, OUTDATED)).toBeVisible();
   await expect(confirm).toHaveCount(0);
   await expect(mode).toContainText('Standardrollen: Admin und Büro');
+});
+
+test('a holder refused as no longer active leaves the reason, takes the old effect away and reads again', async ({
+  page,
+}) => {
+  await openPage(page);
+  const dialog = await openHolderChecklist(page);
+  await dialog.getByRole('checkbox', { name: /Emil Einsatz/ }).check();
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  await answerHeldWrite(page, null);
+  const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
+  await confirm.click();
+  await answerHeldWrite(page, 'responsibility_holder_not_active_member');
+  await expect(dialog).toContainText('Eine ausgewählte Person ist kein aktives Organisationsmitglied mehr.');
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog.getByTestId('effective-access-preview')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
+});
+
+test('a late refusal of a substitute stays off the person chosen meanwhile and leaves the focus', async ({
+  page,
+}) => {
+  await openPage(page);
+  await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vertretung für Zeitfreigaben' });
+  const substitute = dialog.getByRole('combobox', { name: 'Vertretung' });
+  const save = dialog.getByRole('button', { name: 'Vertretung speichern' });
+  await selectFromSearchable(page, substitute, 'Emil Einsatz');
+  await save.click();
+  await expectHeldWrite(page, 'createResponsibilityDelegation');
+  await selectFromSearchable(page, substitute, 'Berta Büro');
+  const note = dialog.getByRole('textbox', { name: 'Hinweis (optional)' });
+  // The closed picker returns the focus to its field a timer later, which would take it from the note.
+  await expect(substitute).toBeFocused();
+  await note.focus();
+  await answerHeldWrite(page, 'responsibility_substitute_not_active_member');
+  await expect(save).toBeEnabled();
+  await expect(note).toBeFocused();
+  await expect(substitute).not.toHaveAccessibleDescription(noMember);
 });
 
 test('a refreshed read invalidates a proposed holder’s delegation even when the saved holders look unchanged', async ({
@@ -715,6 +755,44 @@ test('an employee sees only what concerns them', async ({ page }) => {
     data: { ...own, delegations: [delegation({ revokedFrom: '2037-03-01', revokedOn: '2037-03-01' })] },
   });
   await expect(main.getByText(/^Vertretung für Ada Admin vom .* · Beendet$/)).toBeVisible();
+});
+
+test('a failed refresh keeps the templates that were read, marked as old, until the next read', async ({
+  page,
+}) => {
+  await openPage(page);
+  const template = (name: string) => ({
+    id: id('f1'),
+    currentVersionId: id('f2'),
+    name,
+    description: null,
+    state: 'published' as const,
+    currentVersionNumber: 2,
+    version: 2,
+  });
+  await show(page, { templates: [template('Monteur')] });
+  const main = page.getByRole('main');
+  await show(page, { templates: null });
+  await expect(visibleText(page, STALE)).toBeVisible();
+  await expect(main.locator('[inert]').getByText('Monteur', { exact: true })).toBeVisible();
+  await expect(rule(page).getByRole('button', { name: 'Verantwortung ändern' })).toBeEnabled();
+  await show(page, { templates: [template('Monteurin')] });
+  await expect(main.getByText('Monteurin', { exact: true })).toBeVisible();
+  await expect(main.locator('[data-stale]')).toHaveCount(0);
+});
+
+test('a first read that failed says so in its own list and leaves the other one usable', async ({ page }) => {
+  await openPage(page);
+  const change = rule(page).getByRole('button', { name: 'Verantwortung ändern' });
+  const create = page.getByRole('button', { name: 'Vorlage', exact: true });
+  await show(page, { templates: null, anew: true });
+  await expect(visibleText(page, 'Die Onboardingvorlagen konnten nicht geladen werden')).toBeVisible();
+  await expect(create).toHaveCount(0);
+  await expect(change).toBeEnabled();
+  await show(page, { templates: [], data: null, anew: true });
+  await expect(visibleText(page, 'Die Verantwortlichkeiten konnten nicht geladen werden')).toBeVisible();
+  await expect(change).toHaveCount(0);
+  await expect(create).toBeEnabled();
 });
 
 async function submitDialog(dialog: Locator) {

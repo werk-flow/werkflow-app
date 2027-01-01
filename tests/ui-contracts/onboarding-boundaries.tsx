@@ -1,5 +1,6 @@
 // The onboarding screens on inert identity actions, which the switcher's join dialog in the sidebar's contract
-// shares: each write waits at the write gate until the spec answers it.
+// shares: each write waits at the write gate until the spec answers it, and the live read of a join request
+// answers what the spec set.
 import { useEffect, useReducer } from 'react';
 
 import CreateOrganizationLoading from '@/app/onboarding/create-organization/loading';
@@ -27,6 +28,8 @@ export type OnboardingContract = {
   organizationName?: string;
   /** The request the page starts from. */
   latest?: Extract<JoinRequestStatus, 'pending' | 'declined'>;
+  /** What the live read of the request answers. */
+  liveStatus?: JoinRequestStatus;
 };
 
 declare global {
@@ -104,7 +107,10 @@ export const deleteAccount: typeof deleteAccountAction = async () => {
 
 /** The browser client behind the live read of the person's own request. */
 export function createSupabaseBrowserClient() {
-  const answer = async () => ({ data: { status: 'pending' }, error: null });
+  const answer = async () => ({
+    data: { status: window.uiContractOnboarding.liveStatus ?? 'pending' },
+    error: null,
+  });
   return { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: answer }) }) }) };
 }
 

@@ -21,6 +21,12 @@ test.beforeEach(async ({ page }) => {
   await page.addStyleTag({ path: css });
 });
 
+test("a colleague's overdue callback and blocker name who is responsible", async ({ page }) => {
+  const filled = page.getByTestId('owner-start-filled');
+  for (const name of ['Rückruf zur Anfrage AN-2026-101 öffnen', /^Wiedervorlage für A-2026-401/])
+    await expect(filled.getByRole('link', { name })).toContainText('Zuständig: Erika Musterfrau');
+});
+
 test('approvals show only how many wait for Admin, never a name or a date', async ({ page }) => {
   const filled = page.getByTestId('owner-start-filled');
   await expect(
@@ -49,4 +55,15 @@ test('with no exception the owner start says so, but only while its read is curr
   await expect(
     page.getByTestId('owner-start-attention-stale-empty').getByText('Keine offenen Entscheidungen.'),
   ).toHaveCount(0);
+});
+
+test('a failed or loading read shows its own state with a retry', async ({ page }) => {
+  const failed = page.getByTestId('owner-start-attention-failed');
+  await expect(
+    failed.getByText('Was deine Entscheidung braucht, konnte nicht geladen werden', { exact: false }),
+  ).toBeVisible();
+  await expect(failed.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
+  const loading = page.getByTestId('owner-start-attention-loading');
+  await expect(loading.locator('[data-slot="skeleton"]')).not.toHaveCount(0);
+  await expect(loading.getByText('Keine offenen Entscheidungen.')).toHaveCount(0);
 });

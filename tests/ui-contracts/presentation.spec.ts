@@ -58,10 +58,39 @@ test(
     await page.setViewportSize({ width: 375, height: 812 });
     for (const kind of ['Auftrag', 'Projekt', 'Kunde']) {
       const row = (state: string) => page.getByRole('region', { name: `${kind} ${state}`, exact: true });
+      await expect(
+        row('Entwurf')
+          .getByText(/^Heizung austauschen/)
+          .filter({ visible: true }),
+      ).toHaveCount(1);
       // The record does not exist yet: no link to read, to tab to or to preload.
       await expect(row('Entwurf').locator('a, [href], [tabindex]')).toHaveCount(0);
       await expect(row('Bestätigt').getByRole('link').filter({ visible: true })).toHaveCount(1);
     }
+  },
+);
+
+test(
+  'a phone opens a cut record title and shows the quick actions and the way to edit a value',
+  { annotation: { type: 'fixture', description: 'interaction-registry' } },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const record = page
+      .getByRole('region', { name: 'Anfragedetails' })
+      .locator('[data-pattern="record-page"]');
+    const title = record.getByRole('heading', { level: 1 }).getByRole('button');
+    await expect(title).toHaveAttribute('aria-expanded', 'false');
+    await title.click();
+    await expect(title).toHaveAttribute('aria-expanded', 'true');
+    await title.click();
+    await expect(title).toHaveAttribute('aria-expanded', 'false');
+    for (const name of ['Anrufen', 'Route'])
+      await expect(record.getByRole('link', { name, exact: true })).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole('button', { name: 'Bezeichnung bearbeiten', exact: true })).toHaveCSS(
+      'opacity',
+      '1',
+    );
   },
 );
 
@@ -135,6 +164,10 @@ test('a long confirmation without a scroll body keeps its footer actions in reac
     }, position);
     await expectDialogFits(confirmation, `long confirmation at 375, scrolled to ${position * 100} %`);
   }
+  // A refusal shows above the actions: at the end of the long text it would be out of view.
+  await confirmation.evaluate((layer) => layer.scrollTo(0, 0));
+  await confirmation.getByRole('button', { name: 'Endgültig löschen' }).click();
+  await expect(confirmation.getByRole('alert')).toBeInViewport();
 });
 
 test('the shared confirm-and-action dialog stays open while its request runs and on failure, and closes on success', async ({

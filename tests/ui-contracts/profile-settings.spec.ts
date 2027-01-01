@@ -186,6 +186,8 @@ async function holdPictureRetry(page: Page) {
   const name = page.getByRole('alert').filter({ hasText: 'Dein Name' }).getByRole('button', RETRY);
   await picture.click();
   await page.waitForFunction(() => window.profileWorld.releaseReads.length === 1);
+  // A second tap would start the running read again.
+  await expect(picture).toBeDisabled();
   return { picture, name };
 }
 
@@ -204,6 +206,32 @@ test('a new shell failure lets the other group retry before the obsolete read se
   });
   await firstName(page).focus();
   await expect(firstName(page)).toHaveValue('Mara');
+});
+
+test('a failed shell refresh keeps the draft inert even after an older browser read succeeds', async ({
+  page,
+}) => {
+  await openProfile(page);
+  await firstName(page).fill('Marlene');
+  await saveNames(page).click();
+  await expectHeldWrite(page, 'profile-names');
+  await page.evaluate(() => {
+    window.profileWorld.holdRead = true;
+  });
+  await answerHeldWrite(page, null);
+  await page.waitForFunction(() => window.profileWorld.releaseReads.length === 1);
+  await page.getByRole('button', { name: 'Profil nicht verfügbar' }).click();
+  const retry = page.getByRole('button', RETRY);
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => {
+    window.profileWorld.holdRead = false;
+    window.profileWorld.releaseReads[0]?.();
+  });
+  await expect(banner(page, 'Dein Profil wurde gespeichert.')).toBeVisible();
+  await expect(main(page).locator('[inert]').getByLabel('Vorname')).toHaveValue('Marlene');
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(firstName(page)).toHaveValue('Marlene');
 });
 
 test('a refused picture with a failed cleanup can be deleted after closing the crop', async ({ page }) => {
@@ -261,6 +289,9 @@ for (const source of ['browser', 'browser failure', 'shell failure'] as const)
         .getByRole('button', { name: 'Profil nicht verfügbar', includeHidden: true })
         .dispatchEvent('click');
     if (source !== 'shell failure') await failShell();
+    // The dialog lies outside the page's inert groups, so it holds its own save.
+    if (source !== 'shell failure')
+      await expect(cropDialog(page).getByRole('button', { name: 'Profilbild speichern' })).toBeDisabled();
     await page.evaluate((hold) => {
       // Even two people with the same name must never share a draft.
       window.profileWorld.row.id = '20000000-0000-4000-8000-0000000000c2';
