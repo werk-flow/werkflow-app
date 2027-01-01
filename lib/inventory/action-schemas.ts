@@ -146,7 +146,8 @@ const operationId = uuidSchema;
 const takeMaterialFields = {
   operationId,
   lineId: optionalId,
-  itemId: optionalId,
+  // The article the dialog showed; a line that holds another one by now refuses the take.
+  itemId: uuidSchema,
   locationId: uuidSchema,
   quantity: amount,
   reason: nullableBoundedText(2000),
