@@ -1,7 +1,34 @@
 // A job measures its own cost and reads the runner's measurement inputs without ever failing on
 // them: an unreadable input is recorded as unknown, so the result still parses for Check.
 import { expect, test } from 'bun:test';
-import { measurementInputs, pullRequestsOf } from './measurement';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { temporaryDirectory } from '../temporary-directory';
+import { jobCost, measurementInputs, pullRequestsOf } from './measurement';
+import { type CiResult, readResult } from './results';
+
+test('a clock set back while a job ran leaves a result that Check can read', () => {
+  const result: CiResult = {
+    version: 1,
+    job: 'fast',
+    shard: null,
+    event: 'integration',
+    tree: 'c'.repeat(40),
+    commit: 'c'.repeat(40),
+    base: null,
+    status: 'passed',
+    groups: [],
+    planReason: 'Selection by diff',
+    reusedFrom: null,
+    producer: 'github-actions',
+    runUrl: 'https://ci.example/runs/1',
+    startedAt: '2026-11-21T08:10:00.000Z',
+    completedAt: '2026-11-21T08:09:00.000Z',
+  };
+  const path = join(temporaryDirectory('ci-measurement-'), 'fast.json');
+  writeFileSync(path, JSON.stringify({ ...result, cost: jobCost(result, true) }));
+  expect(readResult(path)).toMatchObject({ status: 'passed' });
+});
 
 test('a pull request list is numbers or a merge-queue ref; anything else is unreadable', () => {
   expect(pullRequestsOf(undefined)).toEqual([]);
