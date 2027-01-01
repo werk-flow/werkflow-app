@@ -25,6 +25,7 @@ import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arb
 import { correctionFactToEntry } from '@/lib/time-corrections/types';
 import { jobTimePairs } from '@/lib/time-tracking/activity-intervals';
 import type { TimeEntry } from '@/lib/time-tracking/types';
+import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import { contractDocument } from '../../tests/ui-contracts/contract-document';
 import { job } from '../../tests/ui-contracts/example-job';
 
