@@ -7,6 +7,9 @@
 -- repeats it after a lost answer (werk-flow/werkflow-planning#1213). The second
 -- call waits for the document's lock and answers with the first one's document.
 --
+-- Finally a move into a child while its parent goes to the trash, and
+-- two managers moving folders into each other (werk-flow/werkflow-planning#1527).
+--
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
 -- that broke off) and at the end. Only the stack's superuser may open dblink
@@ -53,12 +56,13 @@ create function pg_temp.upload_statement(p_id text) returns text language sql as
 $$;
 
 -- Waits until the second session waits for the first one, with a deadline.
-create function pg_temp.await_second_session() returns void language plpgsql as $$
+create function pg_temp.await_second_session(p_allow_completion boolean default false) returns void language plpgsql as $$
 declare
   v_pid integer := (select pid from name_race_second_session);
   v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
 begin
   while cardinality(pg_blocking_pids(v_pid)) = 0 loop
+    if p_allow_completion and dblink_is_busy('name_race_second') = 0 then return; end if;
     if clock_timestamp() > v_deadline then
       raise exception 'the second call never waited for the first one';
     end if;
@@ -131,6 +135,69 @@ begin
   ] then
     raise exception 'the repeated personnel upload left the files %', v_paths;
   end if;
+end $$;
+
+-- A move into a child has not committed when another manager trashes
+-- its parent. The deletion must see and trash the arriving document.
+do $$
+declare
+  v_admin constant uuid := '13031000-0000-4000-8000-000000000001';
+  v_org constant uuid := '13031000-0000-4000-8000-000000000010';
+  v_parent constant uuid := '13031000-0000-4000-8000-000000000060';
+  v_child constant uuid := '13031000-0000-4000-8000-000000000061';
+  v_document constant uuid := '13031000-0000-4000-8000-000000000041';
+  v_deleted integer;
+begin
+  perform dblink_exec('name_race_setup', format($sql$
+    insert into public.document_folders (id, organization_id, parent_folder_id, name, created_by)
+    values (%1$L, %3$L, null, 'Pläne', %4$L), (%2$L, %3$L, %1$L, 'Fotos', %4$L)
+  $sql$, v_parent, v_child, v_org, v_admin));
+  perform dblink_exec('name_race_first', 'begin');
+  perform * from dblink('name_race_first', format(
+    'select (public.move_document(%L, %L, %L, %L, %L)).id', v_admin, v_org, v_document, v_child, 'image.jpg'
+  )) as moved(id uuid);
+  perform dblink_send_query('name_race_second', format(
+    'select public.delete_document_folder(%L, %L, %L)', v_admin, v_org, v_parent
+  ));
+  -- A deletion that missed the move can finish without ever waiting.
+  perform pg_temp.await_second_session(true);
+  perform dblink_exec('name_race_first', 'commit');
+  select n into v_deleted from dblink_get_result('name_race_second') as deletion(n integer);
+  perform * from dblink_get_result('name_race_second') as deletion(n integer);
+  if v_deleted is distinct from 1 or not exists (
+    select 1 from public.documents d join public.document_folders f on f.id = d.folder_id
+    where d.organization_id = v_org and d.id = v_document and f.id = v_child
+      and d.deleted_at is not null and f.deleted_at is not null
+  ) then raise exception 'folder deletion missed the document moved into its child'; end if;
+end $$;
+
+-- Both destinations are roots before either move. The second move must
+-- check ancestry again after the first commits.
+do $$
+declare
+  v_admin constant uuid := '13031000-0000-4000-8000-000000000001';
+  v_org constant uuid := '13031000-0000-4000-8000-000000000010';
+  v_a constant uuid := '13031000-0000-4000-8000-000000000062';
+  v_b constant uuid := '13031000-0000-4000-8000-000000000063';
+  v_move constant text := 'select (public.move_document_folder(%L, %L, %L, %L)).id';
+begin
+  perform dblink_exec('name_race_setup', format($sql$
+    insert into public.document_folders (id, organization_id, name, created_by)
+    values (%1$L, %3$L, 'A', %4$L), (%2$L, %3$L, 'B', %4$L)
+  $sql$, v_a, v_b, v_org, v_admin));
+  perform dblink_exec('name_race_first', 'begin');
+  perform * from dblink('name_race_first', format(v_move, v_admin, v_org, v_a, v_b)) as moved(id uuid);
+  perform dblink_send_query('name_race_second', format(v_move, v_admin, v_org, v_b, v_a));
+  perform pg_temp.await_second_session();
+  perform dblink_exec('name_race_first', 'commit');
+  perform * from dblink_get_result('name_race_second', false) as moved(id uuid);
+  if split_part(dblink_error_message('name_race_second'), chr(10), 1) is distinct from 'ERROR:  invalid_target' then
+    raise exception 'the opposite move did not refuse the new descendant: %', dblink_error_message('name_race_second');
+  end if;
+  perform * from dblink_get_result('name_race_second', false) as moved(id uuid);
+  if (select parent_folder_id from public.document_folders where id = v_a) is distinct from v_b
+    or not exists (select 1 from public.document_folders where id = v_b and parent_folder_id is null)
+  then raise exception 'the two folder moves did not leave A below B and B at the root'; end if;
 end $$;
 
 select dblink_exec('name_race_setup', statement) from name_race_cleanup;
