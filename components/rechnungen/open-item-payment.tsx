@@ -50,9 +50,16 @@ export const failures = {
     'Auf diese Rechnung kannst du keine Zahlung erfassen, sie ist nicht ausgestellt oder storniert.',
   refund_exceeds_credit: 'Die Erstattung ist höher als das Guthaben.',
   payment_exceeds_claim: 'Der Betrag ist höher als das, was noch offen ist.',
-  open_amount_changed: 'Der offene Betrag hat sich geändert. Öffne den Posten erneut und prüfe den Betrag.',
+  open_amount_changed:
+    'Der offene Betrag hat sich geändert. Prüfe vor dem erneuten Speichern, ob die Zahlung schon erfasst ist und dein Betrag noch stimmt.',
   invalid_input:
     'Prüfe deine Eingaben. Du kannst höchstens den Rechnungsbetrag als Skonto oder Nachlass abziehen.',
+};
+
+const refundFailures = {
+  ...failures,
+  open_amount_changed:
+    'Das Guthaben hat sich geändert. Prüfe vor dem erneuten Speichern, ob die Erstattung schon erfasst ist und dein Betrag noch stimmt.',
 };
 
 export type PaymentProps = { item: OpenItem; openingKey?: string; onClose: (entryId?: string) => void };
@@ -123,6 +130,12 @@ function restOf(item: OpenItem, amount: number, day: string, choice: Rest | null
   return { kind, description, rest };
 }
 
+function balanceText(item: OpenItem) {
+  return item.creditCents > 0
+    ? ', ' + formatScreenEuroCents(item.creditCents) + ' Guthaben.'
+    : '. Offen sind ' + formatScreenEuroCents(item.openCents) + '.';
+}
+
 function usePayment(props: PaymentProps) {
   const { onClose } = props;
   // A refusal brings the amounts of now. What the dialog records stays what it was opened for.
@@ -132,11 +145,7 @@ function usePayment(props: PaymentProps) {
   const refund = props.item.creditCents > 0;
   const dateLabel = refund && 'supplierName' in item ? 'Eingegangen am' : 'Gezahlt am';
   const balance = refund ? item.creditCents : item.openCents;
-  const description =
-    documentLabel(item) +
-    (item.creditCents > 0
-      ? ', ' + formatScreenEuroCents(item.creditCents) + ' Guthaben.'
-      : '. Offen sind ' + formatScreenEuroCents(item.openCents) + '.');
+  const description = documentLabel(item) + balanceText(item);
   const { draft, edit } = useFormDraft<{ amount: string; day: string; choice: Rest | null; reason: string }>(
     () => ({
       amount: formatGroupedEuroAmount(balance),
@@ -146,7 +155,11 @@ function usePayment(props: PaymentProps) {
     }),
   );
   const [attempted, attempt] = useState(false);
-  const { save, attemptKey, error, pending } = usePaymentSave(onClose, failures, props.openingKey);
+  const { save, attemptKey, error, pending } = usePaymentSave(
+    onClose,
+    refund ? refundFailures : failures,
+    props.openingKey,
+  );
   const amount = parsePaymentAmount(draft.amount);
   const { kind, description: terms, rest } = restOf(item, amount ?? 0, draft.day, draft.choice);
   const canReduce = Boolean(amount && !refund && rest > 0 && rest <= item.reducibleCents);

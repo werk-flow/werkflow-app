@@ -594,7 +594,7 @@ for (const width of [768, 1280]) {
       expectedBalanceCents: -21420,
     });
     await refuseAsOutdated(page, { openCents: 0, creditCents: 5000 });
-    await expect(refund.getByText(/Der offene Betrag hat sich geändert/)).toBeVisible();
+    await expect(refund.getByText(/Das Guthaben hat sich geändert/)).toBeVisible();
     await expect(refund).toContainText('50,00 € Guthaben.');
     const amount = refund.getByRole('textbox', { name: 'Betrag' });
     await expect(amount).toHaveValue('214,20');
