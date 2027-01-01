@@ -228,7 +228,7 @@ test('a failed refresh keeps the last Übergabe with its retry, and recommends i
     const answer = read(value, key);
     // The only failed read of this page is the Übergabe's. Its last answer for this project stays.
     return value === null && key === 'project'
-      ? { shown: projectWorkspace as never, stale: { ...answer.stale, stale: true } }
+      ? Object.assign(answer, { shown: projectWorkspace, stale: { ...answer.stale, stale: true } })
       : answer;
   });
   try {
