@@ -394,7 +394,7 @@ export function unavailable(error: unknown, signal: AbortSignal): BoatUnavailabl
 }
 
 /** A Boat refusal in one line, with the renewal advice when Boat rejected the key itself. */
-export function boatFailure(error: unknown): string {
+function boatFailure(error: unknown): string {
   if (error instanceof BoatError && (error.status === 401 || error.code.startsWith('api_key_')))
     return `Boat rejected the key (${error.code}). ${RENEW_ADVICE}`;
   if (error instanceof BoatError) return `Boat answered ${error.status} ${error.code}.`;
@@ -480,7 +480,7 @@ export async function withRunFolder(
 }
 
 /** Uploads the packed run and the script that runs it to the machine's home folder. */
-async function uploadRun(
+export async function uploadRun(
   machine: Machine,
   run: { repository: string; folder: string; bundle: boolean },
   context: TransferContext,
@@ -576,7 +576,7 @@ export function destinationConflict(repository: string, files: readonly string[]
  * checkout: installed files are removed, replaced files come back from their backup, and every
  * temporary file and created folder is removed. `rename` is a test's stand-in.
  */
-export function placeFiles(
+function placeFiles(
   staging: string,
   repository: string,
   files: readonly string[],

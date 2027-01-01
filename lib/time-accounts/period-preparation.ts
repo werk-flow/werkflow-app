@@ -13,7 +13,12 @@ import { buildLegacyIntervals } from './legacy-intervals';
 import { earlierEmploymentsBetween, employmentOf } from '@/lib/personnel/employment';
 import type { DailyTarget } from '@/lib/personnel/targets';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { calculateEmployeePeriod, contextKey, hasScheduleTargets } from './calculation';
+import {
+  calculateEmployeePeriod,
+  contextKey,
+  daysWithoutScheduleRequirement,
+  hasScheduleTargets,
+} from './calculation';
 import { resolveEmployeeDailyTargets } from './period-daily-targets';
 import { pushEmployeeFindings, pushLeftOutEmployeeFindings } from './period-findings';
 import { resolvePoliciesForPeriod } from './period-policies';
@@ -332,7 +337,13 @@ function appendEmployeePeriodResults(
     hasAccount: Boolean(account),
   });
   const intervals = buildEmployeeActivityIntervals(employee, shared);
-  const { resolvedTargets, dailyTargets } = resolveEmployeeDailyTargets(employee, policiesByDate, shared);
+  const { resolvedTargets, dailyTargets: allTargets } = resolveEmployeeDailyTargets(
+    employee,
+    policiesByDate,
+    shared,
+  );
+  const exemptDays = daysWithoutScheduleRequirement(resolvedTargets, intervals);
+  const dailyTargets = allTargets.filter((target) => !exemptDays.has(target.localDate));
   const calculation = calculateEmployeePeriodResult({
     employee,
     policy,

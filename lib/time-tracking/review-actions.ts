@@ -1,6 +1,7 @@
 'use server';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
+import { isSameSourceVersion } from '@/lib/time-corrections/types';
 import { readProvisionalTimeCorrectionProjection } from '@/lib/time-corrections/provisional-projection-read';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
@@ -19,6 +20,7 @@ import {
 import {
   submittedEntries,
   type InteractiveCalendarSession,
+  type SeenEntry,
   type ReviewEntryResult,
   type GetPendingSessionsResult,
   type ChangeRequest,
@@ -91,18 +93,21 @@ async function refusalOfApproval(
  * refused like an unknown id. The time_approval responsibility is resolved
  * for every person of the selection from one load at action time, so a stale
  * view never preserves authority, and only an approver of every person learns
- * that an entry was already decided. The database function applies the
- * decision to every entry or to none. Rejected entries stay in history with
- * status 'rejected'.
+ * that an entry was already decided or changed since the caller saw it. The
+ * decision covers the times the caller saw: a changed entry refuses it, here
+ * and again under the row lock. The database function applies the decision to
+ * every entry or to none. Rejected entries stay in history with status
+ * 'rejected'.
  */
 export async function reviewEntries(
-  entryIds: string[],
+  seen: SeenEntry[],
   decision: 'approved' | 'rejected',
 ): Promise<ReviewEntryResult> {
   try {
-    const parsed = reviewEntriesInputSchema.safeParse({ entryIds, decision });
+    const parsed = reviewEntriesInputSchema.safeParse({ entries: seen, decision });
     if (!parsed.success) return { success: false, error: 'invalid_input' };
-    const ids = [...new Set(parsed.data.entryIds)];
+    const versions = new Map(parsed.data.entries.map(({ id, version }) => [id, version]));
+    const ids = [...versions.keys()];
     if (ids.length === 0 || ids.length > REVIEW_BATCH_LIMIT) {
       return { success: false, error: 'invalid_input' };
     }
@@ -149,6 +154,9 @@ export async function reviewEntries(
     if (entries.some((entry) => entry.status !== 'pending')) {
       return { success: false, error: 'entry_not_pending' };
     }
+    if (entries.some(({ id, updated_at }) => !isSameSourceVersion(versions.get(id) ?? '', updated_at))) {
+      return { success: false, error: 'stale_version' };
+    }
     // An entry of a closed month keeps its review state until a reopen, and only then does it matter
     // whether time clocked or corrected since the entries were filed covers them now.
     const [inClosedPeriod, refusal] = await dayChecks;
@@ -157,11 +165,11 @@ export async function reviewEntries(
 
     // One transaction: the function re-checks every entry under lock and reviews all or none.
     const { data: reviewed, error: reviewError } = await admin.rpc(
-      'review_time_entries',
-      rpcArgs('review_time_entries', {
+      'review_seen_time_entries',
+      rpcArgs('review_seen_time_entries', {
         p_actor_id: userId,
         p_organization_id: organizationId,
-        p_entry_ids: ids,
+        p_versions: Array.from(versions, ([id, updated_at]) => ({ id, updated_at })),
         p_decision: parsed.data.decision,
         p_authorized_user_ids: targetUserIds,
       }),

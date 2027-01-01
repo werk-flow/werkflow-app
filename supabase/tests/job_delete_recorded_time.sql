@@ -136,7 +136,10 @@ begin
   values (c_employee, c_org, 'clock_in', '2026-07-01T07:00:00Z', true, 'approved') returning id into v_entry;
   insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
   values (c_employee, c_org, 'clock_out', '2026-07-01T10:00:00Z', true, 'approved');
-  perform public.update_time_entry(c_admin, c_org, v_entry, jsonb_build_object('job_id', pg_temp.job('entry')));
+  perform public.save_time_entry_block(c_admin, c_org, c_employee, (pg_temp.fence() ->> 'timelineRevision')::bigint,
+    (select jsonb_build_array(jsonb_build_object('id', id, 'updated_at', updated_at))
+      from public.time_entries where id = v_entry),
+    jsonb_build_array(jsonb_build_object('id', v_entry, 'job_id', pg_temp.job('entry'))), '[]', '{}');
   if (select job_id from public.time_entries where id = v_entry) is distinct from pg_temp.job('entry')::uuid
   then raise exception 'the entry was not moved onto the job'; end if;
 

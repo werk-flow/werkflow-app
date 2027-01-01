@@ -1,4 +1,3 @@
-import { RefreshCw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { usePageBodies } from '@/components/shared/page-body-keyboard-scroll';
@@ -14,24 +13,10 @@ import {
 } from '@/components/ui/alert-dialog';
 import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TimeBlock } from '@/components/kalender/day-view/time-block';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { PageHeader } from '@/components/shared/page-header';
 import { PageBody } from '@/components/shared/page-shell';
-import { LocationsView, type PendingLocationDraft } from '@/components/inventar/inventory-locations-view';
-import type { InventoryLocation } from '@/lib/inventory/types';
 
 const shortEntries: TimeEntry[] = ['clock_in', 'clock_out'].map((kind, index) => {
   const timestamp = `2026-09-08T08:0${index * 2}:00.000Z`;
@@ -52,15 +37,6 @@ const shortEntries: TimeEntry[] = ['clock_in', 'clock_out'].map((kind, index) =>
   };
 });
 const shortBlock = calculateCalendarWorkBlocks(shortEntries)[0];
-const savedLocation: InventoryLocation = {
-  id: 'saved-location',
-  parentLocationId: null,
-  name: 'Servicefahrzeug',
-  description: null,
-  locationType: 'vehicle',
-  sortOrder: 0,
-  isActive: true,
-};
 
 declare global {
   interface Window {
@@ -125,106 +101,15 @@ function LongConfirmation(): React.JSX.Element {
   );
 }
 
-/** A body without a control that, as in the settings, only switches between a frame of its own and none. */
-function SwitchedPageBody(): React.JSX.Element {
-  const [passThrough, setPassThrough] = useState(true);
-  const mainRef = useRef<HTMLDivElement>(null);
-  usePageBodies(mainRef);
-  return (
-    <section aria-label="Rahmenwechsel">
-      <Button onClick={() => setPassThrough((current) => !current)}>Rahmen umschalten</Button>
-      <div
-        ref={mainRef}
-        style={{ height: 160, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
-      >
-        <PageBody passThrough={passThrough}>
-          <div style={{ height: 600 }} />
-        </PageBody>
-      </div>
-    </section>
-  );
-}
-
 function PresentationControls(): React.JSX.Element {
   const { showBanner, dismissBanner } = useBanner();
-  const [open, setOpen] = useState(false);
   const [openedBlock, setOpenedBlock] = useState(false);
-  const [pendingLocation, setPendingLocation] = useState<PendingLocationDraft | null>(null);
-  const [locations, setLocations] = useState<InventoryLocation[]>([]);
   const [soleControlDisabled, setSoleControlDisabled] = useState(false);
   // The app shell owns the page-body keyboard scroll; the fixture mounts the same hook around its PageBody.
   const mainRef = useRef<HTMLDivElement>(null);
   usePageBodies(mainRef);
   return (
     <main className="space-y-4 p-6" style={{ paddingTop: 96 }}>
-      <section aria-label="Seitenkopf">
-        <PageHeader
-          title="Mitarbeiter"
-          subtitle="Zwei Mitarbeiter"
-          actions={
-            <>
-              <Button variant="outline">Personalakte</Button>
-              <Button>Hinzufügen</Button>
-            </>
-          }
-        />
-        <PageBody>Teamübersicht</PageBody>
-      </section>
-      <section aria-label="Viele Aktionen">
-        <PageHeader
-          title="Inventar"
-          subtitle="Ein Artikel"
-          actions={
-            <>
-              <Button variant="outline">Artikel aus einer Datei importieren</Button>
-              <Button variant="outline">Artikel vom Großhandel importieren</Button>
-              <Button variant="outline">Aktuelle Preise vom Großhandel holen</Button>
-              <Button variant="outline">Neues Lager anlegen</Button>
-              <Button>Neuen Artikel anlegen</Button>
-            </>
-          }
-        />
-      </section>
-      <section aria-label="Supportkopf" className="-mx-6">
-        <PageHeader
-          eyebrow="WerkFlow Support"
-          title="Meldungen"
-          subtitle="Alle Meldungen"
-          actions={
-            <>
-              <Button variant="ghost" size="icon" label="Aktualisieren">
-                <RefreshCw />
-              </Button>
-              <Button>Meldung aufnehmen</Button>
-            </>
-          }
-        />
-      </section>
-      <section aria-label="Lagerabgleich">
-        <Button
-          onClick={() =>
-            setPendingLocation({ confirmedId: null, name: savedLocation.name, locationType: 'vehicle' })
-          }
-        >
-          Anlegen beginnen
-        </Button>
-        <Button
-          onClick={() =>
-            setPendingLocation((current) => (current ? { ...current, confirmedId: savedLocation.id } : null))
-          }
-        >
-          Antwort erhalten
-        </Button>
-        <Button onClick={() => setLocations([savedLocation])}>Serverliste erhalten</Button>
-        <LocationsView
-          transferLocations={locations}
-          locations={locations}
-          items={[]}
-          itemCounts={{}}
-          pendingDraft={pendingLocation}
-          onCreate={() => undefined}
-        />
-      </section>
       <Button
         onClick={() => showBanner({ variant: 'success', message: 'Erster Hinweis', autoDismissMs: null })}
       >
@@ -248,18 +133,6 @@ function PresentationControls(): React.JSX.Element {
       <Button
         onClick={() =>
           showBanner({
-            variant: 'error',
-            message: 'Deine Einsätze von heute sind auf diesem Gerät nicht für offline gespeichert.',
-            actionLabel: 'Für offline neu laden',
-            onAction: () => {},
-          })
-        }
-      >
-        Langer Hinweis
-      </Button>
-      <Button
-        onClick={() =>
-          showBanner({
             variant: 'success',
             message: 'Kunde „Sanitärgroßhandelsgesellschaftsniederlassungsverwaltung“ archiviert',
             autoDismissMs: null,
@@ -268,10 +141,6 @@ function PresentationControls(): React.JSX.Element {
       >
         Langer Name
       </Button>
-      <Field label="Bezeichnung">
-        <Input />
-      </Field>
-      <Button onClick={() => setOpen(true)}>Formular öffnen</Button>
       <LongConfirmation />
       <ConfirmActionProbe />
       <section aria-label="Seitenkörper">
@@ -286,7 +155,6 @@ function PresentationControls(): React.JSX.Element {
           </PageBody>
         </div>
       </section>
-      <SwitchedPageBody />
       <section aria-label="Kurze Fahrt" className="relative" style={{ height: 64 }}>
         {shortBlock && (
           <TimeBlock
@@ -307,40 +175,6 @@ function PresentationControls(): React.JSX.Element {
         )}
       </section>
       <output aria-label="Zeitblock geöffnet">{openedBlock ? 'Ja' : 'Nein'}</output>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent workspace>
-          <DialogTitle>Arbeitsbereich</DialogTitle>
-          <DialogDescription>Kurze und lange Formulare im selben Dialog.</DialogDescription>
-          <Tabs defaultValue="short" className="min-h-0 flex-1">
-            <TabsList>
-              <TabsTrigger value="short">Kurz</TabsTrigger>
-              <TabsTrigger value="long">Lang</TabsTrigger>
-            </TabsList>
-            <TabsContent value="short" className="min-h-0">
-              <DialogBody>
-                <Field label="Titel">
-                  <Input />
-                </Field>
-              </DialogBody>
-            </TabsContent>
-            <TabsContent value="long" className="min-h-0 overflow-y-auto">
-              <DialogBody>
-                {Array.from({ length: 20 }, (_, index) => (
-                  <Field key={index} label={`Zeile ${index + 1}`}>
-                    <Input />
-                  </Field>
-                ))}
-              </DialogBody>
-            </TabsContent>
-          </Tabs>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              Abbrechen
-            </Button>
-            <Button onClick={() => setOpen(false)}>Speichern</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </main>
   );
 }

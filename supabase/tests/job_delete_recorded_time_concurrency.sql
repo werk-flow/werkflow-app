@@ -137,9 +137,14 @@ select pg_temp.expect_second_refused('a correction while its job is deleted',
   pg_temp.file_correction(11, '12100000-0000-4000-8000-000000000032'),
   'time_correction_stale_source');
 select pg_temp.expect_second_refused('a deletion while an entry moves onto the job',
-  $entry$do $do$ begin perform public.update_time_entry('12100000-0000-4000-8000-000000000021',
-    '12100000-0000-4000-8000-000000000020', '12100000-0000-4000-8000-000000000040',
-    '{"job_id":"12100000-0000-4000-8000-000000000033"}'::jsonb); end $do$$entry$,
+  $entry$do $do$ begin
+    perform public.save_time_entry_block('12100000-0000-4000-8000-000000000021', entry.organization_id, entry.user_id,
+      revision.revision, jsonb_build_array(jsonb_build_object('id', entry.id, 'updated_at', entry.updated_at)),
+      jsonb_build_array(jsonb_build_object('id', entry.id, 'job_id', '12100000-0000-4000-8000-000000000033')), '[]', '{}')
+    from public.time_entries entry join public.time_timeline_revisions revision using (organization_id)
+    where entry.id = '12100000-0000-4000-8000-000000000040';
+    if not found then raise exception 'the fixture has no entry'; end if;
+  end $do$$entry$,
   'delete from public.jobs where id = ''12100000-0000-4000-8000-000000000033''',
   'work_with_history_cannot_be_deleted');
 

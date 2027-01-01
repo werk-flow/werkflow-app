@@ -1,12 +1,9 @@
 'use client';
 
-import { RotateCw } from 'lucide-react';
-
-import { Button } from '@/components/ui/button';
-import { FailureIcon } from '@/components/ui/kind-icon';
+import { useRetryFocus } from '@/components/ui/retry-focus';
+import { SectionErrorView } from '@/components/ui/section-error-view';
 import type { ReadFailure } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
-import { cn } from '@/lib/utils';
 
 /** What a region says when its caller knows nothing more precise: the failure stays inside it. */
 const REST_WORKS = 'Alles andere kannst du weiter nutzen.';
@@ -69,41 +66,28 @@ export function SectionError({
   });
   const retryPending =
     retry.isPending || (content.failure ? content.failure.retrying : (content.retryPending ?? false));
+  const { ref: noticeRef, onRetry: keepFocus } = useRetryFocus(retryPending);
   const { what, rest } = splitMessage(title ?? content.failure?.message ?? '');
   const detail = title ? content.failure?.message : undefined;
-  const body = (
-    <>
-      <FailureIcon blocked={!onRetry && !held} />
-      <div className="min-w-0 flex-1 wrap-anywhere">
-        <p className="text-sm font-semibold">{what}</p>
-        <div className="mt-0.5 max-w-md text-action text-muted-foreground">
-          {content.children ?? (detail || rest || REST_WORKS)}
-        </div>
-        {onRetry && (
-          <Button
-            ref={retryRef}
-            type="button"
-            size="sm"
-            variant="outline"
-            pending={retryPending}
-            onClick={() => void retry.run()}
-            className="mt-2.5"
-          >
-            <RotateCw aria-hidden="true" />
-            {retryLabel}
-          </Button>
-        )}
-      </div>
-    </>
-  );
-  const classes = cn('flex items-start gap-3.5 py-4', className);
-  return held ? (
-    <div role="status" data-slot="held-error" className={classes}>
-      {body}
-    </div>
-  ) : (
-    <div role="alert" data-slot="section-error" className={classes}>
-      {body}
-    </div>
+  return (
+    <SectionErrorView
+      ref={noticeRef}
+      title={what}
+      held={held}
+      className={className}
+      retryRef={retryRef}
+      retry={
+        onRetry && {
+          label: retryLabel,
+          pending: retryPending,
+          onClick: () => {
+            keepFocus();
+            void retry.run();
+          },
+        }
+      }
+    >
+      {content.children ?? (detail || rest || REST_WORKS)}
+    </SectionErrorView>
   );
 }

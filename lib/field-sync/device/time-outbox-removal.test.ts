@@ -65,6 +65,22 @@ describe('removing events the person settled', () => {
     );
   });
 
+  test.each(['start', 'switch'] as const)(
+    'a correction of a %s without an end stops before the next start, so that start stays on the phone',
+    async (first) => {
+      const kept = [
+        [command(first), '2026-11-09T07:00:00.000Z'],
+        [command('start'), '2026-11-09T13:00:00.000Z'],
+        [command('end'), '2026-11-09T14:00:00.000Z'],
+      ] as const;
+      for (const [action, at] of kept) await capture(WORKER, action, { at });
+      const view = clockDeviceView(await readTimeOutbox(WORKER), new Date('2026-11-11T09:00:00.000Z'));
+      if (!view) throw new Error('the chain is shown');
+
+      expect(correctionScope(view).map((event) => event.operationId)).toEqual([kept[0][0].operationId]);
+    },
+  );
+
   test('removing the events a correction covers keeps the rest, which goes on from the server’s current state', async () => {
     const ids = await twoDaysStopped();
     await removeTimeEvents(WORKER, ids.slice(0, 2), WORKING, 'filed', null);

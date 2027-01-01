@@ -1,0 +1,8 @@
+Heute
+Kalender
+Aufgaben
+Mehr
+Nicht eingestempelt
+Entry: /dashboard
+Entry: /kalender
+Entry: /aufgaben

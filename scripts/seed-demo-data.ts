@@ -4,7 +4,9 @@
  *
  * Reset deletes the owner's organizations and R2 objects but refuses the beta partner's ID.
  * It can delete other members' accounts (including real users) and accounts found by demo
- * domain when neither membership nor ownership shows a positive count. Missing counts default to zero.
+ * domain only when both membership and ownership counts are zero. It counts all of them before
+ * the first deletion and each one again right before its own. A failed or missing count stops
+ * the reset; accounts already confirmed and deleted by then stay deleted.
  * Reset runs before seeding unless `--phase` selects just `reset` or `seed`.
  *
  * Only local and staging allow DEMO_MEMBER_PASSWORD for manual sign-in.
@@ -20,6 +22,7 @@ import type { TableInsert } from '../lib/supabase/table-insert';
 import { getPublicHolidaysForYear, type HolidayRegion } from '../lib/personnel/holidays';
 import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { generateOrganizationCode } from '../lib/org/schemas';
+import { deleteOrphanedDemoAccounts } from '../lib/security/demo-account-cleanup';
 import { DEMO_MEMBER_PASSWORD_ENV, resolveDemoMemberPassword } from '../lib/security/demo-member-password';
 import { deleteStorageObjects, listStorageObjectPaths } from '../lib/storage/r2';
 
@@ -2064,17 +2067,13 @@ async function resetOwnerOrganizations(admin: Admin, ownerId: string): Promise<v
     }
   }
 
-  let deletedUsers = 0;
-  for (const userId of candidateUsers) {
-    const [{ count: memberships }, { count: owned }] = await Promise.all([
-      admin.from('organization_members').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-      admin.from('organizations').select('id', { count: 'exact', head: true }).eq('admin_id', userId),
-    ]);
-    if ((memberships ?? 0) > 0 || (owned ?? 0) > 0) continue;
-    const { error: userError } = await admin.auth.admin.deleteUser(userId);
-    if (userError) fail(`delete orphaned user ${userId}`, userError);
-    deletedUsers += 1;
-  }
+  const deletedUsers = await deleteOrphanedDemoAccounts(candidateUsers, {
+    countMemberships: (userId) =>
+      admin.from('organization_members').select('id', { count: 'exact' }).eq('user_id', userId).limit(1),
+    countOwnedOrganizations: (userId) =>
+      admin.from('organizations').select('id', { count: 'exact' }).eq('admin_id', userId).limit(1),
+    deleteUser: (userId) => admin.auth.admin.deleteUser(userId),
+  });
   log(`reset: removed ${organizations?.length ?? 0} organizations and ${deletedUsers} orphaned member users`);
 }
 

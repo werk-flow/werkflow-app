@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 
+import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -113,36 +114,34 @@ export function ItemsEditor({
     onChange(withPredecessors(draft, dependentItemId, predecessorItemIds));
   }
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="font-semibold">Arbeitsschritte</h3>
-          <p className="text-sm text-muted-foreground">
-            Sie stehen später am Auftrag oder Projekt unter „Arbeitsschritte“.
-          </p>
-        </div>
-        {editable && (
-          <Button type="button" variant="outline" size="sm" onClick={addItem}>
-            <Plus className="size-4" />
-            Arbeitsschritt
-          </Button>
-        )}
-      </div>
-      {draft.items.length === 0 && <NoItems editable={editable} />}
-      {draft.items.map((item, index) => (
-        <WorkTemplateItemCard
-          key={item.id}
-          item={item}
-          index={index}
-          draft={draft}
-          editable={editable}
-          onChange={onChange}
-          onPatchItem={patchItem}
-          onRemoveItem={removeItem}
-          onReplacePredecessors={replacePredecessors}
-        />
-      ))}
-    </section>
+    <Section
+      title="Arbeitsschritte"
+      note="Sie stehen später am Auftrag oder Projekt unter „Arbeitsschritte“."
+      {...(editable && {
+        action: { label: 'Arbeitsschritt', icon: Plus, outline: true as const, onClick: addItem },
+      })}
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="space-y-3">
+            {draft.items.length === 0 && <NoItems editable={editable} />}
+            {draft.items.map((item, index) => (
+              <WorkTemplateItemCard
+                key={item.id}
+                item={item}
+                index={index}
+                draft={draft}
+                editable={editable}
+                onChange={onChange}
+                onPatchItem={patchItem}
+                onRemoveItem={removeItem}
+                onReplacePredecessors={replacePredecessors}
+              />
+            ))}
+          </div>
+        ),
+      }}
+    />
   );
 }
 

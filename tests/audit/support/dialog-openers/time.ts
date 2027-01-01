@@ -5,7 +5,6 @@ import {
   reopenPeriodItem,
   reopenDialog,
 } from '../../../golden/support/steps/time-periods';
-import { previousTestBusinessMonth } from '../../../../lib/testing/runner/business-date';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { addLocalDays } from '@werkflow/domain/berlin';
@@ -38,6 +37,7 @@ import {
   photoViewer,
   reopenDraftWithOnePhoto,
 } from '../offline-drafts';
+import { closableMonth, TIME_SEED_OFFSETS } from '../time-seed-dates';
 import {
   enlargeScreenshotButton,
   openProblemReport,
@@ -158,7 +158,7 @@ async function openClockSheet(page: Page): Promise<Locator> {
  */
 async function historyCorrectOwnEntry({ page, world, businessDate }: SurfaceContext): Promise<Locator> {
   await surfaceFixture(world, 'time.own-approved-interval', async () => {
-    const date = addLocalDays(businessDate, -6);
+    const date = addLocalDays(businessDate, TIME_SEED_OFFSETS.approved);
     await seedApprovedManualInterval({
       organizationId: world.orgId,
       userId: world.users.employee.id,
@@ -190,14 +190,14 @@ async function seedEmployeeApprovals({ world, businessDate }: SurfaceContext): P
     const first = await seedPendingManualInterval({
       organizationId: world.orgId,
       userId: world.users.employee.id,
-      date: addLocalDays(businessDate, -4),
+      date: addLocalDays(businessDate, TIME_SEED_OFFSETS.firstPending),
       from: '07:00',
       to: '08:30',
     });
     await seedPendingManualInterval({
       organizationId: world.orgId,
       userId: world.users.employee.id,
-      date: addLocalDays(businessDate, -3),
+      date: addLocalDays(businessDate, TIME_SEED_OFFSETS.secondPending),
       from: '07:00',
       to: '08:30',
     });
@@ -338,10 +338,10 @@ export const TIME_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: 'Regel ändern', exact: true }),
   },
   'time.period-reopen': {
-    trigger: async ({ page, world }) => {
+    trigger: async ({ page, world, businessDate }) => {
       const address = await surfaceFixture(world, 'time.period-reopen', async () => {
         // Before the seeded entry dates, the month can close without changing anyone's account or payroll setup.
-        await preparePeriodMonth(page, previousTestBusinessMonth().month);
+        await preparePeriodMonth(page, closableMonth(businessDate));
         await closeMonthButton(page).click();
         await expect(periodMenuButton(page)).toBeVisible();
         return new URL(page.url()).pathname;

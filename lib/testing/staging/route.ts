@@ -38,7 +38,7 @@ const MAX_HOPS = 5;
 const REDIRECTS = [301, 302, 303, 307, 308];
 
 /** A redirect's absolute target, or null when the answer is no redirect. */
-export function redirectTarget(from: string, status: number, location: string | undefined): string | null {
+function redirectTarget(from: string, status: number, location: string | undefined): string | null {
   if (!REDIRECTS.includes(status) || !location) return null;
   return URL.parse(location, from)?.href ?? null;
 }
@@ -49,7 +49,7 @@ const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '"': '&quot;', '<':
  * The method a redirect's next hop takes, as a browser does: 303 turns all but GET and HEAD into GET,
  * 301 and 302 turn POST into GET, and every other method and status keeps the request as it is.
  */
-export function redirectMethod(method: string, status: number): string {
+function redirectMethod(method: string, status: number): string {
   if (status === 303) return method === 'HEAD' ? 'HEAD' : 'GET';
   if ((status === 301 || status === 302) && method === 'POST') return 'GET';
   return method;
@@ -59,6 +59,23 @@ export function redirectMethod(method: string, status: number): string {
 export function navigationTo(target: string): string {
   const escaped = target.replace(/[&"<>]/g, (character) => HTML_ESCAPES[character] ?? character);
   return `<!doctype html><meta http-equiv="refresh" content="0;url=${escaped}">`;
+}
+
+/**
+ * Whether a redirect only answers Next's background prefetch of the login page's logo link: `/` sends a
+ * signed-out visitor back to `/login`. It is aborted like every other photo redirect, but fails no journey
+ * unless it carried credentials.
+ */
+function isSignedOutPrefetch(request: RouteHop['request'], from: string, target: string | null): boolean {
+  const url = URL.parse(from);
+  return (
+    !request.navigation &&
+    request.method === 'GET' &&
+    request.headers['next-router-prefetch'] === '1' &&
+    url?.origin === STAGING_ORIGIN &&
+    url.pathname === '/' &&
+    target === STAGING_ORIGIN + '/login'
+  );
 }
 
 /**
@@ -95,15 +112,14 @@ export async function sendThroughBoundary<R extends FetchedResponse>(
       method === 'GET' &&
       hop.url === STAGING_ORIGIN + '/' &&
       target === STAGING_ORIGIN + '/dashboard';
-    if (
-      REDIRECTS.includes(response.status()) &&
-      ((photo && !signIn) ||
-        (!hop.navigation &&
-          Object.keys(route.request.headers).some((key) =>
-            /^(authorization|apikey|cookie|x-vercel-protection-bypass)$/i.test(key),
-          )))
-    ) {
-      refuse({ ...hop, url: refusedOrigin(target ?? hop.url) }, true);
+    const replaysCredentials =
+      !hop.navigation &&
+      Object.keys(route.request.headers).some((key) =>
+        /^(authorization|apikey|cookie|x-vercel-protection-bypass)$/i.test(key),
+      );
+    if (REDIRECTS.includes(response.status()) && ((photo && !signIn) || replaysCredentials)) {
+      const fatal = replaysCredentials || !isSignedOutPrefetch(route.request, hop.url, target);
+      refuse({ ...hop, url: refusedOrigin(target ?? hop.url) }, fatal);
       await route.abort();
       return;
     }

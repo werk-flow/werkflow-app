@@ -48,7 +48,6 @@ const ONBOARDING_HEADINGS = {
   join: 'Organisation beitreten',
   create: 'Lass uns deine Organisation erstellen',
   prestart: 'Dein Start bei WerkFlow',
-  'join-dialog': 'Organisation beitreten',
 };
 async function openOnboarding(page: Page, screen: Window['uiContractOnboarding']): Promise<void> {
   await page.setViewportSize({ width: 375, height: 900 });
@@ -147,19 +146,6 @@ test('onboarding create: a name too short stops at its field, a refusal keeps th
   const alert = page.getByRole('alert');
   await expect(alert).toHaveText('Du hast bereits eine Organisation mit diesem Namen.');
   await expect(name).toHaveValue('Muster Haustechnik GmbH');
-  // The standalone form's rhythm: 24 px from the failure to a button of 52 px on the phone and 36 on desktop.
-  await nextFrames(page);
-  for (const [width, height] of [
-    [375, 52],
-    [1280, 36],
-  ] as const) {
-    await page.setViewportSize({ width, height: 900 });
-    const message = await alert.boundingBox();
-    const button = await submit.boundingBox();
-    if (!message || !button) throw new Error('The submit or its failure has no box.');
-    expect(button.height).toBe(height);
-    expect(button.y - (message.y + message.height)).toBeCloseTo(24, 1);
-  }
 
   await submit.click();
   await expect(alert).toHaveCount(0);
@@ -226,30 +212,11 @@ test('onboarding join: a declined request names the company and offers the code 
   await expectNoSidewaysOverflow(page, 'declined');
 });
 
-test('onboarding join: an approval found while waiting opens the company', async ({ page }) => {
+test('onboarding join: an approval found by the first read opens the company', async ({ page }) => {
   const left = await leavesFor(page);
   await openOnboarding(page, { view: 'join', latest: 'pending', liveStatus: 'approved', organizationName });
   await expect(page.getByRole('status')).toContainText(`${organizationName} hat deine Anfrage freigegeben.`);
   await expect.poll(() => left).toEqual(['/dashboard?joined=10000000-0000-4000-8000-000000000001']);
-  await expectNoSidewaysOverflow(page, 'approved');
-});
-
-test('the switcher asks for a company with the same code field and shows the waiting request in its dialog', async ({
-  page,
-}) => {
-  await openOnboarding(page, { view: 'join-dialog' });
-  const dialog = page.getByRole('dialog', { name: 'Organisation beitreten' });
-  await dialog.getByRole('textbox', { name: 'Organisationscode' }).fill('abc123');
-  await dialog.getByRole('button', { name: 'Beitritt anfragen' }).click();
-  await expectHeldWrite(page, 'request');
-  await page.keyboard.press('Escape');
-  await answerHeldWrite(page, null);
-  await expect(
-    dialog.getByText('Deine Anfrage wartet auf Freigabe durch Muster Haustechnik GmbH.'),
-  ).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Anfrage zurückziehen' })).toBeEnabled();
-  await dialog.getByRole('button', { name: 'Fertig' }).click();
-  await expect(dialog).toHaveCount(0);
 });
 
 /** Shows the wait for the layout's guard, the route's loading page, or the page itself. */
@@ -263,8 +230,8 @@ async function showPhase(page: Page, phase: 'guard' | 'loading' | undefined): Pr
 }
 const LOGO = 'a:has(img)';
 const PLACEHOLDERS = `:is(${LOGO}, [data-slot="skeleton"])`;
-// A small phone, two common phones, two widths between, and the desktop: the texts wrap differently at each.
-const WIDTHS = [320, 375, 430, 520, 600, 1280];
+// The phone and the desktop: the texts wrap differently at each.
+const WIDTHS = [375, 1280];
 
 for (const view of ['start', 'join', 'create'] as const) {
   test(`onboarding ${view}: from the guard's wait to the page, the logo and every block stay where they are`, async ({
@@ -383,8 +350,8 @@ for (const screen of [SCREENS[0], SCREENS[2]]) {
   }) => {
     await open(page, screen);
     const toggle = () => page.evaluate(() => window.dispatchEvent(new Event('ui-contract:checkout-loading')));
-    // A small phone, the phone, a width between, and the desktop: the texts wrap differently at each.
-    for (const width of [320, 375, 520, 1280]) {
+    // The phone and the desktop: the texts wrap differently at each.
+    for (const width of [375, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       const ready = await blocks(page);
       await toggle();

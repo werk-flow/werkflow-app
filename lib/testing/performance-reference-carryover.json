@@ -1,5 +1,5 @@
 {
-  "reason": "A carry-over entry re-keys a reviewed reference from the measurement digest it was recorded under (fileDigest) to the current one (measuredTestDigest) when a support-file edit cannot change what the scenario measures; each entry is proven in the change that adds it. Current entries: tests/golden/support/scenario-measurement.ts replaced two type casts on performance.getEntriesByType in readAttribution with instanceof narrowing. The change touches only attribution, which is read after the measured interval has ended and is never compared, and every entry that call returns is an instance of the narrowed class, so measuredMs and every recorded attribution value stay as they were. tests/audit/performance/lists.spec.ts follows the Aufträge search field's new placeholder in its untimed global-search assertion, which runs after the measured interval has ended, so no measured value of a scenario in that file changes. tests/golden/support/sessions.ts takes an optional account, a person of an organization a spec seeds itself (werk-flow/werkflow-planning#530); no scenario passes one, so every scenario signs in as before, and tests/golden/support/seed.ts only exports two of its seed functions unchanged. The performance page factory waits for the warm-up document reveal in its separate browser context before creating the measured page. List row assertions read the visible readiness marker outside wall-clock samples. The job assignment observer finds the exact visible job number alone or within the identity cell. Both versions first detected the same confirmed avatar in the same animation frame for all three assignments on the unchanged page. No other observation branch, clock, seed or trigger changed. In PERF-02 the week tab and next-month arrow have new names, Woche and Nächster Monat, with the same single click and ready targets. Filter opens before the timed Horizont and 6 Wochen clicks and closes after restoring 1 Woche, before the next sample. The refresh steps in PERF-03 run outside all twelve PERF-02 intervals. The first board drag of PERF-02 presses the measured card on its time, low on the card, instead of its middle, because the calendar header leaves the board less height than the way across a five-card row needs. The press comes before the trigger, which stays the release over the same target cell.",
+  "reason": "A carry-over entry re-keys a reviewed reference from the measurement digest it was recorded under (fileDigest) to the current one (measuredTestDigest) when a support-file edit cannot change what the scenario measures; each entry is proven in the change that adds it. Current entries: tests/golden/support/scenario-measurement.ts replaced two type casts on performance.getEntriesByType in readAttribution with instanceof narrowing. The change touches only attribution, which is read after the measured interval has ended and is never compared, and every entry that call returns is an instance of the narrowed class, so measuredMs and every recorded attribution value stay as they were. tests/audit/performance/lists.spec.ts follows the Aufträge search field's new placeholder in its untimed global-search assertion, which runs after the measured interval has ended, so no measured value of a scenario in that file changes. tests/golden/support/sessions.ts takes an optional account, a person of an organization a spec seeds itself (werk-flow/werkflow-planning#530); no scenario passes one, so every scenario signs in as before, and tests/golden/support/seed.ts only exports two of its seed functions unchanged. The performance page factory waits for the warm-up document reveal in its separate browser context before creating the measured page. List row assertions read the visible readiness marker outside wall-clock samples. The job assignment observer finds the exact visible job number alone or within the identity cell. Both versions first detected the same confirmed avatar in the same animation frame for all three assignments on the unchanged page. No other observation branch, clock, seed or trigger changed. In PERF-02 the week tab and next-month arrow have new names, Woche and Nächster Monat, with the same single click and ready targets. Filter opens before the timed Horizont and 6 Wochen clicks and closes after restoring 1 Woche, before the next sample. The refresh steps in PERF-03 run outside all twelve PERF-02 intervals. The first board drag of PERF-02 presses the measured card on its time, whatever separates start and end, low on the card, instead of its middle, because the calendar header leaves the board less height than the way across a five-card row needs. The press comes before the trigger, which stays the release over the same target cell.",
   "entries": [
     {
       "scenarioId": "planning.occurrence.cross-session",
@@ -19,62 +19,62 @@
     {
       "scenarioId": "calendar.board.cold-open",
       "fileDigest": "4bb343c5da235475950de6c831677754c8a1455fee30696c6427a1be32e14325",
-      "measuredTestDigest": "f63e15dcfabf59966467ef4e7f75a35e8342159f6538963d5c881f3e95541cc8"
+      "measuredTestDigest": "d01a13b2ccb05ea40a6f1803256b99ce964eed70f0058f03ae7cc4f86824a346"
     },
     {
       "scenarioId": "calendar.board.reassign.visible",
       "fileDigest": "b4331101020f8e2bf3e916f75e607c5a5dca3765338fc561290018b8c38b5046",
-      "measuredTestDigest": "bbdabd4bdbf8046602f4d46792e6362c339e146f4e46350625de02e81b1e214d"
+      "measuredTestDigest": "ed6f53323a00c30dc4e17ccb51111e34bc47f97a14458fc02008e011107f06b0"
     },
     {
       "scenarioId": "calendar.board.reassign.settled",
       "fileDigest": "6bd087a37b39bbdefdf075c13b2acdd4d8f2bfeaff16b15f17bbf11fdfee138b",
-      "measuredTestDigest": "e1fa605aa8f6c086149c98a3f81e4aba85a27a01cb7f52ce5ecb105c76f06403"
+      "measuredTestDigest": "80c74b24bfcb18d4e1591b03e6a53781595adfa701a62619c9397e747d88bc59"
     },
     {
       "scenarioId": "calendar.board-to-day.covered",
       "fileDigest": "adff044f6e470e78b946c09d7f96fb683d620a4f0e4b45a6830338fa42a59f7a",
-      "measuredTestDigest": "b88c9d18545a28d28184f63ba33ab2715e8d81079b1cb9818c4577896e922c84"
+      "measuredTestDigest": "7b8faa23c6f85a0b58011431a1403b13d42a1429a4c2479cbb706d92607574d5"
     },
     {
       "scenarioId": "calendar.day.resize.settled",
       "fileDigest": "7878116154778397f646126b0a84cd1c97fc683f0dca00acc52f7169a45fff6c",
-      "measuredTestDigest": "48f8a64ba311be4a9bd7c89e23af42b3aa0c3b6c68d4762ee608d347c8702773"
+      "measuredTestDigest": "cc0fd6ecb9b11575f5b2bccecfb25a5ca474493818ca004112a91049030da598"
     },
     {
       "scenarioId": "calendar.day-to-board.covered",
       "fileDigest": "5cbf169cc1d63a5d7a1ae2c8432853a810a57dafd99482dd28bfecc6ade85e96",
-      "measuredTestDigest": "656ce5225bd4446b6ee8e5811efe0a7b24670f1720fd11bed032fa43232d99b0"
+      "measuredTestDigest": "76a9845bade55f9e098dbe1a794c8bed372790ee392d6ffb299b490f34d83f9f"
     },
     {
       "scenarioId": "calendar.board.six-weeks",
       "fileDigest": "0b8ac2741de02953f5534a6e82c395c82f668d5308545ce9670b4f872c56059c",
-      "measuredTestDigest": "bd5f3769f5c21a3128b9b05f7830054a8ad9ed07ab7304ced2752d2ee75bda17"
+      "measuredTestDigest": "eb57aaa320f9397cb8280fa3f46e5fb242ddaddcf1ffdad5029acd4e0ced52cd"
     },
     {
       "scenarioId": "calendar.board-to-month.uncovered",
       "fileDigest": "7bc6306e46c28f5b7b78bc716410f1a4ac33b43aae398cbca0e31553cb4e7533",
-      "measuredTestDigest": "6cf4e6ebe5e5f7df19e618502d88adee85d0f99e6681c9121dc0109834a47bb7"
+      "measuredTestDigest": "ce64aa44378a25aecb2ebebbc3e4018bf4a9693b23b4116f29e4e98d42ede7f9"
     },
     {
       "scenarioId": "calendar.month.move.visible",
       "fileDigest": "70441f0c809d269ce7ba72fc8450f9bf527d9b1eed60b188a747682a8f5f6196",
-      "measuredTestDigest": "3580ed176822b7561d6ab8ac26647a2b2a18be1c0fef31232dfd6e54dcb2d70c"
+      "measuredTestDigest": "47d3638edb785d2d71870d8bbd3379b4e224ecf17144118c76e7f50121e11292"
     },
     {
       "scenarioId": "calendar.month.move.settled",
       "fileDigest": "02e66b907a66456c5b4ab79e904fc0c6b700ba9dc104da3907728d3c8ee2c9fe",
-      "measuredTestDigest": "fb1d4a5d69391af089ab3745f66ff0b3427d7e26a1827c7b6d8014d04449e684"
+      "measuredTestDigest": "5de31e811b78deeaa3cf3157b81adaaef74e4879c0f0cdac33dd5be60a4be196"
     },
     {
       "scenarioId": "calendar.month-next.uncovered",
       "fileDigest": "c2d4093fed2fe039882e0021288f1e0ce2e74c6878261222a3c1fdecbbf8a790",
-      "measuredTestDigest": "3db1c543a5ff7b039ba15484427850cbda631a21e1aaa1ef8b63a462589f1d8b"
+      "measuredTestDigest": "5be16e3a5d76f4e2fe2b251757415d224c7cb30d45c1488aeac67c8da27c6e04"
     },
     {
       "scenarioId": "calendar.month-to-board.covered",
       "fileDigest": "73f947a69043c49743e01c857f41a32f687d38712edc5a4e4777f9a90076df9e",
-      "measuredTestDigest": "1a4fd78dd27f3ac44ce5958017dc49dfd82dd2570f3d0d456f68b64b8922e0df"
+      "measuredTestDigest": "7222c9fcc1361454f5c1f87b253feb5129079ea2a7ea78b2f0d4a6d768151d37"
     },
     {
       "scenarioId": "customers.list.open",

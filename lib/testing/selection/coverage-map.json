@@ -3025,11 +3025,10 @@
         {
           "file": "tests/ui-contracts/calendar-board.spec.ts",
           "kind": "browser",
-          "description": "optimistic move, refusal restores with the sentence, Undo writes the inverse, transport rejection, zero React commits per pointer move",
+          "description": "optimistic move, refusal restores with the sentence, a drop and its Undo name the version they were made against, zero React commits per pointer move",
           "titles": [
             "a reassign drop moves the card optimistically, writes the planning entry, and a refusal restores it with the sentence",
-            "a confirmed drop offers Undo, which writes the inverse and reports its own failure",
-            "a transport rejection restores the card and names the connection",
+            "a drop and its Undo name the visit they were made against",
             "pointer moves during a drag commit nothing in React and Escape cancels without a write"
           ]
         },

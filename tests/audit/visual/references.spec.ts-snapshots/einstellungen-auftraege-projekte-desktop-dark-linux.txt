@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Persönlich
 Profil
 Name und Profilbild
@@ -80,4 +50,3 @@ Lege fest, wie früh offene Wartungen in Aufgaben erscheinen. Die Auswahl gilt f
 Fällige Wartungen anzeigen
 Tage im Voraus, von 1 bis 90. Überfällige Wartungen bleiben sichtbar.
 Wartungsvorlauf speichern
-Nicht eingestempelt

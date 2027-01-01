@@ -13,7 +13,7 @@ import type { ReviewStamp } from './types';
 
 export type ReviewEntry = Pick<
   Tables<'time_entries'>,
-  'id' | 'user_id' | 'status' | 'entry_type' | 'timestamp'
+  'id' | 'user_id' | 'status' | 'entry_type' | 'timestamp' | 'updated_at'
 >;
 
 /**
@@ -28,7 +28,7 @@ export async function readEntriesForReview(
   const { data: entries, error: entriesError } = await readInBatches(ids, (batch) =>
     admin
       .from('time_entries')
-      .select('id, user_id, status, entry_type, timestamp')
+      .select('id, user_id, status, entry_type, timestamp, updated_at')
       .eq('organization_id', organizationId)
       .in('id', [...batch]),
   );

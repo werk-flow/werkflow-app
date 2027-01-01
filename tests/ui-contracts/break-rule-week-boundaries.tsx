@@ -1,4 +1,3 @@
-import MitarbeiterDetailLoading from '@/app/(app)/mitarbeiter/[userId]/loading';
 import { memberIdentity } from '@/components/mitarbeiter/mitarbeiter-detail-header';
 import { EMPLOYEE_BACK } from '@/components/mitarbeiter/mitarbeiter-detail-labels';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
@@ -237,9 +236,6 @@ function MitarbeiterDetailWeek() {
   });
   return (
     <>
-      <section aria-label="Mitarbeiter lädt">
-        <MitarbeiterDetailLoading />
-      </section>
       <section aria-label="Mitarbeiter">
         <RecordPageFrame
           variant="standard"

@@ -78,7 +78,8 @@ test("the nightly's critical path fits before the next release throughout its di
   const catchUpMinutes = 6 * 60;
   const decideAndPlan = timeoutMs(nightly, 'decide') + timeoutMs(ci, 'plan');
   const fast = timeoutMs(ci, 'fast');
-  const browser = timeoutMs(ci, 'browser');
+  // The shards wait for Build beside Fast.
+  const buildAndBrowser = timeoutMs(ci, 'build') + timeoutMs(ci, 'browser');
   const check = timeoutMs(ci, 'check');
   for (const [day, nextDay] of [
     ['2026-12-03', '2026-12-04'],
@@ -90,7 +91,9 @@ test("the nightly's critical path fits before the next release throughout its di
     for (let minute = 0; minute <= window + catchUpMinutes; minute++) {
       const dispatched = start.getTime() + minute * 60_000;
       // No shard waits for midnight: it moves its runner's clock (lib/testing/ci/midnight-clock.ts).
-      expect(dispatched + decideAndPlan + fast + browser + check).toBeLessThan(release.getTime());
+      expect(dispatched + decideAndPlan + Math.max(fast, buildAndBrowser) + check).toBeLessThan(
+        release.getTime(),
+      );
     }
   }
 });

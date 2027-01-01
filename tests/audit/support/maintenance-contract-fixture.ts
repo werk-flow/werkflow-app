@@ -54,7 +54,10 @@ async function seedContract(
   planFailure: boolean,
 ): Promise<string> {
   const actor = { orgId: world.orgId, actorId: world.users.admin.id };
-  const houses = ['Lindenhof 1', 'Lindenhof 2'];
+  // A loading page cannot know whether a contract covers one site or all. It holds the place of the call and
+  // the directions, which only a contract for one site has, so the skeleton sweep opens such a contract.
+  const oneSite = world.auditGroup?.startsWith('layout/skeletons-');
+  const houses = oneSite ? ['Lindenhof 1'] : ['Lindenhof 1', 'Lindenhof 2'];
   const customer = await seedCustomer({
     ...actor,
     name: 'Hausverwaltung Lindenhof GmbH',
@@ -64,12 +67,14 @@ async function seedContract(
       postalCode: '10115',
       city: 'Berlin',
       isPrimary: i === 0,
+      ...(oneSite && { primaryContactName: 'Kim Beispiel' }),
     })),
+    ...(oneSite && { contacts: [{ name: 'Kim Beispiel', phone: '030 5550100' }] }),
   });
   const contract = await seedMaintenanceCoverage({
     ...actor,
     clientId: customer.clientId,
-    siteId: null,
+    siteId: oneSite ? ([...customer.siteIds.values()][0] ?? null) : null,
     reference: 'Altvertrag 4711',
     validFrom: today,
     validUntil: addLocalMonthsClamped(today, 12),

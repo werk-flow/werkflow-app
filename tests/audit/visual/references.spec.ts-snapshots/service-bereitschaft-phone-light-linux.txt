@@ -1,20 +1,13 @@
 Service
+0
+Schichten
 Servicefälle
 Anlagen & Geräte
 Wartung
 Bereitschaft
-Bereitschaft
-Wer außerhalb der Arbeitszeit erreichbar ist. Alle im Team sehen es auf der Startseite.
 12.01.2026 – 12.01.2026
 Diese Woche
 Noch keine Bereitschaft in dieser Woche
 Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt.
 Erste Bereitschaft planen
 Bereitschaft planen
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Aufträge
-Kalender
-Mehr
-Nicht eingestempelt

@@ -17,6 +17,9 @@ const monthRow = z.discriminatedUnion('state', [
     state_at: z.iso.datetime({ offset: true }),
     export_id: uuidSchema,
     number: count,
+    period_from: z.iso.date(),
+    period_to: z.iso.date(),
+    replaces_export_id: uuidSchema.nullable(),
     replaces_number: count.nullable(),
   }),
 ]);

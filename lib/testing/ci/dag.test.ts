@@ -17,7 +17,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const asList = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : value === undefined ? [] : [value];
 
-const stopAfter = ['components', 'sql', 'android', 'invoices'];
+const stopAfter = ['lint', 'fast', 'build', 'components', 'sql', 'android', 'invoices'];
 
 test('only the queue stop jobs may write, each after its own failure and only to cancel this run', () => {
   expect(ci.at('permissions')).toEqual({ contents: 'read' });
@@ -114,11 +114,11 @@ test('the events map to the DAG events, and a draft becoming ready starts no sec
   );
 });
 
-test('a browser shard waits for the build by its need on Fast, never by polling the jobs API', () => {
-  expect(ci.text('jobs', 'browser', 'if')).toContain("needs.fast.result == 'success'");
-  // A failed Lint starts no shard either; a skipped one reused a pass.
-  expect(ci.text('jobs', 'browser', 'if')).toContain(
-    `contains(fromJSON('["success", "skipped"]'), needs.lint.result)`,
+test('a browser shard waits for Build alone, never for Lint or Fast and never by polling the jobs API', () => {
+  expect(CI_DAG.browser.needs).toEqual(['plan', 'build']);
+  // No status function: a failed or cancelled Build then starts no shard.
+  expect(ci.text('jobs', 'browser', 'if')).toBe(
+    "contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'browser')",
   );
   expect(JSON.stringify(ci.at('jobs', 'browser'))).not.toContain('/actions/runs/');
 });

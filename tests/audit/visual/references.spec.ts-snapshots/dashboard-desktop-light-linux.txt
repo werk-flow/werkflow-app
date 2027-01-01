@@ -1,33 +1,10 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
 Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
+Die ganze Firma · nie für einzelne Personen
+·
+KW 3, 12.01.–18.01. bis jetzt
 Wochenzahlen
-MK
-Martin Krämer
-Admin
+Noch keine Wochenzahlen
+Es gibt noch keine Zahlen zu Anfragen, Aufträgen, Übergaben oder Zeiten. Sobald dein Team in WerkFlow arbeitet, erscheinen die Zahlen hier.
 Kalender
 12.–18. Januar 2026 · KW 3
 · 3 ohne Termin
@@ -90,8 +67,6 @@ Martin Krämer
 0 von 56 Std. geplant
 SV
 Sabine Vogel
-0/56 Std.
-0 von 56 Std. geplant
 Bereitschaft jetzt
 Bereitschaft planen
 Wer außerhalb der Arbeitszeit erreichbar ist.
@@ -104,6 +79,7 @@ Offene Anfragen
 (
 3
 )
+Alle in Aufgaben
 ANF-2026-0301 · Heizung im Dachgeschoss bleibt kalt
 Offen
 · Hoch
@@ -119,5 +95,3 @@ In Klärung
 · Normal
 · heute eingegangen
 · Nicht zugewiesen
-Alle in Aufgaben
-Nicht eingestempelt

@@ -99,6 +99,7 @@ export function MaterialItemPicker({
   filteredItems,
   hasMoreItems,
   isSearching,
+  catalogFailed,
   searchFailed,
   onRetrySearch,
   onAdd,
@@ -113,6 +114,8 @@ export function MaterialItemPicker({
   filteredItems: InventoryPickerOption[];
   hasMoreItems: boolean;
   isSearching: boolean;
+  /** The dialog shows the failed catalog read; an empty list is then no answer. */
+  catalogFailed: boolean;
   /** The server search for the current text failed; the retry asks again for the same text. */
   searchFailed: boolean;
   onRetrySearch: () => void;
@@ -145,21 +148,23 @@ export function MaterialItemPicker({
           Angezeigt werden nur die bereits geladenen Artikel.
         </SectionError>
       )}
-      <div className="max-h-[420px] overflow-y-auto rounded-md border">
-        {isSearching && filteredItems.length === 0 ? (
-          <p className="px-3 py-6 text-center text-sm text-muted-foreground" role="status">
-            Material wird gesucht…
-          </p>
-        ) : filteredItems.length === 0 ? (
-          <NoMatchingItems search={search} office={showSupplier} onClear={() => onSearchChange('')} />
-        ) : (
-          <div className="divide-y">
-            {filteredItems.map((item) => (
-              <PickableItem key={item.id} item={item} mode={mode} onAdd={onAdd} />
-            ))}
-          </div>
-        )}
-      </div>
+      {!(catalogFailed && filteredItems.length === 0) && (
+        <div className="max-h-[420px] overflow-y-auto rounded-md border">
+          {isSearching && filteredItems.length === 0 ? (
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground" role="status">
+              Material wird gesucht…
+            </p>
+          ) : filteredItems.length === 0 ? (
+            <NoMatchingItems search={search} office={showSupplier} onClear={() => onSearchChange('')} />
+          ) : (
+            <div className="divide-y">
+              {filteredItems.map((item) => (
+                <PickableItem key={item.id} item={item} mode={mode} onAdd={onAdd} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {hasMoreItems && (
         <p className="text-xs text-muted-foreground" role="status">
           Es werden höchstens {INVENTORY_PICKER_PAGE_SIZE} Artikel angezeigt. Suche nach Name, SKU, Hersteller

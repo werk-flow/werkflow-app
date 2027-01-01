@@ -164,16 +164,14 @@ world.rpc = ({ name, args }) => {
   return { data: null, error: typeof refusal === 'string' ? { code: 'P0001', message: refusal } : refusal };
 };
 const signedPaths: string[] = [];
-const outsideFixture = (name: string) => (): never => {
-  throw new Error(`${name} is outside this fixture`);
-};
+const exportWrites: unknown[] = [];
 mock.module('@/lib/storage/r2', () => ({
   createSignedDownloadUrl: async ({ path }: { path: string }) => {
     signedPaths.push(path);
     return `https://storage.example.test/${path}`;
   },
-  discardStorageObjects: outsideFixture('discardStorageObjects'),
-  putStorageObject: outsideFixture('putStorageObject'),
+  discardStorageObjects: async () => void exportWrites.push('discard'),
+  putStorageObject: async ({ path }: { path: string }) => void exportWrites.push(['put', path]),
 }));
 const {
   assignEmployeeTimePolicy,
@@ -541,6 +539,61 @@ assert.deepEqual(await generatePayrollExport(forms.period(ownPeriodId)), exportF
 assert.deepEqual(storedReasons, ['provider_error:08006']);
 assert.deepEqual(loggedSince(), [['generatePayrollExport failed', { code: '08006' }]]);
 world.failingTables.delete('payroll_exports');
+
+// A lost answer after the PUT can mean the export committed. Only the queue may clean up.
+const exportId = '84000000-0000-4000-8000-000000000022';
+const exportPath = `${ORGANIZATION_A}/lohnexporte/2026-10-01/${exportId}.zip`;
+world.tables.payroll_exports = inOwnOrganization({ id: exportId, version: 1, close_version_id: 'close' });
+const beforeExport = databaseSnapshot(world);
+for (const failure of ['finalize_payroll_export', 'queue_storage_purge']) {
+  world.rpc = ({ name, args }) => {
+    if (name === 'reserve_payroll_export') return { data: exportId, error: null };
+    if (name === 'queue_storage_purge') exportWrites.push(['queue', args.p_paths]);
+    if (name === 'finalize_payroll_export')
+      exportWrites.push(['finalize', args.p_export_id, args.p_document_id]);
+    if (name === 'fail_payroll_export') exportWrites.push(['fail', args.p_export_id]);
+    return { data: null, error: name === failure ? timeout : null };
+  };
+  assert.deepEqual(await generatePayrollExport(forms.period(ownPeriodId)), exportFailed);
+  assert.deepEqual(
+    exportWrites.splice(0),
+    [
+      ['queue', [exportPath]],
+      ...(failure === 'queue_storage_purge'
+        ? []
+        : [
+            ['put', exportPath],
+            ['finalize', exportId, null],
+            ['finalize', exportId, null],
+          ]),
+      ['fail', exportId],
+    ],
+    'queue the ZIP before storing it and leave cleanup to the queue on failure',
+  );
+  assert.equal(
+    databaseSnapshot(world),
+    beforeExport,
+    'the action must leave document writes to finalization',
+  );
+  assert.deepEqual(loggedSince(), [['generatePayrollExport failed', { code: '57014' }]]);
+}
+const finalizeOperations: unknown[] = [];
+world.rpc = ({ name, args }) => {
+  if (name === 'reserve_payroll_export') return { data: exportId, error: null };
+  if (name === 'fail_payroll_export') exportWrites.push(['fail', args.p_export_id]);
+  if (name !== 'finalize_payroll_export') return { data: null, error: null };
+  finalizeOperations.push(args.p_operation_id);
+  return finalizeOperations.length === 1 ? { data: null, error: timeout } : { data: exportId, error: null };
+};
+assert.deepEqual(
+  await generatePayrollExport(forms.period(ownPeriodId)),
+  { success: true },
+  'an export that committed although its first answer was lost is a success',
+);
+assert.deepEqual(exportWrites.splice(0), [['put', exportPath]], 'a ready export is never marked failed');
+assert.equal(finalizeOperations.length, 2);
+assert.equal(finalizeOperations[0], finalizeOperations[1], 'the repeat keeps the operation id');
+assert.deepEqual(loggedSince(), []);
 console.error = writeError;
 assertCallerScopedCalls(world);
 world.tables = seededTables;

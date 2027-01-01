@@ -166,8 +166,8 @@ test('a pull request runs the fast tier, the queue the browser groups once, the 
   for (const file of ['packages/contracts/README.md', 'supabase/README.md', 'README.mdx'])
     for (const event of ['pr', 'integration'] as const)
       expect(planOf({ event, changedFiles: [file] }).jobs, file).toEqual(['plan', 'fast', 'check']);
-  expect(RUNS.code.plan.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'check']);
-  expect(RUNS.tooling.plan.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'invoices', 'check']);
+  expect(RUNS.code.plan.jobs).toEqual(['plan', 'lint', 'fast', 'build', 'sql', 'check']);
+  expect(RUNS.tooling.plan.jobs).toEqual(['plan', 'lint', 'fast', 'build', 'sql', 'invoices', 'check']);
   for (const { plan } of [RUNS.docs, RUNS.code, RUNS.tooling]) expect(plan.shards).toEqual([]);
   expect(RUNS.queue.plan.shards.length).toBeGreaterThan(0);
   expect(RUNS.queue.plan.jobs).toEqual([...CI_JOBS]);
