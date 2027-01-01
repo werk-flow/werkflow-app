@@ -138,9 +138,13 @@ const answerPreview = (page: Page, index: number, ownerName: string) =>
       window.offerPreviewContract.answer(read, { success: true, preview: { site: null, ownerName: name } }),
     [index, ownerName] as const,
   );
-/** Another session's change, with the shared debounce passed. */
-async function changeElsewhere(page: Page): Promise<void> {
-  await page.evaluate(() => window.calendarContract.emit('client_sites'));
+/** Another session's change to the offer itself or to a site, with the shared debounce passed. */
+async function changeElsewhere(page: Page, table: 'offers' | 'client_sites'): Promise<void> {
+  await page.evaluate(
+    (changed) =>
+      window.calendarContract.emit(changed, { id: changed === 'offers' ? 'offer-therme' : 'site-berger' }),
+    table,
+  );
   await page.clock.runFor(1_100);
 }
 
@@ -154,16 +158,20 @@ test('an open preview reads its facts again after a change elsewhere and marks t
   await answerPreview(page, 0, 'Konrad Vogt');
   await expect(pane.getByText('Konrad Vogt')).toBeVisible();
 
-  const shown = 'Stand client_sites';
-  await changeElsewhere(page);
-  expect(await previewReads(page)).toEqual(['offer-therme', 'offer-therme']);
-  await expect(pane.getByText('Konrad Vogt')).toBeVisible();
-  await answerPreview(page, 1, shown);
-  await expect(pane.getByText(shown)).toBeVisible();
+  let shown = 'Konrad Vogt';
+  for (const [index, table] of (['offers', 'client_sites'] as const).entries()) {
+    await changeElsewhere(page, table);
+    expect(await previewReads(page)).toEqual(Array.from({ length: index + 2 }, () => 'offer-therme'));
+    // The known facts stay while the next read runs.
+    await expect(pane.getByText(shown)).toBeVisible();
+    shown = `Stand ${table}`;
+    await answerPreview(page, index + 1, shown);
+    await expect(pane.getByText(shown)).toBeVisible();
+  }
 
   // A later read that fails marks the facts as possibly outdated.
-  await changeElsewhere(page);
-  await page.evaluate(() => window.offerPreviewContract.answer(2, { success: false, error: 'load_failed' }));
+  await changeElsewhere(page, 'client_sites');
+  await page.evaluate(() => window.offerPreviewContract.answer(3, { success: false, error: 'load_failed' }));
   await expect(pane.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
   await expect(pane.getByText(shown)).toBeVisible();
 });
@@ -1286,6 +1294,17 @@ test('a blocked phone preview scrolls by keyboard and offers only the saved PDF 
   await expect(dialog.getByRole('button', { name: 'Als gesendet festhalten' })).toHaveCount(0);
 });
 
+test('a preview whose PDF is still being made closes on Escape', async ({ page }) => {
+  // The PDF never arrives.
+  await page.route('http://localhost/api/angebote/vorschau**', () => {});
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+  await expect(dialog.getByText('Vorschau wird erstellt.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
 test('the preview of an outdated Nachtragsangebot names the new Nachweis and offers no send', async ({
   page,
 }) => {
@@ -2327,6 +2346,26 @@ for (const pick of PICKS) {
     });
   }
 }
+
+test('a save the server refuses for its values says what to check', async ({ page }) => {
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  await page.evaluate(() =>
+    window.uiContractOfferContentRender?.(2, [
+      { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
+    ]),
+  );
+  await editor.getByRole('textbox', { name: 'Titel 1', exact: true }).fill('Heizung');
+  await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-offer-content');
+  await answerHeldWrite(page, 'invalid_input');
+  await expect(
+    editor.getByText('Eine Angabe passt nicht. Prüfe Mengen und Preise und speichere erneut.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(editor.getByRole('textbox', { name: 'Titel 1', exact: true })).toHaveValue('Heizung');
+});
 
 for (const pick of PICKS) {
   test(`a failed ${pick.kind} read can still retry under its current Titel`, async ({ page }) => {
