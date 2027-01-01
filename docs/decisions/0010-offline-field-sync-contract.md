@@ -789,4 +789,4 @@ If IndexedDB refuses a stop, the browser keeps the operation, person and organiz
 
 ## Amendment 2027-01-01: a clock-in from before the job was parked
 
-Decided for werk-flow/werkflow-planning#1630. The server records a clock-in, switch or break end for work, travel or a call-out if the worker captured it before the current parking began. The job stays parked and its execution state stays the same, even if work had never started. The server still refuses a tap with signal, a time captured at or after parking and any clock-in on a finished job.
+Decided for werk-flow/werkflow-planning#1630. The server records a clock-in, switch or break end for work, travel or a call-out if the worker captured it before the current parking began. The job stays parked and its execution state stays the same, even if work had never started. The server still refuses an operation without a captured time, a time captured at or after parking and any clock-in on a finished job.

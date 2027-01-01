@@ -240,6 +240,12 @@ begin
     'time_transition_job_unavailable, not_started 0');
   perform pg_temp.expect('clock-in captured at parking', pg_temp.clock(16, '1 hour'),
     'time_transition_job_unavailable, not_started 0');
+  -- An old parked job can lack its parking record, so nothing proves that the time came first.
+  set local session_replication_role = replica;
+  delete from public.work_blockers where job_id = pg_temp.id(16, 'e') and kind = 'parking';
+  set local session_replication_role = origin;
+  perform pg_temp.expect('captured clock-in without a parking record', pg_temp.clock(16, '2 hours'),
+    'time_transition_job_unavailable, not_started 0');
   if exists (select 1 from public.time_sessions where user_id = pg_temp.id(16, 'd'))
   then raise exception 'refused clock-in left a session on a parked job'; end if;
 end $$;
