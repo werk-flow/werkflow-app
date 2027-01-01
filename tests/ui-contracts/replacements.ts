@@ -10,9 +10,12 @@ const repository = resolve(import.meta.dir, '../..');
 export const contractReplacements: BunPlugin = {
   name: 'isolated-service-boundaries',
   setup(builder) {
-    builder.onResolve({ filter: /^@\/lib\/incoming-invoices\/(review|decision)-actions$/ }, () => ({
-      path: join(import.meta.dir, 'incoming-record-boundaries.tsx'),
-    }));
+    builder.onResolve(
+      { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link)-actions$/ },
+      () => ({
+        path: join(import.meta.dir, 'incoming-record-boundaries.tsx'),
+      }),
+    );
     // Next aliases its Flight client to the Turbopack build.
     builder.onResolve({ filter: /^react-server-dom-webpack\/client$/ }, () => ({
       path: Bun.resolveSync('next/dist/compiled/react-server-dom-turbopack/client.browser', import.meta.dir),
