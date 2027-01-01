@@ -1,0 +1,102 @@
+lib/ui/planning-warning-retry.test.ts#1	delete	no	The same loop: the next case also starts with no approval and ends at the first success without asking again.	lib/ui/planning-warning-retry.test.ts#2
+lib/ui/planning-warning-retry.test.ts#2	keep	no	A second warning answered with the first fingerprint, or a stale assessment not asked again, blocks or falsely confirms a planned visit.	-
+lib/ui/planning-warning-retry.test.ts#3	keep	no	Taking the change back would save again or reopen the warning forever; no browser contract cancels this loop.	-
+lib/ui/planning-warning-retry.test.ts#4	delete	no	Any result that is no planning warning leaves the loop by the same condition as a success.	lib/ui/planning-warning-retry.test.ts#2 (its last result ends the loop)
+lib/ui/popper-dependency.test.ts#1	keep	no	A dependency update that installs an old private Popper brings back the endless update loop in menus; real installation scan.	-
+lib/ui/popper-dependency.test.ts#2	keep	no	The one sample that shows the guard catches a stale nested Popper.	-
+lib/ui/popper-dependency.test.ts#3	delete	no	Accepted sample; the real installation is accepted by the same code and must resolve at least one consumer.	lib/ui/popper-dependency.test.ts#1
+lib/ui/popper-dependency.test.ts#4	delete	no	Second shadow sample; only exercises the cache inside this test file's own scanner.	lib/ui/popper-dependency.test.ts#2
+lib/ui/popper-dependency.test.ts#5	keep	no	Other branch of the guard: lowering override and installation together would pass the version comparison.	-
+lib/ui/primitive-state-themes.test.ts#1	keep	no	Real scan of components/ui: a dark state fill outranks the caller's colour in dark mode only; no lint rule forbids it.	-
+lib/ui/problem-report-automatic-answer.test.tsx#1	keep	no	An answer written by the agent would reach the customer without its label; the fixtures only prove the flag in the data.	-
+lib/ui/problem-report-automatic-answer.test.tsx#2	delete	no	Negative side of one plain condition; a superfluous label on a support answer would not stop other work.	nothing, accepted
+lib/ui/project-material-sections.test.tsx#1	delete	no	Same sentence for both sections as the next case; without readOnly the row type demands every command handler.	lib/ui/project-material-sections.test.tsx#2; type MaterialRow
+lib/ui/project-material-sections.test.tsx#2	keep	yes	Rounding to two digits would show 0 m for booked and billable material the office bills from.	-
+lib/ui/qualification-dates.test.tsx#1	delete	no	Repeats one fixed link address; a wrong tab is visible at the first click and harmless.	nothing, accepted
+lib/ui/qualification-dates.test.tsx#2	delete	no	Padding of a day and month is a cosmetic date format from the shared formatter.	nothing, accepted
+lib/ui/qualification-dates.test.tsx#3	delete	no	Copied labels; phone row and table row render the same four small components.	nothing, accepted
+lib/ui/qualification-dates.test.tsx#4	keep	no	A day off by one would call a valid certificate expired on its last day, or an expired one valid.	-
+lib/ui/qualification-dates.test.tsx#5	delete	no	One plain condition on the kind; an extra badge on a skill would not stop other work.	nothing, accepted
+lib/ui/request-header-badges.test.tsx#1	delete	no	Pins a flex wrapper, so only where two badges break on a narrow screen.	nothing, accepted
+lib/ui/section-error.test.tsx#1	keep	no	Loosening the type would allow failed regions without a name, retry or next step; only these expected type errors notice it.	-
+lib/ui/section-error.test.tsx#2	delete	no	Default sentence and retry label also stand in the next case; the sign is decoration.	lib/ui/section-error.test.tsx#3
+lib/ui/section-error.test.tsx#3	rows	no	Keep row 1. Drop the rows „z. B. Rohre“ and „Einsätze.“: an abbreviation split at the wrong dot only reads badly.	row 1 for the split; nothing, accepted for the abbreviations
+lib/ui/section-error.test.tsx#4	delete	no	The busy retry is proven in the browser with real reads.	tests/ui-contracts/incoming-record.spec.ts "a failed preview gets a new signature without losing the checks"; tests/ui-contracts/controls.spec.ts (retry disabled while its read runs)
+lib/ui/section-error.test.tsx#5	delete	no	Without onRetry there is nothing to press; the rest is the choice of a sign.	nothing, accepted
+lib/ui/section.test.tsx#1	delete	no	Order of title, count, action and note, and a class name: decoration.	nothing, accepted
+lib/ui/section.test.tsx#2	delete	no	Counts placeholder bars of a loading heading; a shifted placeholder would not stop other work.	nothing, accepted
+lib/ui/section.test.tsx#3	keep	no	A failed region that loses its heading and action takes a working step from every page with sections.	-
+lib/ui/section.test.tsx#4	delete	no	Hands two props through to the shared Button, which owns name and busy state.	nothing, accepted
+lib/ui/section.test.tsx#5	delete	no	Checks a border class and a fill class.	nothing, accepted
+lib/ui/select-registry.test.ts#1	keep	no	The scan excuses these runtime lists because of this bound; a longer equipment list would pass the scan.	-
+lib/ui/select-registry.test.ts#2	delete	no	Compares one constant of 5 with 10; the registry Select throws in development above nine options.	assertRawSelectOptionCount in components/ui/select.tsx
+lib/ui/select-registry.test.ts#3	keep	no	Real scan: a raw Select with ten or more options, or with an unbounded list, is refused.	-
+lib/ui/select-registry.test.ts#4	keep	no	Only sample that an unbounded or unknown list stays unresolved instead of counting as zero options.	-
+lib/ui/select-server-label.test.tsx#1	keep	no	Every Select in server HTML would be empty until hydration, as Radix alone leaves it.	-
+lib/ui/select-server-label.test.tsx#2	delete	no	Placeholder for an empty value is Radix's own behaviour.	nothing, accepted
+lib/ui/select-server-label.test.tsx#3	delete	no	One fallback operator; a filter would only lose its prefix before the value.	nothing, accepted
+lib/ui/session-end-barrier-lapse.test.ts#1	keep	yes	Body of the next case, which starts this file again as a child process.	-
+lib/ui/session-end-barrier-lapse.test.ts#2	keep	yes	A frozen tab would end the session over a clock action another tab kept meanwhile: lost working time.	-
+lib/ui/session-end-offline-check.test.ts#1	keep	yes	Body of the next case, which starts this file again as a child process.	-
+lib/ui/session-end-offline-check.test.ts#2	keep	yes	If the import leaves the try block, a sign-out without signal fails silently or ends over an unsent draft; browser contracts only break the storage.	-
+lib/ui/sidebar-nav-coverage.test.ts#1	delete	no	Guards an empty inventory; a moved app folder already throws when it is read.	readdirSync throws in the same file; #2 lists any route it cannot map
+lib/ui/sidebar-nav-coverage.test.ts#2	keep	no	Real scan: a new page that marks no entry, or two, in the sidebar.	-
+lib/ui/sidebar-nav-coverage.test.ts#3	delete	no	Searches a source text for two strings; an unmarked profile card would not stop other work.	nothing, accepted
+lib/ui/sidebar-nav-coverage.test.ts#4	delete	no	Keeps a table of the visual references equal to the navigation; a difference fails loudly there.	tests/audit/visual/references.spec.ts (expectShellFit compares the marked entry)
+lib/ui/sidebar-nav-groups.test.ts#1	keep	no	Rule over the real navigation: a link added at the wrong place draws an area's heading twice.	-
+lib/ui/sidebar-nav-groups.test.ts#2	delete	no	A single special case of the highlight; that the page marks exactly one entry is proven over all routes.	lib/ui/sidebar-nav-coverage.test.ts#2
+lib/ui/sidebar-nav-groups.test.ts#3	delete	no	Compares two fixed group names; „Aufgaben“ in „Start“ is pinned by the next case and a wrong heading is harmless.	lib/ui/sidebar-nav-groups.test.ts#4 for „Aufgaben“; nothing, accepted for WerkFlow KI
+lib/ui/sidebar-nav-groups.test.ts#4	keep	no	Exact links of a field worker in order: an office link that appears or a work link that goes missing.	-
+lib/ui/sidebar-prefetch.test.ts#1	keep	no	Real scan: plain links in the shell would read every sidebar route again after each save; the browser contract tests only the link itself.	-
+lib/ui/skeleton-pairing.test.ts#1	rows	no	Keep the fixtures „function declaration“ and „missing skeleton prop“; the other eight vary the scanner's syntax.	the two kept fixtures; #5 over the real lists
+lib/ui/skeleton-pairing.test.ts#2	keep	no	A renamed loading folder would silently empty the scan, because the files are filtered by path.	-
+lib/ui/skeleton-pairing.test.ts#3	keep	no	Real scan over every loading file for rows built by hand.	-
+lib/ui/skeleton-pairing.test.ts#4	keep	no	A changed column type name would silently empty the next scan, because definitions are found by pattern.	-
+lib/ui/skeleton-pairing.test.ts#5	keep	no	Real scan: a column definition that feeds only the table or only its placeholder.	-
+lib/ui/start-loading-boundary.test.ts#1	keep	no	Real import scan: the field worker's start page would load the office's live view and weekly figures.	-
+lib/ui/start-row-pairs.test.tsx#1	delete	no	Compares CSS classes of a row and its placeholder; both come from one row component.	nothing, accepted
+lib/ui/status-families.test.tsx#1	keep	no	Rule over the real stylesheet: two signs with the same drawing, or a sign that is no Lucide icon.	-
+lib/ui/status-families.test.tsx#2	keep	no	Rule: a sign without a place on the Grundlagen page escapes the design review.	-
+lib/ui/status-families.test.tsx#3	keep	no	Rule over every real pill: a state outside the seven families.	-
+lib/ui/status-families.test.tsx#4	keep	no	Rule over every real pill: one word shown in two colours in two areas.	-
+lib/ui/status-families.test.tsx#5	keep	no	Rule over the real markers: a marker in another colour than the pill with the same word.	-
+lib/ui/status-families.test.tsx#6	delete	no	Breach sample; the real pills already hold one word in two families, which the same function must report.	lib/ui/status-families.test.tsx#4 (expects „zurückgegeben“)
+lib/ui/status-pill.test.tsx#1	keep	no	A className or colour added to the pill opens free state colours everywhere; only these expected type errors notice it.	-
+lib/ui/status-pill.test.tsx#2	delete	no	A state variant that returns to Badge is reported as soon as a screen uses it.	lib/conventions/status-colors.test.ts (real scan, catches Badge variant="success")
+lib/ui/stylesheet-keyframes.test.ts#1	keep	no	The production CSS step silently empties a keyframe with color-mix; it shipped for seven weeks.	-
+lib/ui/stylesheet-keyframes.test.ts#2	keep	no	The one sample that shows the check sees an emptied keyframe.	-
+lib/ui/stylesheet-keyframes.test.ts#3	delete	no	Accepted sample; a false alarm would fail loudly on the real stylesheet.	lib/ui/stylesheet-keyframes.test.ts#1
+lib/ui/support-queue-failed-read.test.tsx#1	keep	no	A failed read would tell support that no customer report is open.	-
+lib/ui/support-queue-failed-read.test.tsx#2	delete	no	The way back from the missing page is pressed in the next case, which fails if the queue says „nothing found“ there.	lib/ui/support-queue-failed-read.test.tsx#3 row 1
+lib/ui/support-queue-failed-read.test.tsx#3	rows	no	Keep row 1, the way back from a missing page. Drop „filter reset“ and „another tab“: filters of our own support page.	row 1; nothing, accepted for the two dropped rows
+lib/ui/switcher-select.test.tsx#1	delete	no	Initials on a company's mark are decoration beside its full name.	nothing, accepted
+lib/ui/tab-strip-scroll.test.ts#1	delete	no	A strip that scrolls a little too often is harmless.	nothing, accepted
+lib/ui/tab-strip-scroll.test.ts#2	delete	no	The browser contract turns the phone and demands the date inside the right edge.	tests/ui-contracts/calendar-week-strip.spec.ts "the 320 px personal week keeps the focused date inside the scrolling strip"
+lib/ui/tab-strip-scroll.test.ts#3	delete	no	The same contract jumps from Sunday back to today and demands that date in view.	tests/ui-contracts/calendar-week-strip.spec.ts "the 320 px personal week keeps the focused date inside the scrolling strip"
+lib/ui/tab-strip-scroll.test.ts#4	delete	no	No tab is wider than a phone; the case would only hide the end of a label.	nothing, accepted
+lib/ui/table-headers.test.ts#1	keep	no	Real scan: a table column without a name for screen readers.	-
+lib/ui/table-headers.test.ts#2	keep	no	Short sample per pattern of the scan, and the accepted hidden header.	-
+lib/ui/tabs-hydration.test.tsx#1	keep	no	An early tap on „Auftrag erstellen“ would do nothing and be lost.	-
+lib/ui/tabs-hydration.test.tsx#2	keep	no	An early tap on any tab would do nothing and be lost; the shared tabs carry every tabbed page.	-
+lib/ui/tabs-panels.test.ts#1	keep	no	Real scan: tabs that point a screen reader at a panel that does not exist.	-
+lib/ui/tabs-panels.test.ts#2	keep	no	The sample that the scan catches the missing prop and accepts both correct forms.	-
+lib/ui/tailwind-source.test.ts#1	delete	no	Copies nine lines of the stylesheet; scanned and excluded folders are also read from the real file elsewhere.	lib/testing/selection/fast-tier.test.ts "a file counts as scanned exactly when Tailwind's own scanner reads it, an explicit file inside an excluded directory included"
+lib/ui/tailwind-source.test.ts#2	keep	no	Real stylesheet: a second declaration of an inlined token, for example for phones, has no effect and nobody is told.	-
+lib/ui/tailwind-source.test.ts#3	keep	no	Real scan: an element with an excluded word as class loses its style silently in the build.	-
+lib/ui/tailwind-source.test.ts#4	rows	no	Keep "p-2 blur", template tail, line break, size="blur", Panel filter, addEventListener, comparison, type, SheetContent filter. Drop the other samples.	the kept samples cover each branch of the scanner
+lib/ui/time-account-overview-lists.test.tsx#1	keep	yes	What a role sees on the Zeitkonto: an employee would get a link to the Admin's settings.	-
+lib/ui/time-account-overview-lists.test.tsx#2	keep	yes	A payout, expiry or correction of the account would lose its name or date.	-
+lib/ui/time-account-overview-lists.test.tsx#3	keep	yes	An uncalculated month would read as zero hours to the employee.	-
+lib/ui/time-account-overview-lists.test.tsx#4	keep	yes	A real month of zero would read as not calculated.	-
+lib/ui/time-block-clock-change.test.tsx#1	keep	yes	On both clock-change days the day view would show one hour too many or too few.	-
+lib/ui/time-block-clock-change.test.tsx#2	keep	yes	Rounding each part before adding shows a minute too many or too few of work.	-
+lib/ui/time-block-clock-change.test.tsx#3	keep	yes	A break over the clock change would be counted by wall time, and the work around it too.	-
+lib/ui/time-block-clock-change.test.tsx#4	keep	yes	Running work has no end and takes its own path to now.	-
+lib/ui/time-block-only-break.test.tsx#1	keep	yes	A block waiting for deletion, correction or approval would name the wrong open decision on the day view or the phone.	-
+lib/ui/time-block-only-break.test.tsx#2	keep	yes	With hours hidden, as by default, the phone would call a worked day free.	-
+lib/ui/time-block-only-break.test.tsx#3	keep	yes	Time waiting for deletion would still be drawn as worked; no other calendar case feeds that status to the blocks.	-
+lib/ui/time-block-only-break.test.tsx#4	keep	yes	A block that is only a break would read as zero hours of work.	-
+lib/ui/time-block-only-break.test.tsx#5	keep	yes	Work after an opening break would be named a break, or show a wrong figure under the automatic break.	-
+lib/ui/time-block-only-break.test.tsx#6	keep	yes	Travel covered whole by the automatic break would read as a break.	-
+lib/ui/time-block-only-break.test.tsx#7	keep	yes	Running work during a break would lose its start or show a wrong work figure.	-
+lib/ui/time-block-only-break.test.tsx#8	keep	yes	The ordinary block: work and break figures as shown and spoken.	-
