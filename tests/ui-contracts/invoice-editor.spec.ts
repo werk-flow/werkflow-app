@@ -48,6 +48,24 @@ test('a catalog line that answers after the invoice was issued adds no line to t
   await expect(textInDom(page, 'Monteurstunde')).toHaveCount(0);
 });
 
+for (const deposit of ['empty', 'prefilled'] as const) {
+  test(`the ${deposit} job deposit opens its positions`, async ({ page }) => {
+    await page.addInitScript((value) => {
+      window.uiContractDeposit = value;
+    }, deposit);
+    await openContractFixture(page, 'invoice-editor');
+    await expect(page.getByRole('heading', { name: 'Positionen', exact: true })).toBeVisible();
+    if (deposit === 'empty') {
+      await expect(page.getByRole('main').getByText(/^Noch keine Positionen\./)).toBeVisible();
+    } else {
+      await expect(page.getByRole('textbox', { name: 'Bezeichnung' })).toHaveValue(
+        'Anzahlung 30 % gemäß Angebot ANG-2037-001',
+      );
+      await expect(page.getByRole('textbox', { name: 'Einzelpreis netto' })).toHaveValue('30,01');
+    }
+  });
+}
+
 // The server sends the draft's fields before their script has loaded. Once it takes over, React puts the
 // stored values back and drops what was typed until then.
 test('a draft takes no text before its script has loaded, and saves what is typed after', async ({
