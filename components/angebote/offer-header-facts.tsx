@@ -19,7 +19,18 @@ function withAddress(name: string, address: string | null) {
 export function OfferHeaderFacts({ offer }: { offer: OfferDetail }) {
   // The header shows the current names and addresses of customer, Objekt, contact and responsible person.
   useRealtimeRouterRefresh({
-    tables: ['offers', 'clients', 'client_sites', 'client_contacts', 'profile_signals'],
+    tables: [
+      'offers',
+      'clients',
+      'client_sites',
+      'client_contacts',
+      'profile_signals',
+      // Who may be responsible for the offer.
+      'employee_records',
+      'organization_members',
+      'personnel_access_lifecycles',
+      'personnel_onboarding_requirements',
+    ],
   });
   return (
     <MetadataSection

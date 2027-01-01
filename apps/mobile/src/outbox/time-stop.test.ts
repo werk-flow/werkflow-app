@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { deletionScope } from '@werkflow/domain/time-outbox';
 import { ANNA, meOf, OTHER_ORGANIZATION } from '../session/fixtures';
 import { createDayStore } from '../store/day-store';
-import { accepted, anna, annaElsewhere, app, ben, BREAK, quiet } from './fixtures';
+import { accepted, anna, annaElsewhere, app, ben, BREAK, clockOf, quiet } from './fixtures';
 
 // Decision 0010, "a time event of a device whose clock is wrong is not recorded": the stop holds also when
 // the phone's storage is too full for it.
@@ -160,18 +161,37 @@ describe('a stop the database could not take', () => {
     expect(storedVerdicts(phone)).toEqual([]);
   });
 
-  test('keeps an event this version cannot read, whose stop makes a note of the tap behind it', async () => {
+  test('lets the person delete an event this version cannot read behind a stored note while the secure store cannot be read', async () => {
+    const { phone, outbox, ids } = await stoppedWhileFull();
+    empty(phone);
+    await outbox.send();
+    expect(storedVerdicts(phone)).toEqual(['device_clock_wrong', null]);
+    rewriteNewer(phone, ids[1]);
+    lock(phone);
+    const next = await restart(phone);
+    const offered = () => {
+      const { view } = next.unsent.state();
+      return view ? deletionScope(view) : [];
+    };
+    expect(offered().map(({ operationId }) => operationId)).toEqual(ids.slice(1));
+    expect(await next.unsent.remove(offered())).toBe(true);
+    await next.outbox.send();
+    expect(next.server.sent).toEqual([]);
+    expect(shown(next)).toEqual([['correction', 'device_clock_wrong']]);
+    expect(await next.unsent.remove(offered())).toBe(true);
+    expect(storedVerdicts(phone)).toEqual([]);
+  });
+
+  test('makes a note of the tap behind it, also when its event cannot be read and is deleted', async () => {
     const { phone, ids } = await stoppedWhileFull();
     empty(phone);
     rewriteNewer(phone, ids[0]);
     const next = await restart(phone);
-    const events = next.unsent.state().view?.events ?? [];
-    expect(await next.unsent.remove(events.slice(0, 1))).toBe(false);
+    expect(await next.unsent.remove((next.unsent.state().view?.events ?? []).slice(0, 1))).toBe(true);
     await next.outbox.send();
     expect(next.server.sent).toEqual([]);
-    expect(storedVerdicts(phone)).toEqual([null, null]);
-    expect(await next.unsent.remove(events)).toBe(true);
-    expect(storedVerdicts(phone)).toEqual([]);
+    expect(shown(next)).toEqual([['correction', 'device_clock_wrong']]);
+    expect(storedVerdicts(phone)).toEqual(['device_clock_wrong']);
   });
 
   test('of another kind lets an event this version cannot read go, and the tap behind it out', async () => {
@@ -179,9 +199,15 @@ describe('a stop the database could not take', () => {
     empty(phone);
     rewriteNewer(phone, ids[0]);
     const next = await restart(phone);
+    next.server.clock = (...asked) => clockOf(...asked, 12);
+    await next.client.checkAccess();
+    await next.clock.refresh();
     expect(await next.unsent.remove((next.unsent.state().view?.events ?? []).slice(0, 1))).toBe(true);
     await next.outbox.send();
-    expect(next.server.sent.map(({ operationId }) => String(operationId))).toEqual(ids.slice(1));
+    // It goes on from the clock the server confirmed.
+    expect(
+      next.server.sent.map(({ operationId, payload }) => [String(operationId), payload.expectedVersion]),
+    ).toEqual([[String(ids[1]), 12]]);
   });
 
   test('leaves a deleted event deleted and holds nothing tapped after it', async () => {

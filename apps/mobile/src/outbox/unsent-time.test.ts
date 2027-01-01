@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { chainIsOnlyNotes, deletionScope } from '@werkflow/domain/time-outbox';
-import { accepted, app, BREAK, clockOf, quiet, type Reply } from './fixtures';
+import { accepted, anna, annaElsewhere, app, ben, BREAK, clockOf, quiet, type Reply } from './fixtures';
 
 const NOW = new Date('2026-12-23T08:00:00.000Z');
 beforeEach(() => void setSystemTime(NOW));
@@ -9,8 +9,8 @@ afterEach(() => {
   setSystemTime();
 });
 
-const REFUSED: Reply = { outcome: 'rejected', code: 'closed_period' };
-const WRONG_CLOCK: Reply = { outcome: 'conflict', code: 'device_clock_wrong' };
+const REFUSED = { outcome: 'rejected', code: 'closed_period' };
+const WRONG_CLOCK = { outcome: 'conflict', code: 'device_clock_wrong' };
 
 /** Anna's phone after `count` taps, whose first the server answered with `reply`. */
 async function stoppedBy(reply: Reply, count = 2) {
@@ -35,7 +35,17 @@ async function stoppedBy(reply: Reply, count = 2) {
     phone.phone.database.phone.file?.sqlite
       .query("UPDATE time_events SET record = json_set(record, '$.version', ?) WHERE operation_id = ?")
       .run(version, operationId);
-  return { ...phone, tap, ids, shown, statuses, sentIds, setVersion };
+  const damage = (operationId = '') =>
+    phone.phone.database.phone.file?.sqlite
+      .query('UPDATE time_events SET record = substr(record, 1, 20) WHERE operation_id = ?')
+      .run(operationId);
+  /** The person leaves the app and comes back, so what may go out is sent. */
+  const reopen = async () => {
+    phone.session.setForeground(false);
+    phone.session.setForeground(true);
+    await quiet();
+  };
+  return { ...phone, tap, ids, shown, statuses, sentIds, setVersion, damage, reopen };
 }
 
 describe('what the clock shows', () => {
@@ -417,40 +427,112 @@ describe('„Löschen“', () => {
     expect(sentIds()).toEqual([]);
   });
 
-  for (const unreadable of ['first', 'last'] as const)
-    test(`deleting the ${unreadable} unreadable event changes the expectation only for a new head`, async () => {
-      const { ids, shown, setVersion, unsent, server, clock } = await stoppedBy(REFUSED);
-      const [first, last] = ids;
-      if (!first || !last) throw new Error('Two events must wait.');
-      setVersion(2, unreadable === 'first' ? first : last);
-      await unsent.refresh();
-      server.clock = (...asked) => clockOf(...asked, 12);
-      await clock.refresh();
-      const [stop] = shown();
-      if (stop?.status !== 'unreadable') throw new Error('The unreadable stop is missing.');
-      expect(await unsent.remove([stop])).toBe(true);
-      await quiet();
-      if (unreadable === 'last') {
-        expect(server.sent).toEqual([]);
-        expect(await unsent.resend()).toBe(true);
-        await quiet();
-      }
-      expect(server.sent.map(({ operationId, payload }) => [operationId, payload.expectedVersion])).toEqual([
-        unreadable === 'first' ? [last, 12] : [first, 3],
-      ]);
-    });
+  test('deleting an unreadable event behind the first one leaves what the first one expects', async () => {
+    const { ids, shown, setVersion, unsent, server, clock } = await stoppedBy(REFUSED);
+    const [first = '', last = ''] = ids;
+    setVersion(2, last);
+    await unsent.refresh();
+    server.clock = (...asked) => clockOf(...asked, 12);
+    await clock.refresh();
+    const [stop] = shown();
+    if (stop?.status !== 'unreadable') throw new Error('The unreadable stop is missing.');
+    expect(await unsent.remove([stop])).toBe(true);
+    await quiet();
+    expect(server.sent).toEqual([]);
+    expect(await unsent.resend()).toBe(true);
+    await quiet();
+    expect(
+      server.sent.map(({ operationId, payload }) => [String(operationId), payload.expectedVersion]),
+    ).toEqual([[first, 3]]);
+  });
 
-  test('an event of a newer app version is a stop, and once deleted the tap behind it goes out', async () => {
-    const { phone, unsent, statuses, shown, ids, tap, sentIds, session } = await stoppedBy(REFUSED, 1);
-    phone.database.phone.file?.sqlite.run("UPDATE time_events SET record = json_set(record, '$.version', 2)");
-    setSystemTime(new Date(NOW.getTime() + 60_000));
-    const behind = await tap('end');
-    expect(statuses()).toEqual([...ids.map((id) => [id, 'unreadable']), [behind, 'held']]);
+  // This version cannot know what stopped the event, so a tap behind it is a note in each case.
+  for (const record of ['newer', 'damaged'] as const)
+    for (const reply of [WRONG_CLOCK, REFUSED])
+      test(`what stays behind a deleted first event with a ${record} record is a note (${reply.code})`, async () => {
+        const phone = await stoppedBy(reply);
+        const { unsent, shown, statuses, ids, sentIds } = phone;
+        const [first = '', second = ''] = ids;
+        if (record === 'newer') phone.setVersion(2, first);
+        else phone.damage(first);
+        await unsent.refresh();
+        expect(statuses()).toEqual([
+          [first, 'unreadable'],
+          [second, 'held'],
+        ]);
+        expect(await unsent.remove(shown().slice(0, 1))).toBe(true);
+        await phone.reopen();
+        expect(sentIds()).toEqual([]);
+        expect(statuses()).toEqual([[second, 'correction']]);
+        const view = unsent.state().view;
+        expect(view && chainIsOnlyNotes(view)).toBe(true);
+        // The person settles it as any note, and the next tap goes out.
+        expect(await unsent.remove(shown())).toBe(true);
+        const next = await phone.tap('end');
+        expect(sentIds()).toEqual([next]);
+      });
+
+  test('a note stays while an unreadable record behind it stays, which is a note once it can be read', async () => {
+    const { unsent, shown, statuses, ids, setVersion, reopen, sentIds } = await stoppedBy(WRONG_CLOCK);
+    const [first = '', second = ''] = ids;
+    setVersion(2, second);
+    await unsent.refresh();
+    const note = shown().filter(({ operationId }) => operationId === first);
+    expect(await unsent.remove(note)).toBe(false);
+    // The app was updated.
+    setVersion(1, second);
+    await reopen();
     expect(sentIds()).toEqual([]);
+    expect(statuses()).toEqual([
+      [first, 'correction'],
+      [second, 'held'],
+    ]);
+  });
+
+  test('an unreadable first event stays while another unreadable one behind it stays', async () => {
+    const { unsent, shown, statuses, ids, setVersion, reopen, sentIds } = await stoppedBy(WRONG_CLOCK);
+    for (const id of ids) setVersion(2, id);
+    await unsent.refresh();
+    expect(await unsent.remove(shown().slice(0, 1))).toBe(false);
+    for (const id of ids) setVersion(1, id);
+    await reopen();
+    expect(sentIds()).toEqual([]);
+    expect(statuses()).toEqual(ids.map((id, index) => [id, index === 0 ? 'correction' : 'held']));
+  });
+
+  test('notes and unreadable records go together when all are deleted', async () => {
+    for (const unreadable of [[0], [1], [0, 1]]) {
+      const { unsent, shown, ids, setVersion, sentIds, statuses } = await stoppedBy(WRONG_CLOCK);
+      for (const index of unreadable) setVersion(2, ids[index]);
+      await unsent.refresh();
+      expect(await unsent.remove(shown())).toBe(true);
+      await quiet();
+      expect(statuses()).toEqual([]);
+      expect(sentIds()).toEqual([]);
+    }
+  });
+
+  test('touches no chain of another person or organization, and none of theirs holds it up', async () => {
+    const { phone, unsent, shown, statuses, ids } = await stoppedBy(WRONG_CLOCK);
+    const sqlite = phone.database.phone.file?.sqlite;
+    for (const { userId, organizationId } of [ben, annaElsewhere])
+      sqlite
+        ?.query(
+          `INSERT INTO time_events (operation_id, user_id, organization_id, captured_at, record)
+           SELECT operation_id || ?1 || ?2, ?1, ?2, captured_at, json_set(record, '$.version', 2)
+           FROM time_events WHERE user_id = ?3 AND organization_id = ?4 ORDER BY position`,
+        )
+        .run(userId, organizationId, anna.userId, anna.organizationId);
+    const others = () =>
+      sqlite
+        ?.query('SELECT * FROM time_events WHERE (user_id, organization_id) <> (?, ?)')
+        .all(anna.userId, anna.organizationId);
+    const before = others();
+    expect(before).toHaveLength(4);
     expect(await unsent.remove(shown().slice(0, 1))).toBe(true);
     await quiet();
-    expect(sentIds()).toEqual([behind]);
-    expect(session.state().status).toBe('signedIn');
+    expect(statuses()).toEqual([[String(ids[1]), 'correction']]);
+    expect(others()).toEqual(before);
   });
 
   test('behind a clock of a newer app version it deletes what was shown, and leaves the clock', async () => {

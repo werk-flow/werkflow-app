@@ -12,6 +12,7 @@ import type { useGroupRead } from '@/hooks/use-group-read';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { decideIncomingInvoice } from '@/lib/incoming-invoices/decision-actions';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
+import { CreditStep, useInvoiceCredits, useReopening, creditSection, type CreditSource } from './credit-step';
 import type { useSupplierPayments } from './payments';
 import { useInvoiceReview } from './review-step';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
@@ -103,30 +104,27 @@ function unconfirmedAfter(code: string, tried: Attempt, attempts: Attempt[]) {
 type OpenReason = { decision: InvoiceReason; record: InvoiceRecord; reason: string };
 type Saved = { version: number; decision: keyof typeof outcomes; at: number };
 
-function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDay: boolean) {
+function useInvoiceWrite(
+  { record, credits }: IncomingSnapshot & CreditSource,
+  organizationId: string,
+  savingDay: boolean,
+) {
   const { showBanner } = useBanner();
-  const { run, isPending } = usePendingTask();
+  const task = usePendingTask();
+  const { run, isPending } = task;
   const attempt = usePayloadAttemptKey();
   const settle = useSettleOnChange(record.version);
   const [opened, setOpened] = useState<OpenReason | null>(null);
   const [draft, setDraft] = useState<OpenReason | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<Attempt[]>([]);
-  const [saved, setSaved] = useState<Saved | null>(null);
-  // A hidden Activity can receive the answer before or after Back reveals it.
-  const visit = useRef(0);
-  useLayoutEffect(
-    () => () => {
-      visit.current++;
-      setSaved(null);
-    },
-    [],
-  );
+  const { saved, begin } = useDecisionVisit();
   const locked = isPending || savingDay;
+  const credit = useInvoiceCredits(record, organizationId, task, locked, credits, begin);
   function decide(decision: keyof typeof outcomes, snapshot: InvoiceRecord, reason?: string) {
     if (locked) return;
     void run(async () => {
-      const started = visit.current;
+      const show = begin();
       setError(null);
       const payload = { organizationId, invoiceId: snapshot.id, version: snapshot.version, decision, reason };
       const body = JSON.stringify(payload);
@@ -145,8 +143,7 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
       attempt.settle();
       setOpened(null);
       setDraft(null);
-      if (started !== visit.current) return;
-      setSaved({ decision, version: result.version, at: performance.now() });
+      if (!show({ decision, version: result.version })) return;
       const number = snapshot.values?.invoice_number;
       if (record.version >= result.version || (await settle.confirmChange(since)))
         showBanner({
@@ -166,7 +163,8 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
     locked,
     approve: () => decide('approve', record),
     unconfirmed: unconfirmed.some((item) => item.version === record.version),
-    approving: isPending && !opened,
+    credit,
+    approving: isPending && !opened && !credit.dialog && !credit.assigning,
     dialog: opened && (
       <InvoiceDecisionDialog
         decision={opened.decision}
@@ -206,8 +204,12 @@ function useNextInvoice(record: InvoiceRecord, saved: Saved | null, locked: bool
     onClick: advance,
   };
 }
+function secondaryDecisions(state: IncomingSnapshot['record']['state']): InvoiceReason[] {
+  if (state === 'to_check') return ['dispute', 'reject'];
+  return state === 'disputed' ? ['reject'] : [];
+}
 export function useInvoiceDecision(
-  shown: IncomingSnapshot,
+  shown: IncomingSnapshot & CreditSource,
   organizationId: string,
   stale: ReturnType<typeof useGroupRead>['stale'],
   savingDay: boolean,
@@ -219,13 +221,15 @@ export function useInvoiceDecision(
     open,
     saved,
     locked,
+    credit,
     approving,
     unconfirmed,
     approve: submit,
     dialog,
-  } = useInvoiceWrite(record, organizationId, savingDay || linking || payments.locked);
+  } = useInvoiceWrite(shown, organizationId, savingDay || linking || payments.locked);
   const review = useInvoiceReview(shown, organizationId, locked || stale.stale);
   const advance = useNextInvoice(record, saved, locked);
+  const canReopen = useReopening(record, shown.canReopen);
   function command(decision: InvoiceReason): RecordAction {
     return {
       id: decision,
@@ -245,19 +249,15 @@ export function useInvoiceDecision(
   };
   const justDisputed =
     record.state === 'disputed' && saved?.decision === 'dispute' && record.version === saved.version;
-  const secondary =
-    record.state === 'to_check'
-      ? [command('dispute'), command('reject')]
-      : record.state === 'disputed'
-        ? [command('reject')]
-        : [];
+  const secondary = secondaryDecisions(record.state).map(command);
   const available = !locked && !unconfirmed && !dialog && !review.form && !review.busy && !review.assignment;
   const pay =
     record.state === 'approved' &&
     !review.assignment &&
     !(saved?.decision === 'approve' && saved.version === record.version);
   const step = pay ? null : invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
-  const menu = record.state !== 'to_check' && payments.canReopen ? [command('reopen')] : [];
+  // The database refuses reopening for a credit and for a standing set-off, so both reads must allow it.
+  const menu = canReopen && payments.canReopen ? [command('reopen')] : [];
   if (review.action) menu.push(review.action);
   if (!step || justDisputed) menu.push(...secondary);
   return {
@@ -268,15 +268,47 @@ export function useInvoiceDecision(
         next: {
           region: (
             <StaleRegion {...stale}>
-              <RecordNextStep step={step} />
+              {step.action === approve && (shown.comparison || shown.credits) ? (
+                <CreditStep {...{ step, record, approve, secondary }} source={shown} control={credit} />
+              ) : (
+                <RecordNextStep step={step} />
+              )}
             </StaleRegion>
           ),
         },
       }),
     },
-    dialog,
+    section: creditSection(
+      shown,
+      credit,
+      locked || review.busy || !!review.form || !!review.assignment || stale.stale,
+    ),
+    dialog: dialog || credit.dialog,
     form: justDisputed && !record.values && !review.busy ? null : review.form,
     canLinkOrder: available,
     canEditDay: !review.form && !review.assignment && (!locked || savingDay),
   };
+}
+
+function useDecisionVisit() {
+  const [saved, setSaved] = useState<Saved | null>(null);
+  // A hidden Activity can receive the answer before or after Back reveals it.
+  const visit = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      visit.current++;
+      setSaved(null);
+    },
+    [],
+  );
+  /** Taken when a write starts. Its answer shows the saved decision only while that visit lasts. */
+  function begin() {
+    const started = visit.current;
+    return (decided: Omit<Saved, 'at'>) => {
+      if (started !== visit.current) return false;
+      setSaved({ ...decided, at: performance.now() });
+      return true;
+    };
+  }
+  return { saved, begin };
 }

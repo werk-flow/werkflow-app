@@ -194,6 +194,7 @@ export async function adjustInventoryStock(
     itemId: input.itemId,
     locationId: input.locationId,
     movementType: quantityDelta > 0 ? 'stock_in' : 'stock_out',
+    ...(input.operationId !== undefined ? { operationId: input.operationId } : {}),
     quantityDelta,
     reason: input.reason || 'Manuelle Bestandsänderung',
   });

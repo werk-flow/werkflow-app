@@ -11,9 +11,14 @@ export const contractReplacements: BunPlugin = {
   name: 'isolated-service-boundaries',
   setup(builder) {
     builder.onResolve(
-      { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link)-actions$/ },
-      () => ({
-        path: join(import.meta.dir, 'incoming-record-boundaries.tsx'),
+      { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link|credit)-actions$/ },
+      (args) => ({
+        path: join(
+          import.meta.dir,
+          args.path.endsWith('/credit-actions')
+            ? 'incoming-credit-boundaries.ts'
+            : 'incoming-record-boundaries.tsx',
+        ),
       }),
     );
     // Next aliases its Flight client to the Turbopack build.
@@ -346,6 +351,15 @@ export const contractReplacements: BunPlugin = {
           return { path: join(import.meta.dir, 'member-role-service-boundaries.ts') };
       },
     );
+    // The Wochenplan and the Konditionen save through their contract's stand-in.
+    builder.onResolve({ filter: /^@\/lib\/personnel\/actions$/ }, (args) => {
+      if (
+        /\/(?:use-(?:work-schedule|employment-condition)-form|work-schedule-section|employment-conditions-section)\.tsx?$/.test(
+          args.importer,
+        )
+      )
+        return { path: join(import.meta.dir, 'personnel-terms-service-boundaries.ts') };
+    });
     builder.onResolve({ filter: /^@\/lib\/members\/actions$/ }, () => ({
       path: join(import.meta.dir, 'member-role-service-boundaries.ts'),
     }));
@@ -464,7 +478,6 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('list-page-frame.tsx') ||
         args.importer.endsWith('invoices-list.tsx') ||
         args.importer.endsWith('list-result-frame.tsx') ||
-        args.importer.endsWith('support-queue.tsx') ||
         args.importer.endsWith('record-rows.tsx') ||
         args.importer.endsWith('entity-link-card.tsx') ||
         args.importer.endsWith('anfragen-content.tsx') ||
@@ -536,8 +549,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('use-document-library-navigation.ts') ||
         args.importer.endsWith('job-event-popover.tsx') ||
         args.importer.endsWith('/shared/intent-link.tsx') ||
-        args.importer.endsWith('support-filing-form.tsx') ||
-        args.importer.endsWith('support-queue.tsx')
+        args.importer.endsWith('support-filing-form.tsx')
       )
         return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
     });
@@ -553,7 +565,7 @@ export const contractReplacements: BunPlugin = {
       { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
       (args) => {
         if (
-          !/\/(?:(?:open-items|incoming|accounting-months|month|handover)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
+          !/\/(?:(?:open-items|incoming|accounting-months|month|handover)-[^/]+|incoming\/(?:record|next-step|credit-dialogs))\.tsx$/.test(
             args.importer,
           )
         )

@@ -15,6 +15,7 @@ const answer = z.object({
   has_any: z.boolean(),
   to_check_count: count,
   disputed_count: count,
+  credit_expected_count: count,
   rows: z
     .array(
       z.object({

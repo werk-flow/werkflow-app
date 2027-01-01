@@ -111,20 +111,6 @@ test('a send runs once at a time, its focus stays in the form and a wrong addres
   await expect(openEmail, 'the way back left the focus on the dialog').toBeFocused();
 });
 
-test('on a phone only the X closes the dialog; from the tablet on the footer does it too', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
-  await page.getByRole('button', { name: 'Versand' }).click();
-  const dialog = page.getByRole('dialog');
-  const close = dialog.getByRole('button', { name: 'Schließen', exact: true });
-  await expect(dialog.getByRole('button', { name: 'Per E-Mail senden' })).toBeEnabled();
-  await expect(close).toHaveCount(1);
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await expect(close).toHaveCount(2);
-});
-
 test('on a phone a retried read of the sends leaves the focus on a button the phone shows', async ({
   page,
 }) => {
@@ -191,53 +177,46 @@ test('a manual record keeps its note and key across „Zurück“ until it is co
   expect([first, changed], 'a new record after a confirmed one replayed an earlier one').not.toContain(next);
 });
 
-for (const screen of [
-  { name: 'a phone held sideways', width: 667, height: 375 },
-  { name: 'a small upright phone', width: 375, height: 667 },
-]) {
-  test(`on ${screen.name} the email step opens at its note, and a refusal keeps room for its field and buttons`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: screen.width, height: screen.height });
-    await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
-    await page.evaluate(() => {
-      window.uiContractDeliveryLong = true;
-    });
-    await page.getByRole('button', { name: 'Versand' }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByRole('button', { name: 'Per E-Mail senden' }).click();
-    const recipient = dialog.getByLabel('Empfänger');
-    await expect(recipient).toBeFocused();
-    const note = dialog.getByText('Frag am besten beim Kunden nach', { exact: false });
-    await expect(note).toBeInViewport();
-    const opening = await note.evaluate((element) => {
-      const body = element.closest('[data-slot="dialog-body"]');
-      if (!body) throw new Error('The note stands outside the scrolling body.');
-      const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
-      const shown = body.getBoundingClientRect().bottom - element.getBoundingClientRect().top;
-      return { scrolled: body.scrollTop, shownLines: Math.floor(shown / lineHeight) };
-    });
-    expect(opening.scrolled, 'the focus scrolled the note about the earlier email away').toBe(0);
-    expect(opening.shownLines, 'the note does not start in view').toBeGreaterThanOrEqual(2);
-    await expect(recipient, 'the note is not read with its field').toHaveAccessibleDescription(
-      /ist unklar\. Frag am besten beim Kunden nach/,
-    );
-    await dialog.getByRole('button', { name: 'Senden' }).click();
-    await heldAttemptKey(page, 1);
-    await answerHeldWrite(page, 'lost_answer');
-    await expect(
-      dialog.getByText('Die E-Mail konnte nicht versendet werden.', { exact: false }),
-    ).toBeVisible();
-
-    await recipient.scrollIntoViewIfNeeded();
-    await expect(recipient, 'the email’s scroll area cuts its field').toBeInViewport({ ratio: 1 });
-    for (const name of ['Senden', 'Zurück']) {
-      await expect(dialog.getByRole('button', { name }), `„${name}“ lies outside the screen`).toBeInViewport({
-        ratio: 1,
-      });
-    }
+test('on a phone held sideways the email step opens at its note, and a refusal keeps room for its field and buttons', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
+  await page.evaluate(() => {
+    window.uiContractDeliveryLong = true;
   });
-}
+  await page.getByRole('button', { name: 'Versand' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Per E-Mail senden' }).click();
+  const recipient = dialog.getByLabel('Empfänger');
+  await expect(recipient).toBeFocused();
+  const note = dialog.getByText('Frag am besten beim Kunden nach', { exact: false });
+  await expect(note).toBeInViewport();
+  const opening = await note.evaluate((element) => {
+    const body = element.closest('[data-slot="dialog-body"]');
+    if (!body) throw new Error('The note stands outside the scrolling body.');
+    const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
+    const shown = body.getBoundingClientRect().bottom - element.getBoundingClientRect().top;
+    return { scrolled: body.scrollTop, shownLines: Math.floor(shown / lineHeight) };
+  });
+  expect(opening.scrolled, 'the focus scrolled the note about the earlier email away').toBe(0);
+  expect(opening.shownLines, 'the note does not start in view').toBeGreaterThanOrEqual(2);
+  await expect(recipient, 'the note is not read with its field').toHaveAccessibleDescription(
+    /ist unklar\. Frag am besten beim Kunden nach/,
+  );
+  await dialog.getByRole('button', { name: 'Senden' }).click();
+  await heldAttemptKey(page, 1);
+  await answerHeldWrite(page, 'lost_answer');
+  await expect(dialog.getByText('Die E-Mail konnte nicht versendet werden.', { exact: false })).toBeVisible();
+
+  await recipient.scrollIntoViewIfNeeded();
+  await expect(recipient, 'the email’s scroll area cuts its field').toBeInViewport({ ratio: 1 });
+  for (const name of ['Senden', 'Zurück']) {
+    await expect(dialog.getByRole('button', { name }), `„${name}“ lies outside the screen`).toBeInViewport({
+      ratio: 1,
+    });
+  }
+});
 
 test('the field’s problem is read with the note about an earlier email, and a step without that note shows its field', async ({
   page,

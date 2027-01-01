@@ -41,6 +41,18 @@ async function expectDialogReady(page: Page) {
   return dialog;
 }
 
+test.describe('employee report on a wide touch screen', () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
+
+  test('the close button is a full touch target at 844 px', async ({ page }) => {
+    await openReportFixture(page);
+    const dialog = await openDialog(page);
+    const close = dialog.getByRole('button', { name: 'Schließen', exact: true });
+    await expect(close).toHaveCSS('height', '44px');
+    await expect(close).toHaveCSS('width', '44px');
+  });
+});
+
 type StoredScreenshot = { width: number; height: number; pixels: number[][] };
 
 /** The stored screenshot's size, and its colour at each point, given as fractions of its width and height. */

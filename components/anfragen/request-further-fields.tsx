@@ -12,6 +12,7 @@ import type { CreateRequestForm } from './use-create-request-form';
 interface RequestFurtherFieldsProps {
   /** `request` in the create dialog, `edit-request` in the edit dialog. */
   idPrefix: 'request' | 'edit-request';
+  assigneeLabel?: string | undefined;
   assignees: Array<{ userId: string; name: string }>;
   form: Pick<
     CreateRequestForm,
@@ -28,7 +29,12 @@ interface RequestFurtherFieldsProps {
 }
 
 /** Details, intake channel, request number and the responsible person of the create and edit dialogs. */
-export function RequestFurtherFields({ idPrefix, assignees, form }: RequestFurtherFieldsProps) {
+export function RequestFurtherFields({
+  idPrefix,
+  assignees,
+  assigneeLabel,
+  form,
+}: RequestFurtherFieldsProps) {
   const {
     details,
     setDetails,
@@ -91,6 +97,7 @@ export function RequestFurtherFields({ idPrefix, assignees, form }: RequestFurth
             label: assignee.name,
           }))}
           value={assignedTo}
+          readOnlyLabel={assigneeLabel}
           onChange={setAssignedTo}
           placeholder="Niemand zuständig"
           searchPlaceholder="Mitarbeiter suchen…"

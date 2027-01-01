@@ -1,6 +1,4 @@
 import { AccountingHandoverFixture } from './accounting-handover-fixture';
-import { OrganizationExportSection } from '@/components/settings/organization-export/organization-export-section';
-import { OrganizationExportSkeleton } from '@/components/loading-states/organization-export-skeleton';
 import { KnowledgeFixture } from './knowledge-fixture';
 import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
@@ -17,8 +15,6 @@ import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
 import { Activity, useEffect, useReducer, useState, type ReactElement } from 'react';
 import { TimeSettings } from '@/components/settings/time-settings';
 import { TimeSettingsSkeleton } from '@/components/loading-states/time-settings-skeleton';
-import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
-import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { JobPreferences } from '@/components/settings/job-preferences';
 import { DocumentSettings } from '@/components/settings/document-settings';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
@@ -29,12 +25,8 @@ import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import { getSettingsRoute } from '@/lib/settings/sections';
-import { OrganizationProvider, useOrganization } from '@/components/organization/organization-context';
-import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
-import {
-  EinstellungenContentSkeleton,
-  EinstellungenPageSkeleton,
-} from '@/components/loading-states/einstellungen-page-skeleton';
+import { OrganizationProvider } from '@/components/organization/organization-context';
+import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
 import { DocumentSettingsSkeleton } from '@/components/loading-states/document-settings-skeleton';
 import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
@@ -44,7 +36,6 @@ import { automationsNavEntry } from '@/components/sidebar/automations-nav-entry'
 import { AppShell } from '@/components/sidebar/app-shell';
 import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import type { OrganizationDeletionScope, OrganizationRetentionRefusal } from '@/lib/org/types';
@@ -71,18 +62,11 @@ declare global {
     retainOrganization?: (refusals: OrganizationRetentionRefusal[]) => void;
     /** How many page titles each commit of a navigation left in view. */
     settingsTitleCounts?: number[];
-    /** Every page title the settings showed since the page load. */
-    settingsTitles?: Set<string | null>;
-    /** Shows the jobs page's loading screen in the page column. */
-    sidebarJobsLoading?: boolean;
-    /** The person's role in a second organization, with a button that switches there. */
-    sidebarOtherRole?: OrgRole;
   }
 }
 
 // Match the organization the harness gives the attention count provider.
 const ORGANIZATION = 'org-a';
-const OTHER_ORGANIZATION = 'org-b';
 const PROFILE = {
   id: '00000000-0000-4000-8000-0000000000c1',
   firstName: 'Mara',
@@ -255,25 +239,6 @@ function PersonnelRoute(): ReactElement {
   );
 }
 
-const INVOICES = (
-  <InvoiceSettingsPage
-    organizationId={ORGANIZATION}
-    canEdit
-    read={{
-      version: 0,
-      paymentDueDays: 14,
-      discountDays: null,
-      discountBasisPoints: null,
-      releaseRequired: false,
-      numbering: {
-        numberYear: 2037,
-        series: [],
-        kinds: { rechnung: '', anzahlungsrechnung: '', abschlagsrechnung: '', schlussrechnung: '' },
-      },
-    }}
-  />
-);
-
 function TimeRoute(): ReactElement {
   return (
     <TimeSettings
@@ -338,7 +303,6 @@ function AccountRoute() {
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
   const { section, ownsFrame, knowledge } = getSettingsRoute(path);
-  if (path === '/einstellungen') return <EinstellungenContentSkeleton />;
   if (window.sidebarSettingsFailed) return <SettingsLoadError />;
   if (ownsFrame && section.slug === 'konto-sicherheit')
     return loading ? <AccountSecuritySkeleton /> : <AccountRoute />;
@@ -346,17 +310,10 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   if (knowledge) return <KnowledgeFixture organizationId={ORGANIZATION} loading={loading} />;
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
-  if (ownsFrame && section.slug === 'datenexport')
-    return loading ? (
-      <OrganizationExportSkeleton />
-    ) : (
-      <OrganizationExportSection organizationId={ORGANIZATION} exports={[]} />
-    );
   if (ownsFrame && section.slug === 'mitarbeiter')
     return loading ? <PersonnelSettingsSkeleton /> : <PersonnelRoute />;
   if (ownsFrame && section.slug === 'profil')
     return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
-  if (ownsFrame && section.slug === 'rechnungen') return loading ? <InvoiceSettingsSkeleton /> : INVOICES;
   if (ownsFrame && section.slug === 'zeiterfassung')
     return loading ? <TimeSettingsSkeleton /> : <TimeRoute />;
   if (ownsFrame && section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;
@@ -379,15 +336,6 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   );
 }
 
-function SwitchButton(): ReactElement {
-  const { setActiveOrg } = useOrganization();
-  return (
-    <Button size="nav" onClick={() => void setActiveOrg(OTHER_ORGANIZATION)}>
-      Organisation wechseln
-    </Button>
-  );
-}
-
 /**
  * The real app shell of one member, with the most a sidebar shows: the entries of WerkFlow KI and
  * „Automationen“ of a released organization, which the shell itself keeps from a field worker. The page column holds only the fixture heading.
@@ -404,17 +352,6 @@ export function SidebarFitContractFixture(): ReactElement {
             role: window.sidebarFitRole,
             joinedAt: '2026-09-01T00:00:00Z',
           },
-          ...(window.sidebarOtherRole
-            ? [
-                {
-                  orgId: OTHER_ORGANIZATION,
-                  name: 'Musterbetrieb Klima GmbH',
-                  uniqueCode: OTHER_ORGANIZATION,
-                  role: window.sidebarOtherRole,
-                  joinedAt: '2026-09-01T00:00:00Z',
-                },
-              ]
-            : []),
         ]}
         initialActiveOrgId={ORGANIZATION}
         initialActiveOrgCookieNeedsSync={false}
@@ -440,8 +377,6 @@ export function SidebarFitContractFixture(): ReactElement {
             ) : (
               <h1>Komponentenverträge</h1>
             )}
-            {window.sidebarJobsLoading && <AuftraegePageSkeleton />}
-            {window.sidebarOtherRole && <SwitchButton />}
           </AppShell>
         </OpenDialogProvider>
       </OrganizationProvider>

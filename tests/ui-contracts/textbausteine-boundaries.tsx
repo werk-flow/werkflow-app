@@ -1,4 +1,3 @@
-import { TextBlockPageSkeleton } from '@/components/angebote/textbausteine/textbausteine-skeleton';
 import { useState } from 'react';
 import { TextBlocksContent } from '@/components/angebote/textbausteine/textbausteine-content';
 import { Button } from '@/components/ui/button';
@@ -54,23 +53,11 @@ export function TextBlocksContractFixture() {
       </Button>
       <Button onClick={() => setEntries([])}>Archivierten Stand lesen</Button>
       <Button onClick={() => setEntries(null)}>Fehler lesen</Button>
-      {params.laedt ? (
-        <TextBlockPageSkeleton />
-      ) : (
-        <TextBlocksContent
-          page={
-            !params.fehler && entries
-              ? {
-                  entries,
-                  total,
-                  hasAnyTextBlock: true,
-                }
-              : null
-          }
-          query={parseTextBlockListQuery(params)}
-          organizationId={ORGANIZATION}
-        />
-      )}
+      <TextBlocksContent
+        page={!params.fehler && entries ? { entries, total, hasAnyTextBlock: true } : null}
+        query={parseTextBlockListQuery(params)}
+        organizationId={ORGANIZATION}
+      />
     </CatalogContext>
   );
 }

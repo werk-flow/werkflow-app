@@ -79,6 +79,43 @@ $$;
 
 grant execute on function pg_temp.request_state() to service_role;
 
+-- A suspended assignee can stay on an existing request. The next assignment needs current access.
+savepoint request_assignee;
+update public.client_requests set assigned_to = '41704000-0000-0000-0000-000000000002'
+where organization_id = '41704000-0000-0000-0000-000000000010' and id = '41704000-0000-0000-0000-000000000040';
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select organization_id, id, 'suspended', now() from public.employee_records
+where organization_id = '41704000-0000-0000-0000-000000000010' and user_id = '41704000-0000-0000-0000-000000000002';
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := '41704000-0000-0000-0000-000000000010';
+  v_admin constant uuid := '41704000-0000-0000-0000-000000000001';
+  v_office constant uuid := '41704000-0000-0000-0000-000000000002';
+  v_id constant uuid := '41704000-0000-0000-0000-000000000040';
+  v_request public.client_requests;
+begin
+  v_request := public.update_client_request(v_admin, v_org, v_id,
+    jsonb_build_object('assigned_to', v_office, 'summary', 'Heizung prüfen'));
+  if v_request.assigned_to is distinct from v_office or v_request.summary is distinct from 'Heizung prüfen' then
+    raise exception 'an unrelated edit lost the suspended request assignee or the new summary';
+  end if;
+  v_request := public.update_client_request(v_admin, v_org, v_id, jsonb_build_object('assigned_to', v_admin));
+  if v_request.assigned_to is distinct from v_admin then
+    raise exception 'the request did not move to the active admin';
+  end if;
+  perform pg_temp.expect_refusal('reassigning a request to a suspended member', format(
+    'select public.update_client_request(%L,%L,%L,%L)', v_admin, v_org, v_id,
+    jsonb_build_object('assigned_to', v_office)), 'assignee_not_found');
+end;
+$$;
+select pg_temp.expect_refusal('capturing a request for a suspended member', $sql$
+  select public.create_client_request('41704000-0000-0000-0000-000000000001', '41704000-0000-0000-0000-000000000010',
+    'Anfrage', null, null, null, null, null, null, null, null, null, null, null, null,
+    '41704000-0000-0000-0000-000000000002', null)
+$sql$, 'assignee_not_found');
+rollback to savepoint request_assignee;
+
 create temporary table request_state_before as select pg_temp.request_state() as state;
 
 -- Every refusal keeps its code and changes nothing.

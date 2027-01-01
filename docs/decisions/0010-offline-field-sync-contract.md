@@ -772,3 +772,11 @@ Decided for werk-flow/werkflow-planning#1551. It extends the "Text" rule of [the
 
 - **Kept operations.** The phone reads a stored booking or photo by its own looser format, never by the payload's contract. One that an earlier app version kept with such a text stays readable, is sent and comes back refused. Its person books anew or takes the photo again.
 - **File names.** The person does not type a photo's name, so the phone never asks about it: a name the database cannot hold becomes the name of a photo without one.
+
+## Amendment 2027-01-01: notes beside a record the phone cannot read
+
+Decided by the E16 lead for werk-flow/werkflow-planning#1556. It applies [the rule for notes](#amendment-2026-12-24-a-time-event-of-a-device-whose-clock-is-wrong-is-not-recorded) to the phone, whose unreadable records lie in the chain itself. The web is unchanged.
+
+- **A deleted first record.** Its own verdict is unknown, because a newer version may have reinterpreted that field (invariant 8). So the first event that stays becomes a note, and nothing behind it is sent. Only a stop that waits in the secure store with another reason proves that the record was no time of a wrong clock; then the chain goes on.
+- **A record that stays.** The phone cannot mark it as a note. So a deletion that would take notes, or an unreadable first record that may be one, and leave an unreadable record fails whole. Deleting everything at once works.
+- **Why a note, not a refusal.** The clock's „Löschen“ names the whole chain, so only a tap made while its question is open stays. As a note it still shows its time, and the person files the right one and deletes it.

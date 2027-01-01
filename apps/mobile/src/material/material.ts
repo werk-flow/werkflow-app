@@ -10,6 +10,7 @@ import {
 } from '@/material/articles';
 import type { BookingStore, NewBooking, StoredBooking } from '@/material/booking-store';
 import { bookingNoteSchema, type Action, type BookedArticle, type Place } from '@/material/lines';
+import { watchLosses } from '@/session/losses';
 import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
 import type { createPacks } from '@/store/packs';
@@ -25,6 +26,8 @@ export type MaterialState = {
 /** A booking as its form opens. Its ids belong to the form, so a second tap on its button makes no second booking. */
 export type BookingDraft = {
   readonly owner: Owner;
+  /** The sign-in that opened the form. A lost membership voids it (session/losses.ts). */
+  readonly signIn: number;
   readonly operationId: string;
   readonly jobId: string;
   readonly jobLabel: string;
@@ -73,6 +76,7 @@ export function createMaterial({
   /** Refusals whose job was already refreshed during this session. */
   const refreshedRefusals = new Set<string>();
   const listeners = new Set<() => void>();
+  const isLost = watchLosses(session);
   function set(change: Partial<MaterialState>): void {
     state = { ...state, ...change };
     for (const listener of listeners) listener();
@@ -185,6 +189,7 @@ export function createMaterial({
     if (!owner || session.isOutdated()) return null;
     return {
       owner,
+      signIn: binding.signIn,
       operationId: createId(),
       jobId,
       jobLabel,
@@ -201,7 +206,8 @@ export function createMaterial({
     draft: BookingDraft,
     entries: Entries,
   ): Promise<'on_device' | 'not_saved' | 'invalid_note'> {
-    const { owner, replaces, article, ...rest } = draft;
+    const { owner, signIn, replaces, article, ...rest } = draft;
+    if (isLost(owner, signIn)) return 'not_saved';
     const { place, quantity } = entries;
     const note = bookingNoteSchema.safeParse(entries.note);
     if (!note.success) return 'invalid_note';
@@ -239,6 +245,13 @@ export function createMaterial({
     await refresh().catch(() => undefined);
     void sendOperations();
     return true;
+  }
+
+  /** Deletes the bookings a lost membership stopped, once their time is over. */
+  async function forgetLost(now: Date): Promise<boolean> {
+    const changed = await store.forgetLost(now);
+    if (changed) await refresh().catch(() => undefined);
+    return changed;
   }
 
   /** Searches the catalog. It needs signal: the phone never holds the catalog. */
@@ -290,6 +303,7 @@ export function createMaterial({
     begin,
     save,
     remove,
+    forgetLost,
     search,
     /** Only fresh stock can supersede what the picker already showed. */
     async article({ itemId, name }: BookedArticle): Promise<Article | 'failed' | null> {

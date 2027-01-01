@@ -6219,9 +6219,23 @@
               },
               "runKeys": ["2026-12-27T060003174Z-68e767"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 253,
+                "tolerance": 45
+              },
+              "to": {
+                "reference": 160,
+                "tolerance": 45
+              },
+              "runKeys": ["2027-01-01T030401661Z-859bf8"],
+              "reason": null
             }
           ],
-          "reference": 253,
+          "reference": 160,
           "tolerance": 45
         }
       },

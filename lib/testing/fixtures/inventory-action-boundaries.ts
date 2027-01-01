@@ -126,6 +126,7 @@ const {
   createJobMaterialLine,
   createProjectMaterialLine,
   deleteJobMaterialLine,
+  updateJobMaterialLine,
   getJobMaterialLines,
   getProjectMaterialSummary,
   takeJobMaterial,
@@ -152,8 +153,14 @@ const upsert = [
 ] as const;
 const adjust = [
   'adjustInventoryStock',
-  () => adjustInventoryStock({ itemId: foreignItemId, locationId: foreignLocationId, quantityDelta: 5 }),
+  () =>
+    adjustInventoryStock({ operationId, itemId: foreignItemId, locationId: ownLocationId, quantityDelta: 5 }),
 ] as const;
+const changeForeignLine = [
+  'updateJobMaterialLine',
+  () => updateJobMaterialLine({ lineId: foreignLineId, plannedQuantity: 3 }),
+] as const;
+const deleteForeignLine = ['deleteJobMaterialLine', () => deleteJobMaterialLine(foreignLineId)] as const;
 const officeOnly = [
   ['getInventoryOverview', () => getInventoryOverview()],
   ['getInventoryLocationOptions', () => getInventoryLocationOptions()],
@@ -175,6 +182,8 @@ const officeOnly = [
   ],
   // The movement history names people and job material: office only.
   ['getInventoryMovementHistory', () => getInventoryMovementHistory({ tab: 'movements' })],
+  changeForeignLine,
+  deleteForeignLine,
 ] as const;
 
 // Field workers are refused the catalog and its writes before the service-role client exists.
@@ -342,6 +351,12 @@ await assertRefused(
   'reads',
 );
 
+// Büro neither changes nor removes another organization's material line: the change does not find it,
+// and the one removing call names the caller's organization.
+await assertRefused(world, [changeForeignLine], { success: false, error: 'line_not_found' }, 'reads');
+refuseForeignIds(world, new Map([[foreignLineId, 'line_not_found']]));
+await assertRefused(world, [deleteForeignLine], { success: false, error: 'line_not_found' }, 'one-call');
+
 // A line with recorded use stays on its job: remove_job_material_line refuses
 // it in its one call, under the caller's organization and actor.
 refuseForeignIds(
@@ -398,3 +413,24 @@ await assertRefused(
   'one-call',
 );
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
+
+// The dialog's id reaches the ledger. An older tab can still omit it.
+const adjustment = { itemId: ownItemId, locationId: ownLocationId, quantityDelta: 5 };
+world.rpcCalls.length = 0;
+refuseForeignIds(world, new Map(), [{ quantity_after: 7 }]);
+for (const input of [{ ...adjustment, operationId }, adjustment]) {
+  assert.deepEqual(await adjustInventoryStock(input), { success: true, quantityAfter: 7 });
+}
+assert.deepEqual(
+  world.rpcCalls.map(({ name, args }) => [name, args.p_operation_id]),
+  [
+    ['record_inventory_movement', operationId],
+    ['record_inventory_movement', null],
+  ],
+);
+await assertRefused(
+  world,
+  [['adjustInventoryStock', () => adjustInventoryStock({ ...adjustment, operationId: 'invalid' })]],
+  { success: false, error: 'invalid_input' },
+  'none',
+);

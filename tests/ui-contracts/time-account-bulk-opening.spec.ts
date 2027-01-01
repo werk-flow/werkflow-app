@@ -143,6 +143,17 @@ test('Enter in a balance opens only that person, and Enter in the reason opens n
   });
 });
 
+test('a marked reason clears as soon as it is typed again', async ({ page }) => {
+  const reason = form(page).getByRole('textbox', { name: 'Grund', exact: true });
+  await reason.fill('');
+  await openAll(page).click();
+  await expect(reason).toBeFocused();
+  await expect(reason).toHaveAttribute('aria-invalid', 'true');
+  await reason.fill('Einführung');
+  await expect(reason).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(form(page)).not.toContainText('Gib einen Grund für die Eröffnung an.');
+});
+
 test('an opening date more than ten years back marks and focuses the date and sends nothing', async ({
   page,
 }) => {
