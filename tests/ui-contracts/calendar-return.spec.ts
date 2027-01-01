@@ -1,37 +1,47 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+
+/** The phone week, and a person who opens a job from it and comes back. */
+async function openWeek(page: Page, role: 'admin' | 'employee', width: number) {
+  await page.setViewportSize({ width, height: 640 });
+  await page.clock.setFixedTime(new Date('2026-09-08T10:00:00Z'));
+  await page.addInitScript((hash) => {
+    location.hash = hash;
+  }, role);
+  await openContractFixture(page, 'calendar-return', { stylesheet: true, heading: 'Kalender' });
+  const pane = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+  const visit = (title: string) => pane.getByRole('button', { name: title });
+  const openAndReturn = async (job: string, title: string) => {
+    const top = async () => (await visit(title).boundingBox())?.y ?? Infinity;
+    const before = await top();
+    await page.evaluate((number) => window.openCalendarJob(number), job);
+    await expect(page.getByRole('heading', { name: 'Auftrag', exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(pane).toBeVisible();
+    await expect
+      .poll(async () => Math.abs((await top()) - before), { message: `${title} after ${job}` })
+      .toBeLessThanOrEqual(1);
+  };
+  return { pane, visit, openAndReturn };
+}
 
 for (const role of ['admin', 'employee'] as const) {
   for (const width of [320, 375]) {
     test(`the ${role}'s ${width} px week stands where the person left it after every return from a job`, async ({
       page,
     }) => {
-      await page.setViewportSize({ width, height: 640 });
-      await page.clock.setFixedTime(new Date('2026-09-08T10:00:00Z'));
-      await page.addInitScript((hash) => {
-        location.hash = hash;
-      }, role);
-      await openContractFixture(page, 'calendar-return', { stylesheet: true, heading: 'Kalender' });
-      const pane = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
-      const visit = (title: string) => pane.getByRole('button', { name: title });
-      const openAndReturn = async (job: string, title: string) => {
-        const top = async () => (await visit(title).boundingBox())?.y ?? Infinity;
-        const before = await top();
-        await page.evaluate((number) => window.openCalendarJob(number), job);
-        await expect(page.getByRole('heading', { name: 'Auftrag', exact: true })).toBeVisible();
-        await page.goBack();
-        await expect(pane).toBeVisible();
-        await expect
-          .poll(async () => Math.abs((await top()) - before), { message: `${title} after ${job}` })
-          .toBeLessThanOrEqual(1);
-      };
-
+      const { visit, openAndReturn } = await openWeek(page, role, width);
       await visit('Wartung 10. früh').scrollIntoViewIfNeeded();
       await openAndReturn('A-1', 'Wartung 10. früh');
       // The router sorts the hidden pages anew from the second departure on.
       await openAndReturn('A-2', 'Wartung 10. früh');
+      await visit('Wartung 11. spät').scrollIntoViewIfNeeded();
+      await openAndReturn('A-1', 'Wartung 11. spät');
+    });
 
-      // A newer place counts, whether the person scrolled there or chose a date.
+    test(`a date the ${role} chose at ${width} px replaces the place the week kept`, async ({ page }) => {
+      const { pane, visit, openAndReturn } = await openWeek(page, role, width);
+      // Near the week's end: a pane that is shorter for a moment when it shows again loses this place.
       await visit('Wartung 11. spät').scrollIntoViewIfNeeded();
       await openAndReturn('A-1', 'Wartung 11. spät');
       await page.getByRole('button', { name: 'Heute', exact: true }).click();
