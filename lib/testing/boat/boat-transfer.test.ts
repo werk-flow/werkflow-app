@@ -174,6 +174,33 @@ test('a download that brings no byte for a minute is repeated whole', async () =
   expect(existsSync(join(run.repository, '.agent-logs', 'verification', 'r1', 'report.json'))).toBe(true);
 });
 
+test('a download that keeps arriving may last longer than a minute', async () => {
+  const archive = resultsArchive();
+  const parts = [archive.slice(0, 20), archive.slice(20, 40), archive.slice(40)];
+  const slow = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const part = parts.shift();
+      if (!part) return controller.close();
+      if (parts.length < 2) jest.advanceTimersByTime(35_000);
+      controller.enqueue(part);
+    },
+  });
+  const { machine, signedUrls } = machineAnswering([() => new Response(slow)]);
+  const run = checkout();
+  jest.useFakeTimers();
+  try {
+    await importResults(machine, run, {
+      signal: new AbortController().signal,
+      log: () => undefined,
+      wait: async () => undefined,
+    });
+  } finally {
+    jest.useRealTimers();
+  }
+  expect(signedUrls).toHaveLength(1);
+  expect(existsSync(join(run.repository, '.agent-logs', 'verification', 'r1', 'report.json'))).toBe(true);
+});
+
 test('a stalled upload gives way to one fresh request at its deadline, and a second stall fails the upload', async () => {
   const deadlines = new Map<number, AbortController>();
   spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {

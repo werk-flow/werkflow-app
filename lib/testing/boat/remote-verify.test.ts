@@ -64,15 +64,16 @@ test.each([1, 137])('an early install failure with exit %i keeps the original di
 
 // Linux only, as every Boat machine: the check reads /proc. It asks timeout to end it, as its limit does
 // through the same signal, so nothing here races a clock, and waits on a pipe nobody writes to. It ignores
-// TERM and asks once more, which kills it. Without timeout as its parent, or where no kill would follow,
-// or with a limit that is none, it ends as exit 9 instead of staying behind.
+// TERM and asks once more, which kills it. Without timeout as its parent, or where the limits it was
+// started with are missing, none or longer than the check may hold a machine, it ends as exit 9.
 test.skipIf(process.platform !== 'linux')(
   'the check before the checkout hangs and ignores TERM: the run goes on',
   () => {
     const home = temporaryDirectory('boat-early-');
     const check = `[ "$(cat /proc/$PPID/comm)" = timeout ] || exit 9
-      for limit in "$early_limit" "$early_grace"; do [ "$limit" -gt 0 ] && [ "$limit" -le 20 ] || exit 9; done
-      trap 'grep -q kill-after /proc/$PPID/cmdline || exit 9; kill -ALRM $PPID' TERM
+      mapfile -d '' -t given < /proc/$PPID/cmdline
+      for limit in "\${given[1]#--kill-after=}" "\${given[2]}"; do [ "$limit" -gt 0 ] && [ "$limit" -le 20 ] || exit 9; done
+      trap 'kill -ALRM $PPID' TERM
       mkfifo never; kill -ALRM $PPID; read -r _ < never; read -r _ < never`;
     writeFileSync(join(home, 'bun'), `#!/usr/bin/env bash\n${check}\n`, { mode: 0o755 });
     const source = readFileSync(join(import.meta.dir, '../../../scripts/boat/remote-verify.sh'), 'utf8');
