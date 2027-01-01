@@ -200,6 +200,36 @@ test('retrying a step after a lost answer keeps its key and shows the saved step
   await expect(draft).toHaveValue('');
 });
 
+test('a list read that brings the step during its retry shows it once, also when the retry fails', async ({
+  page,
+}) => {
+  await openJob(page);
+  const draft = draftRow(page);
+  const content = 'Check valve';
+  await draft.fill(content);
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE);
+  const key = await sentKey(page);
+  await answerHeldWrite(page, 'create_failed');
+  await expect(draft).toHaveValue(content);
+  await expect.poll(() => stepReads(page)).toBe(1);
+
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE, CREATE);
+  await expect(step(page, content)).toHaveCount(1);
+  await answerStepRead(page);
+  await expect.poll(() => stepReads(page), 'the read from before the retry is read again').toBe(2);
+  await answerStepRead(page, {
+    [key]: { content, sortOrder: 2 },
+    'item-3': { content: 'Druck prüfen', sortOrder: 3 },
+  });
+  await expect(step(page, 'Druck prüfen')).toBeVisible();
+  await expect(step(page, content), 'the saved step while the retry is pending').toHaveCount(1);
+  await answerHeldWrite(page, 'create_failed');
+  await expect(draft).toHaveValue(content);
+  await expect(step(page, content), 'the saved step after the failed retry').toHaveCount(1);
+});
+
 test('a step still being created shows once when a list read already has it', async ({ page }) => {
   await openJob(page);
   const draft = draftRow(page);

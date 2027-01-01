@@ -31,22 +31,22 @@ function createInstructionItemFor(owner: InstructionListOwner, content: string, 
     : createJobInstructionItem({ jobId: owner.jobId, content, attemptKey });
 }
 
-/** The row shown for a draft while its create is pending. */
+/** The row shown for a draft while its create is pending. Its key is the id the saved step will have. */
 function optimisticInstructionItem({
-  optimisticId,
+  attemptKey,
   owner,
   content,
   sortOrder,
   currentUserActor,
 }: {
-  optimisticId: string;
+  attemptKey: string;
   owner: InstructionListOwner;
   content: string;
   sortOrder: number;
   currentUserActor: JobInstructionActor | null;
 }): RenderedInstructionItem {
   return {
-    id: optimisticId,
+    id: attemptKey,
     organizationId: '',
     jobId: owner.jobId ?? null,
     projectId: owner.projectId ?? null,
@@ -135,12 +135,11 @@ export function useJobInstructionDraft({
     }
 
     const { key: attemptKey, draft: draftSnapshot } = attemptForDraft(draft);
-    const optimisticId = `optimistic-${draftSnapshot.draftId}`;
-    // The key is the saved step's id: a list read may already show the step.
+    // A list read may already show the step this key saved.
     if (!items.some((item) => item.id === attemptKey)) {
       appendItem(
         optimisticInstructionItem({
-          optimisticId,
+          attemptKey,
           owner,
           content: draftSnapshot.content,
           sortOrder: items.length,
@@ -158,15 +157,13 @@ export function useJobInstructionDraft({
 
     let errorMessage: string | null = null;
     try {
-      const result = await runOnRow(optimisticId, () =>
+      const result = await runOnRow(attemptKey, () =>
         createInstructionItemFor(owner, draftSnapshot.content, attemptKey),
       );
       if (result.success) {
         // A sync during the create may already have brought the saved row.
         setItems((currentItems) =>
-          currentItems.some((item) => item.id === result.item.id)
-            ? currentItems.filter((item) => item.id !== optimisticId)
-            : currentItems.map((item) => (item.id === optimisticId ? result.item : item)),
+          currentItems.map((item) => (item.isOptimistic && item.id === attemptKey ? result.item : item)),
         );
         return;
       }
@@ -177,7 +174,7 @@ export function useJobInstructionDraft({
 
     // Roll the optimistic row back and hand the typed text back to the draft,
     // ahead of anything typed into the new draft while the create was pending.
-    setItems((currentItems) => currentItems.filter((item) => item.id !== optimisticId));
+    setItems((currentItems) => currentItems.filter((item) => !item.isOptimistic || item.id !== attemptKey));
     setDraft((currentDraft) => restoredDraft(draftSnapshot, currentDraft));
     showErrorBanner(errorMessage);
     await syncItemsFromServer();
