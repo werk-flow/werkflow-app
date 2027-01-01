@@ -7,7 +7,7 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 async function createArticle(page: Page, name: string, saves: number): Promise<void> {
   const row = page.getByTestId('work-template-material');
   await row.getByRole('combobox', { name: 'Artikel' }).click();
-  await page.getByText('Neuen Artikel erstellen', { exact: true }).click();
+  await page.getByRole('button', { name: 'Neuen Artikel erstellen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Artikel erstellen' });
   await dialog.getByRole('textbox', { name: /^Name/ }).fill(name);
   await dialog.getByRole('button', { name: 'Erstellen', exact: true }).click();
