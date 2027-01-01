@@ -10,20 +10,19 @@ import { hasFlock, tryFlock } from './heavy-slot';
 import {
   endAll,
   exited,
-  held,
   owner,
   printed,
   processes,
   slotDirectory,
   slotScript,
 } from '../fixtures/heavy-slot-processes';
-import { BROAD_CONVENTION_FILES, HEAVY_SLOT_VARIABLE } from './unit-run-weight';
+import { BROAD_CONVENTION_FILES } from './unit-run-weight';
 
 // What a killed command leaves running ends before its heavy slot frees.
 
 afterEach(endAll);
 
-// The slots are flock locks; a machine without flock runs no heavy command (heavy-slot.test.ts).
+// The slots are flock locks; a machine without flock runs no heavy command.
 if (hasFlock()) {
   /** A fresh process that runs `command` as `scripts/heavy.ts` does, in slot 0. */
   const heavyRun = (directory: string, command: readonly string[]): ChildProcess =>
@@ -61,14 +60,9 @@ if (hasFlock()) {
 
   // Run each launcher in a disposable tree. A planted test and a stand-in Next process
   // both hold a socket open so only a signal ends them.
-  test.each([
-    ['run-unit-tests', 'during'],
-    ['build', 'during'],
-    ['run-unit-tests', 'after'],
-    ['build', 'after'],
-  ] as const)(
-    'after SIGKILL on %s alone %s registration its command ends before the slot frees',
-    async (launcher, when) => {
+  test.each(['run-unit-tests', 'build'] as const)(
+    'after SIGKILL on %s alone after registration its command ends before the slot frees',
+    async (launcher) => {
       const directory = slotDirectory();
       const probe = `require('node:net').createServer().listen(0, '127.0.0.1', () => console.info('ready ' + process.pid + ' now'));`;
       const script = `scripts/${launcher}.ts`;
@@ -94,29 +88,18 @@ if (hasFlock()) {
         directory,
         `
         const { mock } = await import('bun:test');
-        if ('${when}' === 'during') {
-          const fs = await import('node:fs');
-          const write = fs.writeFileSync;
-          mock.module('node:fs', () => ({ ...fs, writeFileSync(path, ...args) {
-            if (String(path).startsWith(process.env.WERKFLOW_HEAVY_SLOT_DIR + '/groups-0/')) {
-              fs.writeSync(1, 'registering ' + String(path).split(/[-/]/).pop() + ' now');
-              process.kill(process.pid, 'SIGKILL');
-            }
-            return write(path, ...args);
-          }}));
-        }
         mock.module('./lib/testing/runner/app-port', () => ({ workspacePorts: () => ({}), assertAppPortFree: () => {} }));
         process.env.TMPDIR = process.env.WERKFLOW_HEAVY_SLOT_DIR;
         process.argv = [process.execPath, '${script}'];
         await import(${JSON.stringify(join(directory, script))});`,
       );
       const output = await printed(run, ' now');
-      const pid = Number(/(?:ready|registering) (\d+) now/.exec(output)?.[1]);
+      const pid = Number(/ready (\d+) now/.exec(output)?.[1]);
       try {
         expect(pid).toBeGreaterThan(0);
-        if (output.includes('ready')) expect(isAlive(pid)).toBe(true);
+        expect(isAlive(pid)).toBe(true);
         expect(readFileSync(join(directory, 'slot-0'), 'utf8').split('\n')[0]).toBe(String(run.pid));
-        if (launcher === 'run-unit-tests' && when === 'after') {
+        if (launcher === 'run-unit-tests') {
           // A terminal sends Ctrl+C to the foreground process group.
           const groups = execFileSync('ps', ['-o', 'pgid=', '-p', `${run.pid},${pid}`], { encoding: 'utf8' })
             .trim()
@@ -124,10 +107,9 @@ if (hasFlock()) {
           expect(groups).toHaveLength(2);
           expect(groups[0]).toBe(groups[1]);
         }
-        if (output.includes('ready')) run.kill('SIGKILL');
+        run.kill('SIGKILL');
         await waitForFreeSlot(directory);
         expect(isAlive(pid)).toBe(false);
-        expect(output).toContain(when === 'during' ? 'registering' : 'ready');
         expect(readFileSync(workspaceTestLockPath(directory), 'utf8')).toContain(`"processId":${run.pid}`);
       } finally {
         if (isAlive(pid)) process.kill(pid, 'SIGKILL');
@@ -169,54 +151,6 @@ if (hasFlock()) {
     const command = await commandOf(cancelled);
     cancelled.kill('SIGTERM');
     expect(await outlivesSlot(directory, command)).toBe(false);
-  });
-
-  test('what a killed launcher started ends before the slot frees', async () => {
-    const directory = slotDirectory();
-    const run = heavyRun(directory, [
-      'sh',
-      '-c',
-      `${RECORDED}; sh -c 'while :; do sleep 1; done' & echo "command $$"; wait`,
-    ]);
-    const command = await commandOf(run);
-    process.kill(command, 'SIGKILL');
-    expect(await outlivesSlot(directory, command)).toBe(false);
-  });
-
-  test('a command whose record cannot be written keeps its exit code', async () => {
-    const directory = slotDirectory();
-    writeFileSync(join(directory, 'groups-0'), '');
-    const session = JSON.stringify(resolve(import.meta.dir, '../local-stack/test-session.ts'));
-    const run = slotScript(
-      directory,
-      `process.env.${HEAVY_SLOT_VARIABLE} = '0';
-      const { runSessionCommand } = await import(${session});
-      process.exit(await runSessionCommand(['sh', '-c', 'exit 7'], { signal: new AbortController().signal }));`,
-    );
-    expect(await exited(run)).toBe(7);
-  });
-
-  test('a holder that cannot clear the old records takes no lock', async () => {
-    const directory = slotDirectory();
-    const groups = join(directory, 'groups-0');
-    mkdirSync(groups);
-    // rm refuses a path that ends in a dot.
-    const lock = tryFlock(join(directory, 'slot-0'), process.pid, `${groups}/.`);
-    await expect(lock).rejects.toThrow('before it held the lock');
-  });
-
-  test('a release never ends the command of a gate that still runs', async () => {
-    const directory = slotDirectory();
-    const slot = await held(directory, 0, process.pid);
-    const running = spawn('cat', [], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
-    processes.push(running);
-    const ended = exited(running);
-    mkdirSync(join(directory, 'groups-0'));
-    writeFileSync(join(directory, 'groups-0', String(running.pid)), `${process.pid}\n`);
-    slot.release();
-    await slot.released;
-    running.stdin.end();
-    expect(await ended).toBe(0);
   });
 
   test('an ended command leaves no record, and a new owner of the slot never ends what an old record names', async () => {

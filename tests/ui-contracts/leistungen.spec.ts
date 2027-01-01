@@ -144,21 +144,27 @@ test('a new Leistung without number, name and price marks them, focuses the firs
   expect(await savedWrites(page)).toEqual([]);
 });
 
-test('„Leistung anlegen“ is hidden while the list failed to load and opens its dialog once the list loads', async ({
-  page,
-}) => {
-  await openLeistungen(page);
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue&fehler=1'));
-  const create = page.getByRole('button', { name: 'Leistung anlegen', exact: true });
-  await expect(page.getByRole('alert').getByText('Leistungen konnten nicht geladen werden')).toBeVisible();
-  await expect(create).toHaveCount(0);
-  // The tools stay usable while the rows are missing.
-  await expect(page.getByRole('textbox', { name: 'Leistungen durchsuchen' })).toBeEditable();
+for (const [fixture, title, action] of [
+  ['leistungen', 'Leistungen', 'Leistung anlegen'],
+  ['textbausteine', 'Textbausteine', 'Textbaustein anlegen'],
+] as const) {
+  test(`„${action}“ is hidden while the list failed to load and opens its dialog once the list loads`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openContractFixture(page, fixture, { stylesheet: true, heading: title });
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue&fehler=1'));
+    const create = page.getByRole('button', { name: action, exact: true });
+    await expect(page.getByRole('alert').getByText(`${title} konnten nicht geladen werden`)).toBeVisible();
+    await expect(create).toHaveCount(0);
+    // The tools stay usable while the rows are missing.
+    await expect(page.getByRole('textbox', { name: `${title} durchsuchen` })).toBeEditable();
 
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
-  await create.click();
-  await expect(page.getByRole('dialog', { name: 'Leistung anlegen' })).toBeVisible();
-});
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
+    await create.click();
+    await expect(page.getByRole('dialog', { name: action })).toBeVisible();
+  });
+}
 
 test('the filter shows the archive, a chip leads back, and an archived Leistung takes no new price', async ({
   page,

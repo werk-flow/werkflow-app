@@ -3,6 +3,7 @@ import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { CONTRACT_SUPABASE_URL } from './supabase-contract-env';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import type { RecordedWorkBlock } from './time-approval-boundaries';
 
 // The office deletes an employee's block: the confirmation stays open with its
@@ -225,6 +226,42 @@ test('while a decision waits for its answer, nothing leaves the dialog or starts
   expect(opened).toEqual([]);
   await expect(addBreak).toBeEnabled();
 });
+
+// werk-flow/werkflow-planning#1531. The dialog keeps the block it opened with, so it closes: the calendar then
+// shows the current times, and the block opens with them.
+for (const [action, confirmed] of [
+  ['Genehmigen', 'Eintrag wurde genehmigt.'],
+  ['Ablehnen', 'Eintrag wurde abgelehnt.'],
+] as const) {
+  test(`„${action}“ in the details never covers a block that changed since they opened`, async ({ page }) => {
+    const pending: RecordedWorkBlock = { ...SHIFT, pending: true };
+    const dialog = await openDetails(page, pending);
+    const changed = {
+      ...pending,
+      clock_out: '2026-10-01T13:00:00.000Z',
+      version: '2026-10-02T08:00:00.000001+00:00',
+    };
+    await page.evaluate((block) => {
+      window.uiContractWorkBlock = block;
+    }, changed);
+    await dialog.getByRole('button', { name: action, exact: true }).click();
+    await expectHeldWrite(page, 'review-entries');
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveText(
+      'Dieser Eintrag wurde gerade von jemand anderem geändert. Die Ansicht wird aktualisiert; versuche es dann noch einmal. Es wurde nichts geändert.',
+    );
+    await expect(page.getByLabel('Kalender neu gelesen', { exact: true })).toHaveText('1');
+
+    await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
+    await page.getByRole('button', { name: 'Eintrag öffnen', exact: true }).click();
+    await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 7 Std.');
+    await dialog.getByRole('button', { name: action, exact: true }).click();
+    await expectHeldWrite(page, 'review-entries', 'review-entries');
+    await answerHeldWrite(page, null);
+    await expect(page.getByRole('alert')).toContainText(confirmed);
+  });
+}
 
 test('the focus goes on to the next control when the pressed button leaves the dialog', async ({ page }) => {
   const dialog = await openDetails(page, SHIFT);

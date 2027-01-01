@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Service
 0
 Fälligkeiten
@@ -59,4 +29,3 @@ Wartungspläne öffnen
 Abgeschlossene Wartungsbesuche
 Noch keine abgeschlossenen Wartungsbesuche
 Ein Servicebericht entsteht aus einem abgeschlossenen Wartungsbesuch. Schließe eine Fälligkeit mit ihrem Nachweis ab. Danach erstellst du hier den Bericht.
-Nicht eingestempelt

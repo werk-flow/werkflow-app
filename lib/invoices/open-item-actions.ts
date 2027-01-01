@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
+import { incomingRecordHref } from '@/lib/incoming-invoices/list';
+import { readSetOffChoices, type SetOffInvoice } from '@/lib/incoming-invoices/payment-read';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -11,13 +13,9 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
 const cents = z.number().int().positive();
-const paid = {
-  attemptKey: uuidSchema,
-  invoiceId: uuidSchema,
-  amountCents: cents,
-  side: z.enum(['customer', 'supplier']),
-  day: z.iso.date(),
-};
+const entry = { attemptKey: uuidSchema, invoiceId: uuidSchema, amountCents: cents };
+const offset = z.object({ ...entry, creditNoteId: uuidSchema });
+const paid = { ...entry, side: z.enum(['customer', 'supplier']), day: z.iso.date() };
 const payment = z.union([
   z.object({ ...paid, kind: z.enum(['payment', 'refund']) }),
   z.object({ ...paid, kind: z.literal('skonto'), expectedOpenCents: cents }),
@@ -39,27 +37,43 @@ const refused = writeRefusalFor(
     'supplier_invoice_not_found',
     'supplier_invoice_not_payable',
     'open_amount_changed',
+    'supplier_mismatch',
+    'not_a_credit_note',
+    'supplier_invoice_is_credit_note',
+    'credit_note_not_approved',
+    'supplier_invoice_not_approved',
+    'set_off_exceeds_open',
   ]),
 );
 
 function saved(
-  invoiceId: string | null,
+  side: 'supplier' | 'customer',
+  ids: string[],
   { data, error }: { data: string | null; error: { message: string } | null },
-): ActionResult {
+): ActionResult<{ entryId?: string }> {
   const saved = !error && uuidSchema.safeParse(data).success;
   if (
     saved ||
+    (side === 'supplier' && error?.message === 'attempt_changed') ||
     error?.message === 'open_amount_changed' ||
+    error?.message === 'supplier_invoice_not_payable' ||
+    error?.message === 'credit_note_not_approved' ||
+    error?.message === 'supplier_invoice_not_approved' ||
+    error?.message === 'set_off_exceeds_open' ||
+    error?.message === 'supplier_mismatch' ||
     error?.message === 'payment_exceeds_claim' ||
     error?.message === 'refund_exceeds_credit'
   ) {
     revalidatePath('/rechnungen/offene-posten');
-    if (invoiceId) revalidatePath('/rechnungen/' + invoiceId);
+    for (const id of ids) revalidatePath(side === 'customer' ? '/rechnungen/' + id : incomingRecordHref(id));
   }
-  return saved ? { success: true } : refused(error, 'save_failed', 'Open item write failed');
+  if (!saved || !data) return refused(error, 'save_failed', 'Open item write failed');
+  return side === 'supplier' ? { success: true, entryId: data } : { success: true };
 }
 
-export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): Promise<ActionResult> {
+export async function recordOpenItemPayment(
+  rawInput: z.input<typeof payment>,
+): Promise<ActionResult<{ entryId?: string }>> {
   const parsed = payment.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   try {
@@ -79,7 +93,8 @@ export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): 
     const customer = input.side === 'customer';
     if (input.kind === 'skonto' || input.kind === 'reduction') {
       return saved(
-        customer ? input.invoiceId : null,
+        input.side,
+        [input.invoiceId],
         await admin.rpc(
           'record_payment_with_rest',
           rpcArgs('record_payment_with_rest', {
@@ -94,7 +109,8 @@ export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): 
       );
     }
     return saved(
-      customer ? input.invoiceId : null,
+      input.side,
+      [input.invoiceId],
       customer
         ? await admin.rpc('record_invoice_payment', {
             ...args,
@@ -110,5 +126,52 @@ export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): 
   } catch (error) {
     logError('recordOpenItemPayment failed', error);
     return { success: false, error: 'unexpected_error' };
+  }
+}
+
+export async function setOffCredit(
+  rawInput: z.input<typeof offset>,
+): Promise<ActionResult<{ entryId?: string }>> {
+  const parsed = offset.safeParse(rawInput);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  try {
+    const caller = await resolveActionContext();
+    if (!caller.success) return caller;
+    if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+    const { userId, orgId } = caller.context;
+    const input = parsed.data;
+    return saved(
+      'supplier',
+      [input.invoiceId, input.creditNoteId],
+      await createSupabaseAdminClient().rpc('set_off_supplier_credit', {
+        p_actor_id: userId,
+        p_organization_id: orgId,
+        p_attempt_key: input.attemptKey,
+        p_credit_note_id: input.creditNoteId,
+        p_supplier_invoice_id: input.invoiceId,
+        p_amount_cents: input.amountCents,
+      }),
+    );
+  } catch (error) {
+    logError('setOffCredit failed', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}
+
+export async function listSetOffInvoices(
+  creditNoteId: string,
+): Promise<ActionResult<{ invoices: SetOffInvoice[] }>> {
+  const parsed = uuidSchema.safeParse(creditNoteId);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  try {
+    const caller = await resolveActionContext();
+    if (!caller.success) return caller;
+    if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+    const { userId, orgId } = caller.context;
+    const invoices = await readSetOffChoices(userId, orgId, parsed.data);
+    return invoices.length ? { success: true, invoices } : { success: false, error: 'set_off_not_found' };
+  } catch (error) {
+    logError('listSetOffInvoices failed', error);
+    return { success: false, error: 'load_failed' };
   }
 }

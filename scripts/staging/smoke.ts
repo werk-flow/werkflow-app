@@ -8,7 +8,7 @@ import {
   cleanUp,
   createActor,
   failureLine,
-  loadKit,
+  startJourney,
   payInCheckout,
   readDev,
   readStripe,
@@ -22,7 +22,7 @@ import {
 // onboarding and sees its dashboard. The readers check the rows and the sandbox subscription; the
 // cleanup deletes the organization and the account through the app, then clears runs older than a day.
 
-const kit = loadKit();
+const kit = await startJourney('smoke');
 const runId = newRunId(new Date(), randomBytes(3).toString('hex'));
 const organizationName = runOrganizationName(runId);
 kit.log('run', { run: runId });

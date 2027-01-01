@@ -149,7 +149,8 @@ export type OfferSent = { offerId: string; revision: number; documentId: string 
  * Büro of the organization and names the SHA-256 of the PDF it showed or sent
  * (renderOfferPdf); a rendering that differs is refused with
  * `preview_outdated`. A repeat under the same attempt key, or of the same
- * draft, answers the first revision.
+ * draft, answers the first revision; one that names another channel is
+ * refused with `attempt_changed`.
  */
 export async function recordOfferSent(
   context: OfficeContext,

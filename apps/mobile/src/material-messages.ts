@@ -1,7 +1,9 @@
+import { isStorableText } from '@werkflow/contracts/storable-text';
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import type { Article } from '@/material/articles';
 import type { StoredBooking } from '@/material/booking-store';
 import { bookingNoteSchema, type Action, type Place } from '@/material/lines';
+import { TEXT_INVALID } from './report-messages';
 import { materialQuantity } from './visit-messages';
 
 // The German words of booking material. They are the web's, word for word, from its material dialog and the
@@ -44,7 +46,9 @@ export const LESS = 'Menge verringern';
 export const MORE = 'Menge erhöhen';
 export const PLACE = 'Lager';
 export const NOTE = 'Notiz';
-export const NOTE_TOO_LONG = `Höchstens ${bookingNoteSchema.maxLength} Zeichen.`;
+const NOTE_TOO_LONG = `Höchstens ${bookingNoteSchema.maxLength} Zeichen.`;
+/** Why the contract refuses a note. */
+export const noteProblem = (note: string): string => (isStorableText(note) ? NOTE_TOO_LONG : TEXT_INVALID);
 export const QUANTITY_REQUIRED = 'Bitte gib eine Menge größer als 0 ein.';
 export const PLACE_REQUIRED = 'Bitte wähle ein Lager mit Bestand aus.';
 export const LINE_NOT_FOUND = 'Die Materialposition wurde nicht gefunden.';

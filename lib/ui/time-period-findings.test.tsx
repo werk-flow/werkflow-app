@@ -184,6 +184,7 @@ describe('period findings', () => {
 
   test('„Zeit ohne Zuordnung“ names the day, the minutes and the entry, and labels its reason field', () => {
     const unallocated = card(render({ isAdmin: true, isOffice: true }), 'Zeit ohne Zuordnung');
+    expect(unallocated.replaceAll(/<[^>]+>/g, '')).toContain('Zeit ohne Zuordnung · 1 Person');
     expect(unallocated).toContain(RECORDED_ENTRY);
     const reasonId = `period-finding-reason-${FINDINGS[6]?.id}`;
     expect(unallocated).toMatch(new RegExp(`<label[^>]*for="${reasonId}"[^>]*>.*Begründung`));

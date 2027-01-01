@@ -87,7 +87,7 @@ export const CLOCKED_OUT = {
 export const newPhone = () => ({ database: memoryDatabase(), vault: memoryVault().vault });
 
 /** The app on `phone`, with everything of its own but the server and Supabase Auth. Another one on the same phone is a restart. */
-export function app(phone = newPhone()) {
+export function app(phone = newPhone(), parts = phone.database.parts) {
   const server: {
     reply: (sent: Sent, count: number) => Reply | Promise<Reply>;
     me: (userId: string, organization: string | null) => Response | Promise<Response>;
@@ -120,7 +120,7 @@ export function app(phone = newPhone()) {
     refresh: async () => ({ kind: 'offline' }),
   };
   const { auth } = scriptedAuth(answers);
-  const device = createDeviceStore(phone.database.parts);
+  const device = createDeviceStore(parts);
   const store = createOutboxStore(device);
   const session = createSession({
     store: clearingDay(createSessionStore(phone.vault), createDayStore(device)),

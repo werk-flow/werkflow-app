@@ -24978,15 +24978,6 @@ export type Database = {
         };
         Returns: undefined;
       };
-      delete_time_entries: {
-        Args: {
-          p_actor_id: string;
-          p_authorized_user_ids: string[];
-          p_entry_ids: string[];
-          p_organization_id: string;
-        };
-        Returns: number;
-      };
       delete_unlinked_client: {
         Args: {
           p_actor_id: string;
@@ -25737,6 +25728,15 @@ export type Database = {
           p_organization_id: string;
           p_supplier_invoice_id: string;
           p_unit_codes: Json;
+        };
+        Returns: Json;
+      };
+      get_supplier_invoice_payments: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_today?: string;
         };
         Returns: Json;
       };
@@ -26749,6 +26749,20 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_set_off_invoices: {
+        Args: {
+          p_actor_id: string;
+          p_credit_note_id: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          due_date: string;
+          invoice_number: string;
+          is_linked: boolean;
+          open_cents: number;
+          supplier_invoice_id: string;
+        }[];
+      };
       list_shortened_material_lines: {
         Args: { p_line_ids: string[]; p_organization_id: string };
         Returns: string[];
@@ -27538,6 +27552,17 @@ export type Database = {
           p_token_hash: string;
         };
         Returns: Json;
+      };
+      record_accounting_export_state: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_export_id: string;
+          p_organization_id: string;
+          p_reason?: string;
+          p_state: string;
+        };
+        Returns: undefined;
       };
       record_ai_approval: {
         Args: {
@@ -28743,6 +28768,16 @@ export type Database = {
         };
         Returns: number;
       };
+      review_seen_time_entries: {
+        Args: {
+          p_actor_id: string;
+          p_authorized_user_ids: string[];
+          p_decision: string;
+          p_organization_id: string;
+          p_versions: Json;
+        };
+        Returns: number;
+      };
       review_supplier_invoice: {
         Args: {
           p_actor_id: string;
@@ -29185,6 +29220,24 @@ export type Database = {
           p_model: string;
           p_organization_id: string;
           p_readability: string;
+        };
+        Returns: string;
+      };
+      save_shown_inventory_item_supplier: {
+        Args: {
+          p_actor_id: string;
+          p_base_quantity: number;
+          p_is_preferred: boolean;
+          p_item_id: string;
+          p_organization_id: string;
+          p_pack_quantity: number;
+          p_purchase_unit: string;
+          p_reference_id: string;
+          p_shown_references: Json;
+          p_supplier_article_number: string;
+          p_supplier_id: string;
+          p_supplier_name: string;
+          p_unit: string;
         };
         Returns: string;
       };
@@ -29916,6 +29969,17 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      set_off_supplier_credit: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_credit_note_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
       };
       set_organization_user_preference: {
         Args: {
@@ -31469,39 +31533,6 @@ export type Database = {
           p_team_id: string;
         };
         Returns: undefined;
-      };
-      update_time_entry: {
-        Args: {
-          p_actor_id: string;
-          p_changes: Json;
-          p_entry_id: string;
-          p_organization_id: string;
-        };
-        Returns: {
-          capture_source:
-            | Database["public"]["Enums"]["time_capture_source"]
-            | null;
-          created_at: string;
-          entry_type: string;
-          id: string;
-          is_manual: boolean;
-          job_id: string | null;
-          operation_id: string | null;
-          organization_id: string;
-          recovery_reason: string | null;
-          reviewed_at: string | null;
-          reviewed_by: string | null;
-          status: Database["public"]["Enums"]["time_entry_status"];
-          timestamp: string;
-          updated_at: string;
-          user_id: string;
-        };
-        SetofOptions: {
-          from: "*";
-          to: "time_entries";
-          isOneToOne: true;
-          isSetofReturn: false;
-        };
       };
       update_time_tracking_settings:
         | {

@@ -28,10 +28,3 @@ Abgeschlossene Wartungsbesuche
 Noch keine abgeschlossenen Wartungsbesuche
 Ein Servicebericht entsteht aus einem abgeschlossenen Wartungsbesuch. Schließe eine Fälligkeit mit ihrem Nachweis ab. Danach erstellst du hier den Bericht.
 Wartungsplan anlegen
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Aufträge
-Kalender
-Mehr
-Nicht eingestempelt

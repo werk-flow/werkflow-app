@@ -1,3 +1,4 @@
+import { isStorableText } from './storable-text';
 import { uuidSchema } from './uuid';
 import { z } from './zod';
 
@@ -56,7 +57,7 @@ export const documentRegisterPayloadSchema = z.strictObject({
   jobId: idSchema,
   /** The person who took the photo: another person's session leaves it waiting, never registers it. */
   uploaderId: idSchema,
-  fileName: z.string().trim().min(1).max(255),
+  fileName: z.string().trim().min(1).max(255).refine(isStorableText, { message: 'unstorable_text' }),
 });
 
 /**

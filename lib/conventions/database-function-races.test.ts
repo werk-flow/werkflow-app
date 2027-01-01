@@ -96,7 +96,7 @@ describe('database functions lock what they decide on', () => {
         published,
         debt: Object.fromEntries(unclaimedRetryKeys.map((signature) => [signature, 1])),
       }),
-      'After the actor check, call app_private.claim_write_attempt(p_organization_id, p_actor_id, <the key>, \'<the function name>\', <the request as jsonb>) (docs/technical/code-quality.md, "Write related rows")',
+      'After the actor check, call app_private.claim_write_attempt(p_organization_id, p_actor_id, <the key>, \'<the function name>\', <the request as jsonb>), or claim_write_attempt_step from a security definer function (docs/technical/code-quality.md, "Write related rows")',
     ).toEqual([]);
   });
 });
@@ -400,6 +400,26 @@ describe('the probes catch the flagged code', () => {
       "claims p_attempt_key as 'save_offer_content', not p_attempt_key as 'record_client_price_condition'",
     );
     expect(problem({ afterCheck: `  raise notice '${claim().replaceAll("'", "''")}';` })).toBe(
+      'takes p_attempt_key and claims no attempt',
+    );
+
+    // A definer function claims through the step, behind the request manager lock, which raises. Every demand stays.
+    const step = claim().replace('claim_write_attempt', 'claim_write_attempt_step');
+    const check = '  perform app_private.lock_request_manager(p_organization_id, p_actor_id);';
+    expect(problem({ check, afterCheck: step })).toBeUndefined();
+    expect(problem({ check })).toBe('takes p_attempt_key and claims no attempt');
+    expect(problem({ check, beforeCheck: step })).toBe(unguarded);
+    expect(problem({ check, afterReplay: step })).toBe('returns before it claims its attempt');
+    expect(problem({ check: check.replace('p_actor_id', 'p_client_id'), afterCheck: step })).toBe(unguarded);
+    expect(problem({ check: '', afterCheck: step })).toBe(unguarded);
+    // Another manager lock, or another step whose name only starts alike, proves nothing.
+    expect(
+      problem({
+        check: '  perform app_private.lock_project_manager(p_organization_id, p_actor_id);',
+        afterCheck: step,
+      }),
+    ).toBe(unguarded);
+    expect(problem({ afterCheck: step.replace('attempt_step', 'attempt_steps') })).toBe(
       'takes p_attempt_key and claims no attempt',
     );
   });

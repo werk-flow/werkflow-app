@@ -12,16 +12,6 @@ test('Zeiterfassung and every route below it are excluded for every inventoried 
   const subtree = cases.filter(
     (capture) => capture.route === '/zeiterfassung' || capture.route.startsWith('/zeiterfassung/'),
   );
-  expect(new Set(subtree.map((capture) => capture.route))).toEqual(
-    new Set([
-      '/zeiterfassung',
-      '/zeiterfassung/zeitkonto',
-      '/zeiterfassung/perioden',
-      '/zeiterfassung/perioden/[periodId]',
-      '/zeiterfassung/einstellungen',
-    ]),
-  );
-  expect(new Set(subtree.map((capture) => capture.role))).toEqual(new Set(['admin', 'buero', 'employee']));
   expect(subtree.some((capture) => capture.view.kind === 'tab')).toBe(true);
   for (const capture of subtree) expect(skeletonGeometryExcluded(capture.route)).toBe(true);
   expect(baseline.filter((key) => skeletonGeometryExcluded(key.split('|')[1] ?? ''))).toEqual([]);

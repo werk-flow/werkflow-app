@@ -22,7 +22,7 @@ import {
   type OpenItemPage,
 } from '@/lib/invoices/open-items';
 import { OPEN_ITEMS_HEAD } from './invoice-area';
-import { PaymentDialog } from './open-item-payment';
+import { useOpenItemDialog } from './open-item-offset';
 import { OpenItemRows } from './open-items-list';
 import {
   OpenItemFigureCells,
@@ -145,7 +145,7 @@ export function OpenItemsContent({
   query: OpenItemListQuery;
 }): ReactElement {
   useOpenItemsRefresh();
-  const [payment, setPayment] = useState<OpenItem | null>(null);
+  const payment = useOpenItemDialog();
   const queryKey = `${query.side}:${query.overdueOnly}:${query.page}:${query.search}`;
   const rows = useGroupRead(pageRead, queryKey);
   const page = rows.shown;
@@ -190,7 +190,7 @@ export function OpenItemsContent({
         results={
           otherSide
             ? { kind: 'loading', skeleton: <OpenItemRowsSkeleton side={shown.side} /> }
-            : resultsOf(rows, query, change, setPayment)
+            : resultsOf(rows, query, change, payment.open)
         }
         pagination={
           page &&
@@ -205,7 +205,7 @@ export function OpenItemsContent({
           )
         }
       />
-      {payment && <PaymentDialog item={payment} onClose={() => setPayment(null)} />}
+      {payment.dialog}
     </ListPage>
   );
 }

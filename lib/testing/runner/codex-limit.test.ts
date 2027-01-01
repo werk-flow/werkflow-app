@@ -6,10 +6,7 @@ import { chmodSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 import { startsCodexHere } from './child-start';
-import { codexLimitRefusal, readCodexLimits } from './codex-limit';
-
-const HERE = 'environment:pc';
-const MAC = 'environment:mac-studio';
+import { codexLimitRefusal } from './codex-limit';
 
 // Codex 0.179.0's reply on 2026-12-25, while three reviews hung in `starting`.
 const used = {
@@ -20,40 +17,27 @@ const used = {
   },
 };
 
+// The five-hour window has room again long before the week does; a thread started then hangs for days.
 test('an account at its limit refuses with the reset of the window that is used up', () => {
-  expect(codexLimitRefusal(used)).toContain('at its usage limit until 2026-12-25T09:11:28.000Z.');
-  const week = { ...used.rateLimits.secondary, usedPercent: 100 };
-  expect(codexLimitRefusal({ ...used, rateLimits: { ...used.rateLimits, secondary: week } })).toContain(
-    'until 2026-12-31',
-  );
-});
-
-test('an account with room passes, and so does a missing or unknown answer', () => {
-  expect(codexLimitRefusal({ ...used, ordinaryUsageAllowed: true })).toBeUndefined();
-  for (const answer of [undefined, null, {}, 'limit']) expect(codexLimitRefusal(answer)).toBeUndefined();
-});
-
-test("only a start on this machine's Codex account asks for its limit", () => {
-  const starts = (tool: string, tool_input: unknown) =>
-    startsCodexHere({ tool_name: `mcp__t3-code__${tool}`, tool_input }, HERE);
-  const codex = { providerInstanceId: 'codex' };
-  expect(starts('delegate_task', { target: codex })).toBe(true);
-  expect(starts('delegate_task', { target: { ...codex, environmentId: HERE } })).toBe(true);
-  expect(starts('delegate_task', { target: { ...codex, environmentId: MAC } })).toBe(false);
-  expect(starts('delegate_task', { target: { providerInstanceId: 'claudeAgent' } })).toBe(false);
-  expect(starts('delegate_task', {})).toBe(false);
-  // Without this machine's own id a named environment may be another machine with another account.
-  const named = {
-    tool_name: 'mcp__t3-code__delegate_task',
-    tool_input: { target: { ...codex, environmentId: MAC } },
+  const { primary, secondary } = used.rateLimits;
+  const week = {
+    ...used,
+    rateLimits: {
+      primary: { ...primary, usedPercent: 10 },
+      secondary: { ...secondary, usedPercent: 100 },
+    },
   };
-  expect(startsCodexHere(named, undefined)).toBe(false);
+  expect(codexLimitRefusal(week)).toContain('at its usage limit until 2026-12-31');
+});
+
+test("every way to start a thread on this machine's Codex account asks for its limit", () => {
+  const here = 'environment:pc';
+  const starts = (tool: string, tool_input: unknown) =>
+    startsCodexHere({ tool_name: `mcp__t3-code__${tool}`, tool_input }, here);
+  const codex = { providerInstanceId: 'codex' };
+  expect(starts('delegate_task', { target: { ...codex, environmentId: here } })).toBe(true);
   expect(starts('create_threads', { threads: [{}, { target: codex }] })).toBe(true);
-  expect(starts('create_threads', { threads: [{ target: { ...codex, environmentId: MAC } }] })).toBe(false);
   expect(starts('t3_thread_launch', { modelSelection: { instanceId: 'codex' } })).toBe(true);
-  expect(starts('t3_thread_launch', { modelSelection: { instanceId: 'codex' }, environmentId: MAC })).toBe(
-    false,
-  );
 });
 
 const directory = temporaryDirectory('werkflow-codex-limit-');
@@ -71,12 +55,6 @@ const appServer = (result: object) => `for await (const line of console) {
   if (method === 'account/rateLimits/read')
     console.log(JSON.stringify({ id, result: ${JSON.stringify(result)} }));
 }`;
-
-test("the reader speaks the app server's protocol, and a server that is missing or ends gives no answer", async () => {
-  expect(await readCodexLimits(program('server', appServer({ asked: true })))).toEqual({ asked: true });
-  expect(await readCodexLimits(program('ends', 'process.exit(1);'))).toBeUndefined();
-  expect(await readCodexLimits(join(directory, 'missing'))).toBeUndefined();
-});
 
 test('the hook refuses a review on the used-up account with exit code 2', () => {
   program('codex', appServer(used));

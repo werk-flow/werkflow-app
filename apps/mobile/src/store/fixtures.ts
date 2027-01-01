@@ -160,9 +160,12 @@ export function memoryDatabase() {
   }
 
   let refusals: string | null = null;
+  let timeStops: string | null = null;
   const parts: DatabaseParts = {
     readRefusals: async () => refusals,
     writeRefusals: async (value) => void (refusals = value),
+    readTimeStops: async () => timeStops,
+    writeTimeStops: async (value) => void (timeStops = value),
     readKey: async () => phone.key,
     writeKey: async (key) => void (phone.key = key),
     deleteKey: async () => void (phone.key = null),

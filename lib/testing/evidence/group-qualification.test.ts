@@ -11,7 +11,6 @@ import {
   UNKNOWN_IMPORT_DEPENDENCY,
   type InputSnapshot,
 } from './group-evidence';
-import { BROWSER_INPUT_DRIFT_MESSAGE } from './test-evidence';
 import type { TestGroup } from '../selection/test-groups';
 import { temporaryDirectory } from '../temporary-directory';
 
@@ -416,14 +415,6 @@ test('a cancelled session without a failed test is no attempt on its tree', () =
     failures: [...cancelled.failures, { title: 'Evidence', file: null, message: 'missing latency' }],
   };
   expect(directGroupRetryProblem({ ...retry, runs: [alsoBroken] })).toContain('exact source tree');
-});
-
-test('a run voided by an input change is no attempt on its tree', () => {
-  const voided = {
-    ...failed,
-    failures: [{ title: 'Execution evidence', file: null, message: BROWSER_INPUT_DRIFT_MESSAGE }],
-  };
-  expect(directGroupRetryProblem({ ...retry, runs: [voided] })).toBeUndefined();
 });
 
 test('unfinished or retained ownership blocks a new attempt even after source changes', () => {

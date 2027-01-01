@@ -165,6 +165,7 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-einstellungen-datenexport': form,
   'support-meldungen': list(),
   'support-meldung': record(),
+  'support-aufnehmen': form,
 };
 
 /** The mockup a screen is held to: its own, or its pattern's. */
