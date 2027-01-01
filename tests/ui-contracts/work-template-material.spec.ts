@@ -1,12 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 /** Creates the article from the line's picker and leaves its save waiting for the spec. */
-async function createArticle(page: Page, name: string, saves: number, line = 0): Promise<void> {
-  const row = page.getByTestId('work-template-material').nth(line);
-  await row.getByRole('combobox', { name: 'Artikel' }).click();
+async function createArticle(page: Page, line: Locator, name: string, saves: number): Promise<void> {
+  await line.getByRole('combobox', { name: 'Artikel' }).click();
   await page.getByRole('button', { name: 'Neuen Artikel erstellen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Artikel erstellen' });
   await dialog.getByRole('textbox', { name: /^Name/ }).fill(name);
@@ -20,6 +19,7 @@ test('a quick-created article keeps its key after a lost answer, and an answer e
 }) => {
   await openContractFixture(page, 'work-template-material', { heading: 'Geplantes Material' });
   await page.getByRole('button', { name: 'Material', exact: true }).click();
+  const line = page.getByTestId('work-template-material');
 
   const attempts = [
     { name: 'Pressbogen', answer: 'answer_lost' },
@@ -29,9 +29,9 @@ test('a quick-created article keeps its key after a lost answer, and an answer e
     { name: 'Klemmring', answer: null },
   ];
   for (const [index, { name, answer }] of attempts.entries()) {
-    await createArticle(page, name, index + 1);
+    await createArticle(page, line, name, index + 1);
     await answerHeldWrite(page, answer);
-    await expect(page.getByTestId('work-template-material')).not.toHaveAttribute('aria-busy', 'true');
+    await expect(line).not.toHaveAttribute('aria-busy', 'true');
   }
 
   const calls = await page.evaluate(() => window.uiContractWrites.calls);
@@ -49,17 +49,19 @@ test('the answer of an earlier quick create leaves the key of a later one alone'
   const addLine = page.getByRole('button', { name: 'Material', exact: true });
   const lines = page.getByTestId('work-template-material');
   await addLine.click();
-  await addLine.click();
-
-  await createArticle(page, 'Pressbogen', 1);
+  await createArticle(page, lines, 'Pressbogen', 1);
   const answerFirst = await page.evaluateHandle(() => window.uiContractWrites.answer);
-  await createArticle(page, 'Klemmring', 2, 1);
+  await addLine.click();
+  // The stub answers each create with its article „pipe“, so the first line changes its name.
+  const secondLine = lines.filter({ hasNotText: /Pressbogen|pipe/ });
+  const pending = page.getByRole('status', { name: 'Artikel wird erstellt' });
+  await createArticle(page, secondLine, 'Klemmring', 2);
   const answerSecond = await page.evaluateHandle(() => window.uiContractWrites.answer);
   await answerFirst.evaluate((answer) => answer?.(null));
-  await expect(lines.nth(0)).not.toHaveAttribute('aria-busy', 'true');
+  await expect(pending).toHaveCount(1);
   await answerSecond.evaluate((answer) => answer?.('answer_lost'));
-  await expect(lines.nth(1)).not.toHaveAttribute('aria-busy', 'true');
-  await createArticle(page, 'Klemmring', 3, 1);
+  await expect(pending).toHaveCount(0);
+  await createArticle(page, secondLine, 'Klemmring', 3);
 
   const calls = await page.evaluate(() => window.uiContractWrites.calls);
   const keys = calls.map(({ input }) => z.object({ attemptKey: uuidSchema }).parse(input).attemptKey);
