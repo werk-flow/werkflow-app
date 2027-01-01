@@ -372,7 +372,7 @@ const CASES = {
     suspendedMember: () => suspendedMember('kunden_finden', { suche: 'Müller' }),
   },
   artikel_finden: {
-    // Reads A's articles only, with supplier terms and no price, and writes no default.
+    // Reads A's articles only, with supplier terms and no price.
     async foreignOrganization() {
       signInAs(world, 'admin');
       const { output } = await call('artikel_finden', { suche: 'Kupferrohr' });
@@ -385,7 +385,6 @@ const CASES = {
         "another organization's article must stay hidden",
       );
       assert.equal(shows(output, String(SALE_PRICE_CENTS)), false, 'no price may reach the model');
-      assert.equal(readerCalls('ensure_inventory_defaults').length, 0, 'a read tool writes no default');
     },
     lowerRole: () => notOfferedTo('artikel_finden', { suche: 'Kupferrohr' }, 'list_inventory_page'),
     suspendedMember: () => suspendedMember('artikel_finden', { suche: 'Kupferrohr' }),

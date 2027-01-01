@@ -565,6 +565,19 @@ async function main(): Promise<void> {
             if (![401, 403].includes(tamperedResponse.status))
               throw new Error('Tampered capability was not denied.');
             record('verify-signed-access-unsigned-and-tampered-denial', 'passed');
+
+            // Last, because it removes the rows the checks above read. A dump creates the foreign keys in
+            // another order than the migrations, and an issued invoice's guards must not depend on it.
+            const owned = `where organization_id = '${organization.organizationId}'`;
+            const remaining = await sql(
+              target.restoredDatabase,
+              `select count(*) from public.invoices ${owned} and status = 'ausgestellt';
+               delete from public.organizations where id = '${organization.organizationId}';
+               select count(*) from public.invoice_lines ${owned};`,
+            );
+            if (remaining !== '1\n0')
+              throw new Error('An organization with an issued invoice was not deleted.');
+            record('verify-organization-with-issued-invoice-is-deleted', 'passed');
           },
           cleanup: async () => {
             try {
