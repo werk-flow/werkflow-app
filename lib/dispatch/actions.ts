@@ -183,6 +183,7 @@ export async function issueDispatch(rawInput: unknown): Promise<ActionResult<{ d
         'dispatch_requires_recipients',
         'dispatch_recipient_not_found',
         'attempt_changed',
+        'not_authorized',
       ]),
     };
   }

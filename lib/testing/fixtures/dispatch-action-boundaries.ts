@@ -137,25 +137,28 @@ await assertRefused(world, [managerCalls[4]], { success: false, error: 'dispatch
 await assertRefused(world, [managerCalls[3]], { success: false, error: 'challenge_not_found' }, 'one-call');
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
 
-// The database refuses a changed repeat of a saved attempt; the office reads
-// that refusal, never a sent dispatch or the general failure.
-world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
-await assertRefused(
-  world,
-  [
+// The database refuses a changed repeat of a saved attempt, and a person who lost
+// the office role after the action's own check; the office reads that refusal,
+// never a sent dispatch or the general failure.
+for (const refusal of ['not_authorized', 'attempt_changed']) {
+  world.rpc = () => ({ data: null, error: { code: 'P0001', message: refusal } });
+  await assertRefused(
+    world,
     [
-      'issueDispatch',
-      () =>
-        issueDispatch({
-          ...issueInput,
-          jobId: ownJobId,
-          recipientEmployeeRecordIds: [ownEmployeeRecordId],
-          note: 'Schlüssel beim Nachbarn.',
-        }),
+      [
+        'issueDispatch',
+        () =>
+          issueDispatch({
+            ...issueInput,
+            jobId: ownJobId,
+            recipientEmployeeRecordIds: [ownEmployeeRecordId],
+            note: 'Schlüssel beim Nachbarn.',
+          }),
+      ],
     ],
-  ],
-  { success: false, error: 'attempt_changed' },
-  'one-call',
-);
+    { success: false, error: refusal },
+    'one-call',
+  );
+}
 assert.equal(world.rpcCalls[0]?.args.p_note, 'Schlüssel beim Nachbarn.');
 assert.deepEqual(world.rpcCalls[0]?.args.p_recipient_employee_record_ids, [ownEmployeeRecordId]);
