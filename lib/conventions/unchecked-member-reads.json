@@ -1,7 +1,6 @@
 {
   "app_private.append_role_default_responsibility_snapshot(uuid, organization_responsibility, uuid, text)": 1,
   "app_private.assert_request_assignee(uuid, uuid)": 1,
-  "app_private.assert_work_template_manager(uuid, uuid)": 1,
   "app_private.book_unplanned_inventory_take(uuid, uuid, uuid, uuid, uuid, uuid, numeric, text, text, uuid, uuid)": 1,
   "app_private.can_p1_23_approve_employee(uuid, uuid, uuid)": 1,
   "app_private.emit_realtime_deletion()": 1,

@@ -19,7 +19,10 @@ insert into auth.users (
  '{"first_name":"Employee","last_name":"P113"}', now(), now()),
 ('13130000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'p1-13-outsider@example.test', '', now(), '{}',
- '{"first_name":"Outsider","last_name":"P113"}', now(), now());
+ '{"first_name":"Outsider","last_name":"P113"}', now(), now()),
+('13130000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'p1-13-suspended@example.test', '', now(), '{}',
+ '{"first_name":"Suspended","last_name":"P113"}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('13130000-0000-0000-0000-000000000010', 'P1-13 SQL',
@@ -28,7 +31,13 @@ insert into public.organizations (id, name, admin_id, unique_code) values
  '13130000-0000-0000-0000-000000000004', 'P113OUT');
 insert into public.organization_members (organization_id, user_id, role) values
 ('13130000-0000-0000-0000-000000000010', '13130000-0000-0000-0000-000000000002', 'buero'),
-('13130000-0000-0000-0000-000000000010', '13130000-0000-0000-0000-000000000003', 'employee');
+('13130000-0000-0000-0000-000000000010', '13130000-0000-0000-0000-000000000003', 'employee'),
+('13130000-0000-0000-0000-000000000010', '13130000-0000-0000-0000-000000000005', 'buero');
+
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select organization_id, id, 'suspended', now() from public.employee_records
+where organization_id = '13130000-0000-0000-0000-000000000010'
+  and user_id = '13130000-0000-0000-0000-000000000005';
 
 insert into public.jobs (id, organization_id, title, job_number, created_by) values
 ('13130000-0000-0000-0000-000000000020', '13130000-0000-0000-0000-000000000010',
@@ -48,7 +57,10 @@ do $$
 declare
   v_org constant uuid := '13130000-0000-0000-0000-000000000010';
   v_admin constant uuid := '13130000-0000-0000-0000-000000000001';
+  v_office constant uuid := '13130000-0000-0000-0000-000000000002';
   v_employee constant uuid := '13130000-0000-0000-0000-000000000003';
+  v_outsider constant uuid := '13130000-0000-0000-0000-000000000004';
+  v_suspended constant uuid := '13130000-0000-0000-0000-000000000005';
   v_job constant uuid := '13130000-0000-0000-0000-000000000020';
   v_reference_job constant uuid := '13130000-0000-0000-0000-000000000021';
   v_project constant uuid := '13130000-0000-0000-0000-000000000030';
@@ -64,6 +76,10 @@ declare
   v_project_version uuid;
   v_result jsonb;
   v_application uuid;
+  v_item uuid;
+  v_actor uuid;
+  v_actor_label text;
+  v_call text;
   v_count integer;
 begin
   -- Only managers may author templates.
@@ -74,9 +90,9 @@ begin
     if sqlerrm <> 'work_template_not_authorized' then raise; end if;
   end;
 
-  v_template := public.create_work_template(v_org, 'job', 'Wartung', v_admin);
+  v_template := public.create_work_template(v_org, 'job', 'Wartung', v_office);
   perform public.save_work_template_draft(
-    v_org, v_template, v_admin, 'Wartung', null,
+    v_org, v_template, v_office, 'Wartung', null,
     jsonb_build_array(
       jsonb_build_object('id', v_check_item, 'item_kind', 'task', 'content', 'Anlage prüfen',
         'requirement_state', 'required', 'group_label', null, 'notes', null, 'sort_order', 0),
@@ -113,7 +129,7 @@ begin
     if sqlerrm <> 'work_template_dependency_cycle' then raise; end if;
   end;
 
-  v_first_version := public.publish_work_template(v_org, v_template, v_admin);
+  v_first_version := public.publish_work_template(v_org, v_template, v_office);
   if not exists (
     select 1 from public.work_templates
     where id = v_template and draft_version_id is null and current_published_version_id = v_first_version
@@ -144,7 +160,7 @@ begin
   end;
 
   -- Application materializes the snapshot without stock or schedule effects.
-  v_result := public.apply_work_template(v_org, v_first_version, v_admin, 'p113-sql-apply-1', p_job_id => v_job);
+  v_result := public.apply_work_template(v_org, v_first_version, v_office, 'p113-sql-apply-1', p_job_id => v_job);
   v_application := (v_result->>'applicationId')::uuid;
   if v_application is null or (v_result->>'wasCreated')::boolean is not true
   then raise exception 'applying version 1 did not create an application'; end if;
@@ -185,7 +201,7 @@ begin
   end;
 
   -- A new version leaves version 1 and the applied job untouched.
-  v_second_version := public.create_work_template_draft(v_org, v_template, v_admin);
+  v_second_version := public.create_work_template_draft(v_org, v_template, v_office);
   perform public.save_work_template_draft(
     v_org, v_template, v_admin, 'Wartung', null,
     jsonb_build_array(jsonb_build_object('id', '13130000-0000-0000-0000-000000000103',
@@ -206,7 +222,6 @@ begin
     if sqlerrm <> 'work_template_additional_confirmation_required' then raise; end if;
   end;
 
-  -- A retired capability makes application fail without any partial row.
   v_reference_template := public.create_work_template(v_org, 'job', 'Gasprüfung', v_admin);
   perform public.save_work_template_draft(
     v_org, v_reference_template, v_admin, 'Gasprüfung', null,
@@ -216,6 +231,38 @@ begin
     jsonb_build_array(jsonb_build_object('id', '13130000-0000-0000-0000-000000000131',
       'capability_id', v_capability, 'require_confirmation', true, 'sort_order', 0))
   );
+
+  -- A fresh key reaches the write check in both application functions.
+  select id into strict v_item from public.job_instruction_items
+  where job_id = v_job and work_template_application_id = v_application and sort_order = 0;
+  for v_actor, v_actor_label in values
+    (v_suspended, 'a suspended Büro member'), (v_employee, 'an employee'), (v_outsider, 'another organization''s admin')
+  loop
+    foreach v_call in array array[
+      $sql$create_work_template($1, 'job', 'Wartung', $2)$sql$,
+      $sql$save_work_template_draft($1, $3, $2, 'Gasprüfung')$sql$,
+      'publish_work_template($1, $3, $2)',
+      'create_work_template_draft($1, $4, $2)',
+      'set_work_template_archived($1, $4, $2, true)',
+      $sql$apply_work_template($1, $5, $2, 'p113-access', $6)$sql$,
+      $sql$apply_work_template_unserialized($1, $5, $2, 'p113-access', $6)$sql$,
+      $sql$update_instruction_item_details($1, $7, $2, 'task', 'optional')$sql$,
+      $sql$replace_project_capability_requirements_checked($1, $8, array[$9], array[true], '{}', '{}', $2)$sql$
+    ] loop
+      begin
+        execute 'select public.' || v_call using v_org, v_actor, v_reference_template, v_template,
+          v_first_version, v_reference_job, v_item, v_project, v_capability;
+        raise exception '% accepted %', split_part(v_call, '(', 1), v_actor_label;
+      exception when raise_exception then
+        if sqlerrm is distinct from 'work_template_not_authorized' then raise; end if;
+      end;
+    end loop;
+  end loop;
+  perform public.update_instruction_item_details(v_org, v_item, v_office, 'task', 'optional');
+  perform public.replace_project_capability_requirements_checked(
+    v_org, v_project, array[v_capability], array[true], '{}', '{}', v_office);
+
+  -- A retired capability makes application fail without any partial row.
   v_reference_version := public.publish_work_template(v_org, v_reference_template, v_admin);
   update public.organization_capabilities set retired_at = now() where id = v_capability;
   begin
@@ -231,7 +278,7 @@ begin
   then raise exception 'a failed application left partial rows'; end if;
 
   -- An archived template offers no version to apply.
-  perform public.set_work_template_archived(v_org, v_template, v_admin, true);
+  perform public.set_work_template_archived(v_org, v_template, v_office, true);
   begin
     perform public.apply_work_template(v_org, v_second_version, v_admin, 'p113-sql-apply-5',
       p_job_id => v_reference_job);
