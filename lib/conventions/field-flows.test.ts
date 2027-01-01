@@ -344,6 +344,23 @@ test('every scroll gives a slow phone the minute the other waits give it', () =>
   ).toEqual([scroll]);
 });
 
+// A run may cross midnight in Berlin, and a visit's page then says „Stand gestern, 23:59“. Heute never does,
+// because its day ends at midnight.
+const AGE = /: "?((?:Offline · )?Stand [^"\n]*)/g;
+const failsAfterMidnight = (source: string): boolean =>
+  [...source.matchAll(AGE)].some(
+    ([, age = '']) => !new RegExp(`^(?:${age})$`).test(age.replace(/Stand .*/, 'Stand gestern, 23:59')),
+  );
+
+test('no flow on the page of a visit fails because its run crosses midnight', () => {
+  const sources = [...readFlows('flows'), ...readFlows('steps')].filter(([name]) => name !== 'heute.yaml');
+  expect(sources.flatMap(([name, source]) => (failsAfterMidnight(source) ? [name] : []))).toEqual([]);
+  expect(sources.flatMap(([, source]) => source.match(AGE) ?? []).length).toBeGreaterThan(1);
+  expect(failsAfterMidnight('- assertVisible: Offline · Stand ..:..\n')).toBe(true);
+  expect(failsAfterMidnight('- assertVisible: Stand ..:..\n')).toBe(true);
+  expect(failsAfterMidnight('- assertVisible: Stand (gestern, )?..:..\n')).toBe(false);
+});
+
 // Without the pulls the flow still passes on a phone, and nothing else pulls Heute without signal.
 test('Heute pulls once without signal and once after it is back', () => {
   const [, commands] = flowSchema.parse(Bun.YAML.parse(tree.files.get('heute.yaml') ?? ''));

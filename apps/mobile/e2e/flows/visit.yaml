@@ -21,7 +21,7 @@ tags:
 - tapOn: .*Heizung warten.*
 - assertVisible:
     id: screen-einsatz
-- assertVisible: Stand ..:..
+- assertVisible: Stand (gestern, )?..:..
 - assertVisible: In Ausführung
 - assertVisible: "Zugang: Schlüssel bei der Nachbarin, Hausnummer 9"
 - assertVisible: Navigation zu Ahornweg 7, 34117 Kassel öffnen
@@ -64,7 +64,7 @@ tags:
 - tapOn: .*Waschbecken tauschen.*
 - assertVisible:
     id: screen-einsatz
-- assertVisible: Offline · Stand ..:..
+- assertVisible: Offline · Stand (gestern, )?..:..
 - scrollUntilVisible:
     element: Zu diesem Auftrag wechseln
     centerElement: true
@@ -86,7 +86,7 @@ tags:
     centerElement: true
     timeout: 60000
 - tapOn: .*Heizung warten, .*
-- assertVisible: Offline · Stand ..:..
+- assertVisible: Offline · Stand (gestern, )?..:..
 - scrollUntilVisible:
     element: Dokumente kannst du nur mit Netz öffnen.
     timeout: 60000
