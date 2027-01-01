@@ -233,6 +233,20 @@ test('an outdated Übergabe stays below and is no next step until its retry succ
   await expect(review).toBeVisible();
 });
 
+test('an outdated Arbeitsstand recommends no Übergabe until its retry succeeds', async ({ page }) => {
+  await openProject(page, { failed: [], handover: 'draft' });
+  const next = nextStepPanel(page);
+  const review = next.getByRole('link', { name: 'Übergabe prüfen', includeHidden: true });
+  await expect(review).toBeVisible();
+  await refreshWith(page, { failed: ['lifecycleSnapshot'], handover: 'draft' });
+  await expect(next).toContainText('Nächster Schritt: Ausführung abgeschlossen');
+  await expect(review).toHaveCount(0);
+
+  await answerWith(page, { failed: [], handover: 'draft' });
+  await staleRegions(page, 'Nächster Schritt').getByRole('button', RETRY).click();
+  await expect(review).toBeVisible();
+});
+
 test('a released Übergabe leaves no next step and stays open to look at', async ({ page }) => {
   await openProject(page, { failed: [], handover: 'released' });
   await expect(nextStepPanel(page)).toContainText('Keine offene Aktion');

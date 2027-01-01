@@ -120,7 +120,8 @@ function recommendation({
     case 'no_assignees':
       return { label, action: jobSteps?.assign };
     case 'execution_complete': {
-      const action = jobSteps?.handover ?? projectSteps?.handover;
+      // An outdated state may have been reopened, so it recommends no Übergabe.
+      const action = view.isStale ? undefined : (jobSteps?.handover ?? projectSteps?.handover);
       return action ? { label: action.label, action } : { label: 'Ausführung abgeschlossen' };
     }
     case 'handed_over':
