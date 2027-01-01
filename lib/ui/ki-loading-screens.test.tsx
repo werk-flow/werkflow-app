@@ -30,7 +30,7 @@ async function runFixture(): Promise<void> {
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { aiNavEntry } = await import('@/components/sidebar/ai-nav-entry');
   const { ServerNavEntryContext } = await import('@/components/sidebar/server-nav-entry');
-  const { UserProfileProvider } = await import('@/components/user/user-profile-context');
+  const { UserProfileProvider } = await import('@/components/user/user-profile-provider');
   const { KiPageSkeleton } = await import('@/components/loading-states/ki-page-skeleton');
   const { KiMemoryPageSkeleton } = await import('@/components/loading-states/ki-memory-page-skeleton');
   const { KiOrganizationMemorySkeleton } = await import('@/components/loading-states/ki-memory-skeleton');

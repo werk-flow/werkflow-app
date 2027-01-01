@@ -120,8 +120,9 @@ export async function expectReadyWithin(
  * is made deterministic). The Realtime socket is swallowed and the catch-up
  * reads on `visibilitychange` and `focus` never start, so another session's
  * change cannot reach this one within milliseconds and dissolve the premise.
- * Call it before the session opens the page whose state must stay old; the
- * returned release lets later navigations of the page receive live updates.
+ * Call it before the session opens the page whose state must stay old. The
+ * returned release lets the catch-up reads run again; the socket stays
+ * swallowed until the page closes.
  */
 export async function freezeLiveUpdates(page: Page): Promise<() => Promise<void>> {
   await page.routeWebSocket(
@@ -140,7 +141,6 @@ export async function freezeLiveUpdates(page: Page): Promise<() => Promise<void>
     window.addEventListener('focus', swallow, true);
   });
   return async () => {
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.evaluate(() => sessionStorage.setItem('werkflow-live-frozen', 'false'));
   };
 }

@@ -100,11 +100,8 @@ export async function setButtonBar(id: string, bar: ButtonBar): Promise<void> {
 }
 
 const AVD = 'werkflow-e2e';
-/**
- * The emulator's hardware: a mid-size phone.
- * @internal The device test checks that Android owns the navigation buttons.
- */
-export const AVD_CONFIG = {
+/** The emulator's hardware: a mid-size phone. */
+const AVD_CONFIG = {
   AvdId: AVD,
   'abi.type': 'x86_64',
   'disk.dataPartition.size': '4G',

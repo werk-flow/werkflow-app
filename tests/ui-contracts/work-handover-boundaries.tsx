@@ -9,7 +9,7 @@ import {
   WorkHandoverWorkLink,
 } from '@/components/auftraege/handover/work-handover-record';
 import { WorkHandoverSection } from '@/components/auftraege/handover/work-handover-review';
-import { UserProfileProvider } from '@/components/user/user-profile-context';
+import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import { firstOpenWorkspace } from './example-handover';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';

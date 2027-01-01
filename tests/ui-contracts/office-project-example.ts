@@ -3,9 +3,7 @@
 import type { ProjectMaterialSummary } from '@/lib/inventory/types';
 import type { ChargingBasisVersion } from '@/lib/orders/charging-basis';
 import type { WorkOrder } from '@/lib/orders/types';
-import type { Project } from '@/lib/jobs/types';
 import type { WorkLeadPanel } from '@/lib/projects/work-lead-types';
-import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { job } from './example-job';
 import { materialContractLocation, takenContractLine } from './material-boundaries';
@@ -30,11 +28,11 @@ export function projectMaterial(itemName: string): ProjectMaterialSummary {
   };
 }
 
-export function projectLead(name: string): WorkLeadPanel {
+export function projectLead(): WorkLeadPanel {
   const current = {
     id: 'lead',
     userId: job.createdBy,
-    name,
+    name: 'Alex Muster',
     startedAt: '2026-12-01T08:00:00.000Z',
     startedByName: 'Kim Beispiel',
     endedAt: null,
@@ -100,7 +98,7 @@ export function projectChargingBasis(orderedByName: string): ChargingBasisVersio
 }
 
 /** Newest first. The project follows its jobs again after the office had set its state by hand. */
-export function projectHistory(projectId: string, cancelled: boolean): WorkLifecycleSnapshot['history'] {
+export function projectHistory(projectId: string): WorkLifecycleSnapshot['history'] {
   const event = {
     created_by: null,
     event_payload: {},
@@ -112,28 +110,16 @@ export function projectHistory(projectId: string, cancelled: boolean): WorkLifec
     reason: null,
   };
   return [
-    cancelled
-      ? {
-          ...event,
-          id: 'event-2',
-          event_type: 'transition',
-          created_at: '2027-01-14T10:20:00.000Z',
-          from_state: 'in_progress',
-          to_state: 'cancelled',
-          previous_version: 1,
-          resulting_version: 2,
-          reason: 'Der Kunde hat abgesagt.',
-        }
-      : {
-          ...event,
-          id: 'event-2',
-          event_type: 'override_cleared',
-          created_at: '2027-01-14T10:20:00.000Z',
-          from_state: 'in_progress',
-          to_state: null,
-          previous_version: 1,
-          resulting_version: 2,
-        },
+    {
+      ...event,
+      id: 'event-2',
+      event_type: 'override_cleared',
+      created_at: '2027-01-14T10:20:00.000Z',
+      from_state: 'in_progress',
+      to_state: null,
+      previous_version: 1,
+      resulting_version: 2,
+    },
     {
       ...event,
       id: 'event-1',
@@ -145,46 +131,4 @@ export function projectHistory(projectId: string, cancelled: boolean): WorkLifec
       resulting_version: 1,
     },
   ];
-}
-
-/** The Übergabe of finished work: still a draft for the office to review, or released to it. */
-export function projectHandoverWorkspace(
-  { id, name, projectNumber }: Project,
-  state: 'draft' | 'released',
-): WorkHandoverWorkspace {
-  const released = state === 'released';
-  return {
-    targetType: 'project',
-    targetId: id,
-    targetSnapshot: {
-      targetType: 'project',
-      targetId: id,
-      number: projectNumber,
-      title: name,
-      customerName: 'Familie Beispiel',
-      contactName: null,
-      contactRole: null,
-      contactEmail: null,
-      contactPhone: null,
-      siteName: null,
-      siteAddress: null,
-    },
-    // Releasing it hands the project over.
-    executionState: released ? 'handed_over' : 'execution_complete',
-    executionVersion: 1,
-    packageId: 'package',
-    packageVersion: 1,
-    packageState: state,
-    currentReleaseId: released ? 'release' : null,
-    currentReleaseNumber: released ? 1 : null,
-    currentReleaseDocumentId: null,
-    commercialReadiness: null,
-    selectedSourceKeys: [],
-    staleSourceCount: 0,
-    availableSources: [],
-    gateSnapshot: {},
-    gateFingerprint: 'contract-gates',
-    releases: [],
-    events: [],
-  };
 }

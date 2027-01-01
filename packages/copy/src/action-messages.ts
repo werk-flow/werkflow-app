@@ -30,6 +30,10 @@ export const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
 export const CHANGED_MEANWHILE =
   'Jemand hat die Angaben inzwischen geändert. Lade die Seite neu und trag deine Änderung noch einmal ein.';
 
+/** The chosen person has no current access, so they cannot take over a record. */
+export const ASSIGNEE_UNAVAILABLE =
+  'Diese Person kann aktuell nicht als zuständig ausgewählt werden. Wähle eine andere.';
+
 function isSharedFailureCode(code: string): code is SharedFailureCode {
   return Object.hasOwn(SHARED_FAILURE_MESSAGES, code);
 }

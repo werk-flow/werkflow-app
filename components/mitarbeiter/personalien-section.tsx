@@ -1,17 +1,16 @@
 'use client';
 
-import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { Section } from '@/components/shared/section';
-import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
+import { MetadataSaveError, MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import { updatePersonnelMasterData, type PersonnelMasterDataPatch } from '@/lib/personnel/actions';
 import type { EmployeeRecord } from '@/lib/personnel/types';
-import { ErrorText } from '@/components/ui/error-text';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import { formatGermanDate } from '@/lib/utils';
 
 const SAVE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  stale_version: CHANGED_MEANWHILE,
   number_taken: 'Diese Personalnummer ist in der Organisation bereits vergeben.',
   exit_before_entry: 'Das Austrittsdatum darf nicht vor dem Eintrittsdatum liegen.',
   invalid_date: 'Bitte gib ein gültiges Datum ein.',
@@ -35,6 +34,7 @@ function masterDataFieldBuilders(canEdit: boolean, saveField: SaveMasterDataFiel
       ? {
           type: 'text',
           currentValue: value ?? '',
+          savesAsOpened: true,
           onSave: saveField(key),
           placeholder: options?.placeholder,
           nullable: true,
@@ -53,6 +53,7 @@ function masterDataFieldBuilders(canEdit: boolean, saveField: SaveMasterDataFiel
       ? {
           type: 'date',
           currentValue: value ?? '',
+          savesAsOpened: true,
           onSave: saveField(key),
           nullable: true,
         }
@@ -69,23 +70,23 @@ interface PersonalienSectionProps {
 
 export function PersonalienSection({ record, canEdit }: PersonalienSectionProps) {
   const router = useRouter();
-  const [saveError, setSaveError] = useState<string | null>(null);
 
   const saveField = (key: keyof PersonnelMasterDataPatch) => {
     return async (newValue: string) => {
-      setSaveError(null);
-      const result = await updatePersonnelMasterData(record.id, {
-        [key]: newValue.trim().length > 0 ? newValue.trim() : null,
-      });
+      const result = await updatePersonnelMasterData(
+        record.id,
+        { [key]: newValue.trim() || null },
+        { [key]: record[key] },
+      );
       if (!result.success) {
-        setSaveError(
+        if (result.error === 'stale_version') router.refresh();
+        throw new MetadataSaveError(
           describeFailure(
             result.error ?? '',
             SAVE_ERROR_MESSAGES,
             'Die Änderung konnte nicht gespeichert werden.',
           ),
         );
-        throw new Error(result.error ?? 'update_failed');
       }
       router.refresh();
     };
@@ -128,6 +129,7 @@ export function PersonalienSection({ record, canEdit }: PersonalienSectionProps)
         ? {
             type: 'textarea',
             currentValue: record.notes ?? '',
+            savesAsOpened: true,
             onSave: saveField('notes'),
             nullable: true,
           }
@@ -141,12 +143,7 @@ export function PersonalienSection({ record, canEdit }: PersonalienSectionProps)
       title="Personalien"
       state={{
         kind: 'ready',
-        content: (
-          <>
-            <MetadataSection variant="compact" fields={fields} isEditable={canEdit} />
-            <ErrorText>{saveError}</ErrorText>
-          </>
-        ),
+        content: <MetadataSection variant="compact" fields={fields} isEditable={canEdit} />,
       }}
     />
   );

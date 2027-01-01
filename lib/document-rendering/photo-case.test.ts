@@ -24,7 +24,7 @@ const plate: CasePhoto = {
 const sent = {
   sentAt: '2026-12-24T23:10:00Z',
   topic: 'Heizung',
-  concern: 'Unten links.',
+  concern: { words: 'Unten links.', answers: [], below: '' },
   checked: true,
   photos: [plate],
   missingMotifs: ['Gerät'],
@@ -143,6 +143,28 @@ test('the first sending and later answers print in order with the check, date an
     expect(sheet?.images).toContainEqual([expect.any(String), width, height]);
   }
 });
+test("each answer stands under its question, between the customer's words and what the office added", async () => {
+  const printed = async (concern: typeof answered) => {
+    const [first] = await readPages(
+      await renderBusinessDocument(await photoCaseDocument('Erika', { ...sent, concern }, letter, source)),
+    );
+    return first?.map(({ text }) => text) ?? [];
+  };
+  const answered = {
+    words: 'Unten links.',
+    answers: [
+      { label: 'Was geht nicht?', value: 'Beides' },
+      { label: 'Seit wann ist das so?', value: 'Seit heute' },
+    ],
+    below: 'Rückruf ab 14 Uhr.',
+  };
+  const pairs = ['Was geht nicht?', 'Beides', 'Seit wann ist das so?', 'Seit heute'];
+  const lines = await printed(answered);
+  const from = lines.indexOf('Heizung');
+  expect(lines.slice(from, from + 7)).toEqual(['Heizung', 'Unten links.', ...pairs, 'Rückruf ab 14 Uhr.']);
+  const withoutWords = await printed({ ...answered, words: '', below: '' });
+  expect(withoutWords.slice(withoutWords.indexOf('Heizung')).slice(0, 5)).toEqual(['Heizung', ...pairs]);
+});
 for (const [note, checked] of [
   ['Nicht geprüft', false],
   ['Unscharf', true],
@@ -164,7 +186,9 @@ for (const [name, value] of [
   ['unbroken', 'W'.repeat(2000)],
 ] as const)
   test(`customer text stays on paper with ${name}`, async () => {
-    const sheets = await pages(await render({ ...sent, concern: `Anfang ${value} Ende` }));
+    const sheets = await pages(
+      await render({ ...sent, concern: { ...sent.concern, words: `Anfang ${value} Ende` } }),
+    );
     const all = sheets.map((s) => s.text).join(' ');
     expect(all).toContain('Anfang');
     expect(all).toContain('Ende');

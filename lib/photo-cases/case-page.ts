@@ -2,7 +2,7 @@ import type { RequestWork } from '@/lib/requests/outcome';
 import type { Tables } from '@werkflow/database-types';
 import type { ClientRequest } from '@/lib/requests/types';
 import { formatGermanDate } from '@/lib/utils';
-import type { PhotoTopic } from './customer-form';
+import type { CustomerConcern, PhotoTopic } from './customer-form';
 import { PHOTO_MOTIFS } from './customer-motifs';
 import type { PhotoCaseListEntry } from './list-page';
 import type { PhotoReadability } from './photo-check';
@@ -47,7 +47,7 @@ export type SentPhotoCase = {
   missingMotifs: string[];
   request: ClientRequest;
   /** The Anfrage's description without the further answers, which stand on their own. */
-  concern: string;
+  concern: CustomerConcern;
   /** What the customer sent later, the last one first. */
   answers: AnsweredRequest[];
   /** What the office waits for. Null when nothing is missing. */

@@ -18,6 +18,10 @@ const exceptions: Record<string, DialogException> = {
     reason:
       'The finished link leaves through WhatsApp, E-Mail, SMS or the clipboard; there is nothing to submit.',
   },
+  'components/automationen/case-pdf-dialog.tsx#CasePdfDialog|{CASE_PDF.label}': {
+    kind: 'multiple-actions',
+    reason: 'The finished PDF is opened or saved through its two links; there is nothing to submit.',
+  },
   'components/shared/dialog-loading-shell.tsx#DialogLoadingShell|Formular wird geladen': {
     kind: 'widget',
     reason:

@@ -7,12 +7,14 @@ import {
   useLayoutEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
 
 import { Button } from '@/components/ui/button';
 import { useHydrated } from '@/hooks/use-hydrated';
+import { createListeners } from '@/lib/listeners';
 
 // A page's primary action button sits in the static PageHeader, while the
 // dialog it opens lives in the suspended content because it needs the loaded
@@ -161,42 +163,51 @@ export function PageActionButton({
 // arrive with the data they need.
 
 type SlotElement = HTMLElement | null;
-type PageHeaderSlots = { slot: SlotElement; phoneSlot: SlotElement };
-type RegisterPageHeaderSlots = {
-  setSlot: (slot: SlotElement) => void;
-  setPhoneSlot: (slot: SlotElement) => void;
-};
 
-const PageHeaderSlotContext = createContext<PageHeaderSlots | null>(null);
-// Only the slot registers itself, so its own element never draws the header again.
-const RegisterPageHeaderSlotContext = createContext<RegisterPageHeaderSlots | null>(null);
+/**
+ * The slot reports its element to a store, so only its content draws again. As state of the provider,
+ * the report reached a page whose code was still under way: React hid that page, which detached the slot
+ * and made it report again, until React gave up.
+ */
+function createSlot() {
+  const { subscribe, notify } = createListeners();
+  let element: SlotElement = null;
+  return {
+    subscribe,
+    read: () => element,
+    register: (next: SlotElement) => {
+      element = next;
+      notify();
+    },
+  };
+}
+
+const createPageHeaderSlots = () => ({ header: createSlot(), phone: createSlot() });
+const PageHeaderSlotContext = createContext<ReturnType<typeof createPageHeaderSlots> | null>(null);
 
 export function PageHeaderSlotProvider({ children }: { children: ReactNode }) {
-  const [slot, setSlot] = useState<SlotElement>(null);
-  const [phoneSlot, setPhoneSlot] = useState<SlotElement>(null);
-  const slots = useMemo<PageHeaderSlots>(() => ({ slot, phoneSlot }), [slot, phoneSlot]);
-  const register = useMemo<RegisterPageHeaderSlots>(() => ({ setSlot, setPhoneSlot }), []);
-  return (
-    <RegisterPageHeaderSlotContext.Provider value={register}>
-      <PageHeaderSlotContext.Provider value={slots}>{children}</PageHeaderSlotContext.Provider>
-    </RegisterPageHeaderSlotContext.Provider>
-  );
+  const [slots] = useState(createPageHeaderSlots);
+  return <PageHeaderSlotContext.Provider value={slots}>{children}</PageHeaderSlotContext.Provider>;
 }
 
 /** A summary reserves its line before hydration and while the count is unavailable. */
 export function PageHeaderSlot({ phone = false, summary = false }: { phone?: boolean; summary?: boolean }) {
-  const register = useContext(RegisterPageHeaderSlotContext);
+  const slots = useContext(PageHeaderSlotContext);
   return (
     <div
-      ref={phone ? register?.setPhoneSlot : register?.setSlot}
+      ref={phone ? slots?.phone.register : slots?.header.register}
       className={summary ? 'min-h-5' : 'contents'}
     />
   );
 }
 
+const noSubscription = () => () => undefined;
+const noElement = () => null;
+
 /** Renders its children into the header slot; nothing outside a provider (the org-switch overlay). */
 export function PageHeaderActions({ phone = false, children }: { phone?: boolean; children: ReactNode }) {
   const slots = useContext(PageHeaderSlotContext);
-  const slot = phone ? slots?.phoneSlot : slots?.slot;
-  return slot ? createPortal(children, slot) : null;
+  const slot = phone ? slots?.phone : slots?.header;
+  const element = useSyncExternalStore(slot?.subscribe ?? noSubscription, slot?.read ?? noElement, noElement);
+  return element ? createPortal(children, element) : null;
 }

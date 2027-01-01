@@ -1,31 +1,24 @@
 import { expect, test } from 'bun:test';
-import { spawn, spawnSync } from 'node:child_process';
-import { once } from 'node:events';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 
-function prepareQueue({
+function runQueue({
   position,
   reason,
   failing = 'nothing',
-  filename = 'lib/example.ts',
   stack = null,
   results = [],
-  frontBuildStartedAt,
-  queued = 0,
 }: {
   position?: number;
   reason?: string;
+  /** The `gh` command or mutation that fails. */
   failing?: string;
-  filename?: string;
   stack?: { size: number } | null;
   /** GitHub's answers for a stacked entry: first to the request, then to each read of its result. */
   results?: unknown[];
-  frontBuildStartedAt?: string;
-  /** How many entries the queue holds. */
-  queued?: number;
 } = {}) {
   const stub = temporaryDirectory('queue-pr-');
   const pullRequest = {
@@ -38,8 +31,7 @@ function prepareQueue({
     changedFiles: 1,
     mergeQueueEntry: position ? { position } : null,
   };
-  const headCommit = frontBuildStartedAt && { checkSuites: { nodes: [{ createdAt: frontBuildStartedAt }] } };
-  const mergeQueue = { entries: { totalCount: queued, nodes: headCommit ? [{ headCommit }] : [] } };
+  const mergeQueue = { entries: { totalCount: 0, nodes: [] } };
   const writes = join(stub, 'writes');
   writeFileSync(writes, '');
   const answers = join(stub, 'answers');
@@ -66,27 +58,20 @@ esac
 `,
     { mode: 0o755 },
   );
-  return {
-    args: ['442', ...(reason ? ['--reason', reason] : [])],
-    env: {
-      NODE_ENV: 'test',
-      PATH: stub,
-      // Bun keeps its compiled files there; without them each start takes twice as long.
-      HOME: homedir(),
-      FILES: JSON.stringify([[{ filename }]]),
-      WRITES: writes,
-      ANSWERS: answers,
-      PULL: JSON.stringify({ data: { repository: { pullRequest, mergeQueue } } }),
-      FAILING: failing,
-    } as const,
-    readWrites: () => readFileSync(writes, 'utf8'),
-  };
-}
-
-function runQueue(options?: Parameters<typeof prepareQueue>[0]) {
-  const { args, env, readWrites } = prepareQueue(options);
+  const args = ['442', ...(reason ? ['--reason', reason] : [])];
+  const env = {
+    NODE_ENV: 'test',
+    PATH: stub,
+    // Bun keeps its compiled files there; without them each start takes twice as long.
+    HOME: homedir(),
+    FILES: JSON.stringify([[{ filename: 'lib/example.ts' }]]),
+    WRITES: writes,
+    ANSWERS: answers,
+    FAILING: failing,
+    PULL: JSON.stringify({ data: { repository: { pullRequest, mergeQueue } } }),
+  } as const;
   const result = spawnSync(process.execPath, ['scripts/ci/queue-pr.ts', ...args], { encoding: 'utf8', env });
-  return { ...result, writes: readWrites() };
+  return { ...result, writes: readFileSync(writes, 'utf8') };
 }
 
 test('ordinary entry pins the head read from GitHub', () => {
@@ -127,20 +112,6 @@ test('a stacked PR that GitHub cannot queue fails with the reason', () => {
   expect(result.stdout).toBe('');
 });
 
-test('text waiting behind another PR moves to the front without a comment', () => {
-  const result = runQueue({ position: 7, filename: 'docs/README.md' });
-  expect(result.status).toBe(0);
-  expect(result.writes).toMatch(/dequeuePullRequest[^]*enqueuePullRequest[^]*jump: true/);
-  expect(result.writes).not.toContain('pr comment');
-  expect(result.stdout.trim()).toBe('#442 text only, front.');
-});
-
-test('text enters a long queue at the front and a short one at its end', () => {
-  const filename = 'docs/README.md';
-  expect(runQueue({ queued: 6, filename }).writes).toContain('jump: true');
-  expect(runQueue({ queued: 5, filename }).writes).toMatch(/^pr merge 442 --squash --auto/);
-});
-
 test('queued code keeps its place without any write', () => {
   const result = runQueue({ position: 3 });
   expect(result.status).toBe(0);
@@ -170,19 +141,4 @@ test('a reason that GitHub refuses moves nothing', () => {
   const result = runQueue({ position: 3, reason: 'Repairs main', failing: 'comment' });
   expect(result.status).not.toBe(0);
   expect(result.writes).not.toContain('PullRequest');
-});
-
-test('a jump that waits for a cheap moment has written nothing yet', async () => {
-  const { args, env, readWrites } = prepareQueue({
-    position: 3,
-    reason: 'Repairs main',
-    frontBuildStartedAt: '2026-01-01T00:00:00Z',
-  });
-  const command = spawn(process.execPath, ['scripts/ci/queue-pr.ts', ...args], { env });
-  try {
-    expect(String(await once(command.stdout, 'data'))).toContain('#442 waits');
-    expect(readWrites()).toBe('');
-  } finally {
-    command.kill();
-  }
 });

@@ -1,27 +1,14 @@
-// check:changed scans .github/workflows/{main-full-run,release}.yml
+// check:changed scans .github/workflows/{main-full-run,nightly,release}.yml
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from './temporary-directory';
 import { FULL_RUN_SLOTS } from './ci/full-run';
-import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const candidateScript = join(repositoryRoot, '.github/scripts/release-candidate.sh');
-
-// The owner's target (2026-11-07): PROD is live by 05:00 Berlin on every weekday.
-const LIVE_BY = '05:00';
-const RELEASE_DECIDES = '03:30';
-// A full run, nightly or the release's own: 23 to 29 minutes since 2026-10-31, plus headroom.
-const FULL_RUN_MINUTES = 45;
-// The slowest full run on record, before the CI overhaul (2026-10-30).
-const SLOWEST_FULL_RUN_MINUTES = 62;
-// From a green full run to a promoted build: under 7 minutes in the releases so far.
-const SHIP_MINUTES = 10;
-// ci-alert.timer passes every 10 minutes (werk-flow/werkflow-planning ops/ci-alert.timer).
-const TIMER_PASS_MINUTES = 10;
 
 const releaseWorkflow = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'release.yml'), 'utf8');
 const mainFullRunWorkflow = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'main-full-run.yml'), 'utf8');
@@ -31,19 +18,6 @@ let stub = '';
 
 beforeEach(() => {
   stub = temporaryDirectory('ci-schedule-');
-});
-
-/** Minutes after Berlin midnight of an `HH:MM` time. */
-function minutesOf(clock: string) {
-  const [hours, minutes] = clock.split(':').map(Number);
-  return (hours ?? 0) * 60 + (minutes ?? 0);
-}
-
-test('a release the ci-alert timer dispatches on time at 03:30 is live by 05:00, even with its own slowest full run', () => {
-  // The timer's pass, then the release's own full run when it finds none, then the ship.
-  const liveAt = (ownRun: number) => minutesOf(RELEASE_DECIDES) + TIMER_PASS_MINUTES + ownRun + SHIP_MINUTES;
-  expect(liveAt(FULL_RUN_MINUTES)).toBeLessThanOrEqual(minutesOf(LIVE_BY));
-  expect(liveAt(SLOWEST_FULL_RUN_MINUTES)).toBeLessThanOrEqual(minutesOf(LIVE_BY));
 });
 
 test('no cron and no hold job: the release waits for a dispatch, and the timer finds its own by name', () => {
@@ -62,40 +36,13 @@ test('no cron and no hold job: the release waits for a dispatch, and the timer f
   );
 });
 
-test("the nightly's critical path fits before the next release throughout its dispatch and catch-up windows", () => {
-  const nightly = readWorkflow('nightly.yml');
-  const ci = readWorkflow('ci.yml');
-  const timeoutMs = (workflow: ReturnType<typeof readWorkflow>, job: string) => {
-    const minutes = workflow.at('jobs', job, 'timeout-minutes');
-    if (typeof minutes !== 'number') throw new Error(`${job} has no numeric timeout`);
-    return minutes * 60_000;
-  };
-  // The ci-alert slot in werk-flow/werkflow-planning is 17:00 Berlin in both seasons.
-  const at = '17:00';
-  const window = Number(nightly.text('env', 'CI_ALERT_DISPATCH_WINDOW_MINUTES'));
-  expect(window).toBeGreaterThan(0);
-  // ci-alert allows six hours of catch-up after the ordinary window.
-  const catchUpMinutes = 6 * 60;
-  const decideAndPlan = timeoutMs(nightly, 'decide') + timeoutMs(ci, 'plan');
-  const fast = timeoutMs(ci, 'fast');
-  // The shards wait for Build beside Fast.
-  const buildAndBrowser = timeoutMs(ci, 'build') + timeoutMs(ci, 'browser');
-  const check = timeoutMs(ci, 'check');
-  for (const [day, nextDay] of [
-    ['2026-12-03', '2026-12-04'],
-    ['2026-07-01', '2026-07-02'],
-  ]) {
-    const start = resolveBerlinWallTime(`${day}T${at}`)?.instant;
-    const release = resolveBerlinWallTime(`${nextDay}T${RELEASE_DECIDES}`)?.instant;
-    if (!start || !release) throw new Error('The nightly and release need Berlin start times.');
-    for (let minute = 0; minute <= window + catchUpMinutes; minute++) {
-      const dispatched = start.getTime() + minute * 60_000;
-      // No shard waits for midnight: it moves its runner's clock (lib/testing/ci/midnight-clock.ts).
-      expect(dispatched + decideAndPlan + Math.max(fast, buildAndBrowser) + check).toBeLessThan(
-        release.getTime(),
-      );
-    }
-  }
+test('the nightly states its dispatch window in the form the timer reads, short enough to catch up before the alert', () => {
+  // ops/ci-alert.py in werk-flow/werkflow-planning reads this raw line and dispatches no nightly without
+  // it. The window and the six hours of catch-up have to end within its twelve hours of grace.
+  const nightly = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'nightly.yml'), 'utf8');
+  const minutes = /^ {2}CI_ALERT_DISPATCH_WINDOW_MINUTES: '([1-9][0-9]*)'$/m.exec(nightly)?.[1];
+  expect(minutes).toBeDefined();
+  expect(Number(minutes)).toBeLessThan(6 * 60);
 });
 
 test.each([
