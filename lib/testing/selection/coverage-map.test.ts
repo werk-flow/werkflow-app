@@ -159,6 +159,12 @@ describe('coverage evidence names its proving tests', () => {
     expect(validate(withTitles(['C-0']))).toEqual([
       'Unknown test title in correction-review: "C-0" is not declared in tests/corrections.spec.ts',
     ]);
+    // This file declares one title that starts with it.
+    const single = withTitles(['C-0']);
+    firstReference(single).file = 'tests/other.spec.ts';
+    expect(validate(single)).toEqual([
+      'Unknown test title in correction-review: "C-0" is not declared in tests/other.spec.ts',
+    ]);
   });
   test('an executable reference names titles or a reason, never neither or both', () => {
     const neither = mapping();
