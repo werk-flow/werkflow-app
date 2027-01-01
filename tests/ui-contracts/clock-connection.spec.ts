@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { removeRoute } from '../audit/support/network';
 import { clockDock, clockStatus, runningClockLauncher } from '../golden/support/steps/time-clock';
 import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
@@ -417,7 +418,7 @@ test('a clock read whose answer a refresh dropped never changes what the next ta
   // the page read before it: the dropped answer never moved the time of the page's last read.
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(clockStatus(page)).toHaveText('Pause');
-  await page.unroute('**/api/time-tracking-state?**');
+  await removeRoute(page, '**/api/time-tracking-state?**');
   server.state = { ...RECORDED_START, sessionVersion: 2 };
   await setConnection(page, server, true);
   await expect(clockDock(page).locator('[data-clock-unsent]')).toHaveCount(0);

@@ -354,10 +354,10 @@ export const contractReplacements: BunPlugin = {
           return { path: join(import.meta.dir, 'member-role-service-boundaries.ts') };
       },
     );
-    // The Wochenplan and the Konditionen save through their contract's stand-in.
+    // The employee record sections save through their contract's stand-in.
     builder.onResolve({ filter: /^@\/lib\/personnel\/actions$/ }, (args) => {
       if (
-        /\/(?:use-(?:work-schedule|employment-condition)-form|work-schedule-section|employment-conditions-section)\.tsx?$/.test(
+        /\/(?:use-(?:work-schedule|employment-condition)-form|personalien-section|work-schedule-section|employment-conditions-section)\.tsx?$/.test(
           args.importer,
         )
       )

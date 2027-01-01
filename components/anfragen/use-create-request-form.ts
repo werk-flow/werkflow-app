@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSuggestedRecordNumber } from '@/hooks/use-suggested-record-number';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
 import { formatBerlinDateTimeInput, parseBerlinDateTimeInput } from '@werkflow/domain/berlin';
 import { createClientRequest, type CreateClientRequestInput } from '@/lib/requests/actions';
 import type { RequestCategory, RequestSource, RequestUrgency } from '@/lib/requests/types';
@@ -25,7 +25,7 @@ export const REQUEST_EQUIPMENT_ERROR_MESSAGES = {
   equipment_client_mismatch: 'Die Anlage gehört zu einem anderen Kunden.',
   equipment_site_mismatch: 'Die Anlage gehört zu einem anderen Einsatzort.',
   equipment_not_active: 'Die Anlage ist archiviert. Wähle eine aktive Anlage.',
-  assignee_not_found: 'Diese Person kann aktuell nicht als zuständig ausgewählt werden. Wähle eine andere.',
+  assignee_not_found: ASSIGNEE_UNAVAILABLE,
 } satisfies Record<string, string>;
 
 const ERROR_MESSAGES = {

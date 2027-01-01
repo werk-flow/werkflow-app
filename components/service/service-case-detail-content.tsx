@@ -18,6 +18,7 @@ import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { isEventForRow } from '@/lib/realtime/events';
+import { MEMBER_ACCESS_TABLES } from '@/lib/realtime/tables';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import {
   SERVICE_CASE_STATUS_LABELS,
@@ -56,7 +57,8 @@ type ServiceCaseItem = ServiceCaseDetailWorkspace['serviceCase'];
 function useServiceCaseDetailLive(initial: ServiceCaseDetailWorkspace) {
   const { activeOrgId } = useOrganization();
   return useLiveView({
-    tables: ['service_cases', 'client_contacts', 'client_sites'],
+    // A member's access decides who can take over a follow-up.
+    tables: ['service_cases', 'client_contacts', 'client_sites', ...MEMBER_ACCESS_TABLES],
     initialData: initial,
     resetKey: initial.serviceCase.id,
     eventFilter: (event) => event.table !== 'service_cases' || isEventForRow(event, initial.serviceCase.id),
