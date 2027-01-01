@@ -22,7 +22,7 @@ export async function seedConvertedOffer(
   world: TestWorld,
   title: string,
   skontoTiers: readonly SkontoTier[] = [],
-  skontoTier?: SkontoTier | 'keine',
+  skontoTier?: SkontoTier,
 ): Promise<string> {
   const offerId = await seedDecidedOffer(world, title, 'angenommen', skontoTiers, skontoTier);
   const { data } = await createAdminClient()

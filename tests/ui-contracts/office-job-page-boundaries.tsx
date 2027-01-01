@@ -37,6 +37,8 @@ declare global {
       other?: boolean;
       employee?: boolean;
       reportedExtra?: boolean;
+      /** The job plans no material yet. */
+      noMaterial?: boolean;
     };
   }
 }
@@ -88,6 +90,7 @@ function serverAnswer() {
     employee = false,
     revised = false,
     reportedExtra = false,
+    noMaterial = false,
   } = window.uiContractOfficeJob ?? {};
   const readKey = other ? 'AUF-2026-156' : 'AUF-2026-155';
   if (failed.includes('job'))
@@ -126,6 +129,7 @@ function serverAnswer() {
     inventoryLocations: [materialContractLocation],
     members: [{ userId: firstJob.createdBy, firstName: 'Alex', lastName: 'Muster', role: 'employee' }],
   };
+  if (noMaterial) reads.materialLines = [];
   for (const read of failed) {
     if (read === 'workLeadPanel') reads[read] = 'failed';
     else if (read !== 'job' && read !== 'lifecycleSnapshot' && read !== 'orders') reads[read] = null;
