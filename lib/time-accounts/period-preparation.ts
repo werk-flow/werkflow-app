@@ -133,6 +133,7 @@ function calculateEmployeePeriodResult(input: {
       employeeRecordId: employee.id,
       periodStart: bounds.start,
       periodEnd: bounds.end,
+      accountOpenedOn: account.opened_on,
       previousBalanceMinutes,
       policy,
       policyByDate: new Map(

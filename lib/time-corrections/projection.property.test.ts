@@ -161,6 +161,7 @@ describe('Approved corrections over recorded time', () => {
                 employeeRecordId: userId,
                 periodStart,
                 periodEnd,
+                accountOpenedOn: periodStart,
                 policy,
                 previousBalanceMinutes: opening,
                 activityIntervals: buildLegacyIntervals(

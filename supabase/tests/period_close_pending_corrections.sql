@@ -583,6 +583,65 @@ $$;
 
 rollback to savepoint older_night;
 
+-- A month in which an account opens after the first day, prepared before an account counted only
+-- from its opening date (werk-flow/werkflow-planning#1532), does not close until it is prepared
+-- again. Every other prepared month keeps its fingerprint and closes as before.
+do $$
+declare
+  v_org constant uuid := '11730000-0000-4000-8000-000000000010';
+  v_account uuid;
+  v_case record;
+  v_period uuid;
+  v_before text;
+  v_is_same boolean;
+  v_answers text[];
+  v_wrong text[] := '{}';
+begin
+  set local role postgres;
+  select account.id into strict v_account
+  from public.time_accounts account
+  join public.employee_records record on record.id = account.employee_record_id
+  where record.organization_id = v_org and record.user_id = '11730000-0000-4000-8000-000000000002';
+  for v_case in select * from (values
+    ('31 July', '2026-07-31'::date, true, '{closed}'::text[]),
+    ('1 August', '2026-08-01', true, '{closed}'),
+    ('2 August', '2026-08-02', false, '{stale_calculation,closed}'),
+    ('16 August', '2026-08-16', false, '{stale_calculation,closed}'),
+    ('31 August', '2026-08-31', false, '{stale_calculation,closed}'),
+    ('1 September', '2026-09-01', true, '{closed}')
+  ) as cases(label, opened_on, expected_same, expected) loop
+    begin
+      perform public.correct_time_account_opening_date(v_org, v_account, v_case.opened_on, 'Falsches Datum',
+        '11730000-0000-4000-8000-000000000001', gen_random_uuid(), repeat('e', 64));
+      v_before := pg_temp.month_fingerprint_before('2026-08-01', '2026-08-31');
+      v_is_same := app_private.compute_p1_23_source_fingerprint(v_org, '2026-08-01', '2026-08-31') = v_before;
+      v_period := pg_temp.prepare_month('2026-08-01');
+      set local session_replication_role = replica;
+      update public.time_period_calculations set source_fingerprint = v_before
+      where id = (select current_calculation_id from public.time_periods where id = v_period);
+      set local session_replication_role = origin;
+      v_answers := array[pg_temp.close_month(v_period)];
+      if v_answers is distinct from '{closed}' then
+        v_answers := v_answers || pg_temp.close_month(pg_temp.prepare_month('2026-08-01'));
+      end if;
+      raise exception 'rolled back';
+    exception when others then
+      if sqlerrm is distinct from 'rolled back' then raise; end if;
+    end;
+    if v_is_same is distinct from v_case.expected_same or v_answers is distinct from v_case.expected then
+      v_wrong := v_wrong || format(
+        'August with an account opened on %s, prepared before, kept its fingerprint: %s, and answered %s',
+        v_case.label, v_is_same, v_answers);
+    end if;
+  end loop;
+  if cardinality(v_wrong) > 0 then
+    raise exception '%', array_to_string(v_wrong, '; ');
+  end if;
+end;
+$$;
+
+rollback to savepoint older_night;
+
 -- An older approved break end in the month or on the day before it changes the
 -- month's fingerprint. A month without one keeps the fingerprint it had.
 do $$
