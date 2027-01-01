@@ -381,7 +381,7 @@ assert.ok((await actions.updateProject(projectId, { siteId: '', expected: { clie
 const repeat = { clientId, expected: { clientId: secondClientId, siteId: null, contactId: null } };
 assert.ok((await actions.updateProject(projectId, repeat)).success);
 assert.deepEqual(
-  world.rpcCalls.map(({ args }) => args.p_changes),
+  world.rpcCalls,
   [
     { name: 'North', _expected: rename.expected },
     {
@@ -392,7 +392,10 @@ assert.deepEqual(
     },
     { site_id: null, _expected: { client_id: clientId, site_id: siteId } },
     { client_id: clientId, _expected: { client_id: secondClientId } },
-  ],
+  ].map((p_changes) => ({
+    name: 'update_project_with_jobs',
+    args: { p_organization_id: ORGANIZATION_A, p_project_id: projectId, p_changes },
+  })),
 );
 world.rpcCalls.length = 0;
 world.revalidations.length = 0;
