@@ -2,16 +2,9 @@ import { expect, type Page, type Route } from '@playwright/test';
 import { interceptsRequest, type StatePlan } from './acceptance-state-plan';
 import { observed, watchInFlight, type InFlight } from './acceptance-in-flight';
 import { nextFrames } from './layout-measure';
+import { removeRoute } from './network';
 
 export const ALL_REQUESTS = '**/*';
-
-// Chromium loses a request that starts while request interception turns off:
-// it never reaches the server and never fails. Interception turns off when a
-// page's last route goes, so the first capture of a page leaves this one in
-// place until the page closes, and releasing a capture only takes its own
-// handler out of the chain.
-const keptIntercepting = new WeakSet<Page>();
-const passThrough = (route: Route): Promise<void> => route.fallback();
 
 /** Owns held requests until a capture releases them, in order or all at once. */
 export class Interception {
@@ -47,10 +40,6 @@ export class Interception {
 
   async install(): Promise<void> {
     this.flight = watchInFlight(this.page);
-    if (!keptIntercepting.has(this.page)) {
-      keptIntercepting.add(this.page);
-      await this.page.route(ALL_REQUESTS, passThrough);
-    }
     await this.page.route(ALL_REQUESTS, this.handler);
   }
 
@@ -68,7 +57,7 @@ export class Interception {
   async release(): Promise<void> {
     this.origin = null;
     await Promise.all(this.held.splice(0).map((route) => route.continue()));
-    await this.page.unroute(ALL_REQUESTS, this.handler);
+    await removeRoute(this.page, ALL_REQUESTS, this.handler);
     this.flight?.stop();
   }
 

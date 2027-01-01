@@ -1,6 +1,7 @@
 import { armPress, releasePress, samplePress } from '../../lib/testing/interaction-audit/browser';
 import { interactionRoot } from '../../lib/testing/interaction-audit/measure';
 import { nextFrames } from '../audit/support/layout-measure';
+import { removeRoute } from '../audit/support/network';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
@@ -508,7 +509,7 @@ test('a failed attachment keeps the saved report and its sent screenshot, and th
   page,
 }) => {
   const puts = await openReportFixture(page);
-  await page.unroute('http://localhost/storage/**');
+  await removeRoute(page, 'http://localhost/storage/**');
   let attachmentPuts = 0;
   await page.route('http://localhost/storage/**', async (route) => {
     const kind = new URL(route.request().url()).pathname.split('/')[2] ?? '';
