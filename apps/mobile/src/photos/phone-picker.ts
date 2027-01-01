@@ -45,6 +45,8 @@ export async function choosePictures(limit: number): Promise<Picked> {
 // Android keeps a single result for the whole app. Nobody may replace its owner between
 // the database check and the native call, even if another editor opens meanwhile.
 let active = false;
+/** Whether the camera or the picker is open, or what it left is being read. */
+export const isPicking = (): boolean => active;
 export async function pickForReport(
   pick: (() => Promise<Picked>) | null,
   prepare: () => Promise<boolean>,
@@ -56,7 +58,11 @@ export async function pickForReport(
   try {
     if (!pick && !(await prepare())) return null;
     if (!current()) return null;
-    const pending = await getPendingResultAsync();
+    // The leftover of a report that is gone may be deleted already. That must not keep a new camera shut.
+    const pending = await getPendingResultAsync().catch((error: unknown) => {
+      if (pick) return null;
+      throw error;
+    });
     if (!pick && pending && !('assets' in pending)) return 'failed';
     const left = pending && 'assets' in pending ? picturesOf(pending) : [];
     if (!pick) return left;

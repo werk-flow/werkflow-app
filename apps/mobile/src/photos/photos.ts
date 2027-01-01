@@ -25,6 +25,8 @@ export type PhotoFiles = {
   names: () => Promise<string[]>;
   /** Clears failed or interrupted encodes while no save can be using the files. */
   clearRenders: () => Promise<void>;
+  /** What the camera and the picker left in their own cache folder; none while one of them is open. */
+  pickerFiles: () => Promise<string[]>;
   /** Deletes a kept file. None is no failure. */
   remove: (name: string) => Promise<void>;
   /** Deletes the copy the camera or the picker left in the app's cache, and nothing outside it. */
@@ -108,13 +110,19 @@ export function createPhotos({
     });
 
   /**
-   * Deletes the phone's copy of each photo the server has, and each file no row names, which a save that
-   * broke off left. It reads the rows first: a store that does not answer deletes nothing.
+   * Deletes the phone's copy of each photo the server has, each file no row names, which a save that
+   * broke off left, and what the picker left and no report waits for. It reads the rows first: a store
+   * that does not answer deletes nothing.
    */
   async function clean(): Promise<void> {
     await files.clearRenders().catch(() => undefined);
     for (const { source } of await store.pendingSources())
       if (!inUse?.(source)) await discard(source).catch(() => undefined);
+    // Listed before the reports are asked: a camera that opens meanwhile first stores its report's claim.
+    const left = await files.pickerFiles().catch(() => []);
+    if (left.length && !(await store.awaitsPicker().catch(() => true)))
+      for (const source of left)
+        if (!inUse?.(source)) await files.removeSource(source).catch(() => undefined);
     const states = await store.names();
     for (const name of await files.names()) if (!states.has(name)) await files.remove(name);
     for (const [name, state] of states)

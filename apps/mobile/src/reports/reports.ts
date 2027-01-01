@@ -66,6 +66,7 @@ export type PhotosTaken = {
   left: readonly TakenPhoto[];
 };
 
+const fileNameOf = (uri: string): string => uri.slice(uri.lastIndexOf('/') + 1);
 const arrivedSchema = z
   .object({ artifactId: z.string(), jobId: z.string(), title: z.string() })
   .transform(({ artifactId, jobId, title }) => ({ reportId: artifactId, jobId, title }));
@@ -179,7 +180,8 @@ export function createReports({
       failedEdits.delete(id);
       for (const [key, batch] of imports) if (batch.reportId === id) imports.delete(key);
     }
-    if (expired.length) await photos.tidy();
+    // Also with nothing expired: at a start, the picker may have left a file of an earlier run.
+    await photos.tidy();
     return expired.length > 0 || decisions;
   }
 
@@ -379,8 +381,9 @@ export function createReports({
   };
   const imports = new Map<string, PhotoImport>();
   photos.protectImports((source) => {
+    // By name, which the picker makes unique: a listed folder can spell the same path differently.
     for (const batch of imports.values())
-      if (batch.left.some((photo) => photo.source === source)) return true;
+      if (batch.left.some((photo) => fileNameOf(photo.source) === fileNameOf(source))) return true;
     return false;
   });
   const importKey = (owner: Owner, id: string) => `${keyOf(owner)} ${id}`;

@@ -9,7 +9,7 @@ import {
 } from '@/customer-decisions/decision-store';
 import { deliveryStore } from '@/customer-decisions/delivery-store';
 import { decisionEdit } from '@/customer-decisions/rules';
-import { schedulePhotoCleanup } from '@/photos/photo-store';
+import { AWAITS_PICKER, schedulePhotoCleanup } from '@/photos/photo-store';
 import { NO_ACCESS } from '@/store/refusals';
 import { WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
@@ -219,16 +219,9 @@ export function createReportStore(device: DeviceStore) {
       })),
     read: (owner: Owner): Promise<StoredReport[]> =>
       device.useAfterRefusals((database) => readReports(database, owner)),
-    /** An older app may have left more than one claim on Android's single pending result. */
     canRecover: (owner: Owner, id: string) =>
       device.useAfterRefusals(async (database) =>
-        Boolean(
-          await database.first(
-            `WITH claims AS (SELECT * FROM reports WHERE json_valid(form) AND json_extract(form, '$.picking') = 1)
-         SELECT 1 FROM claims WHERE ${MINE} AND state='draft' AND (SELECT count(*) FROM claims) = 1`,
-            keyOf(id, owner),
-          ),
-        ),
+        Boolean(await database.first(`${AWAITS_PICKER} AND ${MINE}`, keyOf(id, owner))),
       ),
     onDiscard: device.onDiscard,
     /** An explicit resend or reopening since the expiry read wins. */
