@@ -777,8 +777,9 @@ export const noDirectUnrouteRule = {
           context.report({ node, messageId: 'unroute' });
         if (name !== 'route' || parent.type !== 'CallExpression' || parent.callee !== node) return;
         const options = parent.arguments[2];
-        const value = options?.type === 'Identifier' ? constantInitializer(context, options) : options;
-        if (propertyNamed(value, 'times')) context.report({ node: options, messageId: 'times' });
+        // `times` is Playwright's only route option. A parameter here belongs to another `route` method.
+        if (options && (options.type !== 'Identifier' || constantInitializer(context, options)))
+          context.report({ node: options, messageId: 'times' });
       },
     };
   },
