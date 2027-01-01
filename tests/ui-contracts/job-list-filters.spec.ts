@@ -49,26 +49,31 @@ test('job filter fields take focus after a slow download', async ({ page }) => {
   expect(await fieldEditorLoads(page)).toBe(1);
 });
 
-test('job filter fields offer one retry after a failed download', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await openContractFixture(page, 'job-list-filters', { stylesheet: true });
-  await holdFieldEditor(page);
-  const trigger = filter(list(page), 'Monteur');
-  await trigger.hover();
-  expect(await fieldEditorLoads(page)).toBe(1);
-  await trigger.click();
-  const layer = page.getByRole('dialog', { name: 'Monteur' });
-  await expect(layer).toBeVisible();
-  await answerFieldEditor(page, false);
-  await expect(layer.getByRole('alert')).toContainText('Filter konnten nicht geladen werden');
-  const retry = layer.getByRole('button', { name: 'Erneut versuchen' });
-  await expect(retry).toBeFocused();
-  await retry.press('Enter');
-  expect(await fieldEditorLoads(page)).toBe(2);
-  await answerFieldEditor(page, true);
-  await expect(layer.getByRole('combobox', { name: 'Monteur' })).toBeFocused();
-  await expect(layer.getByRole('alert')).toHaveCount(0);
-});
+for (const width of [1280, 375]) {
+  const phone = width === 375;
+  test(`job filter fields offer one retry after a failed download at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+    await holdFieldEditor(page);
+    const trigger = phone
+      ? list(page).getByRole('button', { name: 'Filter' })
+      : filter(list(page), 'Monteur');
+    await trigger.hover();
+    expect(await fieldEditorLoads(page)).toBe(1);
+    await trigger.click();
+    const layer = page.getByRole('dialog', { name: phone ? 'Filter' : 'Monteur' });
+    await expect(layer).toBeVisible();
+    await answerFieldEditor(page, false);
+    await expect(layer.getByRole('alert')).toContainText('Filter konnten nicht geladen werden');
+    const retry = layer.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(phone ? layer.getByRole('button', { name: 'Schließen' }) : retry).toBeFocused();
+    await retry.press('Enter');
+    expect(await fieldEditorLoads(page)).toBe(2);
+    await answerFieldEditor(page, true);
+    await expect(layer.getByRole('combobox', { name: 'Monteur' })).toBeFocused();
+    await expect(layer.getByRole('alert')).toHaveCount(0);
+  });
+}
 
 test('typing shows at once, asks once after 250 ms and keeps a trailing space', async ({ page }) => {
   await openContractFixture(page, 'job-list-filters');

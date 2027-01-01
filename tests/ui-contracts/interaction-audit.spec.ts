@@ -161,6 +161,16 @@ test('desktop hover-revealed controls also need feedback when pressed', async ({
   ]);
 });
 
+test('a nonvisual dialog attribute cannot count as press feedback', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white;border:0;outline:none}</style><div role="dialog" data-slot="dialog-content" data-state="open"><button onpointerdown="this.parentElement.dataset.pointer='down'">Los</button></div>`,
+  );
+  expect(await measureInteractions(page, identity, page.getByRole('dialog'))).toEqual([
+    expect.stringContaining('press|'),
+  ]);
+});
+
 test('a desktop probe neither drags nor commits its press', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.setContent(

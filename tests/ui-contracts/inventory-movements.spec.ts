@@ -34,6 +34,22 @@ test('an organization without movements says so and offers no reset; a search wi
   ]);
 });
 
+test('resetting the period in the phone sheet keeps the search, and closing it returns focus to the filter button', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openMovementsFixture(page);
+  const filters = page.getByRole('region', { name: 'Bewegungen ohne Treffer' });
+  await filters.getByRole('button', { name: /^Filter 1$/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filter' });
+  await sheet.getByRole('button', { name: 'Zeitraum zurücksetzen' }).click();
+  expect(await page.evaluate(() => window.uiContractStockPageChanges)).toEqual([
+    { from: '', to: '', page: 1 },
+  ]);
+  await sheet.getByRole('button', { name: 'Ergebnisse anzeigen' }).click();
+  await expect(filters.getByRole('button', { name: 'Filter', exact: true })).toBeFocused();
+});
+
 test('past the last page the movements and the orders show only their pager, never an empty list', async ({
   page,
 }) => {

@@ -245,6 +245,18 @@ test('job rows count Berlin dates up to the saved answer across the clock change
   expect(await page.evaluate(() => window.uiContractKiDetailReads)).toEqual([]);
 });
 
+test('the whole phone row opens the job and offers no planning action even to the office', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const list = await openJobAnswer(page, 'admin');
+  await expect(
+    list.getByRole('link', { name: /Heizung prüfen.*A-0 · Testbetrieb.*seit 3 Tagen/ }),
+  ).toHaveAttribute('href', '/auftraege/A-0');
+  await expect(list.getByRole('button')).toHaveCount(0);
+  await expect(list).not.toContainText('Kassel');
+});
+
 test('a job that gained a date after the answer explains that another visit is possible', async ({
   page,
 }) => {

@@ -4,21 +4,15 @@ import { pressKey, settled } from '../golden/support/steps/interaction';
 
 // The settle primitive of the browser suite against the busy signals the
 // registry dialogs render (components/ui/dialog.tsx): a pending dialog carries
-// aria-busy and data-pending and refuses Escape until its request answers.
+// aria-busy and data-pending until its request answers. An activation key
+// waits for its control in the same way.
 const fixtureUrl = 'http://localhost/interaction';
 const fixture = `<html lang="de"><body><main>
-  <label>Suche <input id="search"></label>
-  <button id="outside">Außen</button>
   <button id="create" disabled>Vorlage erstellen</button>
   <div role="dialog" aria-label="Formular" id="dialog" aria-busy="true" data-pending="true">
     <button id="inside">Speichern</button>
   </div>
   <script>
-    const dialog = document.getElementById('dialog');
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && dialog.getAttribute('data-pending') !== 'true') dialog.hidden = true;
-      if (event.key === 'j') document.querySelector('main').dataset.shortcut = 'j';
-    });
     document.getElementById('create').addEventListener('click', () => {
       document.querySelector('main').dataset.opened = 'create';
     });

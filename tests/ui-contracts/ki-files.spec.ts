@@ -27,17 +27,17 @@ async function choose(
 const pdf = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
 
 /** Answers the oldest held upload as registered. */
-async function finishUpload(page: Page, fileId: string, pages: number, sizeBytes = 2048): Promise<void> {
+async function finishUpload(page: Page, fileId: string, pages: number): Promise<void> {
   await expect.poll(() => page.evaluate(() => window.uiContractKiUploads.length)).toBeGreaterThan(0);
   await page.evaluate(
-    ({ id, count, size }) => {
+    ({ id, count }) => {
       const held = window.uiContractKiUploads.shift();
       held?.answer({
         success: true,
-        file: { fileId: id, name: held.name, mimeType: 'application/pdf', sizeBytes: size, pages: count },
+        file: { fileId: id, name: held.name, mimeType: 'application/pdf', sizeBytes: 2048, pages: count },
       });
     },
-    { id: fileId, count: pages, size: sizeBytes },
+    { id: fileId, count: pages },
   );
 }
 
