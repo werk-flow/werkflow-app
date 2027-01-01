@@ -45,7 +45,7 @@ mock.module('@/components/ui/refresh-button', () => ({
   }),
 }));
 const { default: Page } = await import('@/app/(app)/auftraege/[jobNumber]/page');
-const { OfficeJobPage, WorkOrdersSection } = await import(
+const { OfficeJobPage, WorkChargingBasisSection, WorkOrdersSection } = await import(
   '@/components/auftraege/job-detail/job-detail-content-loader'
 );
 const { RegionLoadError } = await import('@/components/shared/region-load-error');
@@ -164,6 +164,11 @@ world.tables.jobs = [
   },
 ];
 const chosenTier = { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 };
+let agreed: { tiers: (typeof chosenTier)[]; chosenTier: typeof chosenTier | null } = {
+  tiers: [chosenTier],
+  chosenTier,
+};
+const festpreisId = '6b000000-0000-4000-8000-000000000029';
 const order = {
   id: orderId,
   offerId: '6b000000-0000-4000-8000-000000000027',
@@ -196,7 +201,29 @@ world.rpc = ({ name, args }) => {
     if (name === 'get_work_orders') return { data: [order], error: null };
     if (name === 'get_work_extras') return { data: [unpriced], error: null };
     if (name === 'get_work_skonto_terms')
-      return { data: { orders: [{ tiers: [chosenTier], chosenTier }], chargingBasis: null }, error: null };
+      return { data: { orders: [agreed], chargingBasis: null }, error: null };
+    if (name === 'get_work_charging_bases')
+      return {
+        data: [
+          {
+            id: festpreisId,
+            version: 1,
+            reason: null,
+            kind: 'festpreis',
+            fixedPriceCents: 48000,
+            fixedPriceText: 'Spülkasten tauschen',
+            pricing: null,
+            skontoTiers: [],
+            orderedByName: 'Erika Muster',
+            orderedOn: '2026-11-27',
+            orderChannel: 'telefon',
+            note: '',
+            recordedAt: '2026-11-27T09:00:00Z',
+            recordedBy: null,
+          },
+        ],
+        error: null,
+      };
   }
   return { data: null, error: null };
 };
@@ -212,3 +239,14 @@ assert.deepEqual(field(section, 'props', 'skontoTerms'), [
 assert.equal(field(section, 'props', 'orders', '0', 'id'), orderId);
 assert.equal(field(section, 'props', 'orders', '0', 'rateChanges', '0', 'priceDay'), '2026-12-04');
 assert.equal(field(section, 'props', 'extras', 'items', '0', 'id'), unpriced.id);
+
+// A customer who chose no Skonto tier: the section says that none applies, so the page passes the empty list on.
+agreed = { tiers: [], chosenTier: null };
+const withoutSkonto = (await renderTree(page)).find((element) => element.type === WorkOrdersSection);
+assert.deepEqual(field(withoutSkonto, 'props', 'skontoTerms'), []);
+
+// A job without an offer shows its saved Festpreis, which carries both billing actions.
+world.tables.jobs = [{ ...job, job_charging_bases: [{ id: festpreisId }] }];
+const basis = (await renderTree(page)).find((element) => element.type === WorkChargingBasisSection);
+assert.equal(field(basis, 'props', 'order'), 'none');
+assert.equal(field(basis, 'props', 'bases', 'versions', '0', 'basis', 'fixedPriceCents'), 48000);
