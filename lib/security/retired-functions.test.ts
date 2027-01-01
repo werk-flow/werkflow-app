@@ -116,8 +116,6 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build saves a step’s details through it, without the values the dialog opened with; update_shown_instruction_item_details replaced it and still calls it (werk-flow/werkflow-planning#1538), so move its body in there and drop it in the first migration after the next production release',
   import_inventory_row:
     'the deployed production build books CSV rows through it; drop it in the first migration after the release that ships book_inventory_import (werk-flow/werkflow-planning#371)',
-  ensure_inventory_defaults:
-    'the deployed production build calls it when Inventar opens; the trigger organizations_seed_inventory_defaults creates the categories (werk-flow/werkflow-planning#1219), so drop it in the first migration after the next production release',
   list_maintenance_workspace_page:
     'the deployed production build pages the Wartung workspace through it; read_maintenance_workspace_page replaced it, so drop it in the first migration after the next production release',
   list_open_request_attention:

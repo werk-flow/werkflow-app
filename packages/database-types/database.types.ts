@@ -25154,10 +25154,6 @@ export type Database = {
         };
         Returns: Json;
       };
-      ensure_inventory_defaults: {
-        Args: { p_actor_id: string; p_org_id: string };
-        Returns: undefined;
-      };
       expect_supplier_credit: {
         Args: {
           p_actor_id: string;
