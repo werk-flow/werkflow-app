@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useLayoutEffect,
@@ -175,7 +176,15 @@ export function PageHeaderSlotProvider({ children }: { children: ReactNode }) {
   const [slot, setSlot] = useState<SlotElement>(null);
   const [phoneSlot, setPhoneSlot] = useState<SlotElement>(null);
   const slots = useMemo<PageHeaderSlots>(() => ({ slot, phoneSlot }), [slot, phoneSlot]);
-  const register = useMemo<RegisterPageHeaderSlots>(() => ({ setSlot, setPhoneSlot }), []);
+  // React detaches the slot whenever it hides the page. An urgent update would hide a page whose code is
+  // still under way, and so detach the slot again, until React gives up. A transition keeps the page.
+  const register = useMemo<RegisterPageHeaderSlots>(
+    () => ({
+      setSlot: (element) => startTransition(() => setSlot(element)),
+      setPhoneSlot: (element) => startTransition(() => setPhoneSlot(element)),
+    }),
+    [],
+  );
   return (
     <RegisterPageHeaderSlotContext.Provider value={register}>
       <PageHeaderSlotContext.Provider value={slots}>{children}</PageHeaderSlotContext.Provider>
