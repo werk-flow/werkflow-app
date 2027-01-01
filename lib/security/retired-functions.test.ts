@@ -10,7 +10,7 @@ import { listProductSources, repositoryRoot } from '../conventions/product-sourc
 //      `.rpc('name'` call, or a literal union that a dynamic `.rpc` takes), or
 //   2. SQL_CALLERS names the database function or the policies that call it,
 //      and the caller's latest committed definition contains the name, or
-//   3. KEPT_FOR_DEPLOYED_BUILD names the release that may drop it.
+//   3. KEPT_FOR_DEPLOYED_BUILD names the release that may drop it or the change that adds its caller.
 // An uncalled function is executable surface without an owner: drop it in a
 // migration with a `@destructive` marker once the deployed build no longer
 // calls it (docs/technical/environments.md#the-migration-rule, item 8).
@@ -94,8 +94,15 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   measure_work_report_share: 'read_weekly_outcome_numbers',
 };
 
+const reversalScreen =
+  'The database ships before the supplier invoice reversal screen. Remove this entry when the screen calls the function (werk-flow/werkflow-planning#1071).';
+
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  get_supplier_invoice_reversals: reversalScreen,
+  reverse_expected_supplier_credit_entry: reversalScreen,
+  reverse_supplier_credit_set_off: reversalScreen,
+  unlink_supplier_invoice_order: reversalScreen,
   update_work_schedule:
     'the deployed production build corrects a Wochenplan through it, without the values the form opened with; update_shown_work_schedule replaced it and still calls it (werk-flow/werkflow-planning#1539), so move its body in there and drop it in the first migration after the next production release',
   update_employment_condition:
