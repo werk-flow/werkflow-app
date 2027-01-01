@@ -105,16 +105,25 @@ function offsetHint(amount: number | null | undefined, open: number, problem?: s
 
 const offsetFailures = {
   ...failures,
+  open_amount_changed:
+    'Das Guthaben oder der offene Rechnungsbetrag hat sich geändert. Prüfe vor dem erneuten Speichern, ob die Verrechnung schon erfasst ist und dein Betrag noch stimmt.',
   set_off_exceeds_open: failures.set_off_exceeds_open + ' Öffne den Posten erneut und prüfe den Betrag.',
 };
 
-function offsetSubmit(pending: boolean, maximum: number) {
+// With nothing left on one side no amount can count, so the button waits for another invoice.
+function nothingLeft(creditCents: number, invoice: SetOffInvoice, invoices: SetOffInvoice[]) {
+  if (!creditCents) return 'Das Guthaben ist aufgebraucht. Du kannst diese Gutschrift nicht mehr verrechnen.';
+  if (invoice.open_cents) return undefined;
+  const another = invoices.some((row) => row.open_cents > 0);
+  return 'Auf dieser Rechnung ist nichts mehr offen.' + (another ? ' Wähle eine andere Rechnung.' : '');
+}
+
+function offsetSubmit(pending: boolean, blockedReason: string | undefined) {
   return {
     label: 'Verrechnen',
     pending,
     pendingLabel: 'Wird verrechnet…',
-    // With nothing left on one side no amount can count, so the button waits for another invoice.
-    ...(!maximum && { blockedReason: failures.set_off_exceeds_open }),
+    ...(blockedReason && { blockedReason }),
   };
 }
 
@@ -166,7 +175,7 @@ function useOffsetForm(props: OffsetProps): EmbeddedFormState {
   return {
     kind: 'ready',
     error,
-    submit: offsetSubmit(pending, maximum),
+    submit: offsetSubmit(pending, nothingLeft(item.creditCents, invoice, data.invoices)),
     onSubmit: () => {
       attempt(true);
       if (focusFirstInvalidField({ amount: problem }) || !amount) return;

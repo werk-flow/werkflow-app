@@ -653,7 +653,9 @@ test('an outdated set-off keeps the entry, shows both new amounts and counts wit
   const [first] = await calls(page);
   expect(first).toMatchObject({ amountCents: 21420, expectedCreditCents: 21420, expectedOpenCents: 68400 });
   await refuseSetOffAsOutdated(page, { creditCents: 5000, openCents: 60000 });
-  await expect(dialog.getByText(/Der offene Betrag hat sich geändert/)).toBeVisible();
+  await expect(
+    dialog.getByText(/Das Guthaben oder der offene Rechnungsbetrag hat sich geändert/),
+  ).toBeVisible();
   await expect(dialog).toContainText('50,00 € Guthaben.');
   await expect(dialog.getByRole('radio', { name: /NL-204377: 600,00 € offen/ })).toBeChecked();
   await expect(amount).toHaveValue('214,20');
@@ -680,7 +682,9 @@ test('a used up invoice leaves the other ones, a used up credit says so and offe
   await refuseSetOffAsOutdated(page, { creditCents: 21420, openCents: 0 });
   await expect(dialog.getByRole('radio', { name: /NL-204377: 0,00 € offen/ })).toBeChecked();
   await expect(save).toBeDisabled();
-  await expect(save).toHaveAccessibleDescription(/^Der Betrag ist höher als das Guthaben/);
+  await expect(save).toHaveAccessibleDescription(
+    /^Auf dieser Rechnung ist nichts mehr offen\. Wähle eine andere/,
+  );
   await dialog.getByRole('radio', { name: /NL-204518/ }).click();
   await expect(amount).toHaveValue('214,20');
   await save.click();
@@ -691,7 +695,7 @@ test('a used up invoice leaves the other ones, a used up credit says so and offe
   await expect(dialog).toContainText('0,00 € Guthaben.');
   await expect(dialog.getByRole('button', { name: 'Erstattung erfassen' })).toHaveCount(0);
   await expect(save).toBeDisabled();
-  await expect(save).toHaveAccessibleDescription(/^Der Betrag ist höher als das Guthaben/);
+  await expect(save).toHaveAccessibleDescription(/^Das Guthaben ist aufgebraucht/);
   await expect(amount).toHaveValue('214,20');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
