@@ -34,10 +34,16 @@ const APPLYING = 'Applying migration 20270101000001_table.sql...\n';
 const LOCKED = 'ERROR: canceling statement due to lock timeout (SQLSTATE 55P03)\nAt statement: 1\n';
 const FILES = {
   '20270101000001_table.sql':
-    "create function f() returns void language plpgsql as $$\nbegin\n  null;\nend;\n$$; -- begin; 'x\n",
-  '20270101000002_index.sql': 'create table a(id int);\ncreate index concurrently i on a(id);\n',
+    "create function f() returns void language plpgsql as $$\nbegin\n  null;\nend;\n$$; -- begin; 'x\n" +
+    'create function g() returns int begin atomic select 1; end;\n',
+  '20270101000002_build index.sql': 'create table a(id int);\ncreate index concurrently i on a(id);\n',
   '20270101000003_own.sql': '-- why\nbegin;\nselect 1;\ncommit;\n',
   '20270101000004_marked.sql': '-- pg-delta: transaction=false\nselect 1;\n',
+  '20270101000005_nested.sql':
+    "select 1 /* a /* b */ don't */;\ncreate index concurrently i on a(id);\ncomment on index i is 'x';\n",
+  '20270101000006_end.sql': 'create table b(id int); end; alter table a add column c int;\n',
+  '20270101000007_escape.sql': "select e'a'\n'b\\'c';\nvacuum a;\nselect 'd';\n",
+  '20270101000008_comment.sql': "select e'a' -- it's\n;\nvacuum a;\nselect 'd';\n",
 };
 
 // Answers try n with $STUB/answer-n and exit code $STUB/exit-n, else with success. It keeps its
@@ -125,12 +131,18 @@ test('a lock that never comes ends after the fifth try with the exit code of the
 });
 
 test.each([
-  ['another error', 'ERROR: relation "a" already exists (SQLSTATE 42P07)\nAt statement: 1\n'],
-  ['a deadlock', 'ERROR: deadlock detected (SQLSTATE 40P01)\n'],
-  ['an error whose statement quotes a lock timeout', `ERROR: syntax error (SQLSTATE 42601)\n${LOCKED}`],
+  ['another error', `${APPLYING}ERROR: relation "a" already exists (SQLSTATE 42P07)\nAt statement: 1\n`],
+  ['a deadlock', `${APPLYING}ERROR: deadlock detected (SQLSTATE 40P01)\n`],
+  [
+    'an error whose statement quotes a lock timeout',
+    `${APPLYING}ERROR: syntax error (SQLSTATE 42601)\n${LOCKED}`,
+  ],
   ['output without a code', `${APPLYING}canceling statement due to lock timeout\n`],
   ['a lock timeout of an unnamed file', LOCKED],
-  ['a lock timeout of a file pushed unchanged', `Applying migration 20270101000002_index.sql...\n${LOCKED}`],
+  [
+    'a lock timeout of a file pushed unchanged',
+    `${APPLYING}Applying migration 20270101000002_build index.sql...\n${LOCKED}${APPLYING}`,
+  ],
   [
     'a failed connection',
     'failed to connect to postgres: failed to connect to `host=db.example.test user=postgres.projectref database=ledger`: dial error (connect ECONNREFUSED 192.0.2.7:6543) p@ss/word p%40ss%2Fword\n',
@@ -153,17 +165,29 @@ test('a file the CLI does not run in one transaction is pushed unchanged, and th
   expect(output).not.toContain(`${names[0]} runs without`);
 });
 
+test('the log names the file, statement and code of an error, and nothing the database quotes', () => {
+  const quoted = 'Key (email)=(person@example.test) is duplicated.';
+  const error = `ERROR: could not create unique index "u" (SQLSTATE 23505)\n${quoted}\nAt statement: 2\ncreate\n`;
+  answer(1, `${APPLYING}NOTICE: person@example.test\n${error}`, 1);
+  const { output } = push();
+  expect(output).toContain('20270101000001_table.sql failed: SQLSTATE 23505, statement 2.');
+  expect(output).not.toContain('person@example.test');
+});
+
 test('a migration that cannot be copied stops the run before any push', () => {
-  symlinkSync('missing.sql', join(checkout, 'supabase/migrations/20270101000005_gone.sql'));
+  symlinkSync('missing.sql', join(checkout, 'supabase/migrations/20270101000009_gone.sql'));
   const run = push();
   expect(run, run.output).toMatchObject({ status: 1, tries: 0 });
 });
 
-test('an address of an unknown shape stops before any migration and is not printed', () => {
-  const run = push(`${DATABASE_URL}&options=projectref`);
-  expect(run).toMatchObject({ status: 1, tries: 0 });
-  expect(run.output).toContain('No migration ran.');
-});
+test.each(['options=projectref', 'sslmode=disable'])(
+  'an address with %s added stops before any migration',
+  (option) => {
+    const run = push(`${DATABASE_URL}&${option}`);
+    expect(run).toMatchObject({ status: 1, tries: 0 });
+    expect(run.output).toContain('No migration ran.');
+  },
+);
 
 test('staging and the release run the same push, and an older release commit gets it from the workflow', () => {
   const release = readWorkflow('release.yml');
