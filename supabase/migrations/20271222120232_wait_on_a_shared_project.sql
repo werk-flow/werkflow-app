@@ -59,7 +59,7 @@ begin
     ) in ('execution_complete', 'handed_over', 'cancelled') then
       raise exception 'work_parking_terminal_work';
     end if;
-    -- state-read: serialized — the job row orders parking and unparking of this job
+    -- state-read: constraint-decides — one open parking per job: the unique index refuses a parking that was just reopened
     if exists (
       select 1 from public.work_blockers b
       where b.job_id = v_job.id and b.kind = 'parking' and b.state = 'open'
@@ -122,7 +122,7 @@ begin
       in ('execution_complete', 'handed_over', 'cancelled') then
       raise exception 'work_parking_terminal_work';
     end if;
-    -- state-read: serialized — the project lock and its advisory lock order parking and unparking
+    -- state-read: constraint-decides — one open parking per project: the unique index refuses a parking that was just reopened
     if exists (
       select 1 from public.work_blockers b
       where b.project_id = v_project.id and b.kind = 'parking' and b.state = 'open'
@@ -152,7 +152,7 @@ begin
         ) not in ('execution_complete', 'handed_over', 'cancelled')
       for update
     loop
-      -- state-read: serialized — the loop holds this job for update before checking its parking
+      -- state-read: constraint-decides — one open parking per job: the unique index refuses a parking that was just reopened
       if not exists (
         select 1 from public.work_blockers b
         where b.job_id = v_child.id and b.kind = 'parking' and b.state = 'open'
@@ -227,6 +227,12 @@ begin
     where m.organization_id = p_organization_id and m.user_id = p_actor_id
       and m.role in ('admin', 'buero')
   ) then raise exception 'work_parking_not_authorized'; end if;
+  -- A job before its blocker, as when the calendar returns it to work.
+  if p_target_type = 'job' then
+    perform 1 from public.jobs j
+    where j.id = p_target_id and j.organization_id = p_organization_id
+    for update;
+  end if;
   select * into v_blocker from public.work_blockers b
   where b.organization_id = p_organization_id and b.kind = 'parking'
     and b.state = 'open'
@@ -273,12 +279,9 @@ begin
     for no key update;
     if not found then raise exception 'work_target_not_found'; end if;
 
-    -- As for a single job, hold its blocker before the job. A tick on any
+    -- Every job before the first blocker, as for a single job. A tick on any
     -- of these jobs must be able to finish before we touch the project lead.
-    perform 1 from public.work_blockers b
-    where b.parent_project_parking_blocker_id = v_blocker.id and b.state = 'open'
-    order by b.job_id
-    for update;
+    -- The loop below skips a blocker that was resolved while we waited.
     perform 1 from public.jobs j
     join public.work_blockers b on b.job_id = j.id
     where b.parent_project_parking_blocker_id = v_blocker.id and b.state = 'open'

@@ -64,6 +64,7 @@ begin
   for scenario in
     select * from (values
       ('unpark', 'tick', 'share'), ('unpark', 'billing', 'key share'), ('unpark', 'basis', 'update'),
+      ('unpark', 'calendar', 'update'),
       ('customer', 'basis', 'update'),
       ('park', 'basis', 'update'), ('park', 'billing', 'key share'), ('park', 'tick', 'share')
     ) as pair(project_action, job_action, job_lock)
@@ -111,6 +112,11 @@ begin
             'taxRateBasisPoints', 1900, 'amountCents', 20000, 'unitLabel', 'psch')))
         from public.work_charging_bases where job_id = %3$L
       $bill$, actor, org, later_job);
+    elsif scenario.job_action = 'calendar' then
+      job_call := format($calendar$
+        select (public.unpark_job_into_schedule(%L, %L, %L, 1, 'Im Kalender neu eingeplant',
+          '{"planned_date": "2037-11-02"}', false, '{}', '2037-11-02', '{}', '[]', '{}', 'fingerprint', null, null, false)).id::text
+      $calendar$, org, actor, later_job);
     else
       job_call := basis;
     end if;
@@ -142,8 +148,12 @@ begin
     end if;
     -- Pause the job writer at its own first row lock. Its call takes that same lock again.
     perform dblink_exec('job_change', 'begin');
-    perform * from dblink('job_change', format('select id from public.jobs where id = %L for %s',
-      later_job, scenario.job_lock)) as r(id uuid);
+    -- Nothing may hold that row yet. Waiting for it here would hang the test.
+    perform * from dblink('job_change', format('select id from public.jobs where id = %L for %s nowait',
+      later_job, scenario.job_lock), false) as r(id uuid);
+    if not found then
+      raise exception '%: the last job was already held: %', label, dblink_error_message('job_change');
+    end if;
     if scenario.project_first then
       perform dblink_exec('setup', 'commit');
     else
@@ -189,6 +199,12 @@ begin
       if (select sum(position.amount_cents) from public.billing_step_positions position
           join public.billing_steps step on step.id = position.step_id where step.job_id = later_job) is distinct from 20000
       then raise exception '% lost the billing step', label; end if;
+    elsif scenario.job_action = 'calendar' then
+      if (select count(*) from public.work_blocker_events event
+          join public.work_blockers blocker on blocker.id = event.blocker_id
+          where blocker.job_id = later_job and event.event_type = 'unparked') <> 1
+        or (select j.planned_date from public.jobs j where j.id = later_job) is distinct from '2037-11-02'
+      then raise exception '% did not return the job once with its new date', label; end if;
     elsif (select b.fixed_price_cents from public.work_charging_bases b where b.job_id = later_job) is distinct from 48000
     then raise exception '% lost the charging basis', label; end if;
   end loop;
