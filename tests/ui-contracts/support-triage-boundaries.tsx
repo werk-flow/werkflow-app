@@ -36,6 +36,8 @@ type SupportContractState = {
   failNextRequest: boolean;
   /** The next route refresh fails its read, and the page shows the retry in place of the report. */
   failNextRead: boolean;
+  /** Route refreshes bring nothing while this is set, as a slow read does. */
+  holdRefresh: boolean;
 };
 
 declare global {
@@ -51,6 +53,7 @@ window.uiContractSupportFilings = [];
 window.uiContractSupport = {
   failNextRequest: false,
   failNextRead: false,
+  holdRefresh: false,
   original: {
     description: SUPPORT_CONTRACT_ORIGINAL,
     reporterName: 'Rita Melder',
@@ -157,6 +160,7 @@ export function SupportTriageContractFixture(): ReactElement {
   const [readFailed, setReadFailed] = useState(false);
   useEffect(() => {
     const adopt = (): void => {
+      if (window.uiContractSupport.holdRefresh) return;
       setReadFailed(window.uiContractSupport.failNextRead);
       window.uiContractSupport.failNextRead = false;
       setReport(window.uiContractSupport.report);

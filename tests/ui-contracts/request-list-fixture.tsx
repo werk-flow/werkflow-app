@@ -31,7 +31,7 @@ const STATUSES_BY_FILTER: Record<RequestStatusFilter, readonly ClientRequest['st
   alle: ['offen', 'in_klaerung', 'umgewandelt', 'geschlossen'],
 };
 
-/** The server page for the committed URL: status scope and search apply before the list renders. `neu` is a refresh after another manager's request, `ohne` one after a request left the list. */
+/** The server page for the committed URL: status scope and search apply before the list renders. `neu` is a refresh after another manager's request, `ohne` one after a request left the list, `fehler` one that failed. */
 export function RequestListHost(): React.JSX.Element {
   const searchParams = useSearchParams();
   const query = parseRequestListQuery(Object.fromEntries(searchParams.entries()));
@@ -45,13 +45,17 @@ export function RequestListHost(): React.JSX.Element {
   const due = REQUESTS[1];
   return (
     <>
-      <AnfragenContent
-        activeOrgId="contract-organization"
-        query={query}
-        entries={entries}
-        total={entries.length}
-        hasAnyRequest
-      />
+      {searchParams.has('fehler') ? (
+        <AnfragenContent activeOrgId="contract-organization" query={query} failed />
+      ) : (
+        <AnfragenContent
+          activeOrgId="contract-organization"
+          query={query}
+          entries={entries}
+          total={entries.length}
+          hasAnyRequest
+        />
+      )}
       {due && (
         <section aria-label="Anfragedetails">
           <RequestFactsCard

@@ -74,6 +74,36 @@ test('a save shows its pending state in the first frame, sends only the changed 
   ]);
 });
 
+test('a save stays busy until the saved report is on screen', async ({ page }) => {
+  await page.evaluate(() => {
+    window.uiContractSupport.holdRefresh = true;
+  });
+  await answerField(page).fill(ANSWER);
+  await saveButton(page).click();
+  await answerOpenSave(page, null);
+  await expect(savedBanner(page)).toBeVisible();
+  await expect(saveButton(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(saveButton(page)).toBeDisabled();
+
+  await page.evaluate(() => {
+    window.uiContractSupport.holdRefresh = false;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(saveButton(page)).toBeEnabled();
+});
+
+test('a refused save keeps what was typed and names the reason', async ({ page }) => {
+  await answerField(page).fill(ANSWER);
+  await saveButton(page).click();
+  await answerOpenSave(page, 'report_not_found');
+  await expect(
+    page.getByRole('main').getByText('Diese Meldung gibt es nicht mehr. Lade die Liste neu.'),
+  ).toBeVisible();
+  await expect(answerField(page)).toHaveValue(ANSWER);
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(savedBanner(page)).toHaveCount(0);
+});
+
 test('a save whose request fails keeps what was typed and says so', async ({ page }) => {
   await answerField(page).fill(ANSWER);
   await page.evaluate(() => {

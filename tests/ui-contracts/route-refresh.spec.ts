@@ -243,8 +243,8 @@ async function answerAtFlush(page: Page) {
   expect(await page.evaluate(() => window.uiContractWrites.answer === null)).toBe(true);
 }
 
-// A tick's answer holds its saved row and no page (tick-without-page.spec.ts); a material plan's answer
-// renders the job. Neither may be followed by a read of the page.
+// Starts the job and leaves its save open, with the save's own event already in. Returns how the page
+// was rendered since.
 async function startJob(page: Page) {
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));

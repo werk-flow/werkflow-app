@@ -116,8 +116,8 @@ test('the chosen work is locked while the save runs and free again after a lost 
   await expect(dialog.getByText('Diese Anfrage wurde schon zu anderer Arbeit hinzugefügt.')).toBeVisible();
 });
 
-async function openMatchedRequest(page: Page, options: { stylesheet?: boolean } = {}): Promise<void> {
-  await openRequest(page, options);
+async function openMatchedRequest(page: Page): Promise<void> {
+  await openRequest(page);
   await refreshRequest(page, 'customer');
   await expect(page.getByRole('link', { name: 'Familie Imhof' })).toBeVisible();
 }
@@ -178,8 +178,10 @@ test('the conversion names its customer on every target, while the list loads an
   const readsOf = () =>
     page.evaluate(() => window.optionContract.requests.map((request) => request.selectedIds?.[0]));
   await expect.poll(readsOf).toEqual(['contract-client', 'contract-client', 'contract-other-client']);
+  await dialog.getByLabel('Titel').fill('Brenner tauschen');
   await dialog.getByRole('tab', { name: 'Projekt' }).click();
   await expect(dialog.getByLabel('Projektnummer')).toBeVisible();
+  await expect(dialog.getByLabel('Projektname')).toHaveValue('Brenner tauschen');
   await expect.poll(async () => (await readsOf())[3]).toBe('contract-other-client');
   await expect(customer).toHaveText('Hausverwaltung Lindenhof');
   await page.evaluate(() => window.optionContract.fail(3));

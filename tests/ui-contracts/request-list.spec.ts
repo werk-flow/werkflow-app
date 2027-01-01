@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
 import { openContractFixture, openHydrationFixture } from './open-fixture';
 
 // The URL owns the request list. A tab change shows the chosen tab and the
@@ -55,6 +56,23 @@ test('a previewed request that leaves the list hands over to the one that takes 
   await show('?ohne=contract-request-open');
   await expect(page.getByRole('table').getByRole('link')).toHaveText(['Wartung bestätigen']);
   await expect(pane).toHaveCount(0);
+});
+
+test('a failed request list read keeps the chosen request for the next good one', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'request-list', { stylesheet: true });
+  const pane = page.getByRole('complementary');
+  await page
+    .getByRole('table')
+    .getByRole('button', { name: /^Vorschau: Wartung bestätigen/ })
+    .click();
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
+  await expect(visibleText(page, 'Die Anfragen konnten nicht geladen werden')).toBeVisible();
+  await expect(pane).toHaveCount(0);
+  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
+  await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
 });
 
 async function openServerList(

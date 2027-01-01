@@ -35,9 +35,9 @@ test('a refused evidence link removes the version and shows the reason in the di
   await expect(dialog.getByRole('alert')).toHaveText(
     'Der Servicefall wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.',
   );
-  await expect(dialog.getByRole('combobox', { name: 'Nachweisversion' })).toContainText(
-    'Arbeitsbericht Kesseltausch',
-  );
+  const version = dialog.getByRole('combobox', { name: 'Nachweisversion' });
+  await expect(version).toContainText('Arbeitsbericht Kesseltausch');
+  await expect(version).toBeFocused();
   await expect(dialog.getByRole('button', { name: 'Verknüpfen', exact: true })).toBeEnabled();
   expect(await page.evaluate(() => window.uiContractServiceEvidence.evidence)).toEqual([]);
 });
