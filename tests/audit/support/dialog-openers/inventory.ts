@@ -4,6 +4,7 @@ import { nextSupplierRegistration, offerDuplicate, uploadInvoices, uploadLayer }
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import { randomUUID } from 'node:crypto';
+import { assignedIncomingRecord } from '../assigned-incoming-record';
 import { seedArticleWithTerms, seedBookedImportBatch } from '../../../golden/support/db/inventory';
 import {
   createItemButton,
@@ -629,6 +630,14 @@ export const COMMERCIAL_OPENERS = {
       return page.getByRole('main').getByRole('button', { name: 'Abgelehnt', exact: true });
     },
     layer: (page) => page.getByRole('dialog', { name: 'Als abgelehnt eintragen' }),
+  },
+  'commercial.invoice-order': {
+    trigger: async ({ page, world }) => {
+      const record = await assignedIncomingRecord(world, world.orgId, world.users.admin.id);
+      await page.goto('/rechnungen/eingang/' + record.supplier_invoice_id);
+      return page.getByRole('main').getByRole('button', { name: 'Bestellung zuordnen' });
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Bestellung zuordnen' }),
   },
   'commercial.incoming-dispute': incomingReasonOpener(
     'Als strittig markieren',

@@ -206,6 +206,9 @@ mock.module('@/lib/planning/actions', () => ({
   getPlanningOptions: seam('planning-options'),
   getAssignmentAvailability: seam('assignment-availability'),
 }));
+mock.module('@/lib/incoming-invoices/comparison-server', () => ({
+  readInvoiceOrderOptions: seam('invoice-order-options'),
+}));
 mock.module('@/lib/jobs/option-server', () => ({
   readEntityOptions: seam('entity-options'),
   readSupplierOptions: seam('supplier-options'),
@@ -456,6 +459,15 @@ const inputs: Record<string, unknown> = {
     defaultUserIds: [],
   },
   'organization-member-options': { organizationId },
+  'invoice-order-options': {
+    organizationId,
+    kind: 'supplier-invoice-orders',
+    supplierInvoiceId: jobId,
+    query: '',
+    offset: 0,
+    selectedIds: [],
+    purpose: 'filter',
+  },
   'supplier-options': {
     organizationId,
     kind: 'inventory-suppliers',
