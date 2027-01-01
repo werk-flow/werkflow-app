@@ -9,6 +9,7 @@ export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_handover_project_state_concurrency.sql',
   'project_state_from_jobs.sql',
   'project_state_from_jobs_concurrency.sql',
+  'project_job_locks_concurrency.sql',
   'work_artifact_customer_decisions.sql',
   'work_artifact_customer_decision_operations.sql',
   'work_artifact_signature_discard_concurrency.sql',
@@ -244,6 +245,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
 export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
   'equipment_replacement_carry_over.sql',
   'equipment_replacement_concurrency.sql',
+  'maintenance_saves_concurrency.sql',
   'equipment_replacement_ends_plans.sql',
 ];
 

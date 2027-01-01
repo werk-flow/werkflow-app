@@ -141,6 +141,7 @@ const use = { operationId, quantity: 1, note: null };
 
 const booking = { operationId, locationId: foreignLocationId, quantity: 1 };
 const take = { ...booking, itemId: foreignItemId };
+const plan = { operationId, itemId: foreignItemId, plannedQuantity: 2 };
 const createArticle = [
   'createInventoryItem',
   () =>
@@ -178,15 +179,8 @@ const officeOnly = [
   ],
   updateArticle,
   adjust,
-  [
-    'createJobMaterialLine',
-    () => createJobMaterialLine({ jobId: foreignJobId, itemId: foreignItemId, plannedQuantity: 2 }),
-  ],
-  [
-    'createProjectMaterialLine',
-    () =>
-      createProjectMaterialLine({ projectId: foreignProjectId, itemId: foreignItemId, plannedQuantity: 2 }),
-  ],
+  ['createJobMaterialLine', () => createJobMaterialLine({ ...plan, jobId: foreignJobId })],
+  ['createProjectMaterialLine', () => createProjectMaterialLine({ ...plan, projectId: foreignProjectId })],
   // The movement history names people and job material: office only.
   ['getInventoryMovementHistory', () => getInventoryMovementHistory({ tab: 'movements' })],
   changeForeignLine,
@@ -410,18 +404,31 @@ for (const [name, bookTake] of [
   assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
   assert.equal(world.rpcCalls[0]?.args.p_item_id, foreignItemId);
 }
+for (const fields of [{}, { operationId: 'invalid' }, { operationId, sourceKind: 'order_line' }]) {
+  const input = { itemId: ownItemId, plannedQuantity: 2, ...fields };
+  await assertRefused(
+    world,
+    [
+      [
+        'createJobMaterialLine',
+        () => Reflect.apply(createJobMaterialLine, null, [{ ...input, jobId: ownJobId }]),
+      ],
+      [
+        'createProjectMaterialLine',
+        () => Reflect.apply(createProjectMaterialLine, null, [{ ...input, projectId: ownProjectId }]),
+      ],
+    ],
+    { success: false, error: 'invalid_input' },
+    'none',
+  );
+}
+
 // plan_job_material checks the article inside the caller's organization.
 await assertRefused(
   world,
   [
-    [
-      'createJobMaterialLine',
-      () => createJobMaterialLine({ jobId: ownJobId, itemId: foreignItemId, plannedQuantity: 2 }),
-    ],
-    [
-      'createProjectMaterialLine',
-      () => createProjectMaterialLine({ projectId: ownProjectId, itemId: foreignItemId, plannedQuantity: 2 }),
-    ],
+    ['createJobMaterialLine', () => createJobMaterialLine({ ...plan, jobId: ownJobId })],
+    ['createProjectMaterialLine', () => createProjectMaterialLine({ ...plan, projectId: ownProjectId })],
   ],
   { success: false, error: 'item_not_found' },
   'one-call',

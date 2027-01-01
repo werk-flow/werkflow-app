@@ -1,8 +1,9 @@
-// check:changed scans .github/workflows/{main-full-run,nightly,release}.yml
+// check:changed scans .github/workflows/{ci,main-full-run,nightly,release}.yml
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { z } from 'zod';
 import { temporaryDirectory } from './temporary-directory';
 import { FULL_RUN_SLOTS } from './ci/full-run';
 import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
@@ -43,6 +44,23 @@ test('the nightly states its dispatch window in the form the timer reads, short 
   const minutes = /^ {2}CI_ALERT_DISPATCH_WINDOW_MINUTES: '([1-9][0-9]*)'$/m.exec(nightly)?.[1];
   expect(minutes).toBeDefined();
   expect(Number(minutes)).toBeLessThan(6 * 60);
+});
+
+test('a full run of the nightly ends before the release decides, however late the timer dispatches it', () => {
+  // The timer dispatches from 17:00 through the window and six hours of catch-up. The release decides at
+  // 03:30 and starts a full run of its own when the nightly's is not over. Berlin changes its clocks on a
+  // Sunday, which has no release.
+  const untilRelease = (24 - 17 + 3.5) * 60;
+  const nightly = readWorkflow('nightly.yml');
+  const ci = readWorkflow('ci.yml');
+  const minutes = (workflow: typeof ci, job: string) =>
+    z.number().parse(workflow.at('jobs', job, 'timeout-minutes'));
+  const needs = z.union([z.array(z.string()), z.string().transform((job) => [job])]).default([]);
+  /** The longest that `job` can end after the run started. */
+  const endOf = (job: string): number =>
+    minutes(ci, job) + Math.max(0, ...needs.parse(ci.at('jobs', job, 'needs')).map(endOf));
+  const latestStart = Number(nightly.text('env', 'CI_ALERT_DISPATCH_WINDOW_MINUTES')) + 6 * 60;
+  expect(latestStart + minutes(nightly, 'decide') + endOf('check')).toBeLessThan(untilRelease);
 });
 
 test.each([

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { figureClass } from '@/components/ui/figure';
 import { PlainButton } from '@/components/ui/plain-button';
 import type { PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { WEEKDAY_SHORT } from '@/lib/calendar/board-layout';
@@ -54,6 +55,9 @@ export function CalendarMonth({ desktop, children }: MonthGridProps): ReactEleme
   );
 }
 
+/** A field worker's touch target needs more than the lane (`--calendar-track` in app/globals.css). */
+const LANE = 'var(--calendar-track, 28px)';
+
 /** Desktop reserves a date line, three card lanes and the overflow action. A phone has one tap target. */
 export function CalendarMonthWeek({ desktop, children }: MonthGridProps): ReactElement {
   return (
@@ -63,7 +67,7 @@ export function CalendarMonthWeek({ desktop, children }: MonthGridProps): ReactE
       style={{
         ...monthColumns(desktop),
         gridTemplateRows: desktop
-          ? `36px repeat(${MONTH_MAX_VISIBLE_ITEMS}, 28px) minmax(28px, 1fr)`
+          ? `var(--calendar-track, 36px) repeat(${MONTH_MAX_VISIBLE_ITEMS}, ${LANE}) minmax(${LANE}, 1fr)`
           : 'minmax(76px, 1fr)',
       }}
     >
@@ -305,18 +309,26 @@ function monthDateHeader({ cell, desktop, touch, label, children, onOpen, onPlan
       style={desktop ? undefined : { minWidth: 0 }}
       className={cn(
         'flex shrink-0 items-center rounded-sm text-sm tabular-nums hover:bg-hover-ghost',
-        desktop ? 'size-6 justify-center' : 'w-full flex-col gap-0.5 pt-1',
+        desktop ? 'size-6' : 'w-full flex-col gap-0.5 pt-1',
         cell.inMonth && 'font-semibold',
         (cell.isPast || !cell.inMonth) && 'text-muted-foreground',
-        cell.isToday &&
-          (desktop
-            ? 'bg-primary-text text-background hover:bg-primary-text'
-            : 'rounded-md border border-primary-text text-primary-text'),
+        cell.isToday && !desktop && 'rounded-md border border-primary-text text-primary-text',
       )}
       aria-label={`${date} in der Tagesansicht öffnen${!desktop && label ? `, ${label}` : ''}`}
       onClick={onOpen}
     >
-      <span className={!desktop && label ? 'underline' : undefined}>{Number(cell.date.slice(8))}</span>
+      {/* Today's fill stays this small when a field worker's touch target grows around it. It covers
+          the button's own press, so it shows the press itself. */}
+      <span
+        data-press-feedback={desktop && cell.isToday ? '' : undefined}
+        className={cn(
+          desktop && 'flex size-6 shrink-0 items-center justify-center rounded-sm',
+          desktop && cell.isToday && [PRESS_FEEDBACK_CLASS, 'bg-primary-text text-background'],
+          !desktop && label && 'underline',
+        )}
+      >
+        {Number(cell.date.slice(8))}
+      </span>
       {!desktop && children}
     </PlainButton>
   );

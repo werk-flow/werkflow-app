@@ -143,6 +143,12 @@ test('a failed equipment refresh keeps the last row and its preview inert until 
   await expect(page.getByRole('link', { name: /Lüftung Laden/ })).toContainText(
     'Vorübergehend außer Betrieb',
   );
+  // The keyboard walks the rows and opens one.
+  await row.focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: /Lüftung Laden/ })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(row).toBeFocused();
 });
 
 // A create leads the list until its read holds it, and a failed read keeps the rows and says so.
@@ -331,3 +337,15 @@ for (const failed of [false, true]) {
     },
   );
 }
+
+test('a press on „Anlage“ while the equipment list loads opens the form with the list', async ({ page }) => {
+  await openList(page, 'equipment-list');
+  await showRead(page, 'route');
+  const create = page.getByRole('button', { name: 'Anlage', exact: true });
+  await expect(create).toBeEnabled();
+  await create.click();
+  await expect(create).toHaveAttribute('aria-busy', 'true');
+  await showRead(page, false);
+  await expect(page.getByRole('button', { name: 'Speichern', exact: true })).toBeVisible();
+  await expect(create).toBeEnabled();
+});

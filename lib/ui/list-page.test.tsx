@@ -1,5 +1,6 @@
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { inertRouter } from '@/lib/testing/inert-router';
+import { WorkListFigures } from '@/components/auftraege/work-list-figures';
 import { ListFigures } from '@/components/shared/list-figures';
 import { ListRange } from '@/components/shared/list-pagination';
 import { ListResultRow } from '@/components/shared/list-rows';
@@ -240,6 +241,16 @@ test('unavailable figures have no controls and a passive detail stays beside its
   expect(html.match(/<a /g)).toHaveLength(1);
   expect(html).not.toContain('<button');
   expect(renderToStaticMarkup(<ListFigures items={figures} loading />)).not.toContain('href=');
+});
+
+test('loading employee job figures offer no links', () => {
+  const html = renderToStaticMarkup(
+    <AppRouterContext.Provider value={inertRouter}>
+      <WorkListFigures loading office={false} />
+    </AppRouterContext.Provider>,
+  );
+  expect(html).toContain('in Ausführung');
+  expect(html).not.toContain('href=');
 });
 
 test('a list checkbox reflects the mixed state even before its first change', () => {
