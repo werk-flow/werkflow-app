@@ -198,8 +198,9 @@ test('a project sent before its number is suggested asks for one, and the sugges
   await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
-  await dialog.getByLabel('Auftragsnummer').fill('');
   await dialog.getByRole('tab', { name: 'Projekt' }).click();
+  // The suggested job number is no project number.
+  await expect(dialog.getByLabel('Projektnummer')).toHaveValue('');
   const convert = dialog.getByRole('button', { name: 'In Projekt umwandeln' });
   await convert.click();
   await expect(dialog.getByText('Bitte gib eine Projektnummer ein.')).toBeVisible();
@@ -210,6 +211,9 @@ test('a project sent before its number is suggested asks for one, and the sugges
   await convert.click();
   const [sent] = await heldInputs(page, 'convertRequestToProject');
   expect(sent).toMatchObject({ projectNumber: 'P-2026-0102' });
+  await answerHeldWrite(page, 'request_changed');
+  await dialog.getByRole('tab', { name: 'Auftrag' }).click();
+  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
 });
 
 // Each target opens a new customer picker, whose list is read again.

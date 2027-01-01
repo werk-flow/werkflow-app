@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -149,38 +149,35 @@ export interface ConvertRequestForm {
   handleSubmit: (event: React.FormEvent) => Promise<void>;
 }
 
-/** The number field, prefilled with the next free job or project number while the dialog is open. */
+/**
+ * The number field, prefilled with the next free job or project number while the dialog is open.
+ * Each target has its own number, and a suggestion fills only an empty one: a repeated press
+ * sends the number the first one sent.
+ */
 function useSuggestedConversionNumber(
   open: boolean,
   target: ConversionTarget,
 ): { number: string; setNumber: (number: string) => void } {
-  const [number, setNumber] = useState('');
-  const lastSuggestedNumberRef = useRef('');
-  // Each opening starts empty, so the fresh suggestion fills the field like the
-  // other fields reset; a target switch while open keeps a number the user typed.
+  const [numbers, setNumbers] = useState({ job: '', project: '' });
+  // Each opening starts empty, so the fresh suggestion fills the field like the other fields reset.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setNumber('');
+    if (open) setNumbers({ job: '', project: '' });
   }
 
-  // Apply the suggestion only when the field is empty or still holds a
-  // previous suggestion — never overwrite a number the user typed.
   // An offer takes its number when it is created, so the dialog suggests none.
+  const numbered = target === 'job' ? 'job' : 'project';
   useSuggestedRecordNumber(
-    target === 'job' ? 'next-job-number' : 'next-project-number',
+    numbered === 'job' ? 'next-job-number' : 'next-project-number',
     open && target !== 'offer',
-    (suggestion) =>
-      setNumber((current) => {
-        if (current && current !== lastSuggestedNumberRef.current) {
-          return current;
-        }
-        lastSuggestedNumberRef.current = suggestion;
-        return suggestion;
-      }),
+    (suggestion) => setNumbers((current) => ({ ...current, [numbered]: current[numbered] || suggestion })),
   );
 
-  return { number, setNumber };
+  return {
+    number: numbers[numbered],
+    setNumber: (number) => setNumbers((current) => ({ ...current, [numbered]: number })),
+  };
 }
 
 /** The editable conversion fields; the number lives in useSuggestedConversionNumber. */
