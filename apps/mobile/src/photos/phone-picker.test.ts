@@ -265,11 +265,13 @@ test('autosave clears the empty-folder mark', async () => {
   await pick(running, next, async () => []);
   const mark = () =>
     running.device.use((db) =>
-      db.first('SELECT picker_emptied_at FROM reports WHERE report_id=?', [next.reportId]),
+      db.first('SELECT picker_emptied_at = changed_at AS matches FROM reports WHERE report_id=?', [
+        next.reportId,
+      ]),
     );
-  expect(await mark()).toEqual({ picker_emptied_at: expect.any(String) });
+  expect(await mark()).toEqual({ matches: 1 });
   await running.reports.write(next);
-  expect(await mark()).toEqual({ picker_emptied_at: null });
+  expect(await mark()).toEqual({ matches: null });
 });
 
 test('the owner, organization and report must match even when a complete camera file exists', async () => {

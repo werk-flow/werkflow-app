@@ -9,7 +9,7 @@ const pickerFolder = cache + '/ImagePicker';
 const temporary = scratch + '/render.jpg';
 const cacheFiles = new Set<string>();
 let fault = '';
-let camera = gpsPhoto;
+let camera: Uint8Array = gpsPhoto;
 
 class CacheFile {
   readonly uri: string;
