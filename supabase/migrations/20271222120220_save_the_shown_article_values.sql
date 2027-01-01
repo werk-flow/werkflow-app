@@ -69,8 +69,8 @@ begin
     -- the column's scale before shows_same_values compares their text.
     v_fields := jsonb_populate_record(v_item, p_item);
     v_current := to_jsonb(v_item) || jsonb_build_object('primary_barcode', v_primary);
-    if app_private.shows_same_values(v_current,
-      to_jsonb(v_fields) || jsonb_build_object('primary_barcode', p_barcode)) then
+    -- Exact, so a save that only removes outer blanks is written.
+    if v_current = to_jsonb(v_fields) || jsonb_build_object('primary_barcode', p_barcode) then
       return v_item;
     end if;
     if not app_private.shows_same_values(v_current,

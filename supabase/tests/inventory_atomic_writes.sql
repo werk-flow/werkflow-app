@@ -600,6 +600,16 @@ begin
     raise exception 'a repeated minimum and barcode must return the saved article without another write';
   end if;
 
+  -- An article saved before its texts were trimmed can hold outer blanks.
+  perform public.save_inventory_item(v_org, v_admin, v_id,
+    '{"manufacturer":" Sanha ","_expected":{"manufacturer":null}}', null, null, null, 0);
+  v_item := public.save_inventory_item(v_org, v_admin, v_id,
+    '{"manufacturer":"Sanha","_expected":{"manufacturer":" Sanha "}}', null, null, null, 0);
+  if v_item.manufacturer is distinct from 'Sanha' then
+    raise exception 'a save that only removes outer blanks must not count as a repeat';
+  end if;
+  select ctid into strict v_before from public.inventory_items where id = v_id;
+
   perform pg_temp.expect_refusal('an older minimum stock', format($sql$
     select public.save_inventory_item(%L, %L, %L,
       '{"global_minimum_stock":8,"_expected":{"global_minimum_stock":5}}', null, null, null, 0)

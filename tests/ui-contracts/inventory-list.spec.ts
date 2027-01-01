@@ -374,7 +374,8 @@ test('a refused article edit keeps the draft and sends only the same changed fie
     await page.evaluate(() => window.uiContractAnswerInventoryRead('booked'));
   }
   await sku.fill('');
-  await minimum.fill('0');
+  // The opened 0, only written differently.
+  await minimum.fill('0,0');
   await submit.click();
   expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toEqual({
     id: 'listed',

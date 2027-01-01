@@ -278,7 +278,8 @@ export function buildItemUpdateInput(
     'globalTargetStock',
     'notes',
   ] as const) {
-    if (form[key] !== initial[key]) change(key, values[key]);
+    // „5,0“ for 5 is the same number, not a change.
+    if (form[key] !== initial[key] && values[key] !== opened[key]) change(key, values[key]);
   }
   if (form.itemType !== initial.itemType && values.trackIndividualAssets !== opened.trackIndividualAssets) {
     change('trackIndividualAssets', values.trackIndividualAssets);
