@@ -2,28 +2,29 @@ Aufträge
 P-2026-0007
 Sanierung Wohnanlage Uferweg
 Nicht begonnen
-Rechnung erstellen
-Auftrag hinzufügen
-Arbeitsstand
-Nächster Schritt:
-Arbeit starten
+Wohnungsbaugenossenschaft Neckartal eG
+Uferweg 12, 70190 Stuttgart
+Route
+Nächster Schritt: Arbeit starten
+Ausführung starten
 Nicht begonnen
 Nicht geplant
 Startbereit
 Automatisch abgeleitet
-Ausführung starten
-Stornieren
-Parken
-Einsatzbereitschaft
+Fortschritt
+0
+%
+0
+von
+2
+Aufträgen abgeschlossen
 Projektweite Einsatzbereitschaft wird aus den einzelnen Aufträgen beurteilt.
-Blocker & Parkplatz
-Blocker hinzufügen
-Keine offenen Blocker.
-Nichts hält diese Arbeit gerade auf.
-Voraussetzungen
-Voraussetzung hinzufügen
-Keine zusätzlichen Voraussetzungen.
-Diese Arbeit wartet auf keine andere. Muss vorher etwas fertig sein, trag es über „Voraussetzung hinzufügen“ ein.
+Start offen – Ende offen
+Keine Projektleitung
+Geplante Qualifikationen
+Wohnanlage Uferweg
+0 Materialpositionen
+Im Zeitplan
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

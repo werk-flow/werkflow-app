@@ -30,47 +30,19 @@ Martin Krämer
 Admin
 Aufträge
 P-2026-0007
+Rechnung erstellen
+Bearbeiten
 Sanierung Wohnanlage Uferweg
 Nicht begonnen
-Rechnung erstellen
-Auftrag hinzufügen
-Arbeitsstand
-Nächster Schritt:
-Arbeit starten
+Wohnungsbaugenossenschaft Neckartal eG
+·
+Uferweg 12, 70190 Stuttgart
+Nächster Schritt: Arbeit starten
+Ausführung starten
 Nicht begonnen
 Nicht geplant
 Startbereit
 Automatisch abgeleitet
-Ausführung starten
-Stornieren
-Parken
-Einsatzbereitschaft
-Projektweite Einsatzbereitschaft wird aus den einzelnen Aufträgen beurteilt.
-Blocker & Parkplatz
-Blocker hinzufügen
-Keine offenen Blocker.
-Nichts hält diese Arbeit gerade auf.
-Voraussetzungen
-Voraussetzung hinzufügen
-Keine zusätzlichen Voraussetzungen.
-Diese Arbeit wartet auf keine andere. Muss vorher etwas fertig sein, trag es über „Voraussetzung hinzufügen“ ein.
-Abschlussprüfungen und Verlauf
-Übergabe an das Büro
-Noch kein Übergabepaket
-Übergabestand ansehen
-Details
-Projektnummer
-P-2026-0007
-Titel
-Sanierung Wohnanlage Uferweg
-Beschreibung
-Keine Beschreibung
-Status
-Nicht begonnen · automatisch
-Geplanter Beginn
-—
-Geplantes Ende
-—
 Fortschritt
 0
 %
@@ -78,15 +50,67 @@ Fortschritt
 von
 2
 Aufträgen abgeschlossen
+Projektweite Einsatzbereitschaft wird aus den einzelnen Aufträgen beurteilt.
+Start offen – Ende offen
+Keine Projektleitung
+Geplante Qualifikationen
+Wohnanlage Uferweg
+0 Materialpositionen
+Im Zeitplan
 Aufträge in diesem Projekt
-(
 2
-)
+Auftrag hinzufügen
 Zuweisen
-A-2026-0202
-Strangsanierung Trinkwasser Haus A
+Ohne Termin
+A-2026-0202 · Strangsanierung Trinkwasser Haus A
 Nicht begonnen
 Mittel
-A-2026-0201
-Heizungsverteilung Haus B erneuern
+Ohne Termin
+A-2026-0201 · Heizungsverteilung Haus B erneuern
+Kevin Schmid
+Nicht begonnen
+Mittel
+Material
+Material planen
+Noch kein direktes Projektmaterial erfasst.
+Hier ist noch kein Material geplant oder entnommen. Planen speichert nur den Bedarf. Entnehmen bucht die tatsächliche Bewegung im Lager.
+Kunde
+Wohnungsbaugenossenschaft Neckartal eG
+Gewerblich
+Einsatzort
+Wohnanlage Uferweg
+Uferweg 12, 70190 Stuttgart
+Projekt
+Projektnr.
+Projektnummer
+P-2026-0007
+Titel
+Sanierung Wohnanlage Uferweg
+Beschreibung
+Keine Beschreibung
+Status
+Nicht begonnen
+automatisch
+Geplanter Beginn
+—
+Geplantes Ende
+—
+Erstellt am
+12.01.2026, 08:00
+Projektleitung
+Keine Projektleitung.
+Für dieses Projekt ist gerade niemand benannt. Benenne sie, damit Nachweise nicht liegen bleiben.
+Projektleitung benennen
+Auftraggeber und Rechnung
+Ändern
+Stornieren
+Parken
+Blocker & Parkplatz
+Hinzufügen
+Keine offenen Blocker.
+Nichts hält diese Arbeit gerade auf.
+Voraussetzungen
+Hinzufügen
+Keine zusätzlichen Voraussetzungen.
+Diese Arbeit wartet auf keine andere. Muss vorher etwas fertig sein, trag es über „Hinzufügen“ ein.
 Nicht eingestempelt
