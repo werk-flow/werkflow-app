@@ -115,7 +115,9 @@ const look = (item: Locator) =>
     };
   });
 
-test('an item of a row menu looks like one of any other menu, at rest and pointed', async ({ page }) => {
+test('an item of a row menu looks like one of any other menu, at rest, pointed and pressed', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openContractFixture(page, 'list-row-fill', {
     stylesheet: true,
@@ -131,7 +133,13 @@ test('an item of a row menu looks like one of any other menu, at rest and pointe
         exact: true,
       });
       await item.hover();
-      found.push({ name, pointed: await look(item), resting: await look(other) });
+      const pointed = await look(item);
+      const resting = await look(other);
+      await page.mouse.down();
+      found.push({ name, pointed, resting, pressed: await look(item) });
+      // Released beside the menu, the press chooses nothing.
+      await page.mouse.move(0, 899);
+      await page.mouse.up();
     }
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
@@ -140,5 +148,8 @@ test('an item of a row menu looks like one of any other menu, at rest and pointe
   const shared = await looks(page.getByRole('button', { name: 'Weitere Aktionen', exact: true }));
   const inRow = await looks(row(page, 'Mit Menü').getByRole('button'));
   expect(inRow).toEqual(shared);
-  for (const { name, pointed } of inRow) expect(pointed.fill, name).not.toBe(CLEAR);
+  for (const { name, pointed, pressed } of inRow) {
+    expect(pointed.fill, name).not.toBe(CLEAR);
+    expect(pressed.fill, `${name}: a press shows on the pointed item`).not.toBe(pointed.fill);
+  }
 });

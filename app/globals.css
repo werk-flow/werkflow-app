@@ -49,7 +49,8 @@
     transition: none;
   }
   &[data-variant='destructive'] {
-    --press-bg: var(--destructive-soft);
+    /* A step from its hover fill, `destructive-soft`, or a pointed item shows no press. */
+    --press-bg: color-mix(in srgb, var(--destructive) 5%, var(--destructive-soft));
     --press-fg: var(--destructive-soft-foreground);
   }
 }
