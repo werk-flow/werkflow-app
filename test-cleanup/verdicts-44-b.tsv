@@ -1,0 +1,101 @@
+lib/ui/ai-markdown.test.tsx#1	keep	yes	Rendering model images, HTML or disguised external links could expose customer data through a fetch or navigation.	-
+lib/ui/ai-markdown.test.tsx#2	keep	yes	An overstrict origin filter could strip legitimate job links or lose query and fragment destinations.	-
+lib/ui/ai-markdown.test.tsx#3	keep	yes	An external Markdown target could become clickable or hide its destination behind an innocent label.	-
+lib/ui/ai-markdown.test.tsx#4	delete	no	Losing bold headings or ordered list numbering changes presentation while the answer remains readable.	nothing, accepted
+lib/ui/ai-markdown.test.tsx#5	keep	no	Repartitioning completed paragraphs on each streamed token forces repeated rendering of long answers.	-
+lib/ui/ai-markdown.test.tsx#6	keep	no	Splitting a fenced block at blank lines can swallow subsequent instructions or interpret literal text as formatting.	-
+lib/ui/ai-markdown.test.tsx#7	keep	no	Allowing unmatched openers to span later ones can restore quadratic scanning and freeze chat during streaming.	-
+lib/ui/ai-thread-reads.test.ts#1	keep	yes	A missing author or membership constraint exposes saved threads, and replaying an injected answer could load external resources.	-
+lib/ui/app-layout-runtime.test.ts#1	keep	yes	The layout could seed a false clock state, block all pages on optional reads or expose unreleased navigation outside the active organization.	-
+lib/ui/board-search-hides-visits.test.ts#1	keep	no	Counting visits before team filtering leaves a blank board with no way to clear the search.	-
+lib/ui/board-search-hides-visits.test.ts#2	keep	no	Counting dispatch mismatches as results hides the reset when every matching visit has the wrong dispatch state.	-
+lib/ui/board-search-hides-visits.test.ts#3	keep	no	Counting only expanded rows wrongly reports a matching visit as missing when its team collapses.	-
+lib/ui/board-search-hides-visits.test.ts#4	keep	no	A search could report no visits even though an expanded row contains a match.	-
+lib/ui/board-search-hides-visits.test.ts#5	keep	no	Disabling visits could wrongly trigger the search reset and mislead dispatchers about why appointments disappeared.	-
+lib/ui/board-search-hides-visits.test.ts#6	delete	no	Removing the empty-query guard still leaves matches in both fixtures, so neither catches a false reset on an empty board.	nothing, accepted
+lib/ui/bulk-bar.test.tsx#1	delete	no	Reordering the placeholder regions or losing its busy marker does not change which selection actions users can perform.	nothing, accepted
+lib/ui/bulk-bar.test.tsx#2	keep	no	Failed selections could strand users without retry or clear, or zero selections could still offer actions.	-
+lib/ui/calendar-block-save.test.ts#1	keep	yes	Losing a break, moving another job's minutes or partially saving a refused block would corrupt recorded work in the child scenarios.	-
+lib/ui/calendar-block-save.test.ts#2	keep	yes	Without the parent loop and exit check, failures of isolated recorded-time saves would never fail the normal run.	-
+lib/ui/calendar-entry-berlin-time.test.ts#1	keep	yes	A strict or rounded comparison could reject a break ending at clock-out or accept one minute beyond.	-
+lib/ui/calendar-entry-berlin-time.test.ts#2	keep	yes	A missing break end could bypass overlap and start checks instead of inheriting the edited clock-out.	-
+lib/ui/calendar-entry-berlin-time.test.ts#3	keep	yes	Calendar-day comparison could reject an explicit or implicit break ending at closing midnight.	-
+lib/ui/calendar-entry-berlin-time.test.ts#4	keep	yes	Including provisional corrections or excluding pending entries would misidentify occupied minutes and the clock-out belonging to a break.	-
+lib/ui/calendar-entry-berlin-time.test.ts#5	keep	yes	An inferred day boundary could silently complete an unfinished break without a recorded clock-out.	-
+lib/ui/calendar-entry-berlin-time.test.ts#6	keep	yes	Device-local arithmetic could shift recorded instants, lose seconds or choose the wrong repeated hour when moving a block.	-
+lib/ui/calendar-entry-berlin-time.test.ts#7	keep	yes	A fixed 24-hour history window drops or adds an hour of recorded entries across clock changes.	-
+lib/ui/calendar-entry-berlin-time.test.ts#8	keep	yes	A partially typed year could throw during history filtering or exclude early records.	-
+lib/ui/calendar-entry-berlin-time.test.ts#9	keep	yes	Computing the day after the open-ended date could overflow, breaking history reads or truncating the preceding day.	-
+lib/ui/calendar-personal.test.tsx#1	keep	yes	Employees could see planning commands they cannot use or lose their personal calendar navigation.	-
+lib/ui/calendar-personal.test.tsx#2	keep	yes	Büro or admin users could receive personal help that omits their planning and override commands.	-
+lib/ui/calendar-read-error.test.tsx#1	rows	no	Drop members_failed in both modes. Its detail text differs from window_failed but the asserted retry and page structure are identical.	lib/ui/calendar-read-error.test.tsx#1 window_failed in both modes
+lib/ui/calendar-time-correction-send.test.ts#1	keep	yes	Replaying a lost correction after editing its reason could falsely confirm the new reason.	-
+lib/ui/calendar-time-correction-send.test.ts#2	keep	yes	Retrying unchanged calendar adjustments could create duplicate corrections or falsely warn that edits were lost.	-
+lib/ui/calendar-time-correction-send.test.ts#3	keep	yes	A refusal between loss and replay could erase the original reason and mark an unsaved edit as saved.	-
+lib/ui/calendar-time-correction-send.test.ts#4	keep	yes	A stale booking could be treated as saved or leave the user retrying without reloading the calendar.	-
+lib/ui/card-padding.test.ts#1	keep	no	The real tree scan catches cards stacking their own padding with a padded first child.	-
+lib/ui/change-settlement.test.ts#1	keep	yes	A missing authoritative refresh could masquerade as confirmation and suppress retry for an invoice.	-
+lib/ui/change-settlement.test.ts#2	keep	yes	A shared refresh could strand concurrent readers or wrongly confirm the next save with old data.	-
+lib/ui/change-settlement.test.ts#3	keep	yes	Unmount could report a failed save or leave future waits permanently cancelled.	-
+lib/ui/change-settlement.test.ts#4	keep	yes	A refresh arriving between a save and its wait could be lost, or an earlier refresh could confirm a later save.	-
+lib/ui/chat-history.test.ts#1	delete	no	Formatting ordinary winter activity in UTC would also fail the identical first chat in the grouped list.	lib/ui/chat-history.test.ts#10
+lib/ui/chat-history.test.ts#2	keep	no	Using UTC dates moves chats from just after Berlin midnight into yesterday.	-
+lib/ui/chat-history.test.ts#3	keep	no	A wrong week boundary or weekday index misdates Monday's chats and confuses them with yesterday.	-
+lib/ui/chat-history.test.ts#4	rows	no	Drop the January 2 assertion. Sunday already exercises the older same-year date branch and checks the week boundary.	lib/ui/chat-history.test.ts#4 December 13 assertion
+lib/ui/chat-history.test.ts#5	keep	no	Omitting the year makes older conversations indistinguishable from chats on the same date this year.	-
+lib/ui/chat-history.test.ts#6	keep	no	On Mondays, prioritizing yesterday over the week boundary puts Sunday in the wrong week.	-
+lib/ui/chat-history.test.ts#7	delete	no	A two-minute lead never crosses a date boundary, so replacing the future-day check with equality passes this case too.	nothing, accepted
+lib/ui/chat-history.test.ts#8	keep	no	Using the current offset for earlier activity on spring Sunday mislabels conversations across the skipped hour.	-
+lib/ui/chat-history.test.ts#9	keep	no	A fixed offset can misdate autumn chats near midnight and show different wall times for the repeated hour.	-
+lib/ui/chat-history.test.ts#10	keep	no	Replacing a group's contents on each insertion would silently hide all but one conversation for that day.	-
+lib/ui/chat-history.test.ts#11	keep	no	The title can duplicate today's time or drop the Berlin start time when substituting relative day labels.	-
+lib/ui/chat-history.test.ts#12	keep	no	The title could lose the start time or use the wrong date for chats across the Monday boundary.	-
+lib/ui/chat-page.test.tsx#1	keep	no	A loading conversation could accept input before its thread is ready or leave users unable to start a new one.	-
+lib/ui/chat-page.test.tsx#2	keep	no	A failed conversation could strand the user without retry while the history is empty.	-
+lib/ui/chat-page.test.tsx#3	keep	yes	An answered prompt could expose an active model link inside a disabled option or lose the submitted free-text answer.	-
+lib/ui/chat-page.test.tsx#4	keep	no	A stale current marker or missing accessible description could hide which conversation needs a decision.	-
+lib/ui/chat-page.test.tsx#5	delete	no	Replacing the pre-hydration greeting skeleton with an empty heading would be fleeting and would not affect starting a chat.	nothing, accepted
+lib/ui/chat-page.test.tsx#6	delete	no	Changing panel borders or the phone skeleton radius leaves task activation unchanged. The assertions never exercise the callback.	nothing, accepted
+lib/ui/client-contact-mailto.test.tsx#1	keep	yes	Encoding a plus-tagged mailbox incorrectly or adding query parameters could change the recipient handed to the mail client.	-
+lib/ui/client-contact-mailto.test.tsx#2	keep	yes	Encoding the separator in a plain mailbox could obscure the actual recipient in the contact link.	-
+lib/ui/client-contact-mailto.test.tsx#3	keep	yes	Invalid legacy values could create mail links with multiple recipients or injected parameters instead of remaining readable text.	-
+lib/ui/client-contact-mailto.test.tsx#4	keep	yes	Rendering raw telephone or email links before hydration would bypass contact preference checks for customers and their contacts.	-
+lib/ui/client-contact-mailto.test.tsx#5	keep	yes	The quick call could check a different person from the one dialled when the primary number is missing or ambiguous.	-
+lib/ui/client-contact-mailto.test.tsx#6	keep	yes	A pending contact could be called before validation, or an archived contact could remain the call target.	-
+lib/ui/client-contact-mailto.test.tsx#7	keep	yes	Looking up the site instead of the contact could hide the pending preference check beside the number pressed.	-
+lib/ui/client-contact-mailto.test.tsx#8	delete	no	Dropping the machine-readable datetime leaves the displayed date and time and the underlying customer history intact.	nothing, accepted
+lib/ui/client-next-steps.test.tsx#1	keep	no	A desktop or phone row could prefer the original plan over the next visit or drop the fallback appointment time.	-
+lib/ui/client-next-steps.test.tsx#2	keep	no	A parked job could lose the reason work stopped when it has no planned date.	-
+lib/ui/client-next-steps.test.tsx#3	keep	no	A multi-day visit could be shortened to one day or its Berlin start and end times shown in UTC.	-
+lib/ui/client-next-steps.test.tsx#4	keep	yes	An empty default visit map could enable project matching through jobs on employee pages that never read visits.	-
+lib/ui/client-next-steps.test.tsx#5	keep	no	Showing the ordinary request state instead of the overdue callback can cause staff to miss a promised call.	-
+lib/ui/confirmation-click.test.tsx#1	keep	yes	A pointer release without a fresh press could confirm changed inventory values, while treating keyboard activation as stale could block valid confirmation.	-
+lib/ui/contact-links.test.ts#1	keep	yes	Merging multiple numbers, extensions or digits from notes could direct a customer call to the wrong recipient.	-
+lib/ui/contextual-documents-layout.test.ts#1	keep	no	A document placeholder could expose live controls before files load or stop announcing that the list is busy.	-
+lib/ui/contextual-documents-layout.test.ts#2	keep	no	Losing the keyed heading in a bare record section could leave keyboard focus stranded after the last file disappears.	-
+lib/ui/contextual-documents-layout.test.ts#3	keep	no	A read-only view could reserve unavailable actions or show toolbar placeholders that no longer match the permitted upload and attach controls.	-
+lib/ui/contextual-documents-layout.test.ts#4	keep	no	The source scan catches document sections and rows bypassing their shared layout owners and diverging from the skeleton.	-
+lib/ui/contextual-documents-layout.test.ts#5	keep	no	The source scan catches upload defaults diverging between the actual document toolbar and its loading state.	-
+lib/ui/contextual-documents-layout.test.ts#6	keep	no	The source scan catches service and coverage screens replacing their shared document skeleton with unrelated placeholders.	-
+lib/ui/contextual-documents-layout.test.ts#7	keep	no	The source scan detects evidence placeholders drifting from the checkbox list by dropping shared row or container classes.	-
+lib/ui/contrast-contracts.test.ts#1	keep	no	A real palette change could leave text, controls or indicators below their contrast floor in either theme.	-
+lib/ui/contrast-contracts.test.ts#2	keep	no	Status colours could become indistinguishable even when each still contrasts with its background.	-
+lib/ui/contrast-contracts.test.ts#3	keep	no	Two chart series could become visually indistinguishable while individually passing contrast checks.	-
+lib/ui/contrast-contracts.test.ts#4	keep	no	A new palette token could reuse the primary action colour for an unrelated state.	-
+lib/ui/contrast-contracts.test.ts#5	keep	no	The source scan catches invisible dots, placeholders and hover feedback on matching surfaces.	-
+lib/ui/contrast-contracts.test.ts#6	keep	no	A field could inherit a surface against which its measured border no longer contrasts.	-
+lib/ui/contrast-contracts.test.ts#7	keep	yes	Losing the separating gaps can merge work and break segments or clip overtime at the top of a full day.	-
+lib/ui/contrast-contracts.test.ts#8	keep	no	The repository scan catches controls outside the main button using reserved primary utilities.	-
+lib/ui/contrast-contracts.test.ts#9	keep	no	Buttons could switch to unmeasured foregrounds or pressed colours while the underlying palette still passes.	-
+lib/ui/contrast-contracts.test.ts#10	keep	no	Focus outlines could fade into their background or disappear on invalid fields while the ring token still passes.	-
+lib/ui/contrast-contracts.test.ts#11	keep	no	Accepting a missing or identical dark palette or unsupported colour syntax could silently invalidate the contrast measurements.	-
+lib/ui/contrast-contracts.test.ts#12	keep	no	Reversing APCA polarity or relying on WCAG alone could let unreadable labels and faded marks pass.	-
+lib/ui/contrast-contracts.test.ts#13	keep	no	Measuring aliases only through their former targets would miss failures once card, control or hover tokens diverge.	-
+lib/ui/corrected-break-history.property.test.ts#1	keep	yes	Editing a boundary beside a reclassified break could move a neighbouring recorded instant or reject a valid change.	-
+lib/ui/corrected-break-history.property.test.ts#2	keep	yes	A shift starting with a reclassified break could lose its first editable boundary at midnight or invent an end while running.	-
+lib/ui/correction-operation.test.ts#1	keep	yes	Leaving an answered operation active could make the next correction replay the previous one.	-
+lib/ui/correction-operation.test.ts#2	keep	yes	Losing the operation after an unanswered send could duplicate an unchanged retry or leave the replay active.	-
+lib/ui/correction-operation.test.ts#3	keep	yes	An edited retry could wrongly confirm unsaved content or keep reusing the completed operation.	-
+lib/ui/correction-operation.test.ts#4	keep	yes	Retaining refused content could incorrectly warn that an edited correction was lost after a subsequent successful replay.	-
+lib/ui/correction-operation.test.ts#5	keep	yes	A refusal after an unanswered save could replace the original content and let a later replay misreport edits as saved.	-
+lib/ui/correction-operation.test.ts#6	keep	yes	A late refusal could restore a discarded operation in a reopened form.	-
