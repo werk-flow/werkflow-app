@@ -184,6 +184,31 @@ test("a dialog opened from a picker's popup returns the focus to the picker", as
   await expect(picker).toBeFocused();
 });
 
+for (const name of ['Im Kopf öffnen', 'In der Akte öffnen']) {
+  test(`„${name}“ hands the focus to the retry while its data is stale, and a later read leaves it there`, async ({
+    page,
+  }) => {
+    const record = page.getByRole('region', { name: 'Akte' });
+    const opener = record.getByRole('button', { name });
+    const dialog = page.getByRole('dialog', { name: 'Zeile' });
+    const read = (next: 'failed' | 'good') =>
+      page.evaluate((state) => window.returnFocusRead?.(state), next);
+    await opener.press('Enter');
+    await expect(dialog).toBeVisible();
+    await read('failed');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(record.getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
+    await page.clock.install();
+    await read('good');
+    await expect(opener).toBeEnabled();
+    await page.clock.runFor(3_000);
+    await expect(opener).not.toBeFocused();
+    // The focus stays in the record, where the retry stood.
+    await expect(record.locator(':focus')).toHaveCount(1);
+  });
+}
+
 /** Lets the document itself scroll, with room below the last block. */
 async function makePageScroll(page: Page) {
   await page.addStyleTag({

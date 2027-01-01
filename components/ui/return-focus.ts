@@ -29,6 +29,10 @@ import { isTextField } from '@/lib/ui/interaction-hold';
  * hides doesn't count: a list that turned from table to stacked rows meanwhile
  * keeps the table's button in the document.
  *
+ * A refresh that failed behind the layer leaves the control shown but inert
+ * (`StaleRegion`). Then the retry that makes it usable again takes the focus,
+ * and what loads later doesn't pull it on to the control.
+ *
  * A dialog can take the place of another one: a form replaces the window that
  * showed while it downloaded. When the focused control went with that window,
  * the form takes over the window's own way back. A press after the window closed
@@ -176,6 +180,21 @@ function neighbourTarget({ neighbours, pathname }: ReturnPath): HTMLElement | nu
   return neighbours.find((control) => isKeyboardReachable(control) && !isTextField(control)) ?? null;
 }
 
+/**
+ * For a control in a stale region, the retry of that region. A region without one leaves it to the region
+ * before it, a record's header to the one below.
+ */
+function retryFor(control: HTMLElement): HTMLElement | null {
+  if (!control.closest('[data-stale] [inert]')) return null;
+  const retries = [...document.querySelectorAll<HTMLElement>('[data-stale] > [role="status"] button')].filter(
+    (retry) => isShown(retry) && !retry.closest('[inert]'),
+  );
+  const before = retries.filter(
+    (retry) => control.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_PRECEDING,
+  );
+  return before.at(-1) ?? retries[0] ?? null;
+}
+
 const RESTORE_DEADLINE_MS = 10_000;
 const STABLE_FRAMES = 3;
 /** A card that renders anew after a move is taken back appears well within this time. */
@@ -216,9 +235,10 @@ function returnAgainWhenRemoved(path: ReturnPath, focused: HTMLElement): void {
  * Focuses the return target frame by frame until it holds focus for a few
  * frames: it waits while the target is missing (a card renders anew) or
  * disabled (its request still ends), finds the replacement by key when the
- * focused target is removed, and takes a neighbour when the target stays
- * missing. It stops when the user moved focus to another control outside the
- * closing layer or pressed anywhere, or after ten seconds.
+ * focused target is removed, takes a neighbour when the target stays
+ * missing, and the retry while the target's data is stale. It stops when the
+ * user moved focus to another control outside the closing layer or pressed
+ * anywhere, or after ten seconds.
  */
 function restoreFocus(
   path: ReturnPath,
@@ -230,14 +250,15 @@ function restoreFocus(
   const opener = returnTarget(path);
   const missingSince = opener ? null : (wait.missingSince ?? now);
   const stayedMissing = missingSince !== null && now - missingSince >= MISSING_BEFORE_NEIGHBOUR_MS;
-  const target = opener ?? (stayedMissing ? neighbourTarget(path) : null);
+  const retry = opener && retryFor(opener);
+  const target = retry ?? opener ?? (stayedMissing ? neighbourTarget(path) : null);
   const active = document.activeElement;
   const next = (frames: number): void => {
     requestAnimationFrame(() => restoreFocus(path, { closing, start, stableFrames: frames, missingSince }));
   };
   if (target && active === target) {
     if (stableFrames < STABLE_FRAMES) next(stableFrames + 1);
-    else returnAgainWhenRemoved(path, target);
+    else if (!retry) returnAgainWhenRemoved(path, target);
     return;
   }
   if (active instanceof HTMLElement && active !== document.body) {

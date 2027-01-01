@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TimeBlock } from '@/components/kalender/day-view/time-block';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -13,6 +14,8 @@ declare global {
   interface Window {
     /** Brings the change the dialog saved, as the calendar's refresh does after the dialog closed. */
     returnFocusRefresh?: () => void;
+    /** Renders the record as its next read does. */
+    returnFocusRead?: (read: 'failed' | 'good') => void;
   }
 }
 
@@ -51,6 +54,25 @@ const dayBlock = (id: string, hour: number) => ({
 const initialBlocks = () => [dayBlock('first', 6), dayBlock('second', 8), dayBlock('third', 10)];
 const SUPPLIERS = ['Kupfer GmbH', 'Rohr AG'];
 const PARTS = ['Pumpe', 'Ventil'];
+
+/** A record whose header leaves the retry to the region below it. */
+function StaleRecord({ onOpen }: { onOpen: () => void }): React.JSX.Element {
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    window.returnFocusRead = (read) => setStale(read === 'failed');
+  }, []);
+  const read = { stale, onRetry: async () => setStale(false) };
+  return (
+    <section aria-label="Akte">
+      <StaleRegion {...read} notice={null}>
+        <Button onClick={onOpen}>Im Kopf öffnen</Button>
+      </StaleRegion>
+      <StaleRegion {...read}>
+        <Button onClick={onOpen}>In der Akte öffnen</Button>
+      </StaleRegion>
+    </section>
+  );
+}
 
 type Change = { id: string; day: string | null };
 
@@ -112,6 +134,7 @@ export function ReturnFocusFixture(): React.JSX.Element {
         </TabsList>
         <TabsContent value="suppliers">{entries(SUPPLIERS)}</TabsContent>
       </Tabs>
+      <StaleRecord onOpen={() => setPlainDialog('Zeile')} />
       <SearchableSelect
         value=""
         onChange={() => {}}
