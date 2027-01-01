@@ -94,3 +94,16 @@ test('an expanded page keeps draft answers through a failed refresh and keyboard
   await expect(fourth).toHaveValue('Um acht.');
   await expect(more).toHaveCount(0);
 });
+
+test('tablet and desktop show the entire page once, including drafts made on a phone', async ({ page }) => {
+  const { rows, more, history, answer } = await openHistory(page, 4, 640);
+  await expect(rows).toHaveCount(3);
+  await answer(1).fill('Um sieben.');
+  for (const width of [768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(rows).toHaveCount(4);
+    await expect(more).toHaveCount(0);
+    await expect(history.getByRole('textbox', { name: 'Antwort' })).toHaveCount(4);
+    await expect(answer(1)).toHaveValue('Um sieben.');
+  }
+});

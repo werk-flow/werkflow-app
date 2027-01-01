@@ -13,6 +13,16 @@ function row(page: Page, id: string) {
   return page.getByRole('main', { includeHidden: true }).locator(`[data-time-entry="${id}"]:visible`);
 }
 
+test('the office phone shows whose time was recorded, when and in which state', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+  await openContractFixture(page, 'entry-history-buero', { stylesheet: true });
+  const card = row(page, 'correction:day:start');
+  // Approved on 08.09.2026 at 12:00: the recorded time stays the start of the work.
+  for (const fact of ['Arbeit · Start', 'Alex Test', '07.09.2026, 07:00', 'Genehmigt'])
+    await expect(card.getByText(fact, { exact: true })).toBeVisible();
+});
+
 for (const role of ['admin', 'buero', 'employee'] as const) {
   test(`${role} splits the drive between breaks without moving either break`, async ({ page }) => {
     await page.setViewportSize({ width: role === 'admin' ? 1280 : 375, height: 800 });
