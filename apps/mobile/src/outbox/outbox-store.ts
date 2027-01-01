@@ -153,8 +153,8 @@ export function createOutboxStore(device: DeviceStore) {
    * left since that was read; null when unknown. What stays behind a time of a wrong clock is a note and must
    * not go out as a tap (decision 0010, "An unreadable record is settled before the notes"). A first event
    * this version cannot read counts as such a time, unless a stop that waits names another reason. So this
-   * fails when notes would leave and an unreadable event stay, which cannot be marked as a note, and when any
-   * event would stay while the waiting stops cannot be read.
+   * fails when notes would leave and an unreadable event stay, which cannot be marked as a note, and when
+   * anything but notes would stay while the waiting stops cannot be read.
    */
   const remove = (owner: Owner, operationIds: readonly string[], resume: SeenClock): Promise<void> =>
     transact(owner, async (database, { unreadable }, waiting) => {
@@ -175,8 +175,9 @@ export function createOutboxStore(device: DeviceStore) {
         resume?.readAt ?? null,
         head && !held.unreadable[0]?.first && held.outbox.events.length > 0,
       );
-      const stays = held.unreadable.length + (next ?? held.outbox).events.length > 0;
-      if ((stays && !waiting.known) || (held.unreadable.length > 0 && notesLeave))
+      const left = next ?? held.outbox;
+      const stays = held.unreadable.length + left.events.length > 0;
+      if ((stays && !waiting.known && !outboxIsOnlyNotes(left)) || (held.unreadable.length > 0 && notesLeave))
         throw new Error('What stays may be a note.');
       if (next) await write(database, owner, held, next, true);
     });

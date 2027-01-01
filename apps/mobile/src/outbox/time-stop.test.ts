@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { deletionScope } from '@werkflow/domain/time-outbox';
 import { ANNA, meOf, OTHER_ORGANIZATION } from '../session/fixtures';
 import { createDayStore } from '../store/day-store';
 import { accepted, anna, annaElsewhere, app, ben, BREAK, clockOf, quiet } from './fixtures';
@@ -157,6 +158,27 @@ describe('a stop the database could not take', () => {
     expect(await next.unsent.remove(events.filter(({ operationId }) => operationId === ids[0]))).toBe(false);
     expect(storedVerdicts(phone)).toEqual([null, null]);
     expect(await next.unsent.remove(events)).toBe(true);
+    expect(storedVerdicts(phone)).toEqual([]);
+  });
+
+  test('lets the person delete an event this version cannot read behind a stored note while the secure store cannot be read', async () => {
+    const { phone, outbox, ids } = await stoppedWhileFull();
+    empty(phone);
+    await outbox.send();
+    expect(storedVerdicts(phone)).toEqual(['device_clock_wrong', null]);
+    rewriteNewer(phone, ids[1]);
+    lock(phone);
+    const next = await restart(phone);
+    const offered = () => {
+      const { view } = next.unsent.state();
+      return view ? deletionScope(view) : [];
+    };
+    expect(offered().map(({ operationId }) => operationId)).toEqual(ids.slice(1));
+    expect(await next.unsent.remove(offered())).toBe(true);
+    await next.outbox.send();
+    expect(next.server.sent).toEqual([]);
+    expect(shown(next)).toEqual([['correction', 'device_clock_wrong']]);
+    expect(await next.unsent.remove(offered())).toBe(true);
     expect(storedVerdicts(phone)).toEqual([]);
   });
 
