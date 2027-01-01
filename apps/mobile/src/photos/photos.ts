@@ -94,6 +94,19 @@ export function createPhotos({
   }
 
   /**
+   * Deletes originals nobody will save any more, unless a live import still holds them. A full store cannot
+   * remember them for later, so each file goes at once. What could be remembered is tried again by `clean`.
+   */
+  const dropSources = (sources: readonly string[]): Promise<void> =>
+    inTurn(async () => {
+      for (const source of sources) {
+        if (inUse?.(source)) continue;
+        await store.discard(source).catch(() => undefined);
+        await discard(source).catch(() => undefined);
+      }
+    });
+
+  /**
    * Deletes the phone's copy of each photo the server has, and each file no row names, which a save that
    * broke off left. It reads the rows first: a store that does not answer deletes nothing.
    */
@@ -317,6 +330,7 @@ export function createPhotos({
     save,
     send,
     tidy,
+    dropSources,
     /** An interrupted upload still needs its local copy until the server confirms the bytes. */
     async hasFiles(photos: readonly Pick<StoredPhoto, 'documentId' | 'sizeBytes' | 'state'>[]) {
       for (const photo of photos)

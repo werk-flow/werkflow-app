@@ -320,6 +320,56 @@ describe('what was open when the membership was lost', () => {
     expect(await reportsOf(running)).toEqual([]);
   });
 
+  test.each(['lost', 'deleted'])(
+    'a picker that answers once its report is %s leaves no original',
+    async (end) => {
+      const phone = sharedPhone();
+      const running = app(phone);
+      await running.signIn('anna');
+      const report = start(running, 'Kamera offen');
+      report.form.picking = true;
+      expect(await running.reports.write(report)).toBe(true);
+      if (end === 'lost') await loseEverything(phone, running);
+      else expect(await running.reports.remove(report.reportId)).toBe(true);
+      const late = await running.reports.addPhotos(report, [running.cached()], true);
+      expect(late).toEqual({ problem: 'not_saved', left: [] });
+      expect(phone.disk.cache.size).toBe(0);
+    },
+  );
+
+  test('a store that is full at the import and at the loss leaves no original', async () => {
+    const phone = sharedPhone();
+    const running = app(phone);
+    await running.signIn('anna');
+    const report = start(running, 'Kein Platz');
+    expect(await running.reports.write(report)).toBe(true);
+    phone.database.phone.meddle = (sql) => {
+      if (/^(INSERT|UPDATE|DELETE)/.test(sql)) throw new Error('database or disk is full');
+    };
+    expect((await running.reports.addPhotos(report, [running.cached()])).left).toHaveLength(1);
+    await loseEverything(phone, running);
+    expect(phone.disk.cache.size).toBe(0);
+  });
+
+  test('a picture refused while its report is being deleted leaves the import that the report keeps', async () => {
+    const phone = sharedPhone();
+    const running = app(phone);
+    await running.signIn('anna');
+    const report = start(running, 'Bleibt');
+    expect(await running.reports.write(report)).toBe(true);
+    const full = (sql: string) => {
+      if (sql.startsWith('INSERT OR IGNORE INTO photo_cleanup')) throw new Error('database or disk is full');
+    };
+    phone.database.phone.meddle = full;
+    const { left } = await running.reports.addPhotos(report, [running.cached()]);
+    const removed = running.reports.remove(report.reportId);
+    expect((await running.reports.savePhotos(left)).problem).toBe('not_saved');
+    expect(await removed).toBe(false);
+    expect(phone.disk.cache.size).toBe(1);
+    phone.database.phone.meddle = () => undefined;
+    expect(await running.reports.savePhotos(left)).toEqual({ problem: null, left: [] });
+  });
+
   test('text still queued behind a failed write makes no report', async () => {
     const phone = sharedPhone();
     const running = app(phone);

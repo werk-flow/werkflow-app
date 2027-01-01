@@ -138,7 +138,7 @@ export function createReports({
         sources.push(...left.map((photo) => photo.source));
         imports.delete(id);
       }
-    if (sources.length) void store.queueSourceCleanup(sources).then(photos.tidy, () => undefined);
+    void photos.dropSources(sources);
   });
   session.subscribe(() => {
     const owner = ownerNow();
@@ -399,8 +399,10 @@ export function createReports({
       return { problem: ok ? null : 'not_saved', left: [] };
     }
     const key = importKey(first.owner, first.reportId);
-    if (deleted.has(first.reportId) || (report && !editable(report)))
+    if (deleted.has(first.reportId) || (report && !editable(report))) {
+      await photos.dropSources(taken.map((photo) => photo.source));
       return { problem: 'not_saved', left: [] };
+    }
     const batch: PhotoImport = imports.get(key) ?? {
       owner: first.owner,
       reportId: first.reportId,
