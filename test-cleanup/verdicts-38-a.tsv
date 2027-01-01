@@ -1,0 +1,43 @@
+tests/ui-contracts/offers.spec.ts#1	keep	yes	A create without title or customer would send an invalid offer, or the press would do nothing and name no missing field.	-
+tests/ui-contracts/offers.spec.ts#2	keep	no	Status, customer, chip or reset writes the wrong address, so the office sees the wrong offers; the list has its own narrowing code.	-
+tests/ui-contracts/offers.spec.ts#3	keep	no	A late answer shows one offer's site on another, a row click opens the wrong offer, or closing loses the keyboard focus.	-
+tests/ui-contracts/offers.spec.ts#4	delete	no	Repeats the live-view contract for two secondary facts in a side pane; dropped tables, a lost stale mark and lost data are caught generally.	lib/conventions/live-view-tables.test.ts 'live views subscribe to every published table their readers use'; lib/conventions/live-view-stale.test.ts 'every live view marks its data when a read fails'; tests/ui-contracts/controls.spec.ts 'a failed follow-up keeps the last data visible and stale'; tests/ui-contracts/offers.spec.ts#3 (a newer offer does not take the preview over)
+tests/ui-contracts/offers.spec.ts#5	delete	no	Only saves background reads: a closed or narrow list mounts no preview, so nothing is left that could read or listen.	tests/ui-contracts/offers.spec.ts#3 (closing removes the pane); tests/ui-contracts/service-lists.spec.ts 'a wide service case list previews rows and a narrower one opens them' (same hook, no pane at 1280); one extra read would be accepted
+tests/ui-contracts/offers.spec.ts#6	delete	no	A side preview that reopens or jumps to the first offer after resizing the window is a small annoyance; nobody stops work for it.	nothing, accepted
+tests/ui-contracts/offers.spec.ts#7	delete	no	Same useRowPreview branch (rows null after a failed read) as the request list; losing the chosen preview row here is harmless.	tests/ui-contracts/request-list.spec.ts 'a failed request list read keeps the chosen request for the next good one' (shared hook); the offer list passing an empty list instead of null: nothing, accepted
+tests/ui-contracts/offers.spec.ts#8	keep	no	The customer filter shows a raw id, or the old name after a rename, while the lookup is pending or failed.	-
+tests/ui-contracts/offers.spec.ts#9	keep	no	A failed first read leaves placeholders forever without a retry; the live-view scans do not see this branch of the offer preview.	-
+tests/ui-contracts/offers.spec.ts#10	delete	no	Without the hiding, the create dialog still opens and saves over a failed list, so the fault harms nobody.	tests/ui-contracts/offers.spec.ts#11 (alert on a failed list, create works after the next load); a visible create button over a failed list: nothing, accepted
+tests/ui-contracts/offers.spec.ts#11	keep	no	A press while the list loads gives no feedback, then opens a dialog unasked once the read has failed.	-
+tests/ui-contracts/offers.spec.ts#12	delete	no	Compares exact pixels of one column before and after hydration; a short shift or one extra preview read stops no work.	nothing, accepted; a row click during hydration stays proven by tests/ui-contracts/request-list.spec.ts 'a row click during hydration opens the offer at 1440 px'
+tests/ui-contracts/offers.spec.ts#13	keep	no	The phone row loses its link, recipient or number, or the phone filter sheet stops filtering; only case with the phone offer list.	-
+tests/ui-contracts/offers.spec.ts#14	keep	no	Keyboard focus and strip position are lost when the area strip mounts again between list and catalog; own handover code, no audit checks it.	-
+tests/ui-contracts/offers.spec.ts#15	keep	yes	A header save without title is sent, names the wrong version or recipient, or a refused save drops the typed input.	-
+tests/ui-contracts/offers.spec.ts#16	keep	yes	The wrong Skonto tier is saved after removing one, a lost answer drops the tiers, or a person without access is offered as responsible.	-
+tests/ui-contracts/offers.spec.ts#17	keep	yes	A failed create loses the title or customer, or its submit leaves the screen on a phone or desktop.	-
+tests/ui-contracts/offers.spec.ts#18	keep	yes	A repeated header save after a lost answer sends another attempt key, or waits forever for a version already shown.	-
+tests/ui-contracts/offers.spec.ts#19	keep	yes	An untouched save turns the recorded default recipient into a choice, or „Der Kunde selbst“ keeps billing the Hausverwaltung.	-
+tests/ui-contracts/offers.spec.ts#20	keep	yes	Text typed before hydration is lost or not saved, or the repeat after a failure sends other content.	-
+tests/ui-contracts/offers.spec.ts#21	delete	no	A press lost in the moment before the code arrives opens no dialog and saves nothing; pressing again works.	nothing, accepted
+tests/ui-contracts/offers.spec.ts#22	keep	yes	The KI button inside the positions form submits it and saves an empty offer content instead of only opening the panel.	-
+tests/ui-contracts/offers.spec.ts#23	keep	yes	A failed refresh drops typed positions, or lets the office save or send on outdated data, or blocks the way back.	-
+tests/ui-contracts/offers.spec.ts#24	keep	yes	After a failed refresh the Annahme of a sent offer could be opened on outdated data, or stays locked after the retry.	-
+tests/ui-contracts/offers.spec.ts#25	keep	yes	A failed read of the office members closes the header dialog, or its separate retry does not free the save.	-
+tests/ui-contracts/offers.spec.ts#26	keep	yes	Header, Ablehnung, Annahme or conversion writes on outdated data after a failed refresh, or loses its values; each row is its own dialog wiring.	-
+tests/ui-contracts/offers.spec.ts#27	keep	yes	Positions are saved with wrong quantity, price or version, an unnamed Titel is sent, or a refusal drops the input.	-
+tests/ui-contracts/offers.spec.ts#28	keep	yes	Enter in a Position submits twice, saves nothing or reloads the page and loses the typed Position.	-
+tests/ui-contracts/offers.spec.ts#29	keep	yes	A content save confirms before the page shows it, never confirms, or names the old version on the next save.	-
+tests/ui-contracts/offers.spec.ts#30	keep	yes	A repeat after a lost answer uses a new attempt key, or waits forever because the page has already passed its version.	-
+tests/ui-contracts/offers.spec.ts#31	keep	yes	A refused save of untouched content points to „Neu laden“, which is not offered, instead of saying the newer offer is shown.	-
+tests/ui-contracts/offers.spec.ts#32	keep	yes	An article with an unknown unit is priced and saved without a unit, or loses its source and price source.	-
+tests/ui-contracts/offers.spec.ts#33	keep	yes	Cost, markup or typed price no longer set each other, so the offer saves a wrong price, cost or price source.	-
+tests/ui-contracts/offers.spec.ts#34	keep	yes	An article arriving before or after the save answer is lost or saved on the wrong version; the two orders take different branches.	-
+tests/ui-contracts/offers.spec.ts#35	keep	yes	The article lands under the wrong Titel when another session reorders them during the price read.	-
+tests/ui-contracts/offers.spec.ts#36	keep	yes	A price read that ends after „Neu laden“ adds an unwanted priced Position to another Titel.	-
+tests/ui-contracts/offers.spec.ts#37	keep	yes	An Alternativposition counts in the sum, names no Normalposition, or is saved with the wrong reference.	-
+tests/ui-contracts/offers.spec.ts#38	keep	yes	A Nachlass leaves sum or margin unchanged, or an unreadable percentage is saved.	-
+tests/ui-contracts/offers.spec.ts#39	keep	yes	A pick without a price leaves the draft marked as changed, so newer content is withheld and the send asks for a save.	-
+tests/ui-contracts/offers.spec.ts#40	keep	yes	An offer without Positionen gets a send control, a failed preview has no retry, or the keyboard cannot scroll the blocked preview.	-
+tests/ui-contracts/offers.spec.ts#41	keep	yes	A Nachtragsangebot with an outdated Nachweis could be recorded as sent.	-
+tests/ui-contracts/offers.spec.ts#42	keep	yes	The send stays offered while the Nachtrag is unread, or the retry loses the chosen channel.	-
+tests/ui-contracts/offers.spec.ts#43	keep	yes	An offer already sent elsewhere could be sent again from its open preview, or the sent PDF disappears.	-
