@@ -9,6 +9,8 @@
 // supabase/tests/offer_skonto_tiers.sql proves the functions' shape check, freeze, grants and history.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
+import { isValidElement, type ComponentProps, type ReactElement } from 'react';
+import { renderToReadableStream } from 'react-dom/server';
 import { CALLER_ID, ORGANIZATION_A, signInAs } from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 import { field, installPageWorld, renderTree } from './page-render';
@@ -244,12 +246,18 @@ for (const role of ['admin', 'buero'] as const) {
 }
 
 // The Annahme asks for a tier only when the offer's page hands it the tiers the newest sent revision froze.
-const revisionRow = { organization_id: ORGANIZATION_A, offer_id: ownOfferId, content: [] };
-world.tables.offer_revisions = [
-  { ...revisionRow, revision: 1, skonto_tiers: [] },
-  { ...revisionRow, revision: 2, skonto_tiers: willert },
+const revisionContent = (title: string) => [
+  { number: '1', title, netCents: 0, positions: [{ kind: 'text', name: title, description: '' }] },
 ];
-assert.deepEqual(await readSentRevision(ORGANIZATION_A, ownOfferId, 1), { content: [], skontoTiers: [] });
+const revisionRow = { organization_id: ORGANIZATION_A, offer_id: ownOfferId };
+world.tables.offer_revisions = [
+  { ...revisionRow, revision: 1, content: revisionContent('Erste Fassung'), skonto_tiers: [] },
+  { ...revisionRow, revision: 2, content: revisionContent('Zweite Fassung'), skonto_tiers: willert },
+];
+assert.deepEqual(await readSentRevision(ORGANIZATION_A, ownOfferId, 1), {
+  content: revisionContent('Erste Fassung'),
+  skontoTiers: [],
+});
 const customer = { id: '96760000-0000-4000-8000-000000000401', name: 'Erika Musterfrau' };
 const sentRevision = (revision: number) => ({
   revision,
@@ -296,12 +304,28 @@ world.rpc = ({ name }) => ({
   error: null,
 });
 signInAs(world, 'buero');
+const controls = { ...(await import('@/components/angebote/offer-step-controls')) };
+type AcceptanceStep = ComponentProps<typeof controls.OfferAcceptanceStep>;
+const acceptances: AcceptanceStep['sent'][] = [];
+mock.module('@/components/angebote/offer-step-controls', () => ({
+  ...controls,
+  OfferAcceptanceStep: ({ sent }: AcceptanceStep) => {
+    acceptances.push(sent);
+    return null;
+  },
+}));
 const { default: OfferPage } = await import('@/app/(app)/angebote/[offerId]/page');
 const { OfferRecord } = await import('@/components/angebote/offer-record');
 const page = await renderTree(() => OfferPage({ params: Promise.resolve({ offerId: ownOfferId }) }));
-const record = page.find((element) => element.type === OfferRecord);
-assert.deepEqual(await field(record, 'props', 'sent'), {
-  content: [],
-  skontoTiers: willert,
-  organizationId: ORGANIZATION_A,
-});
+const record = page.find(
+  (element): element is ReactElement<ComponentProps<typeof OfferRecord>> => element.type === OfferRecord,
+);
+assert.ok(record);
+const next = field(OfferRecord(record.props), 'props', 'state', 'next', 'region');
+assert.ok(isValidElement(next));
+await (
+  await renderToReadableStream(next)
+).allReady;
+assert.deepEqual(acceptances, [
+  { content: revisionContent('Zweite Fassung'), skontoTiers: willert, organizationId: ORGANIZATION_A },
+]);

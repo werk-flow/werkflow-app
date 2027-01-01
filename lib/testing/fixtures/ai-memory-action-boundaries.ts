@@ -10,6 +10,7 @@ import {
   installActionWorld,
   signInAs,
 } from './action-boundary-world';
+import { sortedTable } from './in-memory-admin';
 
 const world = installActionWorld({});
 world.rpc = ({ name }) => {
@@ -130,12 +131,53 @@ assert.equal(world.rpcCalls.length, before, 'a document over the cap must not be
 world.rpc = () => ({ data: null, error: { message: 'ai_memory_proposal_not_found' } });
 assert.deepEqual(await review(ORGANIZATION_A), { success: false, error: 'proposal_gone' });
 
-// Before approval the office must see every waiting proposal, two for one document included, and which instruction a proposed rule replaces.
+// Before approval the office must see every waiting proposal, the next to expire first and two for one
+// document included, and which instruction a proposed rule replaces.
 const { readOrganizationMemoryPage } = await import('@/lib/ai/memory/organization-memory');
 const { resolveActionContext } = await import('@/lib/org/action-context');
 const caller = await resolveActionContext();
 assert.ok(caller.success);
-world.tables.ai_memory_proposals = [
+const keptVersion = (version: number, source: string, content: string) => ({
+  version,
+  source,
+  content,
+  created_at: `2026-12-0${version}T10:00:00Z`,
+});
+/** A document with a version of each source, which its page shows newest first and takes back. */
+const savedDocument = (document: string, userId: string | null, text: string) => ({
+  organization_id: ORGANIZATION_A,
+  document,
+  user_id: userId,
+  content: `${text} 3`,
+  version: 3,
+  ai_memory_versions: [
+    keptVersion(1, 'person', `${text} 1`),
+    keptVersion(3, 'revert', `${text} 3`),
+    keptVersion(2, 'ki', `${text} 2`),
+  ],
+});
+const shownDocument = (text: string) => ({
+  content: `${text} 3`,
+  version: 3,
+  versions: [
+    { version: 3, source: 'revert', content: `${text} 3`, createdAt: '2026-12-03T10:00:00Z' },
+    { version: 2, source: 'ki', content: `${text} 2`, createdAt: '2026-12-02T10:00:00Z' },
+    { version: 1, source: 'person', content: `${text} 1`, createdAt: '2026-12-01T10:00:00Z' },
+  ],
+});
+world.tables.ai_memories = [
+  savedDocument('person', CALLER_ID, 'Notiz'),
+  savedDocument('betrieb', null, 'Betrieb'),
+  savedDocument('regeln', null, 'Regel'),
+];
+world.tables.ai_memory_proposals = sortedTable([
+  {
+    id: 'ae710000-0000-4000-8000-0000000000a2',
+    organization_id: ORGANIZATION_A,
+    document: 'betrieb',
+    change: { aktion: 'hinzufuegen', neu: 'Samstags geschlossen.' },
+    expires_at: '2099-01-02T00:00:00Z',
+  },
   {
     id: 'ae710000-0000-4000-8000-0000000000a3',
     organization_id: ORGANIZATION_A,
@@ -150,14 +192,7 @@ world.tables.ai_memory_proposals = [
     change: { aktion: 'ersetzen', alt: 'Vor Ort Schuhe aus.', neu: 'Überschuhe tragen.' },
     expires_at: '2099-01-01T00:00:00Z',
   },
-  {
-    id: 'ae710000-0000-4000-8000-0000000000a2',
-    organization_id: ORGANIZATION_A,
-    document: 'betrieb',
-    change: { aktion: 'hinzufuegen', neu: 'Samstags geschlossen.' },
-    expires_at: '2099-01-02T00:00:00Z',
-  },
-];
+]);
 const page = await readOrganizationMemoryPage(caller.context);
 assert.ok(page !== 'load_failed');
 assert.deepEqual(
@@ -168,3 +203,8 @@ assert.deepEqual(
     ['betrieb', null, 'Samstags geschlossen.'],
   ],
 );
+
+// Every kept version can be taken back, whoever wrote it: in the organization's documents and in the person's own note.
+const { readOwnPersonMemory } = await import('@/lib/ai/memory/person-memory');
+assert.deepEqual(page.documents, { betrieb: shownDocument('Betrieb'), regeln: shownDocument('Regel') });
+assert.deepEqual(await readOwnPersonMemory(caller.context), shownDocument('Notiz'));

@@ -1,8 +1,7 @@
 // Every WerkFlow KI tool's boundary cases (B5 and check 3 of werk-flow/werkflow-planning#20),
 // through the real turn route, harness and page reader: the model names another organization's
 // record and the domain read returns nothing of it; a lower role gets no tool it may not use, or
-// only its own work; a suspended member's turn never starts. The walk at the end fails when a
-// registered tool has no case.
+// only its own work; a suspended member's turn never starts. A registered tool without a case fails.
 import assert from 'node:assert/strict';
 import { installInMemoryBucket } from './in-memory-bucket';
 import { field } from './page-render';
@@ -20,7 +19,6 @@ import {
 } from './ai-turn-world';
 import {
   ANFRAGE,
-  NOTE_LINE,
   OFFER_SUBJECT,
   OWN_DRAFT,
   PLAN,
@@ -57,6 +55,7 @@ type AiToolName = (typeof RegisteredTools)[number]['name'];
 const bucket = installInMemoryBucket();
 const world = await installAiToolWorld();
 const { AI_TOOLS } = await import('@/lib/ai/tools/registry');
+const { rowFromItem } = await import('@/lib/ai/thread-rows');
 
 const readerCalls = (name: string) => world.rpcCalls.filter((call) => call.name === name);
 const shows = (output: unknown, text: string) => JSON.stringify(output).includes(text);
@@ -223,7 +222,7 @@ function seedNotes(): void {
       organization_id: ORGANIZATION_A,
       document: 'person',
       user_id: CALLER_ID,
-      content: NOTE_LINE,
+      content: SKONTO_WEG.alt,
       version: 1,
     },
     {
@@ -251,10 +250,12 @@ function noteChangeProposed(): void {
   );
   assert.equal(world.streamRequests.length, 1, 'the turn must end at the card');
   const [row] = tableRows(world, 'ai_thread_items').filter((item) => item.kind === 'tool_call');
-  for (const shown of ['"kind":"memory"', '"change":"added"', 'Ich schreibe Angebote ohne Skonto.'])
-    assert.equal(shows(row?.body, shown), true, `the card must show the diff: ${shown}`);
-  const removed = { label: 'Entfällt', value: NOTE_LINE, change: 'removed' };
-  assert.deepEqual(field(row?.body, 'approval', 'fields', '0'), removed);
+  const item = { idempotency_key: 'merken', sequence: 1, kind: 'tool_call', status: 'complete' } as const;
+  const approval = field(rowFromItem({ ...item, body: row?.body }), 'approval');
+  const removed = { label: 'Entfällt', value: SKONTO_WEG.alt, change: 'removed' };
+  const added = { label: 'Neu', value: SKONTO_WEG.neu, change: 'added' };
+  assert.deepEqual(field(approval, 'fields'), [removed, added], 'the reopened card must show the diff');
+  assert.deepEqual([field(approval, 'kind'), field(approval, 'state')], ['memory', 'pending']);
 }
 
 /** A's rules and B's: the caller is a member of A only here. */
