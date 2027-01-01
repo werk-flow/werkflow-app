@@ -47,7 +47,7 @@ function isParsableIsoDate(value: string): boolean {
 
 // The refusals of the personnel write functions (migrations
 // 20261004190100_write_personnel_history_with_its_change.sql and
-// 20271222120152_save_the_shown_personnel_terms.sql), each an action failure code. Each function writes the change and its history row together
+// 20271222120203_save_the_shown_personnel_terms.sql), each an action failure code. Each function writes the change and its history row together
 // or refuses and changes nothing.
 const PERSONNEL_WRITE_REFUSALS: ReadonlySet<string> = new Set([
   'invalid_input',

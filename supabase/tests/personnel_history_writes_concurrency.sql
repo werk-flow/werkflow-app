@@ -1,6 +1,6 @@
 -- Two corrections of one work schedule or one employment condition at the same time,
 -- both over the values both people saw (migration
--- 20271222120152_save_the_shown_personnel_terms.sql, werk-flow/werkflow-planning#1539).
+-- 20271222120203_save_the_shown_personnel_terms.sql, werk-flow/werkflow-planning#1539).
 -- The second waits for the first one's row lock, then meets values nobody showed it:
 -- it is refused and leaves no history row, and the first correction stays.
 --

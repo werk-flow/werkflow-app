@@ -4,7 +4,7 @@
 -- action's failure codes (migration
 -- 20261004190100_write_personnel_history_with_its_change.sql). A correction is
 -- refused over values the person did not see (migration
--- 20271222120152_save_the_shown_personnel_terms.sql).
+-- 20271222120203_save_the_shown_personnel_terms.sql).
 begin;
 
 insert into auth.users (
