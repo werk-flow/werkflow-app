@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { CALLER_ID, ORGANIZATION_A, signInAs } from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
-import { installPageWorld, refusal, renderTree } from './page-render';
+import { field, installPageWorld, refusal, renderTree } from './page-render';
 
 const ownClientId = '97000000-0000-4000-8000-000000000001';
 const foreignClientId = '97000000-0000-4000-8000-000000000009';
@@ -194,6 +194,7 @@ world.rpc = ({ name, args }) => {
   }
 };
 
+let prefilled: unknown;
 for (const [role, workKind, workId] of [
   ['admin', 'job', ownJobId],
   ['buero', 'project', ownProjectId],
@@ -203,6 +204,7 @@ for (const [role, workKind, workId] of [
   assert.deepEqual(await deposit(workKind, workId), { success: true, invoiceId: ownInvoiceId });
   const call = world.rpcCalls.at(-1);
   assert.equal(call?.name, 'create_prefilled_deposit_invoice');
+  if (workKind === 'job') prefilled = call?.args.p_lines;
   assert.equal(call?.args.p_actor_id, CALLER_ID);
   assert.equal(call?.args.p_work_kind, workKind);
   assert.equal(call?.args.p_work_id, workId);
@@ -347,3 +349,68 @@ assert.deepEqual(
     ['get_invoice_with_billing_positions', ORGANIZATION_A],
   ],
 );
+
+const { InvoiceDraft } = await import('@/components/rechnungen/invoice-draft');
+assert.ok(Array.isArray(prefilled));
+const depositLines: unknown[] = prefilled;
+for (const stored of [[], depositLines]) {
+  const draft = { id: ownInvoiceId, invoiceNumber: null, issueDate: null, status: 'entwurf' };
+  const client = { id: ownClientId, name: 'Erika Muster' };
+  world.rpc = ({ name }) => {
+    if (name === 'get_invoice_release')
+      return { data: { required: false, waitingCount: 0, submission: null, returned: null }, error: null };
+    assert.equal(name, 'get_invoice_with_billing_positions');
+    return {
+      data: {
+        ...draft,
+        ...terms,
+        kind: 'anzahlungsrechnung',
+        version: 1,
+        client,
+        recipient: { ...client, address: null },
+        work: { kind: 'job', id: ownJobId, number: 'AUF-2037-1', title: 'Montage' },
+        lines: stored,
+        lineSources: stored.map(() => null),
+        lineNetCents: stored.length ? 3001 : 0,
+        taxCents: stored.length ? 570 : 0,
+        grossCents: stored.length ? 3571 : 0,
+        issueSnapshot: null,
+        original: null,
+        cancels: null,
+        cancellationReason: null,
+        chain: [{ ...draft, kind: 'rechnung' }],
+        instalmentCount: 0,
+        instalments: [],
+        deductions: [],
+        nonDeductibleCount: 0,
+        nonDeductible: [],
+        deductibleCount: 0,
+        deductible: [],
+        prepaymentSkontoRemoved: false,
+        allowances: [],
+      },
+      error: null,
+    };
+  };
+  const page = await renderTree(() => InvoicePage({ params: Promise.resolve({ invoiceId: ownInvoiceId }) }));
+  const editor = page.find((element) => element.type === InvoiceDraft);
+  assert.equal(field(editor, 'props', 'title'), 'Anzahlungsrechnung');
+  assert.deepEqual(
+    field(editor, 'props', 'invoice', 'lines'),
+    stored.length
+      ? [
+          {
+            name: 'Anzahlung 30 % gemäß Angebot ANG-2037-001',
+            description: '',
+            quantity: '1',
+            unit: 'flat_rate',
+            unitPriceCents: 3001,
+            priceQuantity: 1,
+            taxRateBasisPoints: 1900,
+            netCents: 3001,
+            source: null,
+          },
+        ]
+      : [],
+  );
+}

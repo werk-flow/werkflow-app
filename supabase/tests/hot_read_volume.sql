@@ -29,7 +29,8 @@ lock table public.inventory_items, public.inventory_movements, public.job_materi
   public.clients, public.client_contacts, public.client_sites, public.client_requests,
   public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
   public.personnel_documents, public.time_entries, public.planning_occurrences, public.account_deletion_requests,
-  public.planning_occurrence_assignments, public.maintenance_due_work,
+  public.planning_occurrence_assignments, public.client_sites, public.installed_equipment,
+  public.maintenance_plans, public.maintenance_plan_revision_equipment, public.maintenance_due_work,
   public.time_correction_request_sources, public.time_correction_applications, public.time_correction_application_spans, public.time_correction_requests,
   public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
   public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details,
@@ -345,6 +346,16 @@ insert into public.ai_approvals(organization_id,thread_id,user_id,item_key,tool_
   status,created_at,expires_at,decided_at)
 select company,thread,person,'hot:tool:'||n,'call-'||n,'anfrage_anlegen','{}',md5(n::text)||md5(n::text),
   case when waits then 'pending' else 'executed' end::public.ai_approval_status,at,at+interval '1 day',case when not waits then at end from young;
+-- Each young company has one plan. With statistics for an empty table the office read can
+-- walk both measured plans for every due visit, stopping at whichever id comes first.
+insert into public.client_sites(id,organization_id,client_id,name,is_primary,created_by)
+select id,company,company,'Heizzentrale',true,person from young where waits;
+insert into public.installed_equipment(id,organization_id,client_id,site_id,equipment_number,name,category,state,created_by,updated_by)
+select id,company,company,id,'HE1','Gasbrennwertkessel','heat_generation','active',person,person from young where waits;
+insert into public.maintenance_plans(id,organization_id,plan_number,client_id,site_id,status,current_revision_id,created_by,updated_by)
+select plan,company,'HW1',company,id,'active',plan,person,person from young where waits;
+insert into public.maintenance_plan_revision_equipment(organization_id,maintenance_plan_revision_id,equipment_id,created_by)
+select company,plan,id,person from young where waits;
 insert into public.maintenance_due_work(id,organization_id,maintenance_plan_id,maintenance_plan_revision_id,original_due_date,
   due_date,window_start_date,window_end_date,status,scope_outcome,completed_on,created_by,updated_by)
 select id,company,plan,plan,day,day,day-7,day+7,case when waits then 'open' else 'completed' end::public.maintenance_due_status,
@@ -396,12 +407,17 @@ select pg_temp.seed_young_visits(1,1,'2020-01-01T06:00:00Z');
 -- Both ledgers have a batch at the same instant, so even the tie-break has to stop at the page.
 insert into public.inventory_items(id,organization_id,name,item_type,unit)
 select pg_temp.id('item',o,i),pg_temp.org(o),'Artikel '||i,'material','piece' from generate_series(1,2) o, generate_series(1,200) i;
-insert into public.inventory_movements(organization_id,item_id,location_id,movement_type,quantity_delta,quantity_before,quantity_after,actor_id)
-select pg_temp.org(o),pg_temp.id('item',o,1+n%200),pg_temp.id('location',o,1),'stock_in',1,n-1,n,pg_temp.worker(o)
-from generate_series(1,2) o, generate_series(1,600) n where o=1 or n<=60;
-insert into public.job_material_use_events(organization_id,job_id,job_material_line_id,item_id,unit,quantity,actor_id)
-select pg_temp.org(o),pg_temp.id('job',o,1),pg_temp.id('line',o,n),pg_temp.id('item',o,1+n%200),'piece',1,pg_temp.worker(o)
-from generate_series(1,2) o, generate_series(1,600) n where o=1 or n<=60;
+-- Give each run its own key range, with fixed even stock ids and odd use ids inside it.
+-- One owner books for both companies. In descending company order the heap follows the actor
+-- index more closely than the company indexes, tempting a scan across both companies.
+insert into public.inventory_movements(id,organization_id,item_id,location_id,movement_type,quantity_delta,quantity_before,quantity_after,actor_id)
+select overlay(pg_temp.org(o)::text placing lpad((2*n)::text,4,'0') from 33)::uuid,
+  pg_temp.org(o),pg_temp.id('item',o,1+n%200),pg_temp.id('location',o,1),'stock_in',1,n-1,n,owner
+from hot_ids, generate_series(1,2) o, generate_series(1,600) n where o=1 or n<=60 order by pg_temp.org(o) desc;
+insert into public.job_material_use_events(id,organization_id,job_id,job_material_line_id,item_id,unit,quantity,actor_id)
+select overlay(pg_temp.org(o)::text placing lpad((2*n+1)::text,4,'0') from 33)::uuid,
+  pg_temp.org(o),pg_temp.id('job',o,1),pg_temp.id('line',o,n),pg_temp.id('item',o,1+n%200),'piece',1,owner
+from hot_ids, generate_series(1,2) o, generate_series(1,600) n where o=1 or n<=60 order by pg_temp.org(o) desc;
 analyze public.inventory_items;
 analyze public.inventory_movements;
 analyze public.job_material_use_events;
@@ -417,6 +433,10 @@ analyze public.documents;
 analyze public.document_links;
 analyze public.ai_thread_items;
 analyze public.ai_approvals;
+analyze public.client_sites;
+analyze public.installed_equipment;
+analyze public.maintenance_plans;
+analyze public.maintenance_plan_revision_equipment;
 analyze public.maintenance_due_work;
 analyze public.vacation_requests;
 analyze public.sickness_reports;
@@ -575,6 +595,7 @@ do $$ declare
       %1$L,%3$L,true,'2037-12-01','2037-11-30T23:00:00Z','2037-12-01T23:00:00Z','Kunde 7',50,null)$q$),
     'clock-jobs-employee', jsonb_build_array('{jobs,planning_occurrences,job_assignments}', $q$select public.search_clock_job_options(
       %1$L,%3$L,false,'2037-12-01','2037-11-30T23:00:00Z','2037-12-01T23:00:00Z','',50,null)$q$));
+  bitmapscan constant text := current_setting('enable_bitmapscan');
   ids hot_ids;
   label text;
   read jsonb;
@@ -606,8 +627,11 @@ begin
   for label, read in select key, value from jsonb_each(reads) loop
     template := read->>1;
     perform set_config('enable_seqscan', case when label ~ '^auftraege|^dokumente|^clock-jobs|handover-candidates$' then 'on' else 'off' end, true);
+    -- Exercise the choice between ordered index scans even on a fresh heap where a bitmap wins.
+    if label = 'movements' then perform set_config('enable_bitmapscan', 'off', true); end if;
     small := pg_temp.measure(format(template, ids.small_org, ids.owner, ids.small_worker));
     large := pg_temp.measure(format(template, ids.large_org, ids.owner, ids.large_worker));
+    if label = 'movements' then perform set_config('enable_bitmapscan', bitmapscan, true); end if;
     costs := costs || jsonb_build_object(label, jsonb_build_object('large', large->'touched', 'small', small->'touched'));
     if large->'seqScans' is distinct from '{}' or small->'seqScans' is distinct from '{}' then
       raise exception 'hot read % scans a table sequentially: no index serves its predicate (%)', label, large->'seqScans';
@@ -626,16 +650,17 @@ begin
       raise exception 'hot read % no longer reads the closed history: remove its HISTORY_READS entry', label;
     end if;
   end loop;
-  -- One pass per ledger, then the merged 50, one look-ahead and at most 50 transfer lookups. The count checks
-  -- up to 200 item and actor pairs per ledger. The 50 rows have at most one job each and no project.
-  for label, grown in values ('large',1200), ('small',120) loop
+  -- Count each ledger once. The page starts with a use event and ends with stock after 25 pairs.
+  -- The merge reads one more use event. Only the 25 stock ids hit the transfer lookup.
+  for label, grown in values ('large',600), ('small',60) loop
     read := costs->'movements'->label;
-    if not (read ?& array['inventory_movements','job_material_use_events','inventory_items'])
-      or (read->>'inventory_movements')::bigint + (read->>'job_material_use_events')::bigint > grown + 101 + probe_noise
+    if abs(coalesce((read->>'inventory_movements')::bigint, 0) - (grown + 50)) > probe_noise
+      or abs(coalesce((read->>'job_material_use_events')::bigint, 0) - (grown + 26)) > probe_noise
+      or not (read ? 'inventory_items')
       or (read->>'inventory_items')::bigint > 450 + probe_noise
       or coalesce((read->>'jobs')::bigint,0) > 50 + probe_noise
       or coalesce((read->>'projects')::bigint,0) > probe_noise then
-      raise exception 'movement page reads more than the total, people and 50 bookings need in the % company: %', label, read;
+      raise exception 'unexpected movement page reads in the % company (expected % stock, % use): %', label, grown + 50, grown + 26, read;
     end if;
   end loop;
   -- What the comparison cannot see. The library: its total counts the 1,020 documents once and the page
@@ -970,6 +995,9 @@ select pg_temp.id('decision-'||step,1,j),pg_temp.org(1),pg_temp.id('job',1,j),ca
   'Im Vertrag enthalten',case when step=2 then pg_temp.id('decision-1',1,j) end,gen_random_uuid()
 from generate_series(801,1200) j, generate_series(1,3) step where step=1 or j<=900;
 set local session_replication_role = origin;
+-- Rolled-back batches can leave the partial settling index larger than an index on all
+-- invoices. Rebuild them together so the badge sees the sizes of this fixture.
+reindex table public.invoices;
 analyze public.maintenance_due_work;
 analyze public.invoices;
 analyze public.maintenance_billing_decisions;

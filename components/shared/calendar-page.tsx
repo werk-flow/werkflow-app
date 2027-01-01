@@ -16,6 +16,7 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { CalendarUndatedSkeleton } from '@/components/kalender/calendar-undated-skeleton';
 import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
 import { PageHeader } from './page-header';
+import { waitsForPlace } from './page-body-place';
 import { PageBody, PageShell } from './page-shell';
 import { SectionTitle } from './section-title';
 
@@ -34,7 +35,8 @@ function usePhoneQueueSlot(target: HTMLDivElement | null, setTarget: (node: HTML
     if (!previous || !target) return;
     const { scroller, offset, focused, visible } = previous;
     if (!scroller.contains(target)) return;
-    scroller.scrollTop = offset;
+    // A page that comes back gets its place from `keepPlace`.
+    if (!waitsForPlace(scroller)) scroller.scrollTop = offset;
     if (!focused || !target.contains(focused) || document.activeElement !== document.body) return;
     focused.focus({ preventScroll: true });
     // A worker who has scrolled past the job must stay with the later visits.
@@ -175,6 +177,7 @@ function CalendarQueuePosition({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (!host) return;
     (target ?? inline.current)?.appendChild(host);
+    target?.style.removeProperty('min-height');
     const moved = takeCrossing?.();
     // Focus that is still somewhere is the user's own.
     if (moved?.host === host && document.activeElement === document.body) {
@@ -182,7 +185,12 @@ function CalendarQueuePosition({ children }: { children: ReactNode }) {
       const kept = host.contains(moved.focused) ? moved.focused : host.querySelector('section');
       kept?.focus();
     }
-    return () => host.remove();
+    return () => {
+      // A hidden page lets the queue go until it shows again. Its space stays, or a pane
+      // that was scrolled near its end would come back shorter and lose the place.
+      if (target) target.style.minHeight = `${target.getBoundingClientRect().height}px`;
+      host.remove();
+    };
   }, [target, host, takeCrossing]);
   return (
     <div

@@ -277,7 +277,7 @@ begin
   perform pg_temp.expect_refusal('changed replay', format(
     'select public.complete_maintenance_visit(%L, %L, 1, %L, %L, array[%L]::uuid[], %L, array[%L], %L, %L, %L, null, %L, %L)',
     v_org, v_due, 'partial', '2026-01-12', '47050000-0000-4000-8000-000000000046', 'Teilweise erledigt',
-    'Brenner zündet verzögert', 'return_visit', v_buero, '2026-02-16', v_admin, v_key), 'maintenance_idempotency_conflict');
+    'Brenner zündet verzögert', 'return_visit', v_buero, '2026-02-16', v_admin, v_key), 'attempt_changed');
 
 end $$;
 

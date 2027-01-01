@@ -188,22 +188,28 @@ export async function upsertInventoryItem(
   };
 
   // The item, its primary barcode and its first count commit together or not at all.
-  const { data, error } = await admin.rpc(
-    'save_inventory_item',
-    rpcArgs('save_inventory_item', {
-      p_organization_id: auth.context.orgId,
-      p_actor_id: auth.context.userId,
-      p_item_id: input.id ?? null,
-      p_item: item,
-      p_supplier_name: input.id ? null : cleanText(input.supplierName),
-      p_barcode: cleanText(input.barcode),
-      p_initial_location_id: requestedInitialLocationId,
-      p_initial_quantity: input.id ? 0 : initialQuantity,
-    }),
-  );
-  if (error) {
-    return inventoryWriteFailure('upsertInventoryItem: save_inventory_item failed', error, 'save_failed');
-  }
+  const values = {
+    p_organization_id: auth.context.orgId,
+    p_actor_id: auth.context.userId,
+    p_item: item,
+    p_supplier_name: input.id ? null : cleanText(input.supplierName),
+    p_barcode: cleanText(input.barcode),
+    p_initial_location_id: requestedInitialLocationId,
+    p_initial_quantity: input.id ? 0 : initialQuantity,
+  };
+  // A create with a key happens once: its repeat answers the saved article.
+  const createKey = input.id ? undefined : input.attemptKey;
+  const save = createKey ? 'create_inventory_item_once' : 'save_inventory_item';
+  const { data, error } = createKey
+    ? await admin.rpc(
+        'create_inventory_item_once',
+        rpcArgs('create_inventory_item_once', { ...values, p_attempt_key: createKey }),
+      )
+    : await admin.rpc(
+        'save_inventory_item',
+        rpcArgs('save_inventory_item', { ...values, p_item_id: input.id ?? null }),
+      );
+  if (error) return inventoryWriteFailure(`upsertInventoryItem: ${save} failed`, error, 'save_failed');
 
   invalidateInventory();
   return { success: true, item: toInventoryItem(data) };
