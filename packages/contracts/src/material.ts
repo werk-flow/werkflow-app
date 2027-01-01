@@ -1,3 +1,4 @@
+import { isStorableText } from './storable-text';
 import { uuidSchema } from './uuid';
 import { z } from './zod';
 
@@ -52,7 +53,12 @@ const idSchema = uuidSchema.transform((value) => value.toLowerCase());
  * could never book and would hold the device's queue as a retry.
  */
 const bookingQuantitySchema = z.number().finite().positive().max(999_999_999);
-const bookingNoteSchema = z.string().trim().max(2000).nullable();
+const bookingNoteSchema = z
+  .string()
+  .trim()
+  .max(2000)
+  .refine(isStorableText, { message: 'unstorable_text' })
+  .nullable();
 
 /**
  * The payload of `material.booking`: a take, use or return on a job's

@@ -204,6 +204,43 @@ test('lost access that the database could not take yet waits under its golden na
   expect(keys.get('report-refusals')).toBe(JSON.stringify([refusal, outcome, draft, decision]));
 });
 
+test('a stopped time that the database could not take yet waits under its own golden name and form', async () => {
+  const { userId, organizationId } = anna;
+  const older = JSON.stringify([{ userId, organizationId, bookingId: 'booking', code: 'office_changed' }]);
+  keys.set('report-refusals', older);
+  const { store, outbox, signIn, press, server } = app(
+    { database, vault: memoryVault().vault },
+    phoneDatabase,
+  );
+  server.reply = () => 'cut';
+  await signIn('anna');
+  const tap = press('end');
+  await outbox.save(tap);
+  await quiet();
+  database.phone.meddle = (sql) => {
+    if (/^(INSERT INTO|UPDATE) time_events/.test(sql)) throw new Error('full');
+  };
+  server.reply = () => ({ outcome: 'conflict', code: 'device_clock_wrong' });
+  await outbox.send();
+  // An app version from before it reads the other list alone, so it still opens there.
+  expect(Object.fromEntries(keys)).toEqual({
+    'store-key': storage.keys['store-key'],
+    'report-refusals': older,
+    'time-stops': JSON.stringify([
+      {
+        userId,
+        organizationId,
+        timeEventId: tap.operationId,
+        outcome: 'conflict',
+        code: 'device_clock_wrong',
+      },
+    ]),
+  });
+  database.phone.meddle = () => undefined;
+  await store.read(anna);
+  expect(keys.has('time-stops')).toBe(false);
+});
+
 // A separate adapter would escape both the SQLite table check and the calls to the two adapters above.
 test('every native storage adapter is exercised by the golden files and keys', async () => {
   const sources = join(import.meta.dir, '..');
