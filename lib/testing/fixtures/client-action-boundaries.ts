@@ -266,7 +266,7 @@ assert.deepEqual(world.rpcCalls.at(-1), {
     },
   },
 });
-assert.deepEqual(world.revalidations, ['/kunden']);
+assert.deepEqual(world.revalidations, [], 'a refusal must not refresh the list under the open dialog');
 const unknownField = { name: 'Alpha', expected: { name: 'Beta', organizationId: ORGANIZATION_B } };
 await assertRefused(
   world,

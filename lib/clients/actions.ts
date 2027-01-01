@@ -292,12 +292,9 @@ export async function updateClient(
     });
     if (isSourceNumberTaken(error)) return { success: false, error: 'source_number_taken' };
     if (error?.code === '23505') return { success: false, error: 'customer_number_taken' };
-    if (error || !data) {
-      const failure = masterWriteRefusal(error, 'update_failed', 'updateClient: save failed');
-      // Both editors keep their draft while the response refreshes the page behind it.
-      if (failure.error === 'client_changed') revalidatePath('/kunden', 'layout');
-      return failure;
-    }
+    // A refusal refreshes nothing: the colleague's own change brings the new values, and it
+    // waits for an open dialog, whose list row and draft a refresh could take away.
+    if (error || !data) return masterWriteRefusal(error, 'update_failed', 'updateClient: save failed');
 
     revalidatePath('/kunden', 'layout');
     return { success: true, client: toClient(data) };
