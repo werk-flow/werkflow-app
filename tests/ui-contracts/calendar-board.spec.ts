@@ -207,6 +207,25 @@ test('pointer moves during a drag commit nothing in React and Escape cancels wit
   await expect(boardRowCard(page, 'r1', TITLE)).toBeVisible();
 });
 
+test('a stationary touch long-press shows the current card label and Escape cancels', async ({ page }) => {
+  const source = card(page, TITLE);
+  const bounds = await source.boundingBox();
+  if (!bounds) throw new Error('Missing card');
+  await source.dispatchEvent('pointerdown', {
+    pointerId: 7,
+    pointerType: 'touch',
+    button: 0,
+    buttons: 1,
+    clientX: bounds.x + 20,
+    clientY: bounds.y + bounds.height / 2,
+  });
+  await expect(dragGhost(page)).toBeVisible();
+  await expect(dragGhost(page)).toContainText(TITLE);
+  await page.keyboard.press('Escape');
+  await expect(dragGhost(page)).toBeHidden();
+  expect(await writeCount(page)).toBe(0);
+});
+
 // realtime-and-caching.md, "Feedback and stability": another person's change never moves what
 // the user drags. The live calendar holds its event read during the drag and reads once after.
 test('a colleague’s change waits while a card is dragged and is read once the drag ends', async ({
@@ -266,6 +285,21 @@ test('a sticky name cannot receive a drop on the day hidden behind it', async ({
     },
   });
   expect(await writeCount(page)).toBe(0);
+});
+
+test('a week reveals today even when the previous view left a scroll offset', async ({ page }) => {
+  await page.getByRole('button', { name: 'Vier Wochen', exact: true }).click();
+  const scroller = boardScroller(page);
+  await scroller.evaluate((element) => {
+    element.style.width = '600px';
+    element.scrollLeft = 300;
+  });
+  await expect(scroller).toHaveJSProperty('scrollLeft', 300);
+  await page.getByRole('button', { name: 'Eine Woche', exact: true }).click();
+  const corner = await page.getByRole('columnheader', { name: 'Mitarbeiter' }).boundingBox();
+  const today = await boardHead(page, '2026-09-08').boundingBox();
+  if (!corner || !today) throw new Error('Missing week header');
+  expect(today.x).toBeGreaterThanOrEqual(corner.x + corner.width);
 });
 
 test('a narrow week opens on today and leaves a manual scroll alone', async ({ page }) => {

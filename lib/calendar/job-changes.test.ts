@@ -93,6 +93,7 @@ describe('inverseChanges', () => {
         durationDays: 1,
       }),
     ).toEqual({ plannedDate: '2026-10-05', assignedEmployeeRecordIds: [], durationDays: 3 });
+    expect(inverseChanges(confirmed, { plannedDate: '2026-10-10' })).toEqual({ plannedDate: '2026-10-05' });
     expect(inverseChanges(confirmed, { plannedTime: '09:00' })).toEqual({ plannedTime: '08:00' });
   });
 });
