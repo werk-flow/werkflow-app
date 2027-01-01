@@ -246,6 +246,7 @@ function sourcesOf(drawn: Drawn): Sources {
       request_id: application.request,
       revision: 1,
       source_fingerprint: 'fingerprint',
+      before_snapshot: {},
       applied_snapshot: {
         schemaVersion: 1,
         // Database text carries `+00:00`, ISO text `Z`; both must count alike.
