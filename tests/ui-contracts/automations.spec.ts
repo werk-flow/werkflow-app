@@ -208,9 +208,14 @@ test('a customer whose photos arrived shows how many, one who sent none says not
   await expect(sent).not.toContainText('angekommen');
   await stage(page, 'KI hat geprüft 1 Kunde').click();
   await answer(page, 'geprueft');
-  await expect(page.getByRole('group', { name: 'Heinz Brandt', exact: true })).toContainText(
-    '2 Fotos angekommen',
-  );
+  const checked = page.getByRole('group', { name: 'Heinz Brandt', exact: true });
+  await expect(checked).toContainText('2 Fotos angekommen');
+  // Photos that wait to be sent do not keep the case.
+  await checked.getByRole('button', { name: 'Aktionen öffnen', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Löschen', exact: true }).click();
+  await expect(
+    page.getByRole('alertdialog', { name: 'Link für „Heinz Brandt“ löschen?', exact: true }),
+  ).toBeVisible();
 });
 
 test('„Erinnern“ stands only on a due customer and opens its link; a failure can be tried again', async ({
