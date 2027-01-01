@@ -90,6 +90,11 @@ test('a customer row names who owes what since when, and opens the invoice', asy
     '-321,30 €',
     'Erstattung erfassen',
   ]);
+  await rowOf(page, 'RE-2026-0139').getByRole('button', { name: 'Erstattung erfassen' }).click();
+  const refund = page.getByRole('dialog', { name: 'Erstattung erfassen' });
+  await expect(refund.getByRole('textbox', { name: 'Betrag' })).toHaveValue('321,30');
+  await page.keyboard.press('Escape');
+  await expect(refund).toHaveCount(0);
 
   const invoice = await page.evaluate(() => window.uiContractOpenItems.customers[0]?.id);
   await expect(rowOf(page, 'RE-2026-0131').getByRole('link', { name: /^Rechnung öffnen/ })).toHaveAttribute(
@@ -481,9 +486,14 @@ for (const width of [768, 1280]) {
     await amount.fill('5800,00');
     await expect(dialog.getByRole('radio', { name: 'Bleibt offen' })).toBeChecked();
     await dialog.getByRole('radio', { name: 'Nachlass' }).check();
+    const reason = dialog.getByRole('textbox', { name: 'Grund' });
+    // A rest that equals the agreed Skonto keeps the Nachlass the office chose.
+    await amount.fill('5831,00');
+    await expect(dialog.getByRole('radio', { name: 'Nachlass' })).toBeChecked();
+    await expect(reason).toBeVisible();
+    await amount.fill('5800,00');
     const save = dialog.getByRole('button', { name: 'Zahlung erfassen' });
     await save.click();
-    const reason = dialog.getByRole('textbox', { name: 'Grund' });
     await expect(reason).toBeFocused();
     await reason.fill('Kulanz');
     await save.dblclick();

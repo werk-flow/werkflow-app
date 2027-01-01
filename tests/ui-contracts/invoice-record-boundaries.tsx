@@ -263,7 +263,6 @@ const PLAIN_PAGE = {
 const EXAMPLES = {
   plain: PLAIN_PAGE,
   paid: PLAIN_PAGE,
-  partial: PLAIN_PAGE,
   discounts: PLAIN_PAGE,
   reversed: PLAIN_PAGE,
   'payment-error': PLAIN_PAGE,
@@ -375,7 +374,7 @@ function isExample(name: string): name is keyof typeof EXAMPLES {
   return name in EXAMPLES;
 }
 
-function balance(invoice: InvoiceDetail, example: RecordExample | null): InvoicePayments | null {
+function balance(invoice: InvoiceDetail, example: RecordExample | 'partial' | null): InvoicePayments | null {
   if (example === 'payment-error') return null;
   const owed = invoice.cancels || invoice.status === 'storniert' ? 0 : invoice.grossCents;
   const paid = example === 'paid' || example === 'paid-unsent' ? owed : example === 'partial' ? 10000 : 0;

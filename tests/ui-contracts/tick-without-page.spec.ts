@@ -357,6 +357,22 @@ test('a list read before the page rendered newer steps never brings the older on
   await expect(valve(page)).toBeChecked();
 });
 
+test('a failed list read keeps the rows, and the page refresh of the same event is already asked for', async ({
+  page,
+}) => {
+  await openJob(page);
+  await valve(page).click();
+  await expectHeldWrite(page, TICK);
+  await emitStep(page, 'item-2', OTHER_STAMP);
+  await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+  expect(await stepReads(page)).toBe(1);
+  await page.evaluate(() => window.uiContractFailInstructionRead());
+  await expect(valve(page)).toBeChecked();
+  await expect(pipe(page)).toBeVisible();
+  expect(await pageReads(page)).toBe(1);
+  await answerHeldWrite(page, null);
+});
+
 test('a colleague’s change to the step being ticked refreshes the page once the tick is saved', async ({
   page,
 }) => {

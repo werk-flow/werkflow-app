@@ -347,6 +347,11 @@ for (const { example, says, positions, without = [] } of ISSUED) {
     expect(says.filter((part) => !text.includes(part))).toEqual([]);
     expect(without.filter((part) => text.includes(part))).toEqual([]);
     await expect(main.getByRole('textbox')).toHaveCount(0);
+    const links = main.getByRole('link', { name: /Familie Sommer|Heizkörper tauschen/ });
+    expect(await links.evaluateAll((found) => found.map((link) => link.getAttribute('href')))).toEqual([
+      '/kunden/94000000-0000-4000-8000-000000000001',
+      ...(says.includes(WORK) ? ['/auftraege/AUF-2037-001'] : []),
+    ]);
 
     const section = page.getByRole('region', { name: 'Positionen', exact: true });
     await expect(section.locator('li[data-slot="list-row"]:not([data-press-feedback])')).toHaveCount(
@@ -853,6 +858,13 @@ test('at 375 px a long invoice number wraps before the amount and ordinary detai
   expect(number.lines).toBe(2);
   for (const detail of ['RE-2037-004', 'Storno zu RE-2037-003', 'Korrektur zu SHK-HAMBURG-2026-000001'])
     expect((await extent(detail)).lines, detail).toBe(1);
+});
+
+test('the table names the invoice that a draft without a number corrects', async ({ page }) => {
+  await openContractFixture(page, 'invoice-list', { stylesheet: true });
+  await page.getByRole('button', { name: 'Lange Nummern zeigen' }).click();
+  const draft = page.getByRole('row').filter({ hasText: 'Ohne Nummer' });
+  await expect(draft.getByText('Korrektur zu SHK-HAMBURG-2026-000001', { exact: true })).toBeVisible();
 });
 
 test('the keyboard can filter invoices awaiting release without losing a pending search', async ({
