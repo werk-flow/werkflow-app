@@ -42,7 +42,9 @@ test('GitHub collection reads need pagination even with per_page=100', () => {
     `Bun.spawn(['gh', 'api', 'repos/a/b/actions/runs'])`,
     'const api = (...args) => read("gh", ["api", ...args]); api(`repos/a/b/issues/${issue}/comments`)',
     `execSync('gh api repos/a/b/branches')`,
+    `gh('api', 'users/a/followers')`,
     `gh('api', 'repos/a/b/issues', '--paginate=false')`,
+    `gh('api', 'repos/a/b/issues', '--method=GET', '--input=payload.json')`,
     `gh('api', '--method=GET', '-f', 'per_page=100', 'repos/a/b/issues')`,
     `gh('api', '-XGET', '-fper_page=100', 'repos/a/b/issues')`,
   ])

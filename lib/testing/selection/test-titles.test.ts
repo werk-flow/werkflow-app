@@ -6,6 +6,14 @@ const spec = ["test.describe('Area @TAG', () => {", "  test('A-01: first', async
 );
 
 describe('declared test titles', () => {
+  test('a dynamic title does not declare the variable name as evidence', () => {
+    const source = "const dynamicTitle = 'another flow'; test(dynamicTitle, async () => {});";
+    const titles = declaredTitles('tests/area.spec.ts', source);
+    expect(resolveTitleReference(titles, 'dynamicTitle')).toEqual([]);
+  });
+  test('an empty test.each table declares no test title', () => {
+    expect(declaredTitles('lib/rules.test.ts', "test.each([])('case %d', () => {});")).toEqual([]);
+  });
   test('reads each distinct raise message of an SQL file once', () => {
     const sql = [
       "if a then raise exception 'row % is missing', id; end if;",

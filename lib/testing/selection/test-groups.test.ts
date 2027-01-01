@@ -238,6 +238,8 @@ describe('independent group registry', () => {
     const performance = expectDefined(groups.find((entry) => entry.id === 'audit:performance:calendar'));
     expect(performance.timing.exclusive).toBe(true);
     expect(performance.timing.requiredScenarios).toContain('calendar.board-to-day.covered');
+    const field = expectDefined(groups.find((entry) => entry.id === 'audit:performance:field'));
+    expect(getGroupTimingRequirements(field, root).requireFreshness).toBe(true);
     const planning = getGroupTimingRequirements(
       expectDefined(groups.find((entry) => entry.id === 'golden:p1-11')),
       root,
