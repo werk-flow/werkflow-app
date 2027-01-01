@@ -4,7 +4,7 @@ import { afterEach, expect, spyOn, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { getListenerGroup } from '../runner/app-listener';
-import { assertAppPortFree } from '../runner/app-port';
+import { assertAppPortFree, awaitAppPortFree } from '../runner/app-port';
 import { guardTestServer, stopTestServer } from './test-server-stop';
 
 const leftovers: number[] = [];
@@ -29,11 +29,14 @@ function groupListed(groupId: number): boolean {
 }
 
 /**
- * Prints its pid, which leads its own group, and the port the system assigned it, once it holds it.
+ * Prints its pid, which leads its own group, and its port, once it holds it. Port 0 lets the system assign one.
  * Its child shares the group, so a stop that signals only the leader leaves the group listed.
  */
-const LISTENER = `require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-  const server = require('node:net').createServer().listen(0, () => console.log(process.pid + ' ' + server.address().port));`;
+const listenerOn = (
+  port: number,
+) => `require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const server = require('node:net').createServer().listen(${port}, () => console.log(process.pid + ' ' + server.address().port));`;
+const LISTENER = listenerOn(0);
 
 /** A port the system assigned and released again. */
 async function unusedPort(): Promise<number> {
@@ -109,6 +112,18 @@ test('a server that missed its own cancellation loses the listener group recorde
   await server.stop();
   expect([groupListed(groups.server), groupListed(groups.listener)]).toEqual([false, false]);
   await expect(assertAppPortFree(groups.port)).resolves.toBeUndefined();
+});
+
+test('a stop leaves alone a group that took the port after the listener was recorded', async () => {
+  const recorded = await startServer(LISTENER);
+  const server = guard(undefined, recorded.port);
+  server.observe();
+  process.kill(-recorded.server, 'SIGKILL');
+  await awaitAppPortFree(recorded.port);
+  const newcomer = await startServer(listenerOn(recorded.port));
+  // Looked up again at the stop, the port would name this group, which the test server never started.
+  await expect(server.stop()).rejects.toThrow(`pid ${newcomer.server}, pgid ${newcomer.server}, command `);
+  expect(groupListed(newcomer.server)).toBe(true);
 });
 
 test('a recorded listener group whose leader started at another time is never signalled', async () => {
