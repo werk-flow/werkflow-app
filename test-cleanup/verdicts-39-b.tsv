@@ -1,0 +1,47 @@
+tests/ui-contracts/offers.spec.ts#44	keep	yes	A failed offer refresh lets the preview record a send prematurely, loses the selected channel or leaves sending blocked after retry.	-
+tests/ui-contracts/offers.spec.ts#45	keep	yes	An unreadable Nachtrag lets acceptance bypass the retry or a successful reread erases the acceptor's name.	-
+tests/ui-contracts/offers.spec.ts#46	keep	yes	After retry finds newer evidence, Enter still records acceptance or the disabled button lacks an accessible explanation.	-
+tests/ui-contracts/offers.spec.ts#47	keep	yes	Closing the preview during the digest or after display leaves a live object URL for the customer's priced PDF.	-
+tests/ui-contracts/offers.spec.ts#48	keep	yes	Editing a sent offer starts a revision without confirmation, submits the wrong version or closes the dialog on refusal.	-
+tests/ui-contracts/offers.spec.ts#49	keep	yes	Cancelling loses keyboard focus or a stale confirmation permits starting a revision before the offer reload succeeds.	-
+tests/ui-contracts/offers.spec.ts#50	keep	yes	Accepting the previous revision hides the draft warning or proof control, or adjacent option targets overlap and risk changing the accepted amount.	-
+tests/ui-contracts/offers.spec.ts#51	keep	yes	Acceptance adopts a refreshed version, allows pending edits, loses selected options or reuses the original attempt for corrected values.	-
+tests/ui-contracts/offers.spec.ts#52	keep	yes	Acceptance submits without a required discount choice or sends the wrong prepayment share and discount for the chosen tier.	-
+tests/ui-contracts/offers.spec.ts#53	keep	yes	An explicit choice of no discount tier fails validation or gets sent as an unanswered choice.	-
+tests/ui-contracts/offers.spec.ts#54	keep	yes	After an organization switch the dialog stages the signed copy or records acceptance despite the upload refusal.	-
+tests/ui-contracts/offers.spec.ts#55	keep	yes	A lost or uncertain acceptance answer duplicates the signed upload, or a definitive refusal leaves the discarded document and attempt in use.	-
+tests/ui-contracts/offers.spec.ts#56	keep	yes	A copy failure after an unknown outcome discards the original upload or attempt, preventing confirmation of the same acceptance.	-
+tests/ui-contracts/offers.spec.ts#57	keep	yes	Rejection, withdrawal or acceptance reversal loses the reason, sends the wrong decision or changes the retry payload after a lost answer.	-
+tests/ui-contracts/offers.spec.ts#58	keep	yes	Conversion defaults to new work despite a linked job or project, or loses the new project title after refusal on mobile.	-
+tests/ui-contracts/offers.spec.ts#59	keep	yes	Conversion sends an invalid job title or version, closes before the answer or omits material the conversion left unplanned.	-
+tests/ui-contracts/offers.spec.ts#60	keep	yes	Escape closes a pending send or an outdated preview refusal hides the error, selected channel or PDF link.	-
+tests/ui-contracts/offers.spec.ts#61	keep	yes	Changing the channel after a lost send creates a fresh attempt or closing the conflict leaves the sent draft actionable.	-
+tests/ui-contracts/offers.spec.ts#62	keep	yes	A refreshed page removes the trigger and prematurely destroys the pending dialog, loses confirmation or requests another PDF after sending.	-
+tests/ui-contracts/offers.spec.ts#63	keep	yes	Send, revision or acceptance announces success even briefly when the refreshed page never arrives.	-
+tests/ui-contracts/offers.spec.ts#64	keep	yes	A save loses a moved section's identity, sending late priced lines under the wrong section or version depending on render and answer order.	-
+tests/ui-contracts/offers.spec.ts#65	keep	yes	A subsequent external reload reuses section identities preserved by the local save and inserts delayed priced lines under another section.	-
+tests/ui-contracts/offers.spec.ts#66	keep	yes	Explicit reload lets a discarded selection insert into replacement sections or silently drops lines without naming each missing position.	-
+tests/ui-contracts/offers.spec.ts#67	keep	yes	A failed price read after section removal or picker reuse loses the original selection or offers retry under the wrong section.	-
+tests/ui-contracts/offers.spec.ts#68	keep	yes	A late article insertion leaves an obsolete price validation error or fails to flag the missing unit after a refused save.	-
+tests/ui-contracts/offers.spec.ts#69	keep	yes	A failed price lookup cannot retry in its surviving section or the retry inserts incomplete or misplaced positions.	-
+tests/ui-contracts/offers.spec.ts#70	keep	yes	Starting a service lookup in the same or another section clears the failed article notice and retry, concealing an omitted priced line.	-
+tests/ui-contracts/offers.spec.ts#71	keep	yes	Discarding an article for a removed section clears the save failure even though nothing was inserted or saved.	-
+tests/ui-contracts/offers.spec.ts#72	keep	yes	The editor requires browser storage before the profile arrives and blocks a valid in-memory content save.	-
+tests/ui-contracts/offers.spec.ts#73	keep	yes	Profile hydration resets the draft and discards a section title typed while the profile was loading.	-
+tests/ui-contracts/offers.spec.ts#74	keep	yes	Profile hydration replaces the in-memory attempt key after a lost answer, turning an unchanged retry into a new write.	-
+tests/ui-contracts/offers.spec.ts#75	keep	yes	A second user’s refused save in the same tab consumes the first user’s retry metadata and causes another version on return.	-
+tests/ui-contracts/offers.spec.ts#76	keep	yes	A reloaded form claims an in-flight attempt for old content before commit or fails to replay it once the committed section arrives.	-
+tests/ui-contracts/offers.spec.ts#77	keep	yes	Replaying a restored save treats reordered server sections as the current draft and displaces the pending service selection.	-
+tests/ui-contracts/offers.spec.ts#78	keep	yes	Replay leaves the old key active or mishandles a pending selection when another writer wins the next save and the read succeeds or fails.	-
+tests/ui-contracts/offers.spec.ts#79	keep	yes	A refusal before replay lookup erases the lost save's key, a reload duplicates the version or private content enters retry storage.	-
+tests/ui-contracts/offers.spec.ts#80	keep	yes	Editing after reload reuses the unanswered attempt for different sections or a definitive version conflict leaves retry metadata behind.	-
+tests/ui-contracts/offers.spec.ts#81	keep	yes	With a known profile, failed attempt storage still dispatches a write without durable retry metadata or disables retry.	-
+tests/ui-contracts/offer-position-layout.spec.ts#1	rows	no	Drop both 14px gap assertions (lines 27–31). A spacing change is harmless. Keep the named region and heading hierarchy for screen readers.	nothing, accepted
+tests/ui-contracts/offer-position-layout.spec.ts#2	keep	yes	Keyboard submission of offer content hides the failed save alert, loses the typed section title or leaves retry disabled at a narrow width.	-
+tests/ui-contracts/offer-position-layout.spec.ts#3	keep	yes	A stored cost loses its per-thousand unit in the accessible label or the editor fails to mark a 1000 percent markup invalid.	-
+tests/ui-contracts/offer-position-layout.spec.ts#4	keep	yes	Position entry skips price fields during keyboard navigation, displays wrong net or margin amounts or fails to focus an invalid quantity.	-
+tests/ui-contracts/offer-position-layout.spec.ts#5	keep	no	The loading view exposes controls or shifts whole sections and Save when wrapped, mixed or empty drafts load. This checks skeleton parity directly.	-
+tests/ui-contracts/offer-work-link.spec.ts#1	keep	no	The standalone job link loses its identifying title from the accessible name or fails to refresh when its own number changes.	-
+tests/ui-contracts/offer-work-link.spec.ts#2	keep	no	A project link points to a job route or ignores its own renumbering, leaving the offer linked to an obsolete number.	-
+tests/ui-contracts/offer-work-link.spec.ts#3	keep	yes	Ignoring matching job or project evidence changes leaves a priced Nachtrag stale when a new revision should block sending or acceptance.	-
+tests/ui-contracts/offer-work-link.spec.ts#4	delete	no	Defaulting nachweise to true causes an extra refresh on an ordinary converted offer. The case checks only refresh count, with no changed decision.	nothing, accepted
