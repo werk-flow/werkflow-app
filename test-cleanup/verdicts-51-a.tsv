@@ -1,0 +1,282 @@
+apps/mobile/src/components/dialog-order.test.ts#1	keep	yes	Android's button order would put „Trotzdem abmelden“ first, so a hurried tap leaves unsent time behind.	-
+apps/mobile/src/components/field-retries.test.ts#1	keep	yes	Wrapper: starts the child process that runs every other case of this file.	-
+apps/mobile/src/components/field-retries.test.ts#2	keep	no	Without a pack, the report page would offer no retry or load the wrong job.	-
+apps/mobile/src/components/field-retries.test.ts#3	keep	yes	The material form would stay closed after the pack arrives, so a booking cannot be entered.	-
+apps/mobile/src/components/field-retries.test.ts#4	keep	yes	A failed booking read would hide the planned quantities or offer bookings on unknown stock.	-
+apps/mobile/src/components/field-retries.test.ts#5	rows	yes	Drop the rows `use` and `return`, keep `take`: label, sentence and forbidden wording do not depend on the action.	components/field-retries.test.ts#5 row `take`; material/lines.test.ts „a refused booking is offered anew only where another try can help“
+apps/mobile/src/components/field-retries.test.ts#6	keep	yes	After a failed local read, the retry would not read the bookings, so the form never opens.	-
+apps/mobile/src/components/field-retries.test.ts#7	delete	no	Checks a style value for a status label at large text; a layout detail nobody would stop work for.	nothing, accepted
+apps/mobile/src/components/field-retries.test.ts#8	keep	yes	The retry would send a photo the server refused for good, or skip the one that can go.	-
+apps/mobile/src/components/material-form.test.ts#1	keep	yes	Wrapper: starts the child process that runs every other case of this file.	-
+apps/mobile/src/components/material-form.test.ts#2	keep	yes	A withdrawal without a known Lager would offer no retry, or a use would be blocked for no reason.	-
+apps/mobile/src/components/material-form.test.ts#3	keep	yes	The note could change during saving, or the typed text would vanish after a failed save.	-
+apps/mobile/src/components/material-form.test.ts#4	keep	yes	A refused note would show no reason or look saved although nothing was stored.	-
+apps/mobile/src/components/notice-news.test.ts#1	delete	no	Restates a one-line comparison of the component; the focused behavior is tested with the real notice.	components/customer-review.test.ts „a focused page defers another job’s notice through signing and hand-back, then reads it once“; unfocused screen: nothing, accepted
+apps/mobile/src/components/outcome-screen.test.ts#1	keep	yes	A double tap would send two ends of the running clock.	-
+apps/mobile/src/components/outcome-screen.test.ts#2	keep	yes	A retry would save the outcome before time has ended, or under a second operation.	-
+apps/mobile/src/components/outcome-screen.test.ts#3	keep	yes	Late keyboard events would change the report while it is being saved.	-
+apps/mobile/src/components/outcome-screen.test.ts#4	delete	yes	Asserts the same buttons as two rows of the later table over all states.	components/outcome-screen.test.ts#16 rows offline/refused and gone/refused
+apps/mobile/src/components/outcome-screen.test.ts#5	keep	yes	An open deletion question would delete in another person's session after a sign-in change.	-
+apps/mobile/src/components/outcome-screen.test.ts#6	delete	yes	Feeds a mocked `sealed` answer; a later case runs the real removal through the same card.	components/outcome-screen.test.ts#22
+apps/mobile/src/components/outcome-screen.test.ts#7	keep	yes	The retry would only read the list again and never send the saved report.	-
+apps/mobile/src/components/outcome-screen.test.ts#8	keep	yes	The receipt would vanish without a pack, or stay visible after access to the job is lost.	-
+apps/mobile/src/components/outcome-screen.test.ts#9	keep	yes	An earlier outcome could not be reached from Heute, or today's job would show twice.	-
+apps/mobile/src/components/outcome-screen.test.ts#10	keep	yes	A pending customer decision would become unreachable once its draft is accepted.	-
+apps/mobile/src/components/outcome-screen.test.ts#11	keep	yes	An expired decision would be resent as a new operation, or the visit would go twice.	-
+apps/mobile/src/components/outcome-screen.test.ts#12	keep	yes	Renewing offline would drop the customer's answer, or a lost job would still show it.	-
+apps/mobile/src/components/outcome-screen.test.ts#13	keep	yes	After closing another job's editor, the button to resend the decision would stay missing.	-
+apps/mobile/src/components/outcome-screen.test.ts#14	keep	yes	A refused decision would look as if it still waits, or customer data would show without access.	-
+apps/mobile/src/components/outcome-screen.test.ts#15	keep	yes	A decision attached to a refused draft would not show as stopped.	-
+apps/mobile/src/components/outcome-screen.test.ts#16	keep	yes	Card, footer and direct link would disagree on who may report, change, resend or delete.	-
+apps/mobile/src/components/outcome-screen.test.ts#17	keep	yes	After a partial acceptance a second report could be written before the pack is renewed.	-
+apps/mobile/src/components/outcome-screen.test.ts#18	keep	yes	An accepted completion would keep announcing a handover that already happened.	-
+apps/mobile/src/components/outcome-screen.test.ts#19	keep	yes	A failed read would drop the typed text or let an unchecked report go out.	-
+apps/mobile/src/components/outcome-screen.test.ts#20	keep	yes	An open edit could still change a report that is already being sent.	-
+apps/mobile/src/components/outcome-screen.test.ts#21	keep	yes	Saving would create a second report, or close the editor before the result is known.	-
+apps/mobile/src/components/outcome-screen.test.ts#22	keep	yes	Deleting after acceptance would look successful although the server already has the report.	-
+apps/mobile/src/components/outcome-screen.test.ts#23	keep	yes	Editing a signed draft would discard the signature unasked, or a sealed one would open for editing.	-
+apps/mobile/src/components/outcome-screen.test.ts#24	keep	yes	After a conflict no comparison would be offered, or it would show a job without access.	-
+apps/mobile/src/components/outcome-screen.test.ts#25	keep	yes	A failed read would leave the comparison stuck, or an interrupted customer review would open again.	-
+apps/mobile/src/components/profile-links.test.ts#1	keep	yes	Wrapper: starts the child process that runs the other case of this file.	-
+apps/mobile/src/components/profile-links.test.ts#2	keep	yes	Password reset, account deletion or a legal link would open the wrong page or fail silently.	-
+apps/mobile/src/components/review-switch.test.ts#1	keep	yes	Wrapper: starts the child process that runs the other case of this file.	-
+apps/mobile/src/components/review-switch.test.ts#2	keep	yes	An organization switch during customer review would show the customer another organization's work.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#1	keep	yes	Wrapper: starts the child process that runs every other case of this file.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#2	keep	no	The microphone would appear on password or number fields, or be missing on text fields.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#3	keep	yes	Spoken words would reach the form twice or not at all.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#4	keep	no	A tap on the lower half of the field would not start typing, or would do so during saving.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#5	keep	yes	Letting go of a hold would not end the dictation when the touch event arrives late.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#6	keep	no	Scrolling with a finger on the microphone would start a dictation.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#7	keep	no	Screen-reader activation on iOS or Android would not start the dictation.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#8	keep	yes	Words the field refused would be lost before the person inserts or drops them.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#9	keep	yes	Refused words would be lost when the field is hidden, or appear in the next form.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#10	keep	yes	A dictation step during saving would change the saved text or lose the waiting words.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#11	keep	yes	Words that arrive after locking or leaving would enter a field the person already left.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#12	keep	no	A locked field would start a dictation, or Abbrechen would leave the recording running.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#13	keep	no	A blocked microphone would leave the worker without a way to the settings and back.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#14	delete	no	Only about when a screen reader speaks the download result behind another screen; the message itself stays visible.	nothing, accepted
+apps/mobile/src/components/ui/dictation-row.test.tsx#15	keep	no	iPhones before iOS 26 would name only one of two permissions, so dictation stays blocked.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#16	keep	no	A problem would show a button that does not help, such as a retry for a missing permission.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#1	keep	yes	Wrapper: starts the child process that runs every other case of this file.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#2	keep	no	The field with the error would stay off screen or disappear when the keyboard opens.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#3	keep	no	The keyboard would cover the microphone or the line being typed.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#4	keep	no	The form would jump back to the marked field while the person types elsewhere.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#5	keep	yes	The Go key would sign in twice, or send an empty password and lose the cursor.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#6	keep	no	A refused submit would not lead to the missing reason or note, so the button seems dead.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#7	keep	no	Lager rows that load late would steal the focus after the person moved on.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#8	keep	yes	A failed time correction would show other values than the ones that were sent.	-
+apps/mobile/src/components/ui/marked-fields.test.tsx#1	keep	no	Focus would miss the first wrong field or jump away while the person corrects another.	-
+apps/mobile/src/components/ui/show-part.test.ts#1	keep	no	The page would keep jumping back after a touch, or follow a stale measurement.	-
+apps/mobile/src/components/visit-details.test.ts#1	keep	yes	Wrapper: starts the child process that runs the other case of this file.	-
+apps/mobile/src/components/visit-details.test.ts#2	keep	yes	A document that loads late would open over a visit the person has since opened again.	-
+apps/mobile/src/components/worker-feedback.test.ts#1	keep	yes	Internal worker messages would appear while the customer holds the phone, or from an old session.	-
+apps/mobile/src/devices.test.ts#1	delete	no	Restates one emulator setting whose reason stands beside the value.	nothing, accepted
+apps/mobile/src/devices.test.ts#2	delete	no	Only checks the words printed for a run that has already failed.	The device run itself fails loudly
+apps/mobile/src/devices.test.ts#3	delete	no	Only checks a diagnosis line printed for a run that has already failed.	The device run itself fails loudly
+apps/mobile/src/flow-parts.test.ts#1	keep	yes	A new flow file would silently run in no CI part.	-
+apps/mobile/src/flow-parts.test.ts#2	delete	no	Only balances the duration of the CI parts; no flow is skipped.	The CI job's time limit fails loudly
+apps/mobile/src/flow-parts.test.ts#3	keep	yes	A run without a part would skip flows, or check the store before the last flow.	-
+apps/mobile/src/flow-parts.test.ts#4	keep	yes	A CI part would pass without its offline or shell flow.	-
+apps/mobile/src/heute-messages.test.ts#1	delete	no	Greeting and date wording; a fault is visible and harmless.	nothing, accepted
+apps/mobile/src/heute-messages.test.ts#2	keep	yes	The running time would show no start, or hide that it began on an earlier day.	-
+apps/mobile/src/heute-messages.test.ts#3	keep	yes	A job would be named although no time counts for it, or be missing while it does.	-
+apps/mobile/src/heute-messages.test.ts#4	delete	no	Joins a fixed title with the line that another case already checks.	heute-messages.test.ts#2
+apps/mobile/src/heute-messages.test.ts#5	keep	no	An old day would look like today's, or the phone would claim to be offline when it is not.	-
+apps/mobile/src/heute-messages.test.ts#6	keep	no	A plan kept since yesterday would show only a clock time and pass for today's.	-
+apps/mobile/src/heute/drafts-elsewhere.test.ts#1	keep	yes	A draft of a job outside today's plan would be unreachable and never sent.	-
+apps/mobile/src/heute/drafts-elsewhere.test.ts#2	keep	yes	Without a loaded day drafts would be hidden, or listed before the reports have been read.	-
+apps/mobile/src/heute/drafts-elsewhere.test.ts#3	keep	yes	A ready or sent report would become unreachable once its visit leaves today.	-
+apps/mobile/src/heute/visits.test.ts#1	keep	no	Visit times would show in the phone's time zone instead of Berlin time.	-
+apps/mobile/src/heute/visits.test.ts#2	keep	yes	A visit would show as running although the clock counts for another job.	-
+apps/mobile/src/heute/visits.test.ts#3	keep	yes	The break would show on the wrong visit, so the person resumes time on another job.	-
+apps/mobile/src/heute/visits.test.ts#4	keep	no	The call button would reach the wrong person or dial an unusable number.	-
+apps/mobile/src/heute/visits.test.ts#5	delete	no	Repeats that an unusable number is not offered; the number rules have their own test.	heute/visits.test.ts#4; lib/clients/contact-phone.test.ts
+apps/mobile/src/heute/visits.test.ts#6	keep	no	The route button would open a map without the address, or one the phone cannot open.	-
+apps/mobile/src/material-messages.test.ts#1	keep	yes	A booked quantity would be rounded or name the wrong place.	-
+apps/mobile/src/material-messages.test.ts#2	keep	yes	A refused booking would show the wrong reason, so the person corrects the wrong thing.	-
+apps/mobile/src/material-messages.test.ts#3	keep	yes	The question before a deletion would not warn that dependent bookings are deleted too.	-
+apps/mobile/src/material-messages.test.ts#4	keep	no	Articles with the same name could not be told apart and the wrong one would be booked.	-
+apps/mobile/src/messages.test.ts#1	keep	yes	A send would be offered where it cannot help, or be missing where unsent time needs it.	-
+apps/mobile/src/messages.test.ts#2	keep	yes	With several organizations, the person would not learn where to settle stopped time.	-
+apps/mobile/src/messages.test.ts#3	keep	yes	Time recorded for another organization would not be named and would look like missing time.	-
+apps/mobile/src/messages.test.ts#4	keep	yes	The app would claim that entries wait although it could not count them.	-
+apps/mobile/src/messages.test.ts#5	keep	yes	An unreadable store would not name every kind of work that is lost by deleting it.	-
+apps/mobile/src/messages.test.ts#6	keep	yes	A tap that was not saved would pass as recorded time.	-
+apps/mobile/src/messages.test.ts#7	keep	yes	An outdated app would offer a send that the server always refuses.	-
+apps/mobile/src/messages.test.ts#8	keep	yes	With a wrong phone clock the person would not learn how to get the tap recorded.	-
+apps/mobile/src/messages.test.ts#9	delete	yes	Checks parts of the two sentences another case asserts in full.	work-messages.test.ts#4
+apps/mobile/src/outcome-messages.test.ts#1	keep	yes	A saved outcome would be called sent, or promise to go while the app is closed.	-
+apps/mobile/src/outcome-messages.test.ts#2	keep	yes	The outcome would not name what it waits for, or hide the step the person must take.	-
+apps/mobile/src/outcome-messages.test.ts#3	keep	yes	A send would be offered although the customer decision cannot go.	-
+apps/mobile/src/outcome-messages.test.ts#4	keep	yes	A refusal would offer a step that the store or the server refuses again.	-
+apps/mobile/src/outcome-messages.test.ts#5	keep	yes	A conflict would not name the report or the state of the job.	-
+apps/mobile/src/outcome-messages.test.ts#6	keep	yes	Lost access would read like a closed job, or hide the day the report is deleted.	-
+apps/mobile/src/outcome-messages.test.ts#7	keep	yes	A gate would name the wrong person to clear it, so the report stays open.	-
+apps/mobile/src/outcome-messages.test.ts#8	keep	yes	During a sending pass the missing prerequisite would vanish behind „wird gesendet“.	-
+apps/mobile/src/report-messages.test.ts#1	delete	no	Joins a number and a title; a fault is visible and harmless.	nothing, accepted
+apps/mobile/src/report-messages.test.ts#2	keep	yes	A report would offer a step its store refuses, or none where the person must act.	-
+apps/mobile/src/report-messages.test.ts#3	keep	yes	A waiting report would promise to be sent while the app is closed.	-
+apps/mobile/src/report-messages.test.ts#4	keep	yes	A stopped report would show no reason, or hide the day it is deleted.	-
+apps/mobile/src/report-messages.test.ts#5	keep	yes	The banner would stay silent on a stopped report, or call for one that goes by itself.	-
+apps/mobile/src/report-messages.test.ts#6	move	yes	Only `expect(photoStopped(2, 'file_missing', 'ready')).not.toContain('erneut')` adds something: move it into report-messages.test.ts#11, which covers the rest.	report-messages.test.ts#11, after the move
+apps/mobile/src/report-messages.test.ts#7	keep	yes	The question would not say that photos already transferred stay with the job after deletion.	-
+apps/mobile/src/report-messages.test.ts#8	move	yes	Same promise as the table in #9: add the state `'registered'` to the state list of report-messages.test.ts#9, then drop this case.	report-messages.test.ts#9, after the move
+apps/mobile/src/report-messages.test.ts#9	keep	yes	After a lost reply, deleting a photo would promise to remove the document on the server.	-
+apps/mobile/src/report-messages.test.ts#10	keep	yes	An old sealed draft would offer editing or deletion, or an unreadable one a send.	-
+apps/mobile/src/report-messages.test.ts#11	rows	yes	Drop only the last assertion `expect(PHOTOS_STAY).toBe(...)`: it copies a constant. The other assertions stay.	nothing, accepted
+apps/mobile/src/reports/report-form.test.ts#1	keep	yes	Typed dates and times would be read wrongly, such as an hour missing in spring.	-
+apps/mobile/src/reports/report-form.test.ts#2	keep	yes	A new report would start without the recorded clock times, so working hours are typed wrongly.	-
+apps/mobile/src/reports/report-form.test.ts#3	keep	yes	Text the database cannot store would be refused later without a marked field.	-
+apps/mobile/src/reports/report-form.test.ts#4	keep	yes	A broken rule would show at the wrong field, so the report cannot be finished.	-
+apps/mobile/src/reports/report-form.test.ts#5	keep	yes	A field of one report kind would never reach the server, or carry values of another kind.	-
+apps/mobile/src/reports/report-form.test.ts#6	keep	yes	Values in hidden fields would be sent although the person no longer sees them.	-
+apps/mobile/src/reports/report-form.test.ts#7	keep	yes	Minutes typed with leading zeroes would be refused or read wrongly; they are billable.	-
+apps/mobile/src/reports/reports.test.ts#1	keep	yes	Letters that join a picker's claim would count as unsaved and raise a false warning.	-
+apps/mobile/src/reports/reports.test.ts#2	keep	yes	Letters lost with a failed picker claim would be missing from the form that opens next.	-
+apps/mobile/src/reports/reports.test.ts#3	keep	yes	Correcting a letter while the report is stored would drop its photo.	-
+apps/mobile/src/reports/reports.test.ts#4	keep	yes	A picker whose marker was never stored would still claim a recovered photo for this report.	-
+apps/mobile/src/reports/reports.test.ts#5	keep	yes	A picker that could not be claimed would mark a stored report as unsaved.	-
+apps/mobile/src/reports/reports.test.ts#6	keep	yes	After deleting a damaged store, the old editor would write its text back.	-
+apps/mobile/src/reports/reports.test.ts#7	keep	yes	An edit the store rejected would reopen a report the server already accepted.	-
+apps/mobile/src/reports/reports.test.ts#8	delete	yes	An earlier case already goes from a failed to a stored write and checks both answers.	reports/reports.test.ts#4; reports/reports.test.ts#13
+apps/mobile/src/reports/reports.test.ts#9	keep	yes	A first edit that could not be stored would vanish when the person goes back.	-
+apps/mobile/src/reports/reports.test.ts#10	keep	yes	A last edit that could not be stored would vanish on Back, or show to another person.	-
+apps/mobile/src/reports/reports.test.ts#11	keep	yes	A typed report would be lost when the app closes, or the list order would change.	-
+apps/mobile/src/reports/reports.test.ts#12	keep	yes	A report would be missing from the list after its first letter, or each letter would reload it.	-
+apps/mobile/src/reports/reports.test.ts#13	keep	yes	A full phone would lose typed text silently, or the next letter would not save it.	-
+apps/mobile/src/reports/reports.test.ts#14	keep	yes	After a failed deletion, further typing would no longer be stored.	-
+apps/mobile/src/reports/reports.test.ts#15	keep	yes	A deleted report would return through a late write.	-
+apps/mobile/src/reports/reports.test.ts#16	keep	yes	The job would open someone's waiting report for editing, or hide the started one.	-
+apps/mobile/src/reports/reports.test.ts#17	keep	yes	A report would start for an unknown job, or the started one would be unreachable.	-
+apps/mobile/src/reports/reports.test.ts#18	keep	yes	An unfinished report would reach the server while its person still writes.	-
+apps/mobile/src/reports/reports.test.ts#19	keep	yes	After a restart, report or photos would arrive twice, or the report before its photos.	-
+apps/mobile/src/reports/reports.test.ts#20	keep	yes	Without signal, a report would be locked although it never left the phone.	-
+apps/mobile/src/reports/reports.test.ts#21	keep	yes	After a lost answer, the report would be sent as a second one or changed meanwhile.	-
+apps/mobile/src/reports/reports.test.ts#22	keep	yes	A week-old report would go out unasked, or never go when its person asks.	-
+apps/mobile/src/reports/reports.test.ts#23	keep	yes	A stopped photo would let its report leave without it, or could not be retried or removed.	-
+apps/mobile/src/reports/reports.test.ts#24	keep	yes	A photo removed during the transfer would still be registered with the job.	-
+apps/mobile/src/reports/reports.test.ts#25	keep	yes	A photo the phone had no room for would be lost, or more than twenty be accepted.	-
+apps/mobile/src/reports/reports.test.ts#26	keep	yes	A refused report would be lost or could not be changed, resent or deleted.	-
+apps/mobile/src/reports/reports.test.ts#27	keep	yes	One reference the server no longer holds would block the whole report.	-
+apps/mobile/src/reports/reports.test.ts#28	keep	yes	A report of a lost job would be resent, or its customer data stay on the phone.	-
+apps/mobile/src/reports/reports.test.ts#29	keep	yes	On a shared phone another person would see or send the report.	-
+apps/mobile/src/reports/reports.test.ts#30	keep	yes	A blocked app version would still change, release or delete reports.	-
+apps/mobile/src/reports/reports.test.ts#31	keep	yes	A failed settlement would announce the same report as transferred twice.	-
+apps/mobile/src/reports/reports.test.ts#32	keep	yes	A picture saved on the second try would be uploaded although no report exists.	-
+apps/mobile/src/reports/reports.test.ts#33	keep	yes	One unreadable form would hide every report on the phone.	-
+apps/mobile/src/reports/reports.test.ts#34	keep	yes	An unfinished autosave would be sent together with an earlier explicit save.	-
+apps/mobile/src/reports/reports.test.ts#35	keep	yes	The expiry check would stop a report the person has just released again.	-
+apps/mobile/src/reports/reports.test.ts#36	keep	yes	A failed read before sending would leave the report without a retry.	-
+apps/mobile/src/reports/reports.test.ts#37	keep	yes	A sealed report older than seven days would go unasked, or as a new operation.	-
+apps/mobile/src/reports/reports.test.ts#38	keep	yes	An unreadable report would be sent with missing fields.	-
+apps/mobile/src/reports/reports.test.ts#39	keep	yes	While a report is reopened, its next picture or a queued registration would still go out.	-
+apps/mobile/src/reports/reports.test.ts#40	keep	yes	Two simultaneous additions would exceed twenty photos, or leave picture files behind.	-
+apps/mobile/src/reports/reports.test.ts#41	keep	yes	After a failed refresh, a late letter would recreate the deleted report.	-
+apps/mobile/src/reports/reports.test.ts#42	keep	yes	A late write or deletion would change a sealed report, or fail without notice.	-
+apps/mobile/src/reports/reports.test.ts#43	keep	yes	After losing membership, a report would be sent once the person rejoins.	-
+apps/mobile/src/reports/reports.test.ts#44	keep	yes	On Android, a recovered picture would go to an older form instead of the last one.	-
+apps/mobile/src/reports/reports.test.ts#45	keep	yes	The report would suggest wrong working hours, especially after a clock-out on break.	-
+apps/mobile/src/reports/reports.test.ts#46	keep	yes	An open editor would write a draft again after its removal or acceptance.	-
+apps/mobile/src/reports/reports.test.ts#47	keep	yes	Confirmed loss of membership would be forgotten, so reports of that organization go out.	-
+apps/mobile/src/reports/reports.test.ts#48	keep	yes	After the server forbids one photo, the phone would keep uploading the others.	-
+apps/mobile/src/reports/reports.test.ts#49	rows	yes	Drop the row `sealed`, keep `ready`: both rows stop at the same unreadable-form check, and a sealed unreadable report is tested elsewhere.	reports/reports.test.ts#38 row `sealed`
+apps/mobile/src/reports/reports.test.ts#50	keep	yes	A photo without a capture time would get the time of sending instead of saving.	-
+apps/mobile/src/reports/reports.test.ts#51	keep	yes	After a failed read, an older copy would open over newer saved text.	-
+apps/mobile/src/reports/reports.test.ts#52	keep	yes	A failed read while opening would clear the stop and hide why it was refused.	-
+apps/mobile/src/reports/reports.test.ts#53	keep	yes	Reopening while a picture converts would send the report without that photo.	-
+apps/mobile/src/reports/reports.test.ts#54	keep	yes	Pictures waiting for a retry would be lost on reopening, or stay after deletion.	-
+apps/mobile/src/reports/reports.test.ts#55	keep	yes	A stopped photo would go out on its own while its report is being edited.	-
+apps/mobile/src/reports/reports.test.ts#56	keep	yes	Another person could discard a failed picture, or the text could not be saved alone.	-
+apps/mobile/src/reports/reports.test.ts#57	keep	yes	A failed removal would bring back a report the server already accepted.	-
+apps/mobile/src/reports/reports.test.ts#58	keep	yes	A locked marker would keep a new refusal from being stored, so the report goes again.	-
+apps/mobile/src/reports/reports.test.ts#59	keep	yes	After one photo is forbidden, its siblings would still be uploaded.	-
+apps/mobile/src/reports/reports.test.ts#60	keep	yes	Resending would release a draft its person is still editing.	-
+apps/mobile/src/reports/reports.test.ts#61	keep	yes	Fields of a newer app version would be dropped when an older one sends the draft.	-
+apps/mobile/src/reports/reports.test.ts#62	keep	yes	The next photo would be registered while the first answer is open, which can double it.	-
+apps/mobile/src/reports/reports.test.ts#63	keep	yes	Retrying a picture would bring an expired refused draft back to life.	-
+apps/mobile/src/reports/reports.test.ts#64	keep	yes	After reopening, a rejected picture would vanish and the report would go without it.	-
+apps/mobile/src/reports/reports.test.ts#65	keep	yes	Retrying the second picture would clear the rejection of the first one.	-
+apps/mobile/src/reports/reports.test.ts#66	delete	yes	Same send with two photos and one cut; the next case does it with three photos and two cuts.	reports/reports.test.ts#67
+apps/mobile/src/reports/reports.test.ts#67	keep	yes	After a cut registration is answered, the next photo would stay behind until another send.	-
+apps/mobile/src/reports/reports.test.ts#68	keep	yes	One unreadable photo would block the reports of every other job.	-
+apps/mobile/src/reports/reports.test.ts#69	keep	yes	With two reports cut off, one send would leave photos of the second behind.	-
+apps/mobile/src/reports/reports.test.ts#70	keep	yes	Pictures waiting for a retry would be lost, or outlive their expired report.	-
+apps/mobile/src/reports/reports.test.ts#71	keep	yes	Replacing a rejected photo would leave the report blocked by the old rejection.	-
+apps/mobile/src/reports/reports.test.ts#72	keep	yes	One unanswered registration would be retried for every sibling photo, flooding a weak connection.	-
+apps/mobile/src/reports/reports.test.ts#73	keep	yes	A failed read of decisions would hide that an unsigned report has arrived.	-
+apps/mobile/src/text-field-letters.test.ts#1	keep	yes	A renamed React Native class would silently switch off the module that keeps typed letters.	-
+apps/mobile/src/text-insertion.test.tsx#1	keep	yes	Wrapper: starts the child process that runs every other case of this file.	-
+apps/mobile/src/text-insertion.test.tsx#2	keep	yes	Spoken words would land at another place or exceed the field's limit.	-
+apps/mobile/src/text-insertion.test.tsx#3	delete	no	The native signature takes `number	null`, so an undefined limit fails the type check. | Type of `insert` in text-insertion.ts
+apps/mobile/src/text-insertion.test.tsx#4	keep	yes	A field locked again in the meantime would swallow the spoken words.	-
+apps/mobile/src/text-insertion.test.tsx#5	keep	yes	A field that is gone would still offer a place, and the spoken words would be lost.	-
+apps/mobile/src/text-insertion.test.tsx#6	delete	yes	The session is the only caller and never inserts empty words, which its own test proves.	dictation/session.test.ts „no words are no insertion“
+apps/mobile/src/text-insertion.test.tsx#7	keep	yes	A refusal by the phone would lose the spoken words instead of returning them.	-
+apps/mobile/src/text-insertion.test.tsx#8	keep	yes	A React Native change would silently break the insertion of spoken words on iPhones.	-
+apps/mobile/src/visit-messages.test.ts#1	keep	no	A visit moved to today would still show the day it was first planned for.	-
+apps/mobile/src/visit-messages.test.ts#2	delete	no	Fallback word for an unknown code; a fault would only show a blank.	nothing, accepted
+apps/mobile/src/visit-messages.test.ts#3	keep	no	A blocker would hide its reason, the next step or the day the office looks again.	-
+apps/mobile/src/visit-messages.test.ts#4	keep	no	A required step would look optional, or its group would be missing.	-
+apps/mobile/src/visit-messages.test.ts#5	keep	yes	Planned, taken and open quantities would be mixed up, so material is booked twice.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#1	keep	yes	A sealed outcome would overtake unsent time, or block the material bookings it waits for.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#2	keep	yes	After a restart, the outcome would go before its time, report or bookings.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#3	keep	yes	An outcome would go although its withdrawal was refused, or offer a send that cannot work.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#4	keep	yes	An invalid change would delete the outcome that was already saved.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#5	keep	yes	One job would hold two outcomes, and the visit would be reported twice.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#6	keep	yes	A deletion that comes too late would look successful although the outcome is being sent.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#7	keep	yes	A failed save would stay invisible, or its retry would create a second outcome.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#8	keep	yes	An outcome would go although its report has expired or cannot be read.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#9	keep	yes	A booking saved while the sign-in is renewed would arrive after the outcome.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#10	keep	yes	When the phone cannot store the operation, saving and clock reads would repeat in an endless loop.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#11	keep	yes	A refused photo would hold the outcome without showing that the person must act.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#12	keep	yes	Stopped time of another organization would hold the outcome, or that of its own would not.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#13	delete	yes	Checks the sealed answer alone; a screen case runs the real removal after acceptance.	components/outcome-screen.test.ts#22
+apps/mobile/src/visit-outcome/outcome-form.test.ts#1	keep	yes	Changing a saved outcome would drop what was entered before.	-
+apps/mobile/src/visit-outcome/outcome-form.test.ts#2	keep	yes	An incomplete or overlong outcome would be saved and refused by the server later.	-
+apps/mobile/src/visit-outcome/outcome-form.test.ts#3	keep	yes	The person would learn only after sending that a known gate blocks the completion.	-
+apps/mobile/src/visit-outcome/recovery.test.ts#1	keep	yes	On a full phone or after a restart, the refusal and its gates would be lost.	-
+apps/mobile/src/visit-outcome/recovery.test.ts#2	keep	yes	A settlement that was rolled back would show the outcome as arrived.	-
+apps/mobile/src/visit-outcome/recovery.test.ts#3	keep	yes	Outcome and pack would disagree after a crash, so the visit looks open again.	-
+apps/mobile/src/visit-outcome/recovery.test.ts#4	keep	yes	After losing membership, the outcome would still be sent.	-
+apps/mobile/src/visit-outcome/recovery.test.ts#5	keep	yes	An outcome would go before its evidence and time have arrived.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#1	keep	yes	An outcome saved offline would be lost or taken twice.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#2	keep	yes	An arrived outcome would look as if it still waits, or Heute would keep the old state.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#3	keep	yes	Two quick presses would save two outcomes.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#4	keep	yes	A failed save would look like a saved outcome.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#5	keep	yes	After a lost answer, the outcome would be sent as a second one.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#6	keep	yes	Another person or organization on the phone would send the outcome.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#7	keep	yes	The outcome would arrive before the recorded time it closes.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#8	keep	yes	The outcome would overtake its own photo, or wait for another job's report.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#9	keep	yes	An unfinished draft would hold the outcome forever.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#10	keep	yes	The outcome would go although a material booking was refused.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#11	keep	yes	The outcome would go although its report stopped.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#12	keep	yes	Gates would be forgotten, or the resend would carry a new id and a later time.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#13	keep	yes	A changed outcome would reuse the old operation, so the server ignores the change.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#14	keep	yes	A deleted outcome would still be sent.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#15	keep	yes	A forbidden outcome would be resent, or its customer data stay on the phone.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#16	keep	yes	Another outcome than „Erledigt“ would change the next step, or an old one hide the new pack.	-
+apps/mobile/src/visit-outcome/wake.test.ts#1	keep	yes	A missing upload would make the phone send without end.	-
+apps/mobile/src/visit-outcome/wake.test.ts#2	keep	yes	After a failed read, recorded time would hold the outcome although it has arrived.	-
+apps/mobile/src/visit-outcome/wake.test.ts#3	keep	yes	Releasing the report would leave its outcome stopped.	-
+apps/mobile/src/visit-outcome/wake.test.ts#4	keep	yes	Failed reads would cause more and more requests.	-
+apps/mobile/src/visit-outcome/wake.test.ts#5	keep	yes	One failed notice would erase the last good state of the outcome.	-
+apps/mobile/src/visit-outcome/wake.test.ts#6	keep	yes	Many changes at once would start as many reads, or an unwanted send.	-
+apps/mobile/src/visit-outcome/wake.test.ts#7	keep	yes	A failed first read would use up the sending pass, so the outcome stays behind.	-
+apps/mobile/src/visit-outcome/wake.test.ts#8	keep	yes	After a failed read of what to attach, the outcome would go unprepared, or stay behind when the app returns.	-
+apps/mobile/src/visit-outcome/wake.test.ts#9	keep	yes	A deleted refused booking would keep holding the outcome.	-
+apps/mobile/src/visit-outcome/wake.test.ts#10	keep	yes	After a stale booking, the second tap would fail as well, so the outcome never goes.	-
+apps/mobile/src/visit-outcome/wake.test.ts#11	keep	yes	A dependent return would block the outcome, or arrive after it.	-
+apps/mobile/src/visit-outcome/work-order.test.ts#1	keep	yes	After a restart at any step, parts of an offline visit would arrive twice or out of order.	-
+apps/mobile/src/work-messages.test.ts#1	keep	yes	Unsent work of one kind would not be named, or a send offered where it cannot help.	-
+apps/mobile/src/work-messages.test.ts#2	keep	yes	Waiting or refused material would be missing from the warning.	-
+apps/mobile/src/work-messages.test.ts#3	keep	yes	A stopped visit report would be missing from the warning before sign-out.	-
+apps/mobile/src/work-messages.test.ts#4	keep	yes	The sign-in notice would hide that unsent work waits on this phone.	-
+apps/mobile/src/work-messages.test.ts#5	delete	yes	Repeats the list of work kinds that the question before a new store already asserts.	messages.test.ts#5
+apps/mobile/src/work-messages.test.ts#6	keep	yes	A stopped clock would hide unsent reports of other organizations.	-
+apps/mobile/src/work-messages.test.ts#7	delete	yes	Repeats names and steps that the handover table and the first case check.	work-messages.test.ts#11; work-messages.test.ts#1
+apps/mobile/src/work-messages.test.ts#8	keep	yes	The person would find no way back to unsent work, or to one in a lost organization.	-
+apps/mobile/src/work-messages.test.ts#9	keep	yes	The person would be told to retry lost work that only the office can restore.	-
+apps/mobile/src/work-messages.test.ts#10	keep	yes	Lost work would replace the next step for work that can still be sent.	-
+apps/mobile/src/work-messages.test.ts#11	keep	yes	Three places would name the same unsent work differently or leave it out.	-
+apps/mobile/src/work-messages.test.ts#12	keep	yes	An update would be recommended for work it cannot rescue.	-
+apps/mobile/src/work-messages.test.ts#13	keep	yes	One stopped booking would hide other unsent work.	-
