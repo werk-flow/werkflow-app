@@ -1,7 +1,7 @@
 'use client';
 
 import { Euro, Undo2 } from 'lucide-react';
-import { use, useState } from 'react';
+import { use, useState, type ReactElement } from 'react';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { ReversePaymentDialog, entryTitles } from './reverse-payment-dialog';
 import { PaymentRow } from './invoice-payment-row';
@@ -186,47 +186,14 @@ export function PaymentSection(props: Props & { deliveries: Promise<InvoiceDeliv
   const delivery = props.deliveries ? use(props.deliveries) : null;
   const [selected, select] = useState<Entry | null>(null);
   const { shown, stale } = useGroupRead(data, props.invoice.id);
-  if (!shown)
-    return (
-      <Section
-        title="Zahlungen"
-        state={{ kind: 'failed', message: 'Zahlungen konnten nicht geladen werden' }}
-      />
-    );
   const action =
     props.invoice.original?.filed && delivery && sentInvoice(delivery.list)
       ? undefined
       : paymentAction(props, data);
-  const entries = shown.entries;
   return (
     <>
-      <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
-        <Section
-          title="Zahlungen"
-          count={entries.length}
-          actions={action ? [{ ...action, outline: true }] : undefined}
-          state={
-            entries.length
-              ? {
-                  kind: 'ready',
-                  content: (
-                    <ul className="divide-y">
-                      {entries.map((entry) => renderPayment(entry, data ? () => select(entry) : null))}
-                    </ul>
-                  ),
-                }
-              : {
-                  kind: 'empty',
-                  empty: {
-                    title: 'Noch keine Zahlung',
-                    reason: 'Hier steht, was der Kunde gezahlt hat.',
-                    done: true,
-                  },
-                }
-          }
-        />
-      </StaleRegion>
-      {selected && (
+      <PaymentHistory shown={shown} stale={stale} action={action} select={data ? select : null} />
+      {selected && shown && (
         <ReversePaymentDialog
           invoice={props.invoice}
           entry={selected}
@@ -235,5 +202,64 @@ export function PaymentSection(props: Props & { deliveries: Promise<InvoiceDeliv
         />
       )}
     </>
+  );
+}
+
+export function PaymentHistory({
+  shown,
+  stale,
+  action,
+  select,
+  offsets,
+  creditNote,
+}: {
+  shown: InvoicePayments | null;
+  stale: ReturnType<typeof useGroupRead>['stale'];
+  action?: ReturnType<typeof paymentAction>;
+  select: ((entry: Entry) => void) | null;
+  offsets?: ReactElement[];
+  creditNote?: boolean;
+}) {
+  if (!shown)
+    return (
+      <Section
+        title="Zahlungen"
+        state={{ kind: 'failed', message: 'Zahlungen konnten nicht geladen werden' }}
+      />
+    );
+  const entries = shown.entries;
+  const count = entries.length + (offsets?.length ?? 0);
+  return (
+    <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
+      <Section
+        title="Zahlungen"
+        count={count}
+        actions={action ? [{ ...action, outline: true }] : undefined}
+        state={
+          count
+            ? {
+                kind: 'ready',
+                content: (
+                  <ul className="divide-y">
+                    {offsets}
+                    {entries.map((entry) => renderPayment(entry, select ? () => select(entry) : null))}
+                  </ul>
+                ),
+              }
+            : {
+                kind: 'empty',
+                empty: {
+                  title: creditNote ? 'Noch nichts verrechnet oder erstattet' : 'Noch keine Zahlung',
+                  reason: creditNote
+                    ? 'Hier steht, wofür ihr die Gutschrift genutzt habt.'
+                    : offsets
+                      ? 'Hier steht, was ihr an den Lieferanten gezahlt habt.'
+                      : 'Hier steht, was der Kunde gezahlt hat.',
+                  done: true,
+                },
+              }
+        }
+      />
+    </StaleRegion>
   );
 }

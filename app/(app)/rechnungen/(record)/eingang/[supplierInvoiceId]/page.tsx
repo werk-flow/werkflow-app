@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { IncomingRecord } from '@/components/rechnungen/incoming/record';
 import { IncomingRecordSkeleton } from '@/components/rechnungen/incoming/record-skeleton';
 import { readInvoiceComparison } from '@/lib/incoming-invoices/comparison-server';
+import { readSupplierPayments } from '@/lib/incoming-invoices/payment-read';
 import { readIncomingRecord } from '@/lib/incoming-invoices/record-read';
 import { logError } from '@/lib/logging';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
@@ -27,8 +28,12 @@ async function InvoiceDetailRead({ params }: Props) {
       organizationId={membership.orgId}
       invoiceId={invoiceId}
       read={
-        compare && read && read !== 'missing'
-          ? { ...read, comparison: readInvoiceComparison(read.record.id) }
+        read && read !== 'missing'
+          ? {
+              ...read,
+              ...(compare && { comparison: readInvoiceComparison(read.record.id) }),
+              ...(read.record.state === 'approved' && { payments: readSupplierPayments(read.record.id) }),
+            }
           : read
       }
     />

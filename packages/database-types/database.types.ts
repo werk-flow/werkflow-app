@@ -25731,6 +25731,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      get_supplier_invoice_payments: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       get_time_period_source_fingerprint: {
         Args: {
           p_actor_id: string;
@@ -26739,6 +26748,20 @@ export type Database = {
           p_status?: string;
         };
         Returns: Json;
+      };
+      list_set_off_invoices: {
+        Args: {
+          p_actor_id: string;
+          p_credit_note_id: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          due_date: string;
+          invoice_number: string;
+          is_linked: boolean;
+          open_cents: number;
+          supplier_invoice_id: string;
+        }[];
       };
       list_shortened_material_lines: {
         Args: { p_line_ids: string[]; p_organization_id: string };
@@ -29946,6 +29969,17 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      set_off_supplier_credit: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_credit_note_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
       };
       set_organization_user_preference: {
         Args: {

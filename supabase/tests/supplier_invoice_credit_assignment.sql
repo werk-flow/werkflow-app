@@ -88,7 +88,7 @@ $$;
 create function pg_temp.standing(document uuid) returns text language sql as $$
   select concat_ws(' ', d ->> 'state', d ->> 'open_cents', d ->> 'credit_cents', d ->> 'set_off_cents',
     jsonb_array_length(d -> 'facts'))
-  from app_private.get_supplier_invoice_payments('13334000-0000-4000-8000-000000000002',
+  from public.get_supplier_invoice_payments('13334000-0000-4000-8000-000000000002',
     '13334000-0000-4000-8000-000000000010', document) d;
 $$;
 create function pg_temp.expect(label text, actual text, expected text) returns void language plpgsql as $$
@@ -372,7 +372,7 @@ begin
   perform pg_temp.expect('the rest of a note', (select n ->> 'unassigned_cents' from jsonb_array_elements(pg_temp.for_credit(same)) n
     where n ->> 'id' = note_same::text), '1380');
   perform pg_temp.assign_as_announced(note_same, same, false);
-  perform app_private.set_off_supplier_credit('13334000-0000-4000-8000-000000000002', org, gen_random_uuid(), note_older,
+  perform public.set_off_supplier_credit('13334000-0000-4000-8000-000000000002', org, gen_random_uuid(), note_older,
     invoice, 833);
   answer := pg_temp.for_credit(same_later);
   if jsonb_path_query_array(answer, '$[*].id') is distinct from jsonb_build_array(note_older, negative, note_later)
