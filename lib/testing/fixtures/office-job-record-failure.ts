@@ -259,12 +259,9 @@ for (const role of ['admin', 'buero'] as const) {
   assert.equal(field(basis, 'props', 'bases', 'versions', '0', 'basis', 'fixedPriceCents'), 48000);
   // What the page hands over reaches the screen: the amount with both actions.
   assert.ok(isValidElement<ComponentProps<typeof JobChargingBasisSection>>(basis));
+  const content = { children: createElement(JobChargingBasisSection, basis.props) };
   const html = renderToStaticMarkup(
-    createElement(
-      AppRouterContext.Provider,
-      { value: inertRouter },
-      createElement(BannerProvider, { children: createElement(JobChargingBasisSection, basis.props) }),
-    ),
+    createElement(AppRouterContext.Provider, { value: inertRouter }, createElement(BannerProvider, content)),
   );
   assert.match(html, /480,00\s€/, `${role}: the Festpreis is missing`);
   assert.match(html, />Abrechnung prüfen</, `${role}: no way to the review`);
