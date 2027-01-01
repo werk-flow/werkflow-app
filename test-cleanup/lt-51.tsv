@@ -1,0 +1,282 @@
+apps/mobile/src/components/dialog-order.test.ts#1	4	9	1	Android offers „Jetzt senden“ before the button that leaves unsent time behind
+apps/mobile/src/components/field-retries.test.ts#1	8	6	1	the field screens offer a retry for the affected job and photo
+apps/mobile/src/components/field-retries.test.ts#2	99	8	1	without an assignment or cached pack the retry requests the report job
+apps/mobile/src/components/field-retries.test.ts#3	107	11	1	an existing line opens after its pack arrives without reopening the route
+apps/mobile/src/components/field-retries.test.ts#4	118	14	1	a failed booking read keeps planned quantities beside the retry
+apps/mobile/src/components/field-retries.test.ts#5	132	45	?	a %s stopped with its person’s access says so and when it goes, and one the server refused keeps its words
+apps/mobile/src/components/field-retries.test.ts#6	177	10	1	a failed local read retries bookings before the form can open
+apps/mobile/src/components/field-retries.test.ts#7	187	13	1	a large photo status has room to wrap beyond the image square
+apps/mobile/src/components/field-retries.test.ts#8	200	20	1	only the retryable photo gives the pending banner its retry promise
+apps/mobile/src/components/material-form.test.ts#1	9	6	1	the booking form offers a retry where the phone could not read its Lager
+apps/mobile/src/components/material-form.test.ts#2	58	36	1	a planned take without signal retries the recent articles, a use needs no Lager
+apps/mobile/src/components/material-form.test.ts#3	95	34	1	the note is locked while the phone saves it, and keeps what was typed when that fails
+apps/mobile/src/components/material-form.test.ts#4	130	30	1	the note says why it cannot be kept: a character, or its length
+apps/mobile/src/components/notice-news.test.ts#1	4	8	1	a notice is read out once when it comes or changes on the open screen, and not when it leaves
+apps/mobile/src/components/outcome-screen.test.ts#1	207	12	1	the clock gate accepts only one end request while the question is open
+apps/mobile/src/components/outcome-screen.test.ts#2	220	13	1	every retry offering to end current work ends it before saving the same operation
+apps/mobile/src/components/outcome-screen.test.ts#3	238	13	1	label + ' ignores late keyboard events while saving'
+apps/mobile/src/components/outcome-screen.test.ts#4	252	9	1	loss of assignment leaves only deletion for the refused report, unlike an offline pack
+apps/mobile/src/components/outcome-screen.test.ts#5	262	10	1	a deletion question cannot outlive the session that opened it
+apps/mobile/src/components/outcome-screen.test.ts#6	273	6	1	the card tells its person when deletion lost the race to dispatch
+apps/mobile/src/components/outcome-screen.test.ts#7	280	7	1	retrying a failed attachment sends the saved report instead of just reading the list
+apps/mobile/src/components/outcome-screen.test.ts#8	288	6	1	a receipt survives an unavailable pack but not confirmed loss of access
+apps/mobile/src/components/outcome-screen.test.ts#9	295	11	1	Heute links to the earlier outcome only when today has no visit for its job
+apps/mobile/src/components/outcome-screen.test.ts#10	307	21	1	Heute still opens an earlier job’s pending decision after the server takes its draft
+apps/mobile/src/components/outcome-screen.test.ts#11	329	57	1	the waiting visit can replay its expired decision without the draft and clears the summary on receipt
+apps/mobile/src/components/outcome-screen.test.ts#12	387	35	1	renewing offline on the report page keeps the answer but removes the action until it expires again
+apps/mobile/src/components/outcome-screen.test.ts#13	423	33	1	closing another job’s editor restores the route’s expired decision and its resend button
+apps/mobile/src/components/outcome-screen.test.ts#14	466	43	1	`a detached decision refused with ${code} shows a stop without renewal on every worker surface`
+apps/mobile/src/components/outcome-screen.test.ts#15	511	27	1	`a draft refused with ${code} also marks its attached decision as stopped`
+apps/mobile/src/components/outcome-screen.test.ts#16	550	35	1	`${pack} pack with ${name} outcome agrees on the card, finish button and direct link`
+apps/mobile/src/components/outcome-screen.test.ts#17	587	17	1	`${pack} pack awaiting renewal after partial acceptance offers a retry instead of a new report`
+apps/mobile/src/components/outcome-screen.test.ts#18	605	9	1	an accepted completion stops announcing a future handover once the pack records it
+apps/mobile/src/components/outcome-screen.test.ts#19	649	12	1	a failed outcome read suspends submission and keeps the mounted field through retry
+apps/mobile/src/components/outcome-screen.test.ts#20	662	14	1	the open edit stays sealed through dispatch, acceptance and pack renewal
+apps/mobile/src/components/outcome-screen.test.ts#21	677	43	1	the editor keeps its own replacement on screen until dismissal after a real save
+apps/mobile/src/components/outcome-screen.test.ts#22	721	23	1	confirmation after a pack retired the accepted row still announces the receipt
+apps/mobile/src/components/outcome-screen.test.ts#23	745	35	1	a refused picture requires confirmation for the displayed decision, and a sealed report has no edit
+apps/mobile/src/components/outcome-screen.test.ts#24	782	51	1	`both the report and waiting visit offer comparison after a ${step} conflict`
+apps/mobile/src/components/outcome-screen.test.ts#25	834	63	1	comparison retry restores the local list and an interrupted customer review stays closed
+apps/mobile/src/components/profile-links.test.ts#1	8	6	1	profile and sign-in links report a browser that does not open and stay quiet on success
+apps/mobile/src/components/profile-links.test.ts#2	64	17	1	`${label} opens before membership is known and reports both browser failures`
+apps/mobile/src/components/review-switch.test.ts#1	12	6	1	name
+apps/mobile/src/components/review-switch.test.ts#2	19	147	1	name
+apps/mobile/src/components/ui/dictation-row.test.tsx#1	6	6	1	the microphone in the mounted text field
+apps/mobile/src/components/ui/dictation-row.test.tsx#2	165	19	1	only the kinds of a few sentences have a microphone, and it stands there from the start
+apps/mobile/src/components/ui/dictation-row.test.tsx#3	185	27	1	a tap answers at once, listens, and hands the words to the form through its own onChange
+apps/mobile/src/components/ui/dictation-row.test.tsx#4	213	8	1	a touch beside the microphone starts typing, except while the form saves
+apps/mobile/src/components/ui/dictation-row.test.tsx#5	222	8	1	a hold ends when it is let go, by the phone’s own time of the touch
+apps/mobile/src/components/ui/dictation-row.test.tsx#6	231	7	1	a scroll that takes the touch at once leaves nothing behind
+apps/mobile/src/components/ui/dictation-row.test.tsx#7	239	12	?	a screen reader’s %s is a tap
+apps/mobile/src/components/ui/dictation-row.test.tsx#8	252	27	1	refused words stay beside their field with a way in and a way out
+apps/mobile/src/components/ui/dictation-row.test.tsx#9	280	40	1	refused words come back with a field that another answer of the form hid, and go with the form
+apps/mobile/src/components/ui/dictation-row.test.tsx#10	321	19	1	while the form saves, no step starts, and refused words wait for it
+apps/mobile/src/components/ui/dictation-row.test.tsx#11	341	18	1	locking the field, leaving the screen and unmounting cancel at once
+apps/mobile/src/components/ui/dictation-row.test.tsx#12	360	11	1	a locked field starts no dictation, and „Abbrechen“ ends one
+apps/mobile/src/components/ui/dictation-row.test.tsx#13	372	12	1	a blocked microphone leads to the settings and back
+apps/mobile/src/components/ui/dictation-row.test.tsx#14	385	17	1	a download that ends behind another screen is announced only when its screen is back
+apps/mobile/src/components/ui/dictation-row.test.tsx#15	403	8	1	an iPhone before iOS 26 names both permissions, as either can be missing
+apps/mobile/src/components/ui/dictation-row.test.tsx#16	412	22	1	each problem says what helps, and its button does that
+apps/mobile/src/components/ui/form-scroll.test.tsx#1	8	6	1	name
+apps/mobile/src/components/ui/form-scroll.test.tsx#2	154	54	1	name
+apps/mobile/src/components/ui/form-scroll.test.tsx#3	209	62	1	the open keyboard leaves the microphone under a typed text free, as long as the text fits
+apps/mobile/src/components/ui/form-scroll.test.tsx#4	272	58	1	a marked field holds the page until the person types a text that can grow
+apps/mobile/src/components/ui/form-scroll.test.tsx#5	331	40	1	Go keeps the cursor in an empty password and dismisses the keyboard only on valid sign-in
+apps/mobile/src/components/ui/form-scroll.test.tsx#6	372	31	1	show the reason heading, then focus a newly required note even on immediate submit
+apps/mobile/src/components/ui/form-scroll.test.tsx#7	404	58	4	late Lager rows focus only for the pending refusal (%s)
+apps/mobile/src/components/ui/form-scroll.test.tsx#8	462	40	1	a failed time correction redraws both fields with the exact values sent
+apps/mobile/src/components/ui/marked-fields.test.tsx#1	7	38	1	each refusal focuses only the first marked control in display order, never on an edit
+apps/mobile/src/components/ui/show-part.test.ts#1	6	49	1	a part comes to the top of its screen, a gap below it, without motion, and stays there until the person touches the page
+apps/mobile/src/components/visit-details.test.ts#1	7	6	1	a document opens only while the list that was tapped is shown
+apps/mobile/src/components/visit-details.test.ts#2	40	16	1	the list of a visit opened again is another one
+apps/mobile/src/components/worker-feedback.test.ts#1	11	41	1	interrupted ? 'an interrupted review hides pending work and drops the old session’s callbacks' : 'late worker actions wait for a normal hand-back'
+apps/mobile/src/devices.test.ts#1	4	3	1	the emulator uses on-screen navigation so Android can darken the buttons over a light sheet
+apps/mobile/src/devices.test.ts#2	8	9	1	a driver that ended by itself is named, and a run without one names nothing
+apps/mobile/src/devices.test.ts#3	18	9	1	a tap the simulator lost is named with its time, and a tap that arrived is not
+apps/mobile/src/flow-parts.test.ts#1	11	20	1	each file runs in exactly one part, regardless of directory order, with only the shell repeated in the queue
+apps/mobile/src/flow-parts.test.ts#2	32	4	1	the two longest flows run in different parts
+apps/mobile/src/flow-parts.test.ts#3	37	7	1	a full run keeps both bars and checks the store after the last flow
+apps/mobile/src/flow-parts.test.ts#4	45	13	1	no part can pass without the offline flow or shell in the folder, or with an invalid part number
+apps/mobile/src/heute-messages.test.ts#1	8	7	1	the greeting names the first name only, and the date is Berlin’s
+apps/mobile/src/heute-messages.test.ts#2	16	12	1	the card says what runs since when, and names an earlier day
+apps/mobile/src/heute-messages.test.ts#3	29	5	1	the card names the job only while the time runs on one
+apps/mobile/src/heute-messages.test.ts#4	35	6	1	the question before the end names what ends
+apps/mobile/src/heute-messages.test.ts#5	42	8	1	the age of a kept day stands in Berlin time, and only „offline“ says so
+apps/mobile/src/heute-messages.test.ts#6	51	9	1	the age of what is shown stands in Berlin time, names an earlier day, and only „offline“ says so
+apps/mobile/src/heute/drafts-elsewhere.test.ts#1	22	6	1	the drafts below the visits > are those of jobs that are none of today’s, whose Einsatz nobody sees
+apps/mobile/src/heute/drafts-elsewhere.test.ts#2	29	7	1	the drafts below the visits > are all of them on an empty day and without a day, and none before anything is known
+apps/mobile/src/heute/drafts-elsewhere.test.ts#3	38	8	1	a saved report waiting for signal or an answer stays reachable after its visit leaves today
+apps/mobile/src/heute/visits.test.ts#1	13	8	1	a visit’s times > are Berlin’s, one window after the other, or the whole day
+apps/mobile/src/heute/visits.test.ts#2	27	9	1	a visit’s state > is what the clock runs on it, and none for another job
+apps/mobile/src/heute/visits.test.ts#3	37	5	1	a visit’s state > is a break while the work on it waits for its end
+apps/mobile/src/heute/visits.test.ts#4	45	18	1	the ways out of a visit > a call goes to the contact on site first, else to the customer, and to nobody without a number
+apps/mobile/src/heute/visits.test.ts#5	64	10	1	the ways out of a visit > a country code drops the trunk prefix and a second number never becomes part of the call
+apps/mobile/src/heute/visits.test.ts#6	75	7	1	the ways out of a visit > a route leads each phone’s own maps to the address
+apps/mobile/src/material-messages.test.ts#1	23	4	1	a booking says what was booked where, to the thousandth
+apps/mobile/src/material-messages.test.ts#2	28	9	1	each code of the server has its own reason, and one this app does not know says what failed
+apps/mobile/src/material-messages.test.ts#3	38	4	1	the question before a deletion names what goes with it
+apps/mobile/src/material-messages.test.ts#4	43	5	1	an article says what tells it apart and where it lies
+apps/mobile/src/messages.test.ts#1	16	14	1	the question about unsent time offers „Jetzt senden“ only where a send can help, and says when the rest goes out
+apps/mobile/src/messages.test.ts#2	31	22	1	a person in several organizations learns where to settle stopped time after signing in again
+apps/mobile/src/messages.test.ts#3	54	12	1	the question names the time of another organization, whatever else it says
+apps/mobile/src/messages.test.ts#4	67	7	1	the question says that something waits only when the phone counted it
+apps/mobile/src/messages.test.ts#5	75	17	1	an unreadable store names every kind of work at sign-out, handover and deletion
+apps/mobile/src/messages.test.ts#6	93	14	1	a tap the phone did not store is lost with its person, and the question says how to save it
+apps/mobile/src/messages.test.ts#7	108	19	1	an app that is too old offers neither „Jetzt senden“ nor the clock before a sign-out, and says what sends the rest
+apps/mobile/src/messages.test.ts#8	128	7	1	an app that is too old says how to save a tap while the phone’s clock is wrong
+apps/mobile/src/messages.test.ts#9	136	6	1	the sign-in promises that unsent time is sent only while the server answers this version of the app
+apps/mobile/src/outcome-messages.test.ts#1	25	9	1	a report on the phone is told apart from one on its way, and nothing promises a send behind a closed app
+apps/mobile/src/outcome-messages.test.ts#2	35	18	1	it says what it waits for, and first what needs its person
+apps/mobile/src/outcome-messages.test.ts#3	55	13	1	`a ${state} visit waiting for a decision offers a send only while decisions can go`
+apps/mobile/src/outcome-messages.test.ts#4	69	17	1	each refusal offers only the steps that can help
+apps/mobile/src/outcome-messages.test.ts#5	87	5	1	a conflict with the office names what the person reported and what the job says now
+apps/mobile/src/outcome-messages.test.ts#6	93	5	1	„forbidden“ tells lost access from a job that was closed first, and names the day it leaves the phone
+apps/mobile/src/outcome-messages.test.ts#7	99	14	1	each of the seven gates and an unknown one says who clears it
+apps/mobile/src/outcome-messages.test.ts#8	115	8	1	state + ' names the prerequisite even during a sending pass'
+apps/mobile/src/report-messages.test.ts#1	34	4	1	a job is its number and its title, or its title alone
+apps/mobile/src/report-messages.test.ts#2	39	15	1	only a report whose person can act offers a step, and none that the store would refuse
+apps/mobile/src/report-messages.test.ts#3	55	11	1	what waits says so without promising a send while the app is closed
+apps/mobile/src/report-messages.test.ts#4	67	6	1	a report that stopped says why, and what no longer goes out names the day it is deleted
+apps/mobile/src/report-messages.test.ts#5	74	4	1	the banner calls its person to a stop, and to nothing that goes by itself
+apps/mobile/src/report-messages.test.ts#6	79	4	1	a photo whose file is gone is never offered to be sent again
+apps/mobile/src/report-messages.test.ts#7	84	5	1	the question before a deletion says which photos stay with the job
+apps/mobile/src/report-messages.test.ts#8	90	4	1	deleting a draft with registered photos never says all photos are only on the phone
+apps/mobile/src/report-messages.test.ts#9	95	13	1	a lost registration reply never promises that deleting a photo removes the server document
+apps/mobile/src/report-messages.test.ts#10	109	10	1	a sealed draft past seven days only allows explicit replay, an unreadable one only deletion
+apps/mobile/src/report-messages.test.ts#11	120	8	1	a stopped photo in the editor waits for the draft to be saved
+apps/mobile/src/reports/report-form.test.ts#1	14	21	1	a day and a time are read as people type them on a number pad
+apps/mobile/src/reports/report-form.test.ts#2	36	13	1	a new report is of now, and begins when the clock on the job did
+apps/mobile/src/reports/report-form.test.ts#3	50	22	1	before preview the editor marks every field containing text the server cannot store
+apps/mobile/src/reports/report-form.test.ts#4	73	50	1	a broken rule of a draft stands at its field, in the web’s words
+apps/mobile/src/reports/report-form.test.ts#5	141	49	1	the server takes every field of every kind, and never what belongs to another kind alone
+apps/mobile/src/reports/report-form.test.ts#6	191	17	1	what the person may not see is not sent
+apps/mobile/src/reports/report-form.test.ts#7	209	10	1	labor minutes use the shared range even with leading zeroes
+apps/mobile/src/reports/reports.test.ts#1	85	11	1	what is typed > letters that join a picker’s claim count as saved
+apps/mobile/src/reports/reports.test.ts#2	97	17	1	what is typed > letters lost with a picker’s claim stand in the form that opens next
+apps/mobile/src/reports/reports.test.ts#3	115	16	1	what is typed > a photo stays when a letter is corrected while its report is stored
+apps/mobile/src/reports/reports.test.ts#4	132	15	1	what is typed > a superseded picker cannot claim recovery without its marker
+apps/mobile/src/reports/reports.test.ts#5	148	13	1	what is typed > a picker that could not be claimed leaves a stored report saved
+apps/mobile/src/reports/reports.test.ts#6	162	11	1	what is typed > deleting a damaged phone store forgets failed edits and rejects the old editor
+apps/mobile/src/reports/reports.test.ts#7	174	8	1	what is typed > a rejected edit cannot reopen an accepted report
+apps/mobile/src/reports/reports.test.ts#8	183	12	1	what is typed > a failed write does not mark the next stored edit as failed
+apps/mobile/src/reports/reports.test.ts#9	196	18	1	what is typed > a failed first edit survives Back even without a stored row
+apps/mobile/src/reports/reports.test.ts#10	215	19	1	what is typed > a failed last edit survives Back for its author until saved or deleted
+apps/mobile/src/reports/reports.test.ts#11	235	11	1	what is typed > is on the phone at once, the newest last, and outlives the app
+apps/mobile/src/reports/reports.test.ts#12	247	24	1	what is typed > is listed from its first letter on, and the lists are read again only when the form is left
+apps/mobile/src/reports/reports.test.ts#13	272	11	1	what is typed > says so when the phone cannot store it, and is stored with the next letter
+apps/mobile/src/reports/reports.test.ts#14	284	10	1	what is typed > is still written after the phone could not delete the report
+apps/mobile/src/reports/reports.test.ts#15	295	18	1	what is typed > never comes back after its person deleted the report
+apps/mobile/src/reports/reports.test.ts#16	316	20	1	the screen of a job opens with > an empty report, then the one its person was writing, with nothing while that one waits, and empty again
+apps/mobile/src/reports/reports.test.ts#17	337	10	1	the screen of a job opens with > no new report of a job the phone has no name for, but with the one its person was writing
+apps/mobile/src/reports/reports.test.ts#18	350	7	1	a report without signal > leaves nothing on the server while its person still writes it
+apps/mobile/src/reports/reports.test.ts#19	358	26	1	a report without signal > arrives once with its photos after a restart, the photos first
+apps/mobile/src/reports/reports.test.ts#20	385	13	1	a report without signal > can still be changed: without signal it never gets into the box
+apps/mobile/src/reports/reports.test.ts#21	399	20	1	a report without signal > whose answer got lost goes again under the same operation, and nobody changes it meanwhile
+apps/mobile/src/reports/reports.test.ts#22	420	11	1	a report without signal > that nobody sent for seven days stops, and goes when its person says so
+apps/mobile/src/reports/reports.test.ts#23	434	25	1	a photo of a report > that stopped holds its report, and goes again or is taken out
+apps/mobile/src/reports/reports.test.ts#24	460	15	1	a photo of a report > that its person takes out during the transfer is never registered
+apps/mobile/src/reports/reports.test.ts#25	476	16	1	a photo of a report > the phone has no room for can be saved again, and more than twenty are refused
+apps/mobile/src/reports/reports.test.ts#26	495	13	1	a refused report > stays whole and can be changed, sent again or deleted
+apps/mobile/src/reports/reports.test.ts#27	509	24	2	a refused report > loses only the reference the server does not hold, so it arrives when %s
+apps/mobile/src/reports/reports.test.ts#28	534	27	1	a refused report > for a lost job is never sent again and goes with its photos after seven days, whoever is there
+apps/mobile/src/reports/reports.test.ts#29	563	16	1	on a shared phone a report shows to and goes with its person alone
+apps/mobile/src/reports/reports.test.ts#30	585	11	1	a blocked version cannot start, change, release or delete a report
+apps/mobile/src/reports/reports.test.ts#31	597	15	1	a failed settlement never announces a transfer twice on replay
+apps/mobile/src/reports/reports.test.ts#32	613	18	1	a picture retried after a failed first write never leaves without a report
+apps/mobile/src/reports/reports.test.ts#33	632	8	1	one unreadable form does not hide every report on the phone
+apps/mobile/src/reports/reports.test.ts#34	641	14	1	a later autosave cannot ride along with an earlier explicit save
+apps/mobile/src/reports/reports.test.ts#35	665	16	1	a resend between the expiry read and stop keeps its renewed eligibility
+apps/mobile/src/reports/reports.test.ts#36	682	12	1	a failed report read before dispatch offers a retry
+apps/mobile/src/reports/reports.test.ts#37	695	13	1	a sealed report waits after seven days and replays its original operation only on request
+apps/mobile/src/reports/reports.test.ts#38	709	10	2	an unreadable report holds its %s until deletion
+apps/mobile/src/reports/reports.test.ts#39	720	14	1	reopening a report holds even the next picture and a queued registration
+apps/mobile/src/reports/reports.test.ts#40	735	8	1	two additions racing for the last place keep only twenty and clean every overflow source
+apps/mobile/src/reports/reports.test.ts#41	744	12	1	a failed refresh after deletion never lets a late letter recreate the report
+apps/mobile/src/reports/reports.test.ts#42	757	5	1	a sealed report refuses a late write and deletion visibly
+apps/mobile/src/reports/reports.test.ts#43	763	17	2	membership loss stops a %s report even after rejoining
+apps/mobile/src/reports/reports.test.ts#44	781	17	1	only the last picker on the phone can recover a pending Android result
+apps/mobile/src/reports/reports.test.ts#45	799	24	1	today’s recorded visit supplies the first start and the last end, including a clock-out on break
+apps/mobile/src/reports/reports.test.ts#46	824	10	1	neither a second removal nor acceptance lets an editor write the draft again
+apps/mobile/src/reports/reports.test.ts#47	835	23	3	confirmed membership loss survives %s
+apps/mobile/src/reports/reports.test.ts#48	859	11	1	one forbidden ticket stops all further uploads of its report
+apps/mobile/src/reports/reports.test.ts#49	871	13	2	a future %s form never loses new fields through an older sender
+apps/mobile/src/reports/reports.test.ts#50	885	7	1	empty capture time means the explicit save even if the draft goes later
+apps/mobile/src/reports/reports.test.ts#51	893	15	1	a failed read after leaving must not reopen an earlier copy over newer saved text
+apps/mobile/src/reports/reports.test.ts#52	909	10	1	a failed read while opening preserves a stopped draft and its refusal
+apps/mobile/src/reports/reports.test.ts#53	920	24	1	reopening during conversion cannot release a report without the picked photo
+apps/mobile/src/reports/reports.test.ts#54	945	13	1	retryable picker files stay with their draft through reopening and leave with deletion
+apps/mobile/src/reports/reports.test.ts#55	959	8	1	a stopped photo cannot retry separately while its report is being edited
+apps/mobile/src/reports/reports.test.ts#56	968	15	1	only the author can give up a failed import and save the text on its own
+apps/mobile/src/reports/reports.test.ts#57	984	20	1	a failed removal cannot undo a concurrent acceptance
+apps/mobile/src/reports/reports.test.ts#58	1005	18	1	a locked refusal marker cannot prevent SQLite from keeping a new refusal
+apps/mobile/src/reports/reports.test.ts#59	1024	31	3	a forbidden %s holds sibling photos
+apps/mobile/src/reports/reports.test.ts#60	1056	10	1	resend cannot release an edited draft, even with retryable imports
+apps/mobile/src/reports/reports.test.ts#61	1067	9	1	a future field inside texts holds the whole draft
+apps/mobile/src/reports/reports.test.ts#62	1077	17	1	a cut registration holds the next photo until the first is answered
+apps/mobile/src/reports/reports.test.ts#63	1095	35	1	an expired refused draft cannot return through an import retry
+apps/mobile/src/reports/reports.test.ts#64	1131	33	1	a rejected conversion stays visible after reopening and waits for removal or replacement
+apps/mobile/src/reports/reports.test.ts#65	1165	16	1	retrying a second picture does not replace an earlier rejected one
+apps/mobile/src/reports/reports.test.ts#66	1182	15	1	a successful registration retry lets the second photo through in the same send
+apps/mobile/src/reports/reports.test.ts#67	1198	14	1	each cut registration releases its next photo on retry in the same pass
+apps/mobile/src/reports/reports.test.ts#68	1213	27	1	an unreadable photo leaves another job free to arrive and retries on recovery
+apps/mobile/src/reports/reports.test.ts#69	1241	21	1	one send delivers both photos of each report after the first two registrations are cut
+apps/mobile/src/reports/reports.test.ts#70	1263	26	1	failed picker sources survive live retries but leave with an expired report after restart
+apps/mobile/src/reports/reports.test.ts#71	1290	18	1	retrying a replacement clears the rejection of the photo it replaces
+apps/mobile/src/reports/reports.test.ts#72	1309	12	1	one unresolved registration is retried once per photo pass, not once per sibling
+apps/mobile/src/reports/reports.test.ts#73	1322	9	1	a failed decision read preserves the receipt of an unrelated unsigned draft
+apps/mobile/src/text-field-letters.test.ts#1	5	12	1	React Native still compares and writes a field the way modules/text-field-letters relies on
+apps/mobile/src/text-insertion.test.tsx#1	11	6	1	words go into the mounted text field or come back whole
+apps/mobile/src/text-insertion.test.tsx#2	82	6	1	the phone gets the noted field, text and selection back with the limit of now, and tells the change itself
+apps/mobile/src/text-insertion.test.tsx#3	89	4	1	a field without a limit has none
+apps/mobile/src/text-insertion.test.tsx#4	94	12	1	a field that was locked and unlocked is another one, so the words come back whole
+apps/mobile/src/text-insertion.test.tsx#5	107	6	1	an input that left the screen offers no place
+apps/mobile/src/text-insertion.test.tsx#6	114	4	1	no words leave even a selection as it is
+apps/mobile/src/text-insertion.test.tsx#7	119	19	1	the app knows every reason of both phones and returns the words with each
+apps/mobile/src/text-insertion.test.tsx#8	139	9	1	React Native still builds and cuts the iPhone field the way the module relies on
+apps/mobile/src/visit-messages.test.ts#1	12	11	1	the visits of today win over the planned day
+apps/mobile/src/visit-messages.test.ts#2	24	7	1	a code this version does not know shows no code
+apps/mobile/src/visit-messages.test.ts#3	32	20	1	a blocker says its reason, what is next and when the office looks again
+apps/mobile/src/visit-messages.test.ts#4	53	18	1	an instruction names its group and what may be left out, as on the web
+apps/mobile/src/visit-messages.test.ts#5	72	21	1	material says what is planned and what was booked, and no zero
+apps/mobile/src/visit-outcome/dispatch.test.ts#1	23	16	1	a sealed outcome lets a later booking pass but waits for time on every dispatch
+apps/mobile/src/visit-outcome/dispatch.test.ts#2	40	15	1	restart sends later material before replaying the sealed outcome
+apps/mobile/src/visit-outcome/dispatch.test.ts#3	56	17	1	a refused take holds a sealed outcome and removes the send offer
+apps/mobile/src/visit-outcome/dispatch.test.ts#4	74	10	1	an invalid replacement leaves the original payload intact
+apps/mobile/src/visit-outcome/dispatch.test.ts#5	85	10	1	one job has one outcome regardless of UUID case
+apps/mobile/src/visit-outcome/dispatch.test.ts#6	96	8	1	deletion that lost the race to sealing reports it without initiating another send
+apps/mobile/src/visit-outcome/dispatch.test.ts#7	105	20	1	a failed operation insert stays visible through reads until a retry attaches the same outcome
+apps/mobile/src/visit-outcome/dispatch.test.ts#8	126	27	2	an %s submitted report needs the author before an outcome can go
+apps/mobile/src/visit-outcome/dispatch.test.ts#9	155	34	1	`a booking saved while waiting for ${renewal ? 'a 401 retry' : 'the token'} goes before the sealed outcome`
+apps/mobile/src/visit-outcome/dispatch.test.ts#10	190	31	1	refreshing the real clock after an access check does not retry a failed operation insert
+apps/mobile/src/visit-outcome/dispatch.test.ts#11	222	12	1	a refused photo refreshes the waiting outcome even when its report stays ready
+apps/mobile/src/visit-outcome/dispatch.test.ts#12	235	18	1	before choosing an organization only its own stopped time holds an outcome
+apps/mobile/src/visit-outcome/dispatch.test.ts#13	254	7	1	an accepted outcome stays distinguishable from a failed deletion after pack replacement
+apps/mobile/src/visit-outcome/outcome-form.test.ts#1	9	4	1	a report changes back into the form it came from
+apps/mobile/src/visit-outcome/outcome-form.test.ts#2	14	11	1	the form names what is missing, by the limits of the server
+apps/mobile/src/visit-outcome/outcome-form.test.ts#3	26	45	1	the phone names the gates it sees: time on this job, an open required point, a blocker
+apps/mobile/src/visit-outcome/recovery.test.ts#1	7	34	1	a refusal and its gates survive a full database and restart without another send
+apps/mobile/src/visit-outcome/recovery.test.ts#2	42	14	1	a rolled-back settlement shows no arrival and the next send replays the operation
+apps/mobile/src/visit-outcome/recovery.test.ts#3	57	26	2	a failed %s cannot separate a recorded outcome from its pack
+apps/mobile/src/visit-outcome/recovery.test.ts#4	84	17	2	membership loss stops a %s outcome even after rejoining
+apps/mobile/src/visit-outcome/recovery.test.ts#5	102	35	3	$outcome waits for submitted evidence and time, including over a version block
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#1	41	20	1	a report > of each outcome is kept without signal and over a restart, and the server takes it once
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#2	62	11	1	a report > that arrived is told apart from one on the phone, and its job is read again
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#3	74	16	1	a report > is one report, however often its button is pressed
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#4	91	12	1	a report > says so when the phone could not keep it, and the same one can be saved again
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#5	104	18	1	a report > whose answer was lost goes again under its id, and nobody changes it before the answer
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#6	123	17	1	a report > belongs to its person and organization, on a phone others use too
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#7	143	18	1	the order > a report waits for unsent time, and goes once the end of the clock is through
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#8	162	23	1	the order > a report waits for a saved Arbeitsnachweis of its job with its photo, and not for one of another
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#9	186	8	1	the order > a draft holds no report, and stays on the phone with its photo
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#10	195	26	1	the order > a report waits for a booking of its job that stands on a refused one, until its person clears it
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#11	222	18	1	the order > a report waits for an Arbeitsnachweis that stopped, and goes once its person deletes it
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#12	243	25	1	a refused report > names its gates, stays over a restart, and goes again under the same id and time
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#13	269	8	1	a refused report > is changed to another outcome as a new operation
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#14	278	9	1	a refused report > is deleted when its person gives it up
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#15	288	13	1	a refused report > for lost access never goes again, and leaves the phone after its time
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#16	303	24	1	only „Erledigt“ makes more work no next step, from the tap until a newer pack of the job
+apps/mobile/src/visit-outcome/wake.test.ts#1	7	30	1	a missing upload cannot start another pass while the photo still holds the outcome
+apps/mobile/src/visit-outcome/wake.test.ts#2	38	20	1	recorded time frees its outcome even if the previous clock list read failed
+apps/mobile/src/visit-outcome/wake.test.ts#3	59	17	1	releasing an expired sealed report offline clears its stop on the outcome even while it stays sent
+apps/mobile/src/visit-outcome/wake.test.ts#4	77	26	1	intermittent outcome reads during another job’s photo report add no operation requests
+apps/mobile/src/visit-outcome/wake.test.ts#5	105	22	1	`a failed notice preserves the last good read with ${timeAhead ? 'time' : 'nothing'} ahead`
+apps/mobile/src/visit-outcome/wake.test.ts#6	128	16	1	a burst of notices during one outcome read schedules one more read and no send
+apps/mobile/src/visit-outcome/wake.test.ts#7	145	20	1	a failed opening read makes no request and leaves the pass for the next good notice
+apps/mobile/src/visit-outcome/wake.test.ts#8	166	23	1	a failed attachment read after time arrives waits for the app to return
+apps/mobile/src/visit-outcome/wake.test.ts#9	199	17	1	the last refused booking stops holding the outcome even if reading the list after deletion fails
+apps/mobile/src/visit-outcome/wake.test.ts#10	217	11	1	a second tap on the stale refused booking after deletion succeeds and refreshes the list
+apps/mobile/src/visit-outcome/wake.test.ts#11	229	19	1	deleting a refused take sends its dependent return and then the outcome despite a failed refresh
+apps/mobile/src/visit-outcome/work-order.test.ts#1	58	45	1	a visit captured without signal arrives in the order of the server’s gates, each part once, also over a restart in the middle
+apps/mobile/src/work-messages.test.ts#1	31	24	1	the question names every kind that waits, and offers „Jetzt senden“ only where something can go
+apps/mobile/src/work-messages.test.ts#2	56	21	1	bookings of material go by themselves later, and lead to their Einsatz once a send cannot help
+apps/mobile/src/work-messages.test.ts#3	78	10	1	the report of a visit stays while its person is away, and is not sent behind time that stopped
+apps/mobile/src/work-messages.test.ts#4	89	13	1	the sign-in names every kind that waits, and promises a send only while the server answers this version of the app
+apps/mobile/src/work-messages.test.ts#5	103	5	1	a new store costs every kind of work
+apps/mobile/src/work-messages.test.ts#6	109	6	1	a stopped clock here never hides reports waiting in another organization
+apps/mobile/src/work-messages.test.ts#7	116	11	1	a failed send names what still waits before handover
+apps/mobile/src/work-messages.test.ts#8	128	15	1	beside other work, time names the way back to this organization and the one without access
+apps/mobile/src/work-messages.test.ts#9	145	10	1	`only the office can help with work in a lost organization (${JSON.stringify(state)})`
+apps/mobile/src/work-messages.test.ts#10	156	16	1	`lost work leaves the next step for reachable work intact (${JSON.stringify(state)})`
+apps/mobile/src/work-messages.test.ts#11	174	15	1	the same kind can wait in all three places before handover
+apps/mobile/src/work-messages.test.ts#12	190	6	1	an update only helps work the person can still reach
+apps/mobile/src/work-messages.test.ts#13	197	8	1	a stopped booking here does not hide bookings elsewhere or without access

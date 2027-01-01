@@ -1,0 +1,196 @@
+apps/mobile/src/dictation/engine.test.ts#1	43	12	1	only an installed or an unclear model admits a dictation, and only a missing one can be installed
+apps/mobile/src/dictation/engine.test.ts#2	56	7	1	every state check asks the phone again and keeps the reason of an unclear answer
+apps/mobile/src/dictation/engine.test.ts#3	64	15	1	a failed, unknown or silent state check is an error within five seconds and can be repeated
+apps/mobile/src/dictation/engine.test.ts#4	80	9	1	an install says only what a fresh state check says, whatever the phone reported
+apps/mobile/src/dictation/engine.test.ts#5	90	7	1	neither a state check nor a dictation installs a model
+apps/mobile/src/dictation/engine.test.ts#6	98	5	1	the permission tells a phone that still asks from one that needs the settings
+apps/mobile/src/dictation/engine.test.ts#7	104	18	1	an attempt passes on its own events in order and ends with its first final
+apps/mobile/src/dictation/engine.test.ts#8	123	19	1	nothing of a cancelled attempt reaches it or the next one
+apps/mobile/src/dictation/engine.test.ts#9	143	8	1	a second dictation interrupts the first and tells it so
+apps/mobile/src/dictation/engine.test.ts#10	152	17	1	a receiver that starts again when it is interrupted leaves no attempt without an end
+apps/mobile/src/dictation/engine.test.ts#11	170	24	1	a phone that stays silent after the microphone is off ends the attempt after ten seconds
+apps/mobile/src/dictation/engine.test.ts#12	195	11	1	a phone that never says it listens ends the attempt after ten seconds
+apps/mobile/src/dictation/engine.test.ts#13	207	18	1	an attempt that ended keeps no timer
+apps/mobile/src/dictation/engine.test.ts#14	226	17	1	the wait for the last words ends with its attempt and never starts while the microphone is on
+apps/mobile/src/dictation/engine.test.ts#15	244	10	1	a finish that the phone refuses still releases the microphone
+apps/mobile/src/dictation/engine.test.ts#16	255	13	1	a start that the phone refuses ends its own attempt only
+apps/mobile/src/dictation/native-source.test.ts#1	23	6	1	Android makes only the on-device recognizer, and only from Android 13
+apps/mobile/src/dictation/native-source.test.ts#2	30	6	1	every iPhone request before iOS 26 must stay on the device and names German
+apps/mobile/src/dictation/native-source.test.ts#3	37	6	1	sound and words stay in memory
+apps/mobile/src/dictation/native-source.test.ts#4	44	14	1	only the install function loads a model
+apps/mobile/src/dictation/scripted-engine.test.ts#1	18	27	1	only the bundle of the test app holds the scripted speech engine
+apps/mobile/src/dictation/scripted-engine.test.ts#2	46	4	1	the script plays through the app’s own rules, and without one the phone answers
+apps/mobile/src/dictation/scripted-engine.test.ts#3	51	3	1	another app refuses to load it
+apps/mobile/src/dictation/scripted-engine.test.ts#4	86	3	1	the phone’s speech service wakes with the app, before anyone asks for it
+apps/mobile/src/dictation/scripted-engine.test.ts#5	112	12	1	without a script the phone’s own module takes every call and tells every event
+apps/mobile/src/dictation/scripted-engine.test.ts#6	125	13	1	the last words come only after the person ended the dictation, and each step waits for the flow
+apps/mobile/src/dictation/scripted-engine.test.ts#7	139	11	1	an end that comes while the script is still being read counts for the phone too
+apps/mobile/src/dictation/scripted-engine.test.ts#8	151	8	1	a scripted fault ends the attempt with its reason
+apps/mobile/src/dictation/scripted-engine.test.ts#9	160	12	1	a stand-in that stops answering ends the attempt
+apps/mobile/src/dictation/scripted-engine.test.ts#10	173	16	1	a simulator that is slow to read the script does not use up the app’s wait for the phone
+apps/mobile/src/dictation/scripted-engine.test.ts#11	190	10	1	two questions at once each get the answer to their own read
+apps/mobile/src/dictation/scripted-engine.test.ts#12	201	16	1	a start waits before the microphone, and a download until German is there
+apps/mobile/src/dictation/session.test.ts#1	90	14	1	the button answers before the phone does, and says that it listens only when the phone says so
+apps/mobile/src/dictation/session.test.ts#2	105	9	1	the model is read on the first touch, not before, and not again once it is usable
+apps/mobile/src/dictation/session.test.ts#3	115	21	1	a touch shorter than 300 ms goes on until the next tap, a longer one ends when it is let go
+apps/mobile/src/dictation/session.test.ts#4	137	13	1	a scroll that takes the touch cancels before 300 ms and ends the dictation after
+apps/mobile/src/dictation/session.test.ts#5	151	10	1	a scroll over the button of a running dictation leaves it running
+apps/mobile/src/dictation/session.test.ts#6	162	8	1	a hold on the button of a running dictation ends it, also when the finger slides off
+apps/mobile/src/dictation/session.test.ts#7	171	29	1	a scroll gets no message, however fast the phone answers
+apps/mobile/src/dictation/session.test.ts#8	201	26	1	a scroll keeps the words out, also when they are final before it takes the touch
+apps/mobile/src/dictation/session.test.ts#9	228	21	1	a tap that ends it before the phone could listen asks for nothing and starts nothing
+apps/mobile/src/dictation/session.test.ts#10	250	14	1	a scroll that begins on another microphone leaves the running dictation alone
+apps/mobile/src/dictation/session.test.ts#11	265	22	1	a scroll that a busy app hears of late asks for nothing and takes nothing over
+apps/mobile/src/dictation/session.test.ts#12	288	32	1	after a scroll the field says again what it said before, and a download still ends in its row
+apps/mobile/src/dictation/session.test.ts#13	321	11	1	a field stops saying that German is loading once another field finds it installed
+apps/mobile/src/dictation/session.test.ts#14	333	13	1	a finger that stays on another microphone takes over once it is no scroll
+apps/mobile/src/dictation/session.test.ts#15	347	11	1	a field that closes under the finger does not take over
+apps/mobile/src/dictation/session.test.ts#16	359	26	1	a dictation that has not started when the app goes into the background never starts
+apps/mobile/src/dictation/session.test.ts#17	386	10	1	a finger that stays down hears what is wrong once it is no scroll any more
+apps/mobile/src/dictation/session.test.ts#18	397	9	1	a touch let go before the phone could listen says that nothing was heard and starts nothing
+apps/mobile/src/dictation/session.test.ts#19	407	15	1	the preview follows the phone and never enters the field
+apps/mobile/src/dictation/session.test.ts#20	423	12	1	the final words enter once, at the place noted at the start, with the limit of that moment
+apps/mobile/src/dictation/session.test.ts#21	436	27	12	between „%s“, the selection „%s“ and „%s“ the phone inserts %s
+apps/mobile/src/dictation/session.test.ts#22	464	8	1	words that bring their own spaces get no second one
+apps/mobile/src/dictation/session.test.ts#23	473	9	1	no words are no insertion
+apps/mobile/src/dictation/session.test.ts#24	483	34	1	only a touch that is meant asks for the microphone, and a yes starts as if tapped
+apps/mobile/src/dictation/session.test.ts#25	518	9	1	a hold let go before the question came still asks, and a yes starts as if tapped
+apps/mobile/src/dictation/session.test.ts#26	528	13	?	after a no that leaves it %s the field says so and nothing starts
+apps/mobile/src/dictation/session.test.ts#27	542	17	1	a blocked microphone is never asked for, and is read again when the person comes back
+apps/mobile/src/dictation/session.test.ts#28	560	15	1	an answer about the permission that comes too late leaves a newer attempt alone
+apps/mobile/src/dictation/session.test.ts#29	576	19	?	with the German model %o a touch says why and starts nothing
+apps/mobile/src/dictation/session.test.ts#30	596	8	1	a phone that cannot dictate does not ask for the microphone
+apps/mobile/src/dictation/session.test.ts#31	605	18	1	an unclear model is tried, and its error says what helps on this phone
+apps/mobile/src/dictation/session.test.ts#32	624	27	1	a download starts only on its own button and ends with what the phone then says
+apps/mobile/src/dictation/session.test.ts#33	652	21	1	a touch during the download joins it, also in another field, and its end changes no newer attempt
+apps/mobile/src/dictation/session.test.ts#34	674	13	?	the phone’s error „%s“ stays in the row and inserts nothing
+apps/mobile/src/dictation/session.test.ts#35	688	14	1	a permission taken away during the start is read again to say what helps
+apps/mobile/src/dictation/session.test.ts#36	703	31	1	refused words stay in their field until they are inserted at the cursor of now or dropped
+apps/mobile/src/dictation/session.test.ts#37	735	24	1	words on their way into the field cannot be dropped, and those of a closed field never arrive
+apps/mobile/src/dictation/session.test.ts#38	760	10	1	dropped words are gone
+apps/mobile/src/dictation/session.test.ts#39	771	14	1	words of a cancelled attempt never enter, also when the cursor is known only afterwards
+apps/mobile/src/dictation/session.test.ts#40	786	9	1	a field without a place keeps the words
+apps/mobile/src/dictation/session.test.ts#41	796	19	1	a phone that fails anywhere ends in a message, never in silence
+apps/mobile/src/dictation/session.test.ts#42	816	14	1	a tap on another field’s microphone cancels at once, and nothing late of the first reaches either
+apps/mobile/src/dictation/session.test.ts#43	831	17	1	a cancelled attempt never starts, whatever the phone still answers
+apps/mobile/src/dictation/session.test.ts#44	849	15	1	the reason of an error that comes too late leaves a newer attempt alone
+apps/mobile/src/dictation/session.test.ts#45	865	22	1	words on their way into the field cannot be cancelled, and a refusal still keeps them
+apps/mobile/src/dictation/session.test.ts#46	888	28	1	a field that its form hides keeps only words that found no way in
+apps/mobile/src/dictation/session.test.ts#47	917	13	1	a field that leaves takes its attempt and its words along
+apps/mobile/src/dictation/session.test.ts#48	931	15	1	an ended attempt keeps no timer
+apps/mobile/src/material/choices.test.ts#1	67	22	1	a refused booking goes anew onto its line, and a take onto a new one where the job has the line no more
+apps/mobile/src/material/choices.test.ts#2	90	11	1	a step of a line books on it, and a link that names nothing of the job opens no form
+apps/mobile/src/material/choices.test.ts#3	102	17	1	the articles to take are the job’s, the recent ones and the found ones, each once and on its line
+apps/mobile/src/material/choices.test.ts#4	120	9	1	the open picker follows the renewed pack while a chosen form keeps its article
+apps/mobile/src/material/choices.test.ts#5	130	7	1	catalog stock wins over recent stock in both directions for an unplanned take
+apps/mobile/src/material/choices.test.ts#6	138	4	1	a failed stock lookup supplies no cached override for the selected catalog result
+apps/mobile/src/material/choices.test.ts#7	143	6	1	a successful stock search without that article is distinct from a failed lookup
+apps/mobile/src/material/choices.test.ts#8	150	13	1	a booking note outside the contract never enters the queue and can be corrected
+apps/mobile/src/material/choices.test.ts#9	164	11	1	a booking note the database cannot hold is not saved, and an emoji is
+apps/mobile/src/material/lines.test.ts#1	43	10	1	a line keeps the server’s quantities apart from what waits here, and only the open quantity counts both
+apps/mobile/src/material/lines.test.ts#2	54	9	1	a line made here can be booked on until the server refuses the take that makes it
+apps/mobile/src/material/lines.test.ts#3	64	9	1	a line the pack leaves out still stands to be there while one of its bookings waits
+apps/mobile/src/material/lines.test.ts#4	74	7	1	a booking about an article the office replaced on the line stands by itself
+apps/mobile/src/material/lines.test.ts#5	82	3	1	another job’s bookings stay out
+apps/mobile/src/material/lines.test.ts#6	86	17	1	a take offers only a Lager with stock, a return the article’s own first, and an unknown stock every one seen
+apps/mobile/src/material/lines.test.ts#7	104	14	1	a return without recent articles can go back to the pending take’s Lager without inventing stock
+apps/mobile/src/material/lines.test.ts#8	119	6	1	a typed quantity counts in thousandths, and only one the contract takes
+apps/mobile/src/material/lines.test.ts#9	126	6	1	a refused booking is offered anew only where another try can help
+apps/mobile/src/material/lines.test.ts#10	133	7	1	the deletion question counts what waits for a new line, and nothing for a take that was lost
+apps/mobile/src/material/lines.test.ts#11	141	7	1	a planned take offers its preferred Lager without any cached stock
+apps/mobile/src/material/material.test.ts#1	23	19	1	a booking > made without signal survives a restart and is booked once, also when an answer is lost
+apps/mobile/src/material/material.test.ts#2	43	6	1	a booking > saved twice by two taps on the same form is one booking
+apps/mobile/src/material/material.test.ts#3	50	13	1	a booking > takes nothing but the article from what its form was opened with
+apps/mobile/src/material/material.test.ts#4	64	12	1	a booking > and its operation are stored together or not at all, and the form can save it again
+apps/mobile/src/material/material.test.ts#5	77	15	1	a booking > stays its person’s and its organization’s, and no sign-out deletes it
+apps/mobile/src/material/material.test.ts#6	93	10	1	a booking > stands beside the server’s quantities until the pack was read after it
+apps/mobile/src/material/material.test.ts#7	118	7	1	a refused take > stays with its reason and holds back what stands on it, and the pack is read again
+apps/mobile/src/material/material.test.ts#8	126	13	1	a refused take > made anew goes out under new ids, and what stands on it follows to the new line
+apps/mobile/src/material/material.test.ts#9	140	6	1	a refused take > that would have made its line takes with it what stands on it when it is deleted
+apps/mobile/src/material/material.test.ts#10	147	6	1	a refused take > on a line of the job lets the rest go out when it is deleted: the server decides
+apps/mobile/src/material/material.test.ts#11	154	9	1	a refused take > holds nothing of another line back
+apps/mobile/src/material/material.test.ts#12	165	7	1	only a refused booking can be deleted: one that waits may be with the server already
+apps/mobile/src/material/material.test.ts#13	173	10	1	each code of the server stays on the phone until its person decides
+apps/mobile/src/material/material.test.ts#14	184	23	1	a booking stopped with its person’s access names the day in Berlin on which the phone deletes it
+apps/mobile/src/material/material.test.ts#15	208	29	1	a stored booking whose note the database cannot hold is refused, stays readable and holds nothing back
+apps/mobile/src/material/material.test.ts#16	239	19	1	the recent articles > are asked for once at the start, again after three hours, and once after a round of bookings
+apps/mobile/src/material/material.test.ts#17	259	10	1	the recent articles > are there without signal after a restart, and go with the session
+apps/mobile/src/material/material.test.ts#18	270	10	1	the recent articles > drop what this app does not know, so no supplier detail reaches the phone
+apps/mobile/src/material/material.test.ts#19	282	18	1	counts what waits here and elsewhere, and nothing the server has
+apps/mobile/src/material/material.test.ts#20	301	16	1	a refusal survives a failed write and a restart without another attempt
+apps/mobile/src/material/material.test.ts#21	318	21	1	a failed settlement never announces arrival or starts a second send
+apps/mobile/src/material/material.test.ts#22	340	24	1	a late save after handover belongs to the opening organization even on a blocked app
+apps/mobile/src/material/material.test.ts#23	365	14	1	a refused take cannot move a held use onto a different article
+apps/mobile/src/material/material.test.ts#24	380	16	1	an offline first membership check does not leave material loading
+apps/mobile/src/material/material.test.ts#25	397	15	1	a failed first read keeps the list unavailable until a retry restores the bookings
+apps/mobile/src/material/material.test.ts#26	413	13	1	the material fixture sends a report whose title names a booking operation as a report
+apps/mobile/src/material/material.test.ts#27	427	14	1	recent articles distinguish an unanswered request from an empty list and retry
+apps/mobile/src/material/material.test.ts#28	442	9	1	the catalog search never splits an emoji at the query limit
+apps/mobile/src/material/reconciliation.test.ts#1	12	10	1	a take of one thousandth stays visible when the renewed pack replaces the offline booking
+apps/mobile/src/material/reconciliation.test.ts#2	23	20	1	a take of a replaced article neither holds nor moves a use of the new article
+apps/mobile/src/material/reconciliation.test.ts#3	44	19	1	the material server counts the worker in job totals and keeps jobs separate
+apps/mobile/src/material/reconciliation.test.ts#4	64	22	1	a fresh pack after a lost reply counts a new line once, through replay
+apps/mobile/src/material/reconciliation.test.ts#5	87	27	1	an unanswered use keeps the previous quantities until the replay settles
+apps/mobile/src/material/reconciliation.test.ts#6	116	29	1	`recovery after a failed ${statement} shows the refusal and renews the pack`
+apps/mobile/src/material/reconciliation.test.ts#7	148	21	1	`a failed ${statement} keeps the old pack and recorded booking together`
+apps/mobile/src/material/reconciliation.test.ts#8	171	19	1	an operation read that recovers a deferred refusal updates the screen and pack
+apps/mobile/src/material/reconciliation.test.ts#9	191	17	1	losing access to one job does not block the next job’s pack renewal
+apps/mobile/src/material/reconciliation.test.ts#10	209	16	1	a take accepted after the job left today needs no offline pack or further refresh
+apps/mobile/src/material/reconciliation.test.ts#11	227	26	1	`only recorded bookings go with the pack at ${end}`
+apps/mobile/src/material/reconciliation.test.ts#12	255	24	1	a fresh pack retires a recorded adjustment after the office replaced the article
+apps/mobile/src/material/reconciliation.test.ts#13	280	19	1	a single failed read after save cannot hide the job that needs a fresh pack
+apps/mobile/src/material/reconciliation.test.ts#14	300	19	1	a failed pack removal keeps its recorded adjustments until cleanup commits
+apps/mobile/src/material/reconciliation.test.ts#15	320	13	1	a truncated pack outside today cannot leave a recorded booking cached by itself
+apps/mobile/src/material/reconciliation.test.ts#16	335	27	1	`a refusal still needs fresh quantities after reconciliation fails at ${statement}`
+apps/mobile/src/photos/backup-rules.test.ts#1	32	4	1	the rules are read from the file the built app names, also under a shortened path
+apps/mobile/src/photos/backup-rules.test.ts#2	37	3	1	an app whose files stay on the phone passes
+apps/mobile/src/photos/backup-rules.test.ts#3	41	16	1	every way a file could leave the phone is a problem
+apps/mobile/src/photos/clean-jpeg.test.ts#1	5	33	1	an upright JPEG retains its pixels but neither EXIF GPS nor XMP, even after the scan
+apps/mobile/src/photos/clean-jpeg.test.ts#2	39	9	1	an unknown format, incomplete segment or incomplete scan gives no photo
+apps/mobile/src/photos/clean-jpeg.test.ts#3	49	23	1	only the two ICC profile segments survive alongside the pixels, in order
+apps/mobile/src/photos/image-type.test.ts#1	6	16	1	a picture is what its first bytes say
+apps/mobile/src/photos/image-type.test.ts#2	23	6	1	a converted photo has a JPEG ending within the document name limit
+apps/mobile/src/photos/photos.test.ts#1	46	17	1	a photo > failed conversion never stores or sends the source, and the converted size sets the upload limit
+apps/mobile/src/photos/photos.test.ts#2	64	19	1	a photo > counts as saved only once its file and then its row are on the phone
+apps/mobile/src/photos/photos.test.ts#3	84	22	1	a photo > that a full phone cannot take is not saved, leaves nothing behind, and can be saved again
+apps/mobile/src/photos/photos.test.ts#4	107	9	1	a photo > the server would never take is refused before it is stored
+apps/mobile/src/photos/photos.test.ts#5	119	17	1	the way to the server > uploads, registers once and then deletes every copy
+apps/mobile/src/photos/photos.test.ts#6	137	12	1	the way to the server > stores that bytes may have left before the first one does
+apps/mobile/src/photos/photos.test.ts#7	156	13	1	the way to the server > `arrives once when the app ends at ${what}, ${how}`
+apps/mobile/src/photos/photos.test.ts#8	170	12	1	the way to the server > a clean-up that broke off goes on after a restart
+apps/mobile/src/photos/photos.test.ts#9	183	11	1	the way to the server > an address that ended is renewed for the same photo
+apps/mobile/src/photos/photos.test.ts#10	195	12	1	the way to the server > storage that keeps refusing ends the pass and is asked again on the next return
+apps/mobile/src/photos/photos.test.ts#11	208	16	1	the way to the server > bytes the server no longer holds are sent again, on the next trigger and not in a loop
+apps/mobile/src/photos/photos.test.ts#12	225	14	1	the way to the server > a missing file stops its photo visibly, and the next photo still arrives
+apps/mobile/src/photos/photos.test.ts#13	240	23	1	the way to the server > a refusal keeps the photo with its reason and holds nothing else back
+apps/mobile/src/photos/photos.test.ts#14	264	27	1	the way to the server > photos whose transfer always breaks off hold no other one back
+apps/mobile/src/photos/photos.test.ts#15	292	10	1	the way to the server > one transfer that broke off leaves the pass to the next photo
+apps/mobile/src/photos/photos.test.ts#16	303	25	1	the way to the server > goes out under a name the database can hold, also where the length limit cuts an emoji in half
+apps/mobile/src/photos/photos.test.ts#17	329	17	1	the way to the server > that waits under a name the database cannot hold is refused, stays readable and holds no other back
+apps/mobile/src/photos/photos.test.ts#18	347	11	1	the way to the server > a photo the server registered already is done, not refused
+apps/mobile/src/photos/photos.test.ts#19	359	8	1	the way to the server > nothing is sent from the background
+apps/mobile/src/photos/photos.test.ts#20	370	18	1	a shared phone > keeps an unsent photo over a sign-out, and no other session uploads or registers it
+apps/mobile/src/photos/photos.test.ts#21	389	15	1	a shared phone > keeps an uploaded photo that is not registered for its own person
+apps/mobile/src/photos/photos.test.ts#22	405	19	1	a shared phone > an unreadable photo does not block the next transfer
+apps/mobile/src/photos/photos.test.ts#23	425	30	1	a shared phone > a stalled PUT releases the pass after 30 minutes, also on a phone whose clock is ahead
+apps/mobile/src/photos/photos.test.ts#24	456	20	1	a shared phone > ends a transfer with the session, and its late answer changes nothing
+apps/mobile/src/photos/photos.test.ts#25	477	21	1	a shared phone > ends a transfer when an update is required, and its late answer changes nothing
+apps/mobile/src/photos/photos.test.ts#26	499	11	1	a shared phone > keeps the photo of a person who lost access, and sends nothing of it
+apps/mobile/src/photos/photos.test.ts#27	511	8	1	a shared phone > says when only the job is no longer theirs
+apps/mobile/src/photos/photos.test.ts#28	522	8	1	the clean-up > deletes a file no row names, and never one of a photo that waits, whoever is signed in
+apps/mobile/src/photos/photos.test.ts#29	531	5	1	the clean-up > forgets no photo the server does not have
+apps/mobile/src/photos/photos.test.ts#30	537	8	1	the clean-up > deletes nothing while the store does not say what waits
+apps/mobile/src/photos/photos.test.ts#31	547	18	1	cleanup retries deletion of the original after registration and a restart
+apps/mobile/src/photos/photos.test.ts#32	566	16	1	a ticket for a different photo or media type cannot send any bytes
+apps/mobile/src/photos/photos.test.ts#33	583	9	1	a different registered document cannot release the only copy of this photo
+apps/mobile/src/photos/photos.test.ts#34	593	12	1	going into the background while getting a ticket starts no transfer
+apps/mobile/src/photos/photos.test.ts#35	606	12	1	an update blocks new photos while a photo already taken can still be saved
+apps/mobile/src/photos/picker-leftovers.test.ts#1	47	10	?	a picker file no report waits for is gone after a start: %s
+apps/mobile/src/photos/picker-leftovers.test.ts#2	58	16	1	a picture stays over the start until its person took it back, and then its file goes
+apps/mobile/src/photos/picker-leftovers.test.ts#3	75	7	1	a picture stays while its person is signed out and another one uses the phone
+apps/mobile/src/photos/picker-leftovers.test.ts#4	83	5	1	an iPhone never hands a picture out again, so the next start deletes it
+apps/mobile/src/photos/picker-leftovers.test.ts#5	89	22	?	a picture the picker just handed out stays while its import begins: %s
+apps/mobile/src/photos/picker-leftovers.test.ts#6	112	8	1	a picture goes with the access to its report
+apps/mobile/src/photos/picker-leftovers.test.ts#7	121	9	1	a picture goes with its deleted report
+apps/mobile/src/photos/picker-leftovers.test.ts#8	131	19	1	a file a live import still holds stays, and goes once the import is given up
+apps/mobile/src/photos/picker-leftovers.test.ts#9	151	12	1	a database that does not answer deletes nothing, and the next start does
