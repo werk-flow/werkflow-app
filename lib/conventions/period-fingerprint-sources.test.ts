@@ -82,16 +82,16 @@ test('a table that is no longer left out leaves the list', () => {
 });
 
 test('a table that only the monthly fingerprint drops is missed', () => {
-  const [, withoutSickness] = bothSides(
+  const [, withoutSchedules] = bothSides(
     functions.map((databaseFunction) =>
       databaseFunction.name === `${FINGERPRINT}_base`
         ? {
             ...databaseFunction,
-            body: databaseFunction.body.replaceAll('public.sickness_reports', 'public.jobs'),
+            body: databaseFunction.body.replaceAll('public.work_schedules', 'public.jobs'),
           }
         : databaseFunction,
     ),
   );
-  expect(fingerprinted).toContain('sickness_reports');
-  expect(withoutSickness).not.toContain('sickness_reports');
+  expect(fingerprinted).toContain('work_schedules');
+  expect(withoutSchedules).not.toContain('work_schedules');
 });

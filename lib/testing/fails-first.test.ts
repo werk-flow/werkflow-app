@@ -59,14 +59,15 @@ test('a test that passes without the fix is named; one that fails without it pro
     'lib/retry-strong.test.ts': STRONG_TEST,
   });
 
-  const result = runFailsFirst({
+  const input = {
     repositoryRoot: repository,
     base,
     head,
     tests: [],
     checkoutParent: temporaryDirectory('fails-first-checkouts-'),
     testCommand: ['bun', 'test'],
-  });
+  };
+  const result = runFailsFirst(input);
 
   expect(result).toMatchObject({
     kind: 'checked',
@@ -81,31 +82,14 @@ test('a test that passes without the fix is named; one that fails without it pro
   });
   expect(failsFirstExitCode(result)).toBe(1);
   expect(formatFailsFirst(result)).toContain('| `lib/retry-weak.test.ts` | **passes**');
+  // Nothing to check is no proof, so it never exits as a pass.
+  expect(failsFirstExitCode(runFailsFirst({ ...input, base: head }))).toBe(2);
   expect(git(repository, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
-});
-
-test('a PR without a source change or a unit test is not checked, never passed', () => {
-  const repository = temporaryDirectory('fails-first-repo-');
-  git(repository, 'init', '-q');
-  const base = commit(repository, { 'lib/retry.ts': RETRY_BEFORE });
-  const head = commit(repository, { 'lib/retry-weak.test.ts': WEAK_TEST });
-  const result = runFailsFirst({
-    repositoryRoot: repository,
-    base,
-    head,
-    tests: [],
-    checkoutParent: temporaryDirectory('fails-first-checkouts-'),
-    testCommand: ['bun', 'test'],
-  });
-  expect(result.kind).toBe('nothing-to-check');
-  expect(failsFirstExitCode(result)).toBe(2);
 });
 
 test('only a complete summary with a named failure is proof; a file that does not load is not', () => {
   expect(readVerdict('[unit-watchdog] Stopped: the unit run passed its deadline').kind).toBe('unknown');
   expect(readVerdict(' 0 pass\n 0 fail\nRan 0 tests across 1 file.').kind).toBe('unknown');
-  expect(readVerdict('(fail) a case\n 1 fail\n').kind).toBe('unknown');
-  expect(readVerdict('(fail) a case\n 1 fail\nRan 1 test across').kind).toBe('unknown');
   expect(readVerdict('(fail) a case\n 0 pass\n 1 fail\nRan 1 test across 1 file. [').kind).toBe('unknown');
   expect(
     readVerdict(

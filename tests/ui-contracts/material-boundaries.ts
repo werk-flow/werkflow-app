@@ -1,8 +1,10 @@
 // Isolated server state of the job material section: one catalog item, one
 // storage location and the job's material lines. A planned line waits in the
 // write gate; an accepted plan becomes a line of the next route read.
+import type { ActionResult } from '@/lib/action-result';
+import type { TakeJobMaterialInput } from '@/lib/inventory/action-inputs';
 import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
-import { holdWrite } from './held-write-boundary';
+import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { answerReads } from './background-read-boundaries';
 
@@ -22,6 +24,13 @@ export const materialContractItem: InventoryPickerOption = {
   stockByLocation: [{ locationId: 'contract-location', locationName: 'Hauptlager', quantityOnHand: 20 }],
 };
 
+/** The article the office puts on a line in place of `materialContractItem`. */
+export const materialContractReplacement: InventoryPickerOption = {
+  ...materialContractItem,
+  id: 'contract-replacement-item',
+  name: 'Kupferrohr 22 mm',
+};
+
 export const materialContractLocation: InventoryLocation = {
   id: 'contract-location',
   parentLocationId: null,
@@ -39,7 +48,7 @@ declare global {
 }
 
 /** A line whose two pieces a worker took for the job; the use contract starts from it. */
-const takenContractLine: JobMaterialLine = {
+export const takenContractLine: JobMaterialLine = {
   id: 'contract-taken-line',
   jobId: 'contract-job',
   projectId: null,
@@ -62,15 +71,54 @@ const takenContractLine: JobMaterialLine = {
   availableQuantity: materialContractItem.availableQuantity,
   reservations: [],
   reservationShortened: false,
-  stockByPlace: [],
+  stockByPlace: [{ locationId: materialContractLocation.id, onHand: 20, reservedByOthers: 0 }],
+};
+
+/** A planned line nothing was taken for, so the office can still replace its article. */
+const plannedContractLine: JobMaterialLine = {
+  ...takenContractLine,
+  id: 'contract-planned-line',
+  takenQuantity: 0,
+  billableQuantity: 0,
+  status: 'planned',
 };
 
 window.uiContractMaterial = {
   lines:
     window.uiContractFixture === 'material-use' || window.uiContractFixture === 'material-use-off-page'
       ? [takenContractLine]
-      : [],
+      : window.uiContractFixture === 'material-take'
+        ? [plannedContractLine]
+        : [],
 };
+
+if (window.uiContractFixture === 'material-cancelled-project') {
+  window.uiContractMaterial.lines = [
+    {
+      ...takenContractLine,
+      id: 'project-line',
+      jobId: null,
+      projectId: 'contract-project',
+      status: 'planned',
+      plannedQuantity: 8,
+      takenQuantity: 0,
+      billableQuantity: 0,
+      reservations: [{ locationId: materialContractLocation.id, quantity: 5 }],
+    },
+  ];
+}
+
+export async function setJobMaterialReservation(input: { quantity: number; locationId: string }) {
+  if (window.uiContractFixture !== 'material-cancelled-project') return unexpectedWrite();
+  const error = await holdWrite('reservation', input);
+  if (error) return { success: false, error };
+  window.uiContractMaterial.lines = window.uiContractMaterial.lines.map((line) => ({
+    ...line,
+    reservations: input.quantity ? [{ locationId: input.locationId, quantity: input.quantity }] : [],
+  }));
+  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  return { success: true, status: 'saved', quantity: input.quantity };
+}
 
 function readMaterialLinesContract(): { success: true; lines: JobMaterialLine[] } {
   return { success: true, lines: structuredClone(window.uiContractMaterial.lines) };
@@ -111,7 +159,7 @@ export async function createJobMaterialLineContract(input: {
       availableQuantity: materialContractItem.availableQuantity,
       reservations: [],
       reservationShortened: false,
-      stockByPlace: [],
+      stockByPlace: [{ locationId: materialContractLocation.id, onHand: 20, reservedByOthers: 0 }],
     },
   ];
   window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
@@ -135,6 +183,13 @@ export async function recordJobMaterialUseContract(input: {
   // The real action revalidates the Auftrag pages, so its response renders the route.
   window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return { success: true, usedQuantity };
+}
+
+export async function takeJobMaterialContract(
+  input: TakeJobMaterialInput,
+): Promise<ActionResult<{ quantityAfter: number }>> {
+  const refusal = await holdWrite('take-job-material', input);
+  return refusal ? { success: false, error: refusal } : { success: true, quantityAfter: 0 };
 }
 
 async function readMaterialPickerContract(): Promise<{

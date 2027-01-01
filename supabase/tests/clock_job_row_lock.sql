@@ -279,9 +279,11 @@ select pg_temp.check_overlap('a manual clock-in against a clock-in on a running 
 select pg_temp.check_overlap('an entry edit onto a running job against a clock-in on it',
   pg_temp.entry_insert('36100000-0000-4000-8000-000000000002', 'clock_in', 6),
   $edit$
-    select public.update_time_entry('36100000-0000-4000-8000-000000000001',
-      '36100000-0000-4000-8000-000000000010', '36100000-0000-4000-8000-000000000030',
-      '{"job_id":"36100000-0000-4000-8000-000000000020"}'::jsonb)
+    select public.save_time_entry_block('36100000-0000-4000-8000-000000000001', entry.organization_id, entry.user_id,
+      revision.revision, jsonb_build_array(jsonb_build_object('id', entry.id, 'updated_at', entry.updated_at)),
+      jsonb_build_array(jsonb_build_object('id', entry.id, 'job_id', '36100000-0000-4000-8000-000000000020')), '[]', '{}')
+    from public.time_entries entry join public.time_timeline_revisions revision using (organization_id)
+    where entry.id = '36100000-0000-4000-8000-000000000030'
   $edit$,
   pg_temp.entry_insert('36100000-0000-4000-8000-000000000002', 'break_end', 7,
     '36100000-0000-4000-8000-000000000020'));

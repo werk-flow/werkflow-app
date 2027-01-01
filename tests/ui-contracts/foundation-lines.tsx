@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Ban, ClipboardCheck, PackagePlus, ShoppingBasket, ShoppingCart } from 'lucide-react';
 
+import { NumberTable } from '@/components/shared/number-table';
 import { QuantityRow } from '@/components/shared/quantity-row';
 import { RecordRow } from '@/components/shared/record-rows';
 import { RecordTable } from '@/components/shared/record-table';
@@ -14,6 +15,30 @@ const STEPS = {
   'Bestand zählen': ClipboardCheck,
   Stornieren: Ban,
 } as const;
+
+const PERIOD_NUMBERS = {
+  label: 'Zahlen von zwei Wochen',
+  rowHeader: 'Kennzahl',
+  periods: [
+    { id: 'jetzt', title: 'KW 11', range: '09.03.–12.03.', running: true },
+    { id: 'davor', title: 'KW 10', range: '02.03.–08.03.', running: false },
+  ],
+  groups: [
+    {
+      id: 'arbeit',
+      title: 'Aufträge',
+      hint: 'Was in der Woche fertig wurde.',
+      rows: [
+        {
+          id: 'bericht',
+          label: 'Mit Arbeitsbericht',
+          cells: [{ value: '75 %', detail: '3 von 4' }, { value: '–' }],
+        },
+        { id: 'summe', label: 'Zusammen', total: true, cells: [{ value: '4' }, { value: '0' }] },
+      ],
+    },
+  ],
+};
 
 /** The lines of an order, a basket and a count, and what happened to them. */
 export function FoundationLines() {
@@ -35,6 +60,12 @@ export function FoundationLines() {
             },
           ]}
         />
+      </Example>
+      <Example label="Dieselben Zahlen für mehrere Zeiträume">
+        <NumberTable {...PERIOD_NUMBERS} />
+      </Example>
+      <Example label="Dieselben Zahlen, während sie laden">
+        <NumberTable {...PERIOD_NUMBERS} loading />
       </Example>
       <Example label="Eine Menge und ihre Änderung">
         <RecordRow

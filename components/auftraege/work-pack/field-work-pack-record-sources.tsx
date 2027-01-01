@@ -79,7 +79,6 @@ export function fieldRecordSources({ job, currentUserId, data }: FieldWorkPackRe
             initialLines={materialLines}
             inventoryItems={[]}
             locations={[]}
-            isAdminOrManager={false}
             readOnly={readOnly}
           />
         ) : null}

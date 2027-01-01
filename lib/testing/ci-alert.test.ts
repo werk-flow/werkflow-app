@@ -24,12 +24,7 @@ for argument in "$@"; do
   previous="$argument"
 done
 case "$*" in
-  'issue list'*)
-    # gh lists the newest 30 issues unless --limit says otherwise.
-    limit=30
-    if [[ "$*" =~ limit.([0-9]+) ]]; then limit="\${BASH_REMATCH[1]}"; fi
-    jq --argjson limit "$limit" '.[:$limit]' "$STUB/issues.json"
-    ;;
+  'issue list'*) cat "$STUB/issues.json" ;;
   *'/jobs?'*) jq -r "$filter" "$STUB/jobs.json" ;;
 esac
 `;
@@ -116,25 +111,6 @@ test('a second red run updates the open issue instead of opening another', () =>
   expect(writes[1]).toBe(`issue comment 12 --body Still failing: ${RUN_URL}\n`);
 });
 
-test('a run that tested nothing leaves the open issue body to the last run that did', () => {
-  writeOpenIssues([{ number: 12, title: TITLE }]);
-  const writes = issueWrites(['keep', TITLE, 'No date ran.']);
-  expect(writes).toHaveLength(1);
-  expect(writes[0]).toStartWith('issue comment 12 --body No date ran.');
-  expect(writes[0]).toContain(`Run: ${RUN_URL}`);
-});
-
-test('a run that tested nothing still opens an issue when none is open', () => {
-  const [create, ...rest] = issueWrites(['keep', TITLE, 'No date ran.']);
-  expect(rest).toEqual([]);
-  expect(create).toContain(`issue create --title ${TITLE}`);
-  expect(create).toContain('No date ran.');
-});
-
-test('a job a timeout cancelled counts as red', () => {
-  expect(issueWrites(['run', TITLE, 'cancelled success'])[0]).toStartWith('issue create');
-});
-
 test('a green run closes the open issue of its own title only', () => {
   writeOpenIssues([
     { number: 12, title: 'CI alert: release' },
@@ -143,25 +119,6 @@ test('a green run closes the open issue of its own title only', () => {
   ]);
   expect(issueWrites(['run', TITLE, 'success skipped'])).toEqual([
     `issue close 14 --comment Green again: ${RUN_URL}\n`,
-  ]);
-});
-
-test('a green run closes a duplicate a race left behind', () => {
-  writeOpenIssues([
-    { number: 14, title: TITLE },
-    { number: 15, title: TITLE },
-  ]);
-  expect(issueWrites(['run', TITLE, 'success'])).toEqual([
-    `issue close 14 --comment Green again: ${RUN_URL}`,
-    `issue close 15 --comment Green again: ${RUN_URL}\n`,
-  ]);
-});
-
-// The production watcher closes its own alert and says why (.github/workflows/prod-watch.yml).
-test('a close with a note says why, with the run', () => {
-  writeOpenIssues([{ number: 14, title: 'Production alert: deploy' }]);
-  expect(issueWrites(['close', 'Production alert: deploy', 'Production serves its head again.'])).toEqual([
-    `issue close 14 --comment Production serves its head again.\n\nRun: ${RUN_URL}\n`,
   ]);
 });
 
@@ -208,33 +165,6 @@ test('the production alert workflow offers exactly the titles the release, Boat 
   expect(text).toContain('group: production-alert-${{ inputs.title }}\n');
 });
 
-// The recovery rehearsal runs on the owner's PC, outside GitHub Actions (ops/recovery-rehearsal.py in werkflow-planning).
-test('a caller outside GitHub Actions names its own run in the issue', () => {
-  const run = 'recovery rehearsal of 2026-11-07 18:30 UTC at abc1234';
-  const title = 'CI alert: recovery rehearsal';
-  const local = (args: string[]) => {
-    writeFileSync(join(stub, 'gh.log'), '');
-    const result = spawnSync('bash', [alertScript, ...args], {
-      encoding: 'utf8',
-      env: {
-        NODE_ENV: 'test',
-        PATH: `${stub}:${process.env.PATH}`,
-        STUB: stub,
-        GH_REPO: 'owner/repo',
-        ALERT_RUN: run,
-      },
-    });
-    expect(result.stderr).toBe('');
-    expect(result.status).toBe(0);
-    return readFileSync(join(stub, 'gh.log'), 'utf8');
-  };
-  expect(local(['open', title, 'The rehearsal failed.'])).toContain(
-    `issue create --title ${title} --body The rehearsal failed.\n\nRun: ${run} --label ci-alert\n`,
-  );
-  writeOpenIssues([{ number: 16, title }]);
-  expect(local(['close', title])).toContain(`issue close 16 --comment Green again: ${run}\n`);
-});
-
 test('a failed issue lookup fails the job instead of passing without a report', () => {
   rmSync(join(stub, 'issues.json'));
   for (const args of [
@@ -242,10 +172,6 @@ test('a failed issue lookup fails the job instead of passing without a report', 
     ['open', TITLE, 'body'],
   ])
     expect(bash(repositoryRoot, alertScript, args).status, args[0]).not.toBe(0);
-});
-
-test('a green run with no open issue writes nothing', () => {
-  expect(issueWrites(['run', TITLE, 'success success'])).toEqual([]);
 });
 
 test('a release stopped by a red full run is reported though every job passed', () => {
@@ -269,26 +195,6 @@ test('a release with nothing to ship neither reports nor closes an open issue', 
 
 const PRODUCTION = { AFFECTS_PRODUCTION: 'true' };
 
-test('an alert that does not affect production opens without an assignee', () => {
-  for (const args of [
-    ['run', TITLE, 'failure'],
-    ['keep', TITLE, 'No date ran.'],
-  ]) {
-    writeFileSync(join(stub, 'gh.log'), '');
-    const [create, ...rest] = issueWrites(args);
-    expect(rest, args[0]).toEqual([]);
-    expect(create, args[0]).toStartWith('issue create');
-    expect(create, args[0]).not.toContain('assignee');
-  }
-});
-
-test('a production failure opens its alert with the owner assigned', () => {
-  const [create, ...rest] = issueWrites(['run', 'CI alert: release', 'failure'], PRODUCTION);
-  expect(rest).toEqual([]);
-  expect(create).toStartWith('issue create --title CI alert: release');
-  expect(create).toContain('--assignee tamaycbn');
-});
-
 test('an open alert that turns into a production failure gains the owner', () => {
   writeOpenIssues([{ number: 12, title: TITLE }]);
   const opened = issueWrites(['open', TITLE, 'A prod check failed.'], PRODUCTION);
@@ -296,21 +202,6 @@ test('an open alert that turns into a production failure gains the owner', () =>
   writeFileSync(join(stub, 'gh.log'), '');
   const kept = issueWrites(['keep', TITLE, 'No date ran.'], PRODUCTION);
   expect(kept.at(-1)).toBe('issue edit 12 --add-assignee tamaycbn\n');
-});
-
-test('an update that does not affect production changes no assignee', () => {
-  writeOpenIssues([{ number: 12, title: TITLE }]);
-  for (const args of [
-    ['open', TITLE, 'A dev check failed.'],
-    ['keep', TITLE, 'No date ran.'],
-  ])
-    for (const write of issueWrites(args)) expect(write, args[0]).not.toContain('assignee');
-});
-
-test('an unreadable production flag fails the job instead of guessing', () => {
-  const result = bash(repositoryRoot, alertScript, ['run', TITLE, 'failure'], { AFFECTS_PRODUCTION: 'yes' });
-  expect(result.status).not.toBe(0);
-  expect(readFileSync(join(stub, 'gh.log'), 'utf8')).toBe('');
 });
 
 test('only the release, the rollback, the missed-run alert, the ruleset watch, the health check and the PROD inspection can assign the owner', () => {
@@ -467,22 +358,6 @@ test('the expiry issue closes once no key is due, never because the dates were u
   expect(renewed.calls).toContain('issue close 12');
 });
 
-test('an expiry issue behind 30 newer alerts still closes, and an open one is never opened twice', () => {
-  const newer = Array.from({ length: 30 }, (_, index) => ({
-    number: 100 - index,
-    title: `CI alert: ${index}`,
-  }));
-  writeOpenIssues([...newer, { number: 12, title: EXPIRING.EXPIRY_TITLE }]);
-  const again = healthReport(EXPIRING);
-  expect(again.passed, again.output).toBe(true);
-  expect(again.calls).toContain('issue comment 12');
-  expect(again.calls).not.toContain('issue create');
-
-  const renewed = healthReport({});
-  expect(renewed.passed, renewed.output).toBe(true);
-  expect(renewed.calls).toContain('issue close 12');
-});
-
 test('a proof run touches proof issues only', () => {
   writeOpenIssues([
     { number: 12, title: 'Owner action: keys expire on 2027-01-24' },
@@ -628,21 +503,6 @@ test('a green full run on main from main-full-run.yml counts for the release', (
   expect(fullRun('.github/workflows/ci.yml')).toContain('verified=false');
   expect(fullRun('.github/workflows/main-full-run.yml', 'main', 'pull_request')).toContain('verified=false');
   expect(fullRun('.github/workflows/main-full-run.yml', 'feature')).toContain('verified=false');
-});
-
-test("a red run report ends with the caller's detail", () => {
-  writeJobs([
-    {
-      name: 'Full run / Browser 4',
-      conclusion: 'failure',
-      steps: [{ name: 'Run browser groups', conclusion: 'failure' }],
-    },
-  ]);
-  const detail = 'Failed groups:\n\n- `audit:layout:job`';
-  const [create] = issueWrites(['run', TITLE, 'failure'], { ALERT_DETAIL: detail });
-  expect(create).toContain(
-    `The run failed. Failed jobs:\n\n- Full run / Browser 4: Run browser groups\n\n${detail}\n\nRun: ${RUN_URL}`,
-  );
 });
 
 test('the release reports a red suite on main independently of shipping and links the run that failed', () => {

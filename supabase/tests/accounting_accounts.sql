@@ -292,7 +292,8 @@ declare
   batch constant uuid := (select id from public.accounting_exports where organization_id = pg_temp.id(10));
 begin
   perform pg_temp.expect('a number the accountant knows is not free', pg_temp.proposed(26), '{"Schreinerei Holzmann":"10032"}');
-  perform app_private.record_accounting_export_state(pg_temp.id(2), pg_temp.id(10), batch, gen_random_uuid(), 'rejected', 'Konto falsch');
+  perform public.record_accounting_export_state(pg_temp.id(2), pg_temp.id(10), batch, gen_random_uuid(), 'handed_over');
+  perform public.record_accounting_export_state(pg_temp.id(2), pg_temp.id(10), batch, gen_random_uuid(), 'rejected', 'Konto falsch');
   perform pg_temp.expect('a rejected batch leaves nothing behind', pg_temp.search('gaststätte') #> '{rows,0,documents}', '0');
   perform pg_temp.close(batch);
   perform pg_temp.expect('its replacement counts once', pg_temp.search('gaststätte') #> '{rows,0,documents}', '2');

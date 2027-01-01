@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { IncomingRecordFacts } from './record-skeleton';
 import type { StandardRecord } from '@/components/shared/record-page-frame';
 import { RecordPage } from '@/components/shared/record-page';
@@ -13,6 +13,8 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { incomingLabels } from '@/lib/incoming-invoices/list';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
+import { InvoiceComparison, type ComparisonRead } from './comparison';
+import { InvoiceOrderChoice } from './order-choice';
 import { useInvoiceDecision } from './next-step';
 import { useSkontoDay } from './skonto-field';
 import { InvoiceChecks } from './checks';
@@ -20,11 +22,13 @@ import { InvoiceHistory } from './history';
 import { IncomingOriginal } from './original';
 import { IncomingValues, IncomingLines } from './values';
 
-type Props = { invoiceId: string; organizationId: string; read: IncomingSnapshot | 'missing' | null };
+type InvoiceRead = IncomingSnapshot & { comparison?: ComparisonRead };
+type Props = { invoiceId: string; organizationId: string; read: InvoiceRead | 'missing' | null };
 export function IncomingRecord({ invoiceId, organizationId, read }: Props) {
   useRealtimeRouterRefresh({
     tables: [
       'open_item_signals',
+      'inventory_page_signals',
       'inventory_suppliers',
       'documents',
       'document_links',
@@ -84,7 +88,7 @@ function ReadyInvoice({
   stale,
   organizationId,
 }: {
-  shown: IncomingSnapshot;
+  shown: InvoiceRead;
   stale: ReturnType<typeof useGroupRead>['stale'];
   organizationId: string;
 }) {
@@ -93,13 +97,18 @@ function ReadyInvoice({
     shown.record.values && skonto.saving
       ? { ...shown.record, values: { ...shown.record.values, skonto_until: skonto.day } }
       : shown.record;
-  const decision = useInvoiceDecision({ ...shown, record }, organizationId, stale, skonto.saving);
+  const [linking, setLinking] = useState(false);
+  const decision = useInvoiceDecision({ ...shown, record }, organizationId, stale, skonto.saving, linking);
   const { tools, dialog, form, canEditDay } = decision;
   const { values, history, state } = record;
   const group = incomingGroup(stale);
   const day = canEditDay ? skonto.facts : null;
   const facts = values ? <IncomingValues values={values} skontoField={day} /> : 'Werte fehlen';
   const checks = <InvoiceChecks record={record} skonto={canEditDay ? skonto.field : null} />;
+  const main = !values && form && !record.duplicates.length ? [] : [group('pruefung', 'Prüfung', checks)];
+  const read = stale.stale ? null : (shown.comparison ?? null);
+  const linkOrder = decision.canLinkOrder ? () => setLinking(true) : null;
+  const comparison = <InvoiceComparison record={record} read={read} linkOrder={linkOrder} />;
   return (
     <>
       <IncomingFrame
@@ -116,7 +125,7 @@ function ReadyInvoice({
               {incomingLabels[state]}
             </StatusPill>
           ),
-          main: !values && form && !record.duplicates.length ? [] : [group('pruefung', 'Prüfung', checks)],
+          main: shown.comparison ? [...main, { id: 'vergleich', region: comparison }] : main,
           facts: [group('daten', '', form || facts)],
           compareFacts: {
             ...(form ? { mode: 'form' as const } : { mode: 'read' as const }),
@@ -150,6 +159,7 @@ function ReadyInvoice({
         }}
       />
       {dialog}
+      {linking && <InvoiceOrderChoice invoiceId={record.id} onClose={() => setLinking(false)} />}
     </>
   );
 }

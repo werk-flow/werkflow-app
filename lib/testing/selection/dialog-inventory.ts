@@ -33,6 +33,11 @@ export type DialogInventoryEntry =
   | { skip: DialogSkipReason; note: string };
 
 export const DIALOG_INVENTORY = {
+  'components/rechnungen/handover-answer.tsx#HandoverAnswerDialog|Als abgelehnt eintragen': {
+    audits: [
+      { route: '/rechnungen/buchhaltung/[monat]', role: 'admin', opener: 'commercial.handover-reject' },
+    ],
+  },
   'components/settings/customer-number-dialog.tsx#CustomerNumberForm|{title}': {
     audits: [{ route: '/einstellungen/buchhaltung', role: 'admin', opener: 'settings.customer-number' }],
   },

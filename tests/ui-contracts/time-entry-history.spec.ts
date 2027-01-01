@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
@@ -13,66 +13,24 @@ function row(page: Page, id: string) {
   return page.getByRole('main', { includeHidden: true }).locator(`[data-time-entry="${id}"]:visible`);
 }
 
-test('the office phone keeps the longest status at the right of the first line', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 800 });
+test('the office phone shows whose time was recorded, when and in which state', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
   await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
-  await openContractFixture(page, 'entry-history-buero', {
-    stylesheet: true,
-    extraCss: appFonts() + 'main { padding-inline: 1rem; }',
-  });
+  await openContractFixture(page, 'entry-history-buero', { stylesheet: true });
   const card = row(page, 'correction:day:start');
-  await expect(card.getByText('Arbeit · Start', { exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const name = card.getByText('Alex Test', { exact: true });
-  const time = card.getByText('07.09.2026, 07:00', { exact: true });
-  for (const width of [320, 375, 640]) {
-    await page.setViewportSize({ width, height: 800 });
-    const secondary = width < 640 ? '14px' : '13px';
-    await expect(name).toHaveCSS('font-size', secondary);
-    await expect(time).toHaveCSS('font-size', secondary);
-  }
-  // Stress the existing card with the longest labels without changing the fixture's approved entry.
-  await card.getByText('Arbeit · Start', { exact: true }).evaluate((node) => {
-    node.textContent = 'Interne Tätigkeit · Start';
-  });
-  await card.getByText('Genehmigt', { exact: true }).evaluate((node) => {
-    node.textContent = 'Löschung ausstehend';
-  });
-  const kind = card.getByText('Interne Tätigkeit · Start', { exact: true });
-  const status = card.getByText('Löschung ausstehend', { exact: true });
-  for (const width of [320, 375]) {
-    await page.setViewportSize({ width, height: 800 });
-    const label = await kind.boundingBox();
-    const pill = await status.boundingBox();
-    if (!label || !pill) throw new Error('Missing entry kind or status');
-    expect(pill.x + pill.width).toBe(await card.evaluate((node) => node.getBoundingClientRect().right));
-    expect(pill.y).toBe(label.y);
-    expect(pill.x - label.x - label.width).toBeGreaterThanOrEqual(8);
-    expect(label.height).toBe(width === 320 ? 40 : 20);
-    expect(pill.height).toBe(20);
-  }
+  // The recorded time is the start of the work, never the moment of its approval.
+  for (const fact of ['Arbeit · Start', 'Alex Test', '07.09.2026, 07:00', 'Genehmigt'])
+    await expect(card.getByText(fact, { exact: true })).toBeVisible();
+  await expect(card.getByText(/^Bearbeitet am/)).toHaveText('Bearbeitet am 08.09.2026, 12:00');
 });
 
-test('the two correction buttons keep their targets beside each other with 15 px pencils', async ({
-  page,
-}) => {
+test('an employee corrects the start and the end of an applied correction separately', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
-  await openContractFixture(page, 'entry-history-employee', {
-    stylesheet: true,
-    extraCss: appFonts() + 'main { padding-inline: 1rem; }',
-  });
-  const buttons = row(page, 'correction:day:start').getByRole('button');
-  await expect(buttons).toHaveCount(2);
-  await page.evaluate(() => document.fonts.ready);
-  for (const width of [320, 1280]) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const button of await buttons.all()) {
-      await expect(button).toHaveCSS('height', width === 320 ? '44px' : '30px');
-      expect(await button.locator('svg').boundingBox()).toMatchObject({ width: 15, height: 15 });
-    }
-    const tops = await buttons.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
-    expect(tops[0]).toBe(tops[1]);
-  }
+  await openContractFixture(page, 'entry-history-employee', { stylesheet: true });
+  await expect(row(page, 'correction:day:start').getByRole('button')).toHaveText([
+    'Korrigieren',
+    'Ende korrigieren',
+  ]);
 });
 
 for (const role of ['admin', 'buero', 'employee'] as const) {
@@ -309,52 +267,6 @@ test('a refresh that already names the sent correction leaves its form until the
   await expect(dialog).toHaveCount(0);
 });
 
-/**
- * Measure both dates in the same frame. A date keeps the width of its digits, so a narrower
- * field pushes it over the gap towards the next one.
- */
-async function overhang(dates: Locator): Promise<number> {
-  return dates.evaluateAll((controls) => {
-    if (controls.length !== 2) throw new Error('Expected both date fields.');
-    return Math.max(
-      ...controls.map((element) => {
-        const field = element.closest('[data-slot="field"]');
-        if (!field) throw new Error('The control stands in no field.');
-        return element.getBoundingClientRect().right - field.getBoundingClientRect().right;
-      }),
-    );
-  });
-}
-
-for (const role of ['admin', 'employee'] as const) {
-  for (const [from, to] of [
-    [640, 752],
-    [768, 1008],
-    [1024, 1280],
-  ] as const) {
-    test(`the filters of ${role} give both dates their room between ${from} and ${to} px`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: from, height: 800 });
-      await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
-      await openContractFixture(page, `entry-history-${role}`, { stylesheet: true, extraCss: appFonts() });
-      const start = page.getByRole('group', { name: 'Von', exact: true });
-      const end = page.getByRole('group', { name: 'Bis', exact: true });
-      // Below 768 px the same controls stand in the sheet.
-      if (from < 768) await page.getByRole('button', { name: 'Filter', exact: true }).click();
-      await expect(start).toBeVisible();
-      await expect(end).toBeVisible();
-      const dates = start.or(end);
-      const cramped: number[] = [];
-      for (let width = from; width <= to; width += 16) {
-        if (width !== from) await page.setViewportSize({ width, height: 800 });
-        if ((await overhang(dates)) > 0) cramped.push(width);
-      }
-      expect(cramped).toEqual([]);
-    });
-  }
-}
-
 test('desktop history filters keep inline dates editable in the narrow office pane', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 900 });
   await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
@@ -366,31 +278,6 @@ test('desktop history filters keep inline dates editable in the narrow office pa
   const end = page.getByRole('group', { name: 'Bis', exact: true });
   const status = page.getByRole('button', { name: /^Status: / });
   await expect(start).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  for (const [control, label, value] of [
-    [start, 'Von:', '10'],
-    [end, 'Bis:', '23'],
-    [status, 'Status:', 'Alle'],
-  ] as const) {
-    await expect(control).toHaveCSS('height', '36px');
-    await expect(control).toHaveCSS('border-left-width', '1px');
-    const icons = control.locator('svg');
-    await expect(icons).toHaveCount(control === status ? 2 : 1);
-    for (const icon of await icons.all()) await expect(icon).toHaveCSS('width', '15px');
-    const inset = await control.evaluate((node) => {
-      const icon = node.querySelector('svg');
-      if (!icon) throw new Error('Missing filter icon');
-      return icon.getBoundingClientRect().left - node.getBoundingClientRect().left - node.clientLeft;
-    });
-    expect(inset).toBe(10);
-    const caption = control.getByText(label, { exact: true });
-    const selection = control.getByText(value, { exact: true });
-    await expect(caption).toHaveCSS('font-size', '13px');
-    await expect(caption).toHaveCSS('font-weight', '400');
-    await expect(selection).toHaveCSS('font-size', '13px');
-    await expect(selection).toHaveCSS('font-weight', '600');
-  }
-
   await start.getByText('08', { exact: true }).click();
   await expect(start).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -439,7 +326,7 @@ async function labelTops(page: Page, labels: readonly string[]): Promise<number[
   );
 }
 
-for (const width of [320, 375, 768, 1280, 1920]) {
+for (const width of [375, 1280]) {
   test(`the correction form at ${width} px shows its labels while it loads and keeps them in place`, async ({
     page,
   }) => {

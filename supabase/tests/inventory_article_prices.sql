@@ -87,6 +87,7 @@ begin
     if has_function_privilege(v_role, 'public.read_inventory_item_prices_on_day(uuid,uuid[],date)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.add_inventory_item_price(uuid,uuid,uuid,text,text,integer,integer,date)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.save_inventory_item_supplier(uuid,uuid,uuid,text,uuid,uuid,text,text,text,numeric,numeric,boolean)', 'EXECUTE')
+      or has_function_privilege(v_role, 'public.save_shown_inventory_item_supplier(uuid,uuid,uuid,text,uuid,uuid,text,text,text,numeric,numeric,boolean,jsonb)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.remove_inventory_item_supplier(uuid,uuid,uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.remove_shown_inventory_item_supplier(uuid,uuid,uuid,uuid,text)', 'EXECUTE') then
       raise exception '% can execute an article price or supplier function', v_role;
@@ -318,6 +319,145 @@ begin
 end;
 $$;
 
+-- What the supplier dialog shows of an article: its references as the reader returns them.
+create function pg_temp.shown(p_item uuid) returns jsonb language sql as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', ref.id, 'supplierId', ref.supplier_id,
+    'supplierArticleNumber', ref.supplier_article_number, 'purchaseUnit', ref.purchase_unit,
+    'packQuantity', ref.pack_quantity, 'baseQuantity', ref.base_quantity, 'isPreferred', ref.is_preferred)
+    order by ref.id), '[]')
+  from public.inventory_item_suppliers ref where ref.item_id = p_item
+$$;
+
+-- A save may replace only the list its dialog opened over, and its repeat answers the saved reference.
+do $$
+declare
+  v_org uuid := '48000000-0000-4000-8000-000000000010';
+  v_actor uuid := '48000000-0000-4000-8000-000000000002';
+  v_item uuid := '48000000-0000-4000-8000-000000000020';
+  v_empty_item uuid := '48000000-0000-4000-8000-000000000021';
+  v_nord uuid := '48000000-0000-4000-8000-000000000030';
+  v_sued uuid := '48000000-0000-4000-8000-000000000031';
+  v_id uuid := (select id from refs where name = 'nordrohr');
+  v_before jsonb := pg_temp.shown(v_item);
+  v_opened jsonb;
+  v_stale jsonb;
+  v_added uuid;
+  v_saved uuid;
+begin
+  -- Each list differs from the stored one in one field of one reference, or in one reference.
+  for v_stale in
+    select jsonb_agg(case when ref ->> 'id' = v_id::text then ref || change.fields else ref end)
+    from jsonb_array_elements(v_before) ref
+    cross join (values
+      (jsonb_build_object('supplierId', v_sued)), ('{"supplierArticleNumber": null}'), ('{"purchaseUnit": "roll"}'),
+      ('{"packQuantity": 2}'), ('{"baseQuantity": 50}'), ('{"isPreferred": false}')
+    ) as change(fields) group by change.fields
+    union all select '[]'
+    union all select v_before - 0
+    union all select v_before || jsonb_build_object('id', gen_random_uuid())
+  loop
+    begin
+      perform public.save_shown_inventory_item_supplier(v_org, v_actor, v_item, 'meter', v_id,
+        v_nord, null, 'NR-4712', 'bundle', 1, 25, true, v_stale);
+      raise exception 'an edit over a changed list must be refused, shown %', v_stale;
+    exception when raise_exception then
+      if sqlerrm is distinct from 'supplier_reference_changed' then raise; end if;
+    end;
+    -- Adding is refused too, whether the supplier comes from the list or by name.
+    begin
+      perform public.save_shown_inventory_item_supplier(v_org, v_actor, v_item, 'meter', null,
+        null, 'Großhandel Nordrohr', 'NR-4712', null, 1, 1, false, v_stale);
+      raise exception 'an addition over a changed list must be refused, shown %', v_stale;
+    exception when raise_exception then
+      if sqlerrm is distinct from 'supplier_reference_changed' then raise; end if;
+    end;
+  end loop;
+  if pg_temp.shown(v_item) is distinct from v_before then
+    raise exception 'a refused save changed the references';
+  end if;
+
+  -- A second press after a lost response sends the same list again.
+  for attempt in 1..2 loop
+    v_saved := public.save_shown_inventory_item_supplier(v_org, v_actor, v_item, 'meter', v_id,
+      v_nord, null, 'NR-4711', 'bundle', 1, 30, true, v_before);
+    if v_saved is distinct from v_id or
+      (select base_quantity from public.inventory_item_suppliers where id = v_id) is distinct from 30 then
+      raise exception 'a repeated edit must return the saved reference and its new pack';
+    end if;
+  end loop;
+
+  -- The office sees the entry it would add again, also when all its values match.
+  v_opened := pg_temp.shown(v_item);
+  -- A save whose own values already stand still tells of another reference that changed meanwhile.
+  select jsonb_agg(case when ref ->> 'id' = v_id::text then ref else ref || '{"packQuantity": 99}' end)
+  into v_stale from jsonb_array_elements(v_opened) ref;
+  begin
+    perform public.save_shown_inventory_item_supplier(v_org, v_actor, v_item, 'meter', v_id,
+      v_nord, null, 'NR-4711', 'bundle', 1, 30, true, v_stale);
+    raise exception 'an unchanged edit over another changed reference must be refused';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'supplier_reference_changed' then raise; end if;
+  end;
+  select jsonb_agg(ref) into v_stale from jsonb_array_elements(v_stale) ref where ref ->> 'id' <> v_id::text;
+  begin
+    perform public.save_shown_inventory_item_supplier(v_org, v_actor, v_item, 'meter', null,
+      v_nord, null, 'NR-4711', 'bundle', 1, 30, true, v_stale);
+    raise exception 'a matching addition over another changed reference must be refused';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'supplier_reference_changed' then raise; end if;
+  end;
+  begin
+    perform public.save_shown_inventory_item_supplier(v_org, v_actor, v_item, 'meter', null,
+      v_nord, null, 'NR-4711', 'bundle', 1, 30, true, v_opened);
+    raise exception 'a second entry with a shown supplier and number must be refused';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'supplier_reference_taken' then raise; end if;
+  end;
+  -- Another number of a shown supplier is a new entry; its repeat answers it, and it may take the mark.
+  for attempt in 1..2 loop
+    v_saved := public.save_shown_inventory_item_supplier(v_org, v_actor, v_item, 'meter', null,
+      null, 'Großhandel Nordrohr', 'NR-4712', null, 1, 1, true, v_opened);
+    v_added := coalesce(v_added, v_saved);
+    if v_saved is null or v_saved is distinct from v_added or (select count(*) from public.inventory_item_suppliers
+        where item_id = v_item and supplier_id = v_nord and supplier_article_number = 'NR-4712' and is_preferred) <> 1 then
+      raise exception 'a repeated addition must return the new preferred reference';
+    end if;
+  end loop;
+  -- An edit that opened before that addition may neither move the mark back nor join the added supplier.
+  begin
+    perform public.save_shown_inventory_item_supplier(v_org, v_actor, v_item, 'meter',
+      (select id from refs where name = 'suedrohr'), v_nord, null, 'SR-0815', 'roll', 2, 100, true, v_opened);
+    raise exception 'an edit must be refused after an unseen addition';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'supplier_reference_changed' then raise; end if;
+  end;
+  perform public.remove_shown_inventory_item_supplier(v_org, v_actor, v_added, v_nord, 'NR-4712');
+  perform public.save_inventory_item_supplier(v_org, v_actor, v_item, 'meter', v_id,
+    v_nord, null, 'NR-4711', 'bundle', 1, 30, true);
+
+  -- An article's first reference is preferred without being asked; its repeat still answers it.
+  v_added := null;
+  for attempt in 1..2 loop
+    v_saved := public.save_shown_inventory_item_supplier(v_org, v_actor, v_empty_item, 'piece', null,
+      v_nord, null, null, null, 1, 1, false, '[]');
+    v_added := coalesce(v_added, v_saved);
+    if v_saved is null or v_saved is distinct from v_added
+      or (select is_preferred from public.inventory_item_suppliers where id = v_saved) is distinct from true then
+      raise exception 'a repeated first reference must return the preferred one';
+    end if;
+  end loop;
+  -- Two entries of a supplier without a number are the same entry.
+  begin
+    perform public.save_shown_inventory_item_supplier(v_org, v_actor, v_empty_item, 'piece', null,
+      v_nord, null, null, null, 1, 1, false, pg_temp.shown(v_empty_item));
+    raise exception 'a second entry without a number for a shown supplier must be refused';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'supplier_reference_taken' then raise; end if;
+  end;
+  perform public.remove_shown_inventory_item_supplier(v_org, v_actor, v_added, v_nord, null);
+end;
+$$;
+
 -- Preferring the second reference moves the mark; one preferred per article.
 select public.save_inventory_item_supplier(
   '48000000-0000-4000-8000-000000000010', '48000000-0000-4000-8000-000000000001', '48000000-0000-4000-8000-000000000020', 'meter',
@@ -344,25 +484,25 @@ set local role service_role;
 
 -- A conversion of zero or less is refused, and the other refusals of a reference.
 select pg_temp.expect_refusal('a pack of 0 base units',
-  'select public.save_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000021'', ''piece'', null, ''48000000-0000-4000-8000-000000000030'', null, null, ''box'', 1, 0, false)',
+  'select public.save_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000021'', ''piece'', null, ''48000000-0000-4000-8000-000000000030'', null, null, ''box'', 1, 0, false, ''[]'')',
   'invalid_input');
 select pg_temp.expect_refusal('a pack of -1 purchase units',
-  'select public.save_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000021'', ''piece'', null, ''48000000-0000-4000-8000-000000000030'', null, null, ''box'', -1, 50, false)',
+  'select public.save_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000021'', ''piece'', null, ''48000000-0000-4000-8000-000000000030'', null, null, ''box'', -1, 50, false, ''[]'')',
   'invalid_input');
 select pg_temp.expect_refusal('the same supplier article number on a second article',
-  'select public.save_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000021'', ''piece'', null, ''48000000-0000-4000-8000-000000000030'', null, ''NR-4711'', null, null, null, false)',
+  'select public.save_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000021'', ''piece'', null, ''48000000-0000-4000-8000-000000000030'', null, ''NR-4711'', null, null, null, false, ''[]'')',
   'supplier_reference_taken');
 select pg_temp.expect_refusal('an employee''s supplier reference',
-  'select public.save_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000003'', ''48000000-0000-4000-8000-000000000021'', ''piece'', null, ''48000000-0000-4000-8000-000000000030'', null, null, null, null, null, false)',
+  'select public.save_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000003'', ''48000000-0000-4000-8000-000000000021'', ''piece'', null, ''48000000-0000-4000-8000-000000000030'', null, null, null, null, null, false, ''[]'')',
   'not_authorized');
 select pg_temp.expect_refusal('a reference on another organization''s article',
-  'select public.save_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000029'', ''meter'', null, ''48000000-0000-4000-8000-000000000030'', null, null, null, null, null, false)',
+  'select public.save_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000029'', ''meter'', null, ''48000000-0000-4000-8000-000000000030'', null, null, null, null, null, false, ''[]'')',
   'item_not_found');
 select pg_temp.expect_refusal('another organization''s supplier',
-  'select public.save_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000021'', ''piece'', null, ''48000000-0000-4000-8000-000000000039'', null, null, null, null, null, false)',
+  'select public.save_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000021'', ''piece'', null, ''48000000-0000-4000-8000-000000000039'', null, null, null, null, null, false, ''[]'')',
   'supplier_not_found');
 select pg_temp.expect_refusal('another article''s reference changed through this article',
-  'select public.save_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000021'', ''piece'', (select id from refs where name = ''nordrohr''), ''48000000-0000-4000-8000-000000000030'', null, null, null, null, null, false)',
+  'select public.save_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', ''48000000-0000-4000-8000-000000000021'', ''piece'', (select id from refs where name = ''nordrohr''), ''48000000-0000-4000-8000-000000000030'', null, null, null, null, null, false, ''[]'')',
   'supplier_reference_not_found');
 select pg_temp.expect_refusal('a reference removed by another organization',
   'select public.remove_inventory_item_supplier(''48000000-0000-4000-8000-000000000011'', ''48000000-0000-4000-8000-000000000004'', (select id from refs where name = ''nordrohr''))',
