@@ -31660,6 +31660,15 @@ export type Database = {
         };
         Returns: undefined;
       };
+      update_job_material_line: {
+        Args: {
+          p_actor_id: string;
+          p_changes: Json;
+          p_line_id: string;
+          p_organization_id: string;
+        };
+        Returns: string;
+      };
       update_job_with_assignments: {
         Args: {
           p_actor_id: string;
