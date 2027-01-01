@@ -111,10 +111,8 @@ test('the stack waits the 60 s for which a closed connection can hold a port bef
   // The wait is over once the start is called, so the start may fail.
   writeFileSync(join(stub, 'start.fail'), 'The test ends here.\n');
   prepare('stack', {});
-  expect(read('calls').match(/^(sleep 1|supabase start)/gm)).toEqual([
-    ...Array.from({ length: 60 }, () => 'sleep 1'),
-    'supabase start',
-  ]);
+  const waited = [...read('calls').matchAll(/^(?:sleep 1|supabase start)/gm)].map(([call]) => call);
+  expect(waited).toEqual([...Array.from({ length: 60 }, () => 'sleep 1'), 'supabase start']);
 });
 
 test('a migration that fails ends the step at the first start, with its own error', () => {
