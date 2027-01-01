@@ -1,0 +1,100 @@
+lib/ui/job-material-reservation.test.ts#1	48	17	1	reservationPlaces > a Lager offers its stock minus other holds, capped by what the line still plans
+lib/ui/job-material-reservation.test.ts#2	66	12	1	reservationPlaces > after a failed Lager read, a hold at an unnamed Lager is not offered as archived
+lib/ui/job-material-reservation.test.ts#3	79	4	1	reservationPlaces > a hold at an archived Lager stays offered, to lower or release only
+lib/ui/job-material-reservation.test.ts#4	84	7	1	reservationPlaces > a Lager whose stock other jobs hold entirely is not offered
+lib/ui/job-material-reservation.test.ts#5	93	15	1	the dialog starts where the line holds, else at its planned Lager, with the most it may hold
+lib/ui/job-material-take.test.tsx#1	33	3	1	the material dialog catalog > a take opened on a planned line shows that line alone, not the catalog
+lib/ui/job-material-take.test.tsx#2	37	3	1	the material dialog catalog > „Weiteres Material“ opens the catalog beside the line
+lib/ui/job-material-take.test.tsx#3	41	3	1	the material dialog catalog > a take without a line starts in the catalog
+lib/ui/job-material-take.test.tsx#4	45	9	1	the material dialog catalog > a return and an edit with bookings keep their item
+lib/ui/job-material-take.test.tsx#5	105	7	1	a booked material line > a take reads as the taken quantity, never as a signed shortage
+lib/ui/job-material-take.test.tsx#6	113	5	1	a booked material line > taken, used and returned read as one line of facts with what is still open
+lib/ui/job-material-take.test.tsx#7	119	5	1	a booked material line > a line with nothing left open names no open quantity
+lib/ui/job-material-take.test.tsx#8	125	3	1	a booked material line > a field worker sees no billing figure
+lib/ui/job-material-take.test.tsx#9	149	4	1	the material search > a field worker is never offered a supplier search
+lib/ui/job-materials-shop-shortcut.test.tsx#1	19	8	1	cancelled work offers no shop: its material section hides „Im Shop bestellen“
+lib/ui/job-time-failure.test.tsx#1	80	29	1	the job page time section > yesterday's missing end stays listed with zero minutes in both totals while today's work counts live
+lib/ui/job-time-failure.test.tsx#2	110	6	1	the job page time section > a failed first read shows the failure with its retry, never „keine Zeiten“
+lib/ui/job-time-failure.test.tsx#3	117	5	1	the job page time section > a failed first read shows no progress of zero against the planned effort
+lib/ui/job-time-failure.test.tsx#4	123	6	1	the job page time section > a successful empty read says that no time is recorded
+lib/ui/job-time-failure.test.tsx#5	130	7	1	the job page time section > a failed refresh keeps the last recorded times, marked stale with a retry
+lib/ui/job-time-failure.test.tsx#6	138	6	1	the job page time section > a failed refresh after an empty read marks „keine Zeiten“ as possibly outdated
+lib/ui/job-time-failure.test.tsx#7	158	4	1	the project page time section > a failed first read shows the failure, never „keine Zeiten“
+lib/ui/job-time-failure.test.tsx#8	163	7	1	the project page time section > a failed refresh after an empty read marks „keine Zeiten“ as possibly outdated
+lib/ui/ki-attachment-drafts.test.ts#1	25	11	1	`a refused message's files come back only up to ${cap}, counting a file added meanwhile`
+lib/ui/ki-goods-receipt.test.ts#1	19	12	1	an untouched card sends no correction, and a changed one sends every line in its order
+lib/ui/ki-goods-receipt.test.ts#2	32	6	1	a quantity that is no positive number with three decimals at most stops the decision
+lib/ui/ki-goods-receipt.test.ts#3	39	5	1	an input for a line the card does not hold changes nothing it sends
+lib/ui/ki-lieferschein.test.ts#1	56	25	1	a read Lieferschein shows as delivered, its own article with the converted quantity, and each mismatch in German
+lib/ui/ki-lieferschein.test.ts#2	82	4	1	another tool’s detail is no Lieferschein
+lib/ui/ki-lieferschein.test.ts#3	87	4	1	a Lieferschein whose count of left-out lines is unknown still shows as a card and says so
+lib/ui/ki-lieferschein.test.ts#4	92	11	1	lines the articles could not be matched to never show as fitting
+lib/ui/ki-lieferschein.test.ts#5	104	7	1	a line shows its printed pack content, and its EAN when it has no article number
+lib/ui/ki-lieferschein.test.ts#6	112	7	1	a line without a quantity still shows its unit and pack content
+lib/ui/ki-lieferschein.test.ts#7	120	9	1	a line whose EAN names another article shows both its number and its EAN
+lib/ui/ki-lieferschein.test.ts#8	130	5	1	a failed read behind the card, of the articles or of the catalog, offers to read it again
+lib/ui/ki-loading-screens.test.tsx#1	133	14	1	WerkFlow KI's loading screens and the Organisation settings' KI parts follow the active organization's release
+lib/ui/ki-notes.test.ts#1	14	6	1	`the notes of ${role} are three or four sentences in natural German`
+lib/ui/ki-notes.test.ts#2	22	14	1	`the notes of ${role} carry every warning B20 and decision 48 ask for`
+lib/ui/ki-notes.test.ts#3	37	6	1	the office roles read that an offer draft saves in place as „KI-Entwurf“ and everything else waits for a card
+lib/ui/ki-notes.test.ts#4	44	6	1	every role treats a phone number in an answer or on a card as unverified
+lib/ui/ki-notes.test.ts#5	51	4	1	the office roles also treat an IBAN or a recipient on a card as unverified
+lib/ui/ki-notes.test.ts#6	56	8	1	the line under the composer says it can be wrong, and for the office that an offer is only a draft
+lib/ui/ki-notes.test.ts#7	65	4	1	a card warns beside a phone number and an e-mail address
+lib/ui/ki-rows.test.ts#1	67	22	1	old stored reads show their results first without changing the saved summary
+lib/ui/ki-rows.test.ts#2	90	16	1	a turn's tool rows stand above its answer, and its question below it
+lib/ui/ki-rows.test.ts#3	107	30	1	a question waits for an answer once its turn ended, until a message follows it, and then shows that message
+lib/ui/ki-rows.test.ts#4	138	7	1	a tool row left running by a turn that ended shows as broken off
+lib/ui/ki-rows.test.ts#5	146	30	1	an opened tool row lists its input and records without ids, and links only into the app
+lib/ui/ki-rows.test.ts#6	177	18	1	an opened article row names each of its numbers
+lib/ui/ki-rows.test.ts#7	196	16	1	a question shows its first reply by sequence, whatever order the page holds the turns in
+lib/ui/ki-rows.test.ts#8	225	5	1	a change left pending past its expiry shows as expired; a decided one keeps its state
+lib/ui/ki-rows.test.ts#9	231	17	1	only the latest settled turn's waiting changes share the card, and an expired or decided one never waits
+lib/ui/ki-rows.test.ts#10	249	20	1	a turn's proposed changes stand on one card below its answer, its other tool rows above it
+lib/ui/ki-rows.test.ts#11	270	15	1	a read thread's list row shows its newest message with words, and waits only while its rows hold a waiting change
+lib/ui/ki-rows.test.ts#12	286	11	1	the rows judge only the waiting changes they hold; one the list found beyond them waits until it expires
+lib/ui/ki-rows.test.ts#13	300	20	1	only a failure a second try may get past, of a turn that made nothing, offers to send its question again
+lib/ui/ki-rows.test.ts#14	321	22	1	„Neu antworten“ asks a whole final answer's question again only while nothing runs and the turn made nothing
+lib/ui/ki-rows.test.ts#15	344	11	1	„Kopieren“ copies only the final turn's whole answer, and none while an answer runs
+lib/ui/ki-rows.test.ts#16	356	10	1	a turn made something once a draft was made, a change ran or WerkFlow KI wrote a file
+lib/ui/ki-rows.test.ts#17	367	9	1	a failed answer says whether its question is kept and whether something was made
+lib/ui/ki-rows.test.ts#18	377	22	1	a running answer names its turn's running tool
+lib/ui/ki-rows.test.ts#19	400	8	1	a running tool says what it does when its tool names it
+lib/ui/ki-rows.test.ts#20	409	20	1	a running answer names its running tool on its own line, so the tool shows as its row only once done
+lib/ui/ki-rows.test.ts#21	430	37	1	two or more reads of a turn share one card of checks, and the turn's sources follow it once each
+lib/ui/ki-rows.test.ts#22	468	15	1	a late settlement from another tab cannot change which failed question is the latest
+lib/ui/ki-rows.test.ts#23	484	40	1	a failed question must be complete, text-only and from the latest turn
+lib/ui/ki-rows.test.ts#24	525	12	1	a sent turn stands after a long chat's history before the server gives it its sequences
+lib/ui/ki-rows.test.ts#25	538	11	1	a draft call without its result may have saved its draft, so its question is not sent again
+lib/ui/ki-starters.test.ts#1	7	15	1	a count card names its Aufträge, one in the singular
+lib/ui/ki-starters.test.ts#2	23	25	1	the Anfrage card shows its customer and sends only the number the tool finds it by
+lib/ui/ki-starters.test.ts#3	51	27	1	a message never carries record text, only a fixed question and a generated number
+lib/ui/ki-starters.test.ts#4	79	12	5	an Anfrage received at %s reads „%s“
+lib/ui/ki-timeline-range.test.ts#1	10	8	1	the chat timeline renders only the entries in and near the view (brief non-negotiable 6) > a long timeline renders the view and one view’s height on each side, padded to its full height
+lib/ui/ki-timeline-range.test.ts#2	19	7	1	the chat timeline renders only the entries in and near the view (brief non-negotiable 6) > a timeline ten times longer renders as many entries for the same view
+lib/ui/ki-timeline-range.test.ts#3	27	9	1	the chat timeline renders only the entries in and near the view (brief non-negotiable 6) > before the page body is measured, the latest entries render with no space above them
+lib/ui/ki-timeline-range.test.ts#4	37	4	1	the chat timeline renders only the entries in and near the view (brief non-negotiable 6) > a view past the end still renders the last entry, and an empty timeline renders nothing
+lib/ui/ki-timeline-range.test.ts#5	42	6	1	the chat timeline renders only the entries in and near the view (brief non-negotiable 6) > an entry not measured yet counts with the estimate
+lib/ui/ki-tool-rows.test.tsx#1	12	36	1	tool calls, questions and to-do lists are thread rows, and an injected question renders inert
+lib/ui/ki-tool-rows.test.tsx#2	59	13	1	an answer to tap keeps its one action: a link into the app inside it, emphasized too, shows as its label
+lib/ui/ki-tool-rows.test.tsx#3	73	11	1	a question answered in the person's own words shows that answer
+lib/ui/ki-turn-client.test.ts#1	40	7	1	a stream that closes before the message is saved is a failure the person reads
+lib/ui/ki-turn-client.test.ts#2	48	5	1	a stream that closes after the message is saved, without its end, is no answer
+lib/ui/ki-turn-client.test.ts#3	54	4	1	a stream that ends with its end event is answered
+lib/ui/ki-turn-client.test.ts#4	73	7	1	a command conflict tells the chat to send the message as a new command
+lib/ui/ki-turn-client.test.ts#5	81	7	1	a refusal of a command that may still run keeps the command
+lib/ui/list-page.test.tsx#1	23	17	1	the list keeps the header summary, search and strip while loading
+lib/ui/list-page.test.tsx#2	41	8	1	a route skeleton keeps both action slots and the dimensions of the loading page
+lib/ui/list-page.test.tsx#3	50	17	1	several things to create share one trigger per screen size, and none where nothing is created
+lib/ui/list-page.test.tsx#4	68	23	1	views with an address are links in the strip, and a search can wait for Enter
+lib/ui/list-page.test.tsx#5	92	11	1	a phone refresh without a summary leaves no loading signal
+lib/ui/list-page.test.tsx#6	104	31	1	an area, a primary link and a refresh without a search each have one place, and a search keeps its own refresh
+lib/ui/list-page.test.tsx#7	136	20	1	only multiple pages need a pager, including while loading and after a stale page link
+lib/ui/list-page.test.tsx#8	157	17	1	a panel keeps the strip and exposes the empty reason, a filter never points to a missing panel
+lib/ui/list-page.test.tsx#9	175	11	1	a failed section keeps its title and offers a retry instead of an empty state
+lib/ui/list-page.test.tsx#10	187	27	1	a summary can keep the unfiltered context and exact matching range above a single results region
+lib/ui/list-page.test.tsx#11	215	21	1	phone links never contain the disclosure, trailing action or extra content
+lib/ui/list-page.test.tsx#12	237	9	1	a draft and its confirmed phone row both keep the title on one line
+lib/ui/list-page.test.tsx#13	247	35	1	grouped headings announce only the active sort and selected wins over open
+lib/ui/list-page.test.tsx#14	283	12	1	unavailable figures have no controls and a passive detail stays beside its value
+lib/ui/list-page.test.tsx#15	296	7	1	a list checkbox reflects the mixed state even before its first change

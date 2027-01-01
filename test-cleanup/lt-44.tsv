@@ -1,0 +1,101 @@
+lib/ui/ai-markdown.test.tsx#1	78	5	1	`model text renders inert: ${name}`
+lib/ui/ai-markdown.test.tsx#2	85	4	1	a link to a path of the app stays a link
+lib/ui/ai-markdown.test.tsx#3	90	5	1	an address that leaves the app stays readable as text
+lib/ui/ai-markdown.test.tsx#4	96	12	1	the Markdown subset renders as structure
+lib/ui/ai-markdown.test.tsx#5	126	8	1	a finished block never changes while the answer grows
+lib/ui/ai-markdown.test.tsx#6	135	9	1	a code block keeps its blank lines and stands alone
+lib/ui/ai-markdown.test.tsx#7	158	4	1	`${name} that does not close leaves the next opener to close`
+lib/ui/ai-thread-reads.test.ts#1	14	26	1	the chat page reads only its author's threads, and an injected answer renders inert
+lib/ui/app-layout-runtime.test.ts#1	4	16	1	authorized layout does not wait for optional runtime state or seed false empty values
+lib/ui/board-search-hides-visits.test.ts#1	91	3	1	the Plantafel offers its search reset only when no kept visit matches the search > a search whose only match is in a filtered-out team offers the reset
+lib/ui/board-search-hides-visits.test.ts#2	95	9	1	the Plantafel offers its search reset only when no kept visit matches the search > a search whose only match fails the dispatch filter offers the reset
+lib/ui/board-search-hides-visits.test.ts#3	105	5	1	the Plantafel offers its search reset only when no kept visit matches the search > a match on a collapsed team still counts as found
+lib/ui/board-search-hides-visits.test.ts#4	111	3	1	the Plantafel offers its search reset only when no kept visit matches the search > one kept visit that matches withholds the reset
+lib/ui/board-search-hides-visits.test.ts#5	115	3	1	the Plantafel offers its search reset only when no kept visit matches the search > with „Termine“ off the search hides nothing, so there is no reset
+lib/ui/board-search-hides-visits.test.ts#6	119	4	1	the Plantafel offers its search reset only when no kept visit matches the search > an empty search never offers the reset
+lib/ui/bulk-bar.test.tsx#1	15	16	1	the selection and its placeholder keep count, actions and clear in order
+lib/ui/bulk-bar.test.tsx#2	32	8	1	an empty selection removes the bar and a failed read offers retry and clear
+lib/ui/calendar-block-save.test.ts#1	620	3	1	caseName
+lib/ui/calendar-block-save.test.ts#2	625	13	1	name
+lib/ui/calendar-entry-berlin-time.test.ts#1	54	4	1	a break up to the clock-out > ends with the work at the latest
+lib/ui/calendar-entry-berlin-time.test.ts#2	59	18	1	a break up to the clock-out > without an end of its own ends at the clock-out as edited, and keeps every other rule
+lib/ui/calendar-entry-berlin-time.test.ts#3	78	5	1	a break up to the clock-out > may last until midnight, which closes its day
+lib/ui/calendar-entry-berlin-time.test.ts#4	84	27	1	a break up to the clock-out > proposals neither occupy a minute nor change whose clock-out ends the break, but pending entries count
+lib/ui/calendar-entry-berlin-time.test.ts#5	112	5	1	a break up to the clock-out > asks for its end while nobody clocked out, also where the calendar closed the day itself
+lib/ui/calendar-entry-berlin-time.test.ts#6	122	4	1	`the calendar's entry details on a device in ${zone}` > name
+lib/ui/calendar-entry-berlin-time.test.ts#7	222	15	1	`the Verlauf on a device in ${zone}` > reads whole Berlin days, also over both clock changes
+lib/ui/calendar-entry-berlin-time.test.ts#8	239	8	1	`the Verlauf on a device in ${zone}` > still answers a range for a year before 1000
+lib/ui/calendar-entry-berlin-time.test.ts#9	249	7	1	`the Verlauf on a device in ${zone}` > answers a range up to 31.12.9999, and the exact end of every day before it
+lib/ui/calendar-personal.test.tsx#1	22	8	1	personal calendar help keeps navigation and Escape without advertising planning commands
+lib/ui/calendar-personal.test.tsx#2	32	7	1	`${role} calendar help retains creation, undo, parking, copying and override`
+lib/ui/calendar-read-error.test.tsx#1	10	21	1	`${kind} keeps one page title and retry in the ${embedded ? 'Start' : 'standalone'} body`
+lib/ui/calendar-time-correction-send.test.ts#1	58	7	1	an edited reason after a lost response is not reported as saved
+lib/ui/calendar-time-correction-send.test.ts#2	66	8	1	a plain retry after a lost response is reported as saved
+lib/ui/calendar-time-correction-send.test.ts#3	75	17	1	a refusal after a lost response keeps the earlier reason
+lib/ui/calendar-time-correction-send.test.ts#4	93	11	1	a calendar refusal names the calendar sentence
+lib/ui/card-padding.test.ts#1	52	8	1	a Card does not stack its own padding on a self-padded first child
+lib/ui/change-settlement.test.ts#1	4	3	1	a missing refreshed value reports timeout instead of authoritative settlement
+lib/ui/change-settlement.test.ts#2	8	8	1	new data settles every pending reader and cancels their timers
+lib/ui/change-settlement.test.ts#3	17	9	1	unmount cancellation is distinct from timeout and supports a fresh mounted wait
+lib/ui/change-settlement.test.ts#4	27	8	1	a wait from a mark settles at once when a change landed after the mark
+lib/ui/chat-history.test.ts#1	16	3	1	a chat in the chat list, by the Berlin calendar > today shows its time, in Berlin
+lib/ui/chat-history.test.ts#2	20	3	1	a chat in the chat list, by the Berlin calendar > a chat after midnight in Berlin but before it in UTC is today
+lib/ui/chat-history.test.ts#3	24	4	1	a chat in the chat list, by the Berlin calendar > yesterday reads Gestern, earlier days of this week their weekday
+lib/ui/chat-history.test.ts#4	29	4	1	a chat in the chat list, by the Berlin calendar > before Monday is older and shows its date
+lib/ui/chat-history.test.ts#5	34	3	1	a chat in the chat list, by the Berlin calendar > a date of an earlier year carries its year
+lib/ui/chat-history.test.ts#6	38	4	1	a chat in the chat list, by the Berlin calendar > on a Monday, yesterday is Gestern among the older chats
+lib/ui/chat-history.test.ts#7	43	3	1	a chat in the chat list, by the Berlin calendar > a clock a little ahead still counts as today
+lib/ui/chat-history.test.ts#8	47	8	1	a chat in the chat list, by the Berlin calendar > the spring clock change keeps the Berlin day and wall time
+lib/ui/chat-history.test.ts#9	56	8	1	a chat in the chat list, by the Berlin calendar > the autumn clock change keeps the Berlin day and wall time
+lib/ui/chat-history.test.ts#10	67	16	1	the chat list in groups > keeps the order it was given within a group and leaves out an empty group
+lib/ui/chat-history.test.ts#11	86	4	1	when a chat began, beside its title > today and yesterday read Heute and Gestern with the Berlin time
+lib/ui/chat-history.test.ts#12	91	4	1	when a chat began, beside its title > earlier days of this week give their weekday, older chats their date
+lib/ui/chat-page.test.tsx#1	8	30	1	loading a chat keeps the reading column, the composer and the way to a new chat without offering a send
+lib/ui/chat-page.test.tsx#2	39	28	1	a failed conversation has a retry and an empty history explains how to start
+lib/ui/chat-page.test.tsx#3	68	15	1	an answered question keeps the written answer and never puts a link inside an option
+lib/ui/chat-page.test.tsx#4	84	31	1	only the active chat marks the current page and a long title stays readable to assistive technology
+lib/ui/chat-page.test.tsx#5	116	12	1	before the hour is known, the introduction holds only the greeting's place: its lead stands, with no action
+lib/ui/chat-page.test.tsx#6	129	18	1	the task is an interactive row and a round touch action keeps its shape while loading
+lib/ui/client-contact-mailto.test.tsx#1	75	9	2	a contact mail link opens only for one address, and addresses exactly that one > stored address %p is the one recipient
+lib/ui/client-contact-mailto.test.tsx#2	85	3	1	a contact mail link opens only for one address, and addresses exactly that one > a plain address stays readable in the link
+lib/ui/client-contact-mailto.test.tsx#3	89	11	6	a contact mail link opens only for one address, and addresses exactly that one > stored text %p that is not one address shows as text without a mail link
+lib/ui/client-contact-mailto.test.tsx#4	102	12	1	the server's HTML shows a customer's and a contact's number and e-mail without a link past the check
+lib/ui/client-contact-mailto.test.tsx#5	115	22	3	with the main contact at %p „Anrufen“ is named %p and checks the one it dials
+lib/ui/client-contact-mailto.test.tsx#6	138	10	1	a main contact still being saved cannot be called, and its number waits for the check beside it
+lib/ui/client-contact-mailto.test.tsx#7	168	26	1	a site contact's number shows its check where it was pressed
+lib/ui/client-contact-mailto.test.tsx#8	195	31	1	each history entry carries its moment for a program
+lib/ui/client-next-steps.test.tsx#1	82	12	1	both rows show the next visit, and without visits the planned date with its time
+lib/ui/client-next-steps.test.tsx#2	95	8	1	a parked job shows its reason before the date, and alone without one
+lib/ui/client-next-steps.test.tsx#3	104	26	1	a job names its next visit, else its planned date
+lib/ui/client-next-steps.test.tsx#4	131	10	1	a page that reads no visits, such as the employee page, gives its lists none
+lib/ui/client-next-steps.test.tsx#5	142	22	1	open Anfragen name the late callback before their state
+lib/ui/confirmation-click.test.tsx#1	18	8	2	$name
+lib/ui/contact-links.test.ts#1	5	42	38	phoneHref targets the first number in "%s"
+lib/ui/contextual-documents-layout.test.ts#1	50	37	1	resolved and loading documents use the same responsive frame and inert row geometry
+lib/ui/contextual-documents-layout.test.ts#2	88	11	1	a bare group has no card and the heading level of a record section, loading or not
+lib/ui/contextual-documents-layout.test.ts#3	116	30	1	loading draws the toolbar buttons with their own registry size and variant
+lib/ui/contextual-documents-layout.test.ts#4	147	5	1	the real document implementation delegates frame and row layout to the shared owners
+lib/ui/contextual-documents-layout.test.ts#5	153	16	1	loaded and loading upload controls consume the same emphasis default
+lib/ui/contextual-documents-layout.test.ts#6	170	8	1	coverage and both service detail loading states compose the contextual skeleton
+lib/ui/contextual-documents-layout.test.ts#7	179	20	1	evidence loading and loaded checkbox lists consume the same container and row classes
+lib/ui/contrast-contracts.test.ts#1	197	3	1	every stacked pair of colours holds its floor in both themes
+lib/ui/contrast-contracts.test.ts#2	211	5	1	%s palette > two state families never read as one
+lib/ui/contrast-contracts.test.ts#3	217	3	1	%s palette > two chart series never read as one
+lib/ui/contrast-contracts.test.ts#4	221	8	1	%s palette > the main action is the only orange; the waiting family always comes with its word
+lib/ui/contrast-contracts.test.ts#5	270	14	1	no dot stands on a wash, no placeholder on its own fill, and nothing on a panel answers with the panel colour
+lib/ui/contrast-contracts.test.ts#6	286	13	1	whatever wears the field frame has a ground of its own
+lib/ui/contrast-contracts.test.ts#7	301	40	1	the parts of a day are parted by the page colour
+lib/ui/contrast-contracts.test.ts#8	342	11	1	only the main button wears the orange; a tick wears `control`
+lib/ui/contrast-contracts.test.ts#9	356	14	1	the main and the destructive button consume the measured states
+lib/ui/contrast-contracts.test.ts#10	371	17	1	focus paints the opaque ring: a field its frame, a control and a surface an outline
+lib/ui/contrast-contracts.test.ts#11	390	12	1	the contract itself > refuses a theme it cannot measure
+lib/ui/contrast-contracts.test.ts#12	403	9	1	the contract itself > rejects a pair that only WCAG passes, an invisible mark and a faded ring
+lib/ui/contrast-contracts.test.ts#13	413	10	1	the contract itself > measures a role that takes a value of its own under its own name
+lib/ui/corrected-break-history.property.test.ts#1	63	29	1	a new time of a start or end beside such a break moves that one, up to the next on each side
+lib/ui/corrected-break-history.property.test.ts#2	113	16	4	the start of a shift that began with such a break moves %s
+lib/ui/correction-operation.test.ts#1	34	9	1	an answered send is saved, and the next send is a new correction
+lib/ui/correction-operation.test.ts#2	44	12	1	a plain retry after a lost response counts as saved
+lib/ui/correction-operation.test.ts#3	57	11	1	an edited retry after a lost response is not reported as saved
+lib/ui/correction-operation.test.ts#4	69	25	1	an edit after a refusal is the correction, since the refusal saved nothing
+lib/ui/correction-operation.test.ts#5	95	15	1	a refusal after a lost response keeps the content that may have been saved
+lib/ui/correction-operation.test.ts#6	111	18	1	an answer that arrives after the form started a new operation leaves the new one

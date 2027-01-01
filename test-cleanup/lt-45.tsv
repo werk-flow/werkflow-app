@@ -1,0 +1,94 @@
+lib/ui/create-placement.test.tsx#1	121	36	1	useOptimisticList placement > a confirmed insert keeps its place before a later pending insert
+lib/ui/create-placement.test.tsx#2	160	31	1	a create lands in place > Kunden: a new customer
+lib/ui/create-placement.test.tsx#3	192	28	1	a create lands in place > Kunden: a new contact made the primary one
+lib/ui/create-placement.test.tsx#4	221	26	1	a create lands in place > Kunden: a new primary contact whose old holder then ties with a same-named contact
+lib/ui/create-placement.test.tsx#5	248	57	1	a create lands in place > Kunden: a second primary contact made before the first one is listed
+lib/ui/create-placement.test.tsx#6	306	57	1	a create lands in place > Kunden: a second primary contact while the server's list still marks the first one
+lib/ui/create-placement.test.tsx#7	364	24	1	a create lands in place > Kunden: a new work site
+lib/ui/create-placement.test.tsx#8	389	23	1	a create lands in place > Kunden: a new contact named like an existing one
+lib/ui/create-placement.test.tsx#9	413	30	1	a create lands in place > Mitarbeiter: a new team
+lib/ui/create-placement.test.tsx#10	444	27	1	a create lands in place > Mitarbeiter: a new member of a team, among others of the same day
+lib/ui/create-placement.test.tsx#11	472	28	1	a create lands in place > Mitarbeiter: a new qualification entry
+lib/ui/create-placement.test.tsx#12	501	24	1	a create lands in place > Mitarbeiter: a new invitation
+lib/ui/create-placement.test.tsx#13	526	20	1	a create lands in place > Angebote: a new Textbaustein
+lib/ui/create-placement.test.tsx#14	547	20	1	a create lands in place > Angebote: a new Textbaustein named like an existing one
+lib/ui/create-placement.test.tsx#15	568	19	1	a create lands in place > Angebote: a Textbaustein brought back by „Rückgängig“ after archiving
+lib/ui/create-placement.test.tsx#16	588	18	1	a create lands in place > Angebote: a Leistungspaket brought back by „Rückgängig“ after archiving
+lib/ui/create-placement.test.tsx#17	607	27	1	a create lands in place > Arbeitsvorlagen: a new template
+lib/ui/create-placement.test.tsx#18	635	29	1	a create lands in place > Arbeitsvorlagen: a qualification created from the template editor
+lib/ui/create-placement.test.tsx#19	665	36	1	a create lands in place > Inventar: a new material line of a job
+lib/ui/custom-time-input.test.ts#1	6	6	1	custom web time input > does not fall back to a native picker on coarse pointers
+lib/ui/date-segments.test.ts#1	5	6	1	yearFromTypedDigits > reads one or two digits as a year from 79 years back to 20 years ahead
+lib/ui/date-segments.test.ts#2	12	7	1	yearFromTypedDigits > takes three and four digits as typed, and zeros as no year
+lib/ui/date-segments.test.ts#3	21	5	1	refuses a date before 1900 and no other
+lib/ui/date-segments.test.ts#4	28	8	1	buildDateFromSegments > builds a local-midnight date
+lib/ui/date-segments.test.ts#5	37	5	1	buildDateFromSegments > clamps the day to the last day of the month
+lib/ui/date-segments.test.ts#6	43	3	1	buildDateFromSegments > keeps intermediate short years literal
+lib/ui/date-segments.test.ts#7	47	5	1	buildDateFromSegments > returns undefined when a segment is below 1
+lib/ui/dated-record-row.test.tsx#1	5	11	1	a visit reserves space for a status only when the row has one
+lib/ui/decimal.test.ts#1	5	8	1	a bounded decimal accepts whole numbers and up to its fractional digits
+lib/ui/decimal.test.ts#2	14	8	1	a bounded decimal refuses extra fractional digits and non-numbers
+lib/ui/design-tokens.test.ts#1	67	4	1	every colour role and corner of the phone app has the value of the web app, in light and dark
+lib/ui/design-tokens.test.ts#2	91	15	1	a difference names the role, both values and the file to change
+lib/ui/design-tokens.test.ts#3	107	6	1	a later value for both themes wins over the value of one theme
+lib/ui/design-tokens.test.ts#4	114	12	1	a role the web app lost and a role one theme of the package lacks both fail
+lib/ui/design-tokens.test.ts#5	127	9	1	a new role, a new corner and a role recoloured in one part of the page fail nothing
+lib/ui/empty-state.test.tsx#1	15	35	1	the type requires a reason and exactly one next step
+lib/ui/empty-state.test.tsx#2	51	12	1	a region says title, reason and the step in words
+lib/ui/empty-state.test.tsx#3	64	10	1	a region renders its action
+lib/ui/empty-state.test.tsx#4	75	19	1	a filtered region offers „Filter zurücksetzen“, or the label its search names
+lib/ui/empty-state.test.tsx#5	95	15	1	a compact line offers its reset as a button inside the line
+lib/ui/empty-state.test.tsx#6	111	10	1	a compact title without its own stop still ends as a sentence before the reason
+lib/ui/empty-state.test.tsx#7	122	7	1	a done region offers no step
+lib/ui/entry-details-permissions.test.ts#1	80	20	1	a delegate sees a closed block and its working time with only the boundary time of the next job
+lib/ui/entry-details-permissions.test.ts#2	101	12	?	%s reviews a corrected block but edits it no more
+lib/ui/entry-details-permissions.test.ts#3	114	8	1	the notice about corrected time reaches only a person who could edit the block without the correction
+lib/ui/entry-details-permissions.test.ts#4	174	14	?	%s changes work beside a break that a correction made work only by a new correction
+lib/ui/entry-details-permissions.test.ts#5	189	5	1	the block of the next day stays one block with its break, and can be edited
+lib/ui/entry-history-activities.test.tsx#1	48	37	1	the end recorded after a corrected start is corrected on its own, also after midnight
+lib/ui/entry-history-labels.test.tsx#1	35	9	1	a break end names the break, even when travel starts there
+lib/ui/entry-history-labels.test.tsx#2	45	17	1	the timeline holds its place while loading
+lib/ui/entry-history-labels.test.tsx#3	63	14	1	the withdrawal button announces the break end and its Berlin time
+lib/ui/entry-history-labels.test.tsx#4	85	44	1	corrected work after a break that became work still offers its own correction
+lib/ui/equipment-empty-state.test.tsx#1	185	14	1	the Anlagen empty state offers archived equipment only when nothing active exists, its reset keeps the archive view, and a plan without equipment names its way out
+lib/ui/equipment-record.test.ts#1	24	8	1	only active or inactive equipment can be replaced, and only terminal or removed equipment archived
+lib/ui/equipment-record.test.ts#2	33	19	1	archived equipment offers only restoration, voided equipment no lifecycle actions
+lib/ui/equipment-record.test.ts#3	53	24	1	correction targets only an uncorrected terminal event for the current state with a prior state
+lib/ui/field-contracts.test.tsx#1	39	9	1	registered control accessibility > `${name} read-only explicit accessible name overrides its Field label`
+lib/ui/field-contracts.test.tsx#2	54	19	1	registered control accessibility > `a required radio field with value "${value}" targets the selected or first enabled choice`
+lib/ui/field-contracts.test.tsx#3	74	12	1	registered control accessibility > a fixed enum announces required state inherited from Field
+lib/ui/field-contracts.test.tsx#4	86	14	1	registered control accessibility > a form label keeps „(optional)“ in its name and draws it as secondary text
+lib/ui/field-contracts.test.tsx#5	114	15	1	registered control accessibility > `a ${name} in a form is one framed input that carries its Field's id and error`
+lib/ui/field-contracts.test.tsx#6	130	10	1	registered control accessibility > an empty quantity in a form shows a 0 it does not hold
+lib/ui/field-contracts.test.tsx#7	144	11	1	registered control accessibility > `a ${name} in a form is framed like the form's other fields when locked or wrong`
+lib/ui/field-contracts.test.tsx#8	161	28	1	registered control accessibility > `${name} receives the owning Field name, description and invalid state`
+lib/ui/field-instruction-history.test.ts#1	9	39	1	the field view shows a person without a name as „Unbekannt“, never by their email
+lib/ui/forgiving-input.test.ts#1	7	10	1	forgiving input normalizes what people type when they leave the field > a phone number keeps its digits and a leading plus, with single spaces between groups
+lib/ui/forgiving-input.test.ts#2	18	11	1	forgiving input normalizes what people type when they leave the field > an IBAN reads in groups of four, upper case, and a wrong check digit is named
+lib/ui/forgiving-input.test.ts#3	30	4	1	forgiving input normalizes what people type when they leave the field > a postal code has five digits; spaces and „D-“ fall away
+lib/ui/forgiving-input.test.ts#4	35	7	1	forgiving input normalizes what people type when they leave the field > an amount takes a comma or a dot, thousands spaces and a euro sign, and reads with a comma
+lib/ui/form-draft.test.ts#1	11	3	1	keepNewerEdits > an answer replaces the draft that was sent
+lib/ui/form-draft.test.ts#2	15	4	1	keepNewerEdits > an edit typed back to the sent value still keeps the draft
+lib/ui/form-draft.test.ts#3	20	4	1	keepNewerEdits > a draft edited after the send keeps every value, so the amount stays beside its price quantity
+lib/ui/form-draft.test.ts#4	25	5	1	keepNewerEdits > a replaced list is an edit even when it looks the same
+lib/ui/form-draft.test.ts#5	33	4	1	hasEdits > a draft is edited while a field differs from its saved value
+lib/ui/form-layout.test.tsx#1	36	32	1	the page form and placeholder keep the same section and action order
+lib/ui/form-layout.test.tsx#2	69	15	1	a failed save stays in the form, with feedback before the one submit
+lib/ui/form-layout.test.tsx#3	85	31	1	a choice of actions fills none, sends its value and leaves Enter without a default
+lib/ui/form-layout.test.tsx#4	117	28	1	failed and empty reads keep navigation without offering an unusable save
+lib/ui/form-layout.test.tsx#5	168	28	1	a page of groups keeps its forms side by side and fills only the button it names
+lib/ui/form-layout.test.tsx#6	197	25	1	a group keeps its title and description in every state and offers a save only when it can save
+lib/ui/form-layout.test.tsx#7	223	25	1	one transaction can hold several titled sections and explains a blocked save
+lib/ui/handover-task-link.test.tsx#1	7	18	1	a handover opens its own target, also when the job has a number
+lib/ui/held-until-hydrated.test.tsx#1	7	8	1	the server sends the office job page with its controls held until their code has arrived
+lib/ui/held-until-hydrated.test.tsx#2	16	8	1	the server sends the whole page inside the wrapper the hydrating client leaves untouched
+lib/ui/hydration.test.tsx#1	5	7	1	client-only actions cannot accept clicks in server-rendered HTML
+lib/ui/interaction-lint.test.ts#1	6	30	1	lazy dialogs use the shared shell, including renamed loader imports
+lib/ui/interaction-lint.test.ts#2	37	11	1	a local function shadowing a loader is not a lazy import
+lib/ui/interaction-lint.test.ts#3	49	11	1	a lazy section inside a dialog keeps its own region skeleton
+lib/ui/interaction-lint.test.ts#4	61	12	1	a table cell's click handler is refused, while its actions cell passes
+lib/ui/inventar-loading-screen.test.tsx#1	61	14	1	Inventar's loading screen holds what its page shows this role
+lib/ui/inventory-locations-view.test.tsx#1	5	17	1	the first Lager shows while it is created, in place of the offer to create one
+lib/ui/inventory-transfer-opener.test.tsx#1	5	24	1	a stock transfer opener requires another active destination
+lib/ui/invoice-delivery-render.test.ts#1	118	1	1	delivery history and manual recording survive a failed defaults read
+lib/ui/invoice-delivery-render.test.ts#2	120	14	1	delivery history and manual recording survive a failed defaults read

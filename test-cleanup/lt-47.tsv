@@ -1,0 +1,95 @@
+lib/ui/list-pagination-render.test.tsx#1	16	3	1	an empty list renders no pagination
+lib/ui/list-pagination-render.test.tsx#2	20	5	1	a single page shows its count without page buttons
+lib/ui/list-pagination-render.test.tsx#3	26	4	1	several pages, and a page past the end, keep the page buttons
+lib/ui/list-pagination.test.ts#1	5	6	1	list page boundaries > invalid and fractional page input cannot create negative query offsets
+lib/ui/list-pagination.test.ts#2	11	5	1	list page boundaries > empty and partial last pages remain navigable
+lib/ui/manifest-tokens.test.ts#1	12	8	1	the manifest colors are the light theme background token
+lib/ui/manifest-tokens.test.ts#2	21	9	1	every manifest icon exists under public/ with its declared size, maskable included
+lib/ui/manual-entry-berlin-time.test.ts#1	67	9	1	`„Zeit nachtragen“ on a device in ${zone}` > `sends Berlin times for ${name}`
+lib/ui/manual-entry-berlin-time.test.ts#2	77	4	1	`„Zeit nachtragen“ on a device in ${zone}` > `is checked against the whole Berlin day for ${name}`
+lib/ui/manual-entry-submission.test.ts#1	31	12	1	the manual entry form sends > nothing while untouched: both times are marked as missing
+lib/ui/manual-entry-submission.test.ts#2	44	7	1	the manual entry form sends > nothing for an office user who has not chosen whose time it is
+lib/ui/manual-entry-submission.test.ts#3	52	4	1	the manual entry form sends > nothing for a partly typed time
+lib/ui/manual-entry-submission.test.ts#4	57	12	1	the manual entry form sends > nothing for a date whose Berlin day has no start or no end, such as a half-typed year
+lib/ui/manual-entry-submission.test.ts#5	70	6	1	the manual entry form sends > nothing for an end before the start
+lib/ui/manual-entry-submission.test.ts#6	77	11	1	the manual entry form sends > the entries the person typed for the day
+lib/ui/manual-entry-submission.test.ts#7	89	9	1	the manual entry form sends > only the clock-in a forgotten start asks for
+lib/ui/manual-entry-submission.test.ts#8	99	6	1	the manual entry form sends > nothing for own time of an earlier day without a reason
+lib/ui/manual-entry-submission.test.ts#9	106	12	1	the manual entry form sends > own time of an earlier day with its reason as a correction, never as manual entries
+lib/ui/manual-entry-submission.test.ts#10	119	10	1	the manual entry form sends > nothing for a day of a closed period
+lib/ui/manual-entry-submission.test.ts#11	132	5	1	an earlier day > is a calendar date before Berlin today, whatever the browser clock says
+lib/ui/marker.test.tsx#1	5	35	1	a marker takes a listed name or a family, and neither a colour, a glyph, a size nor a class
+lib/ui/marker.test.tsx#2	41	9	1	a kind icon takes a listed kind and no class
+lib/ui/member-daily-target.test.tsx#1	66	19	1	the personnel detail status card > the ring excludes uncounted standby and shows only actual overtime
+lib/ui/member-daily-target.test.tsx#2	86	6	1	the personnel detail status card > a pending first status read shows neither a clock-out nor invented progress
+lib/ui/member-daily-target.test.tsx#3	93	16	1	the personnel detail status card > names yesterday only once the shift crosses Berlin midnight
+lib/ui/member-daily-target.test.tsx#4	110	5	1	the personnel detail status card > measures the day against the Wochenplan target, not 8 h
+lib/ui/member-daily-target.test.tsx#5	116	5	1	the personnel detail status card > while the week loads it shows the worked time only
+lib/ui/member-daily-target.test.tsx#6	122	6	1	the personnel detail status card > a failed target read shows the worked time only and offers a retry
+lib/ui/member-daily-target.test.tsx#7	132	7	1	the personnel detail status card > a failed target refresh keeps the last-known target, marked stale with a retry
+lib/ui/member-daily-target.test.tsx#8	142	6	1	the personnel detail status card > a stale week owns the stale notice, also when the targets are stale
+lib/ui/member-daily-target.test.tsx#9	151	6	1	the personnel detail status card > a failed week read shows one failure, in the week card
+lib/ui/member-daily-target.test.tsx#10	159	20	1	the week card names a member's school days without addressing the reader
+lib/ui/member-daily-target.test.tsx#11	205	5	1	the member list progress > without a resolved target the row shows no progress against 8 h
+lib/ui/member-daily-target.test.tsx#12	211	4	1	the member list progress > a resolved 8,5-hour day measures against 8,5 hours
+lib/ui/member-daily-target.test.tsx#13	228	10	1	the member list marker for a person without Wochenplan > stays on the weekend, when the default owes no target
+lib/ui/member-daily-target.test.tsx#14	239	9	1	the member list marker for a person without Wochenplan > is gone after the exit date
+lib/ui/member-status-visibility.test.tsx#1	44	7	1	who sees a member’s clock status > Admin sees everyone
+lib/ui/member-status-visibility.test.tsx#2	52	6	1	who sees a member’s clock status > Büro sees itself and the employees, never the Admin or a peer
+lib/ui/member-status-visibility.test.tsx#3	59	12	1	who sees a member’s clock status > a failed read is not loaded only for a visible member without a last-known status
+lib/ui/member-status-visibility.test.tsx#4	97	10	1	the employment state in a member row > an unread member list keeps unlinked personnel but cannot classify a linked login
+lib/ui/member-status-visibility.test.tsx#5	145	6	1	the employment state in a member row > an active member shows neither „Aktiv“ nor „Mit Login“
+lib/ui/member-status-visibility.test.tsx#6	152	4	1	the employment state in a member row > a member without a work schedule shows the word „Standardziel“, in the table and on the phone
+lib/ui/member-status-visibility.test.tsx#7	157	9	1	the employment state in a member row > a member who has not started or has left shows it, in the table and on the phone
+lib/ui/member-status-visibility.test.tsx#8	168	27	1	an invited address may break before its „@“ and stays one text, in the table and on the phone
+lib/ui/member-status-visibility.test.tsx#9	197	9	1	the status badge and hours display > a hidden status reads „Status nicht sichtbar“ with the reason, never „Nicht verfügbar“
+lib/ui/member-status-visibility.test.tsx#10	207	7	1	the status badge and hours display > a status that was not loaded says so, without a permission reason
+lib/ui/member-status-visibility.test.tsx#11	215	3	1	the status badge and hours display > a visible status shows the state
+lib/ui/memo-equality.test.ts#1	30	4	1	memoPropsEqual > accepts identical props and a rebuilt value its content check accepts
+lib/ui/memo-equality.test.ts#2	35	6	1	memoPropsEqual > refuses a changed prop without a check, a refused check and a prop on one side only
+lib/ui/memo-equality.test.ts#3	44	8	1	sameFields > compares flat fields, lists item by item and nested objects by identity
+lib/ui/memo-equality.test.ts#4	53	5	1	sameFields > a missing record equals only another missing one
+lib/ui/memo-equality.test.ts#5	59	5	1	sameFields > a map, a set or a list equals only itself, never by its empty own fields
+lib/ui/memo-equality.test.ts#6	66	7	1	sameItems and sameRecords compare in order
+lib/ui/memo-equality.test.ts#7	146	10	1	an Aufträge job row > keeps its render through a route render that rebuilt equal values
+lib/ui/memo-equality.test.ts#8	157	6	1	an Aufträge job row > renders again for every changed job field and project field
+lib/ui/memo-equality.test.ts#9	164	5	1	an Aufträge job row > updates when a parking reason appears or disappears
+lib/ui/memo-equality.test.ts#10	170	6	1	an Aufträge job row > renders again for changed assignees, columns, settling marker or parent project
+lib/ui/memo-equality.test.ts#11	197	11	1	an Aufträge project row > keeps its render through a route render that rebuilt equal values
+lib/ui/memo-equality.test.ts#12	209	13	1	an Aufträge project row > renders again for each changed shown value
+lib/ui/memo-equality.test.ts#13	245	4	1	what an Aufträge row shows > an edited parked job keeps its reason, which the save does not return
+lib/ui/memo-equality.test.ts#14	250	3	1	what an Aufträge row shows > a job that is no longer parked loses its reason
+lib/ui/memo-equality.test.ts#15	254	10	1	what an Aufträge row shows > a link that shows neither title nor number still names its record
+lib/ui/memo-equality.test.ts#16	265	7	1	what an Aufträge row shows > the loading rows show the saved columns
+lib/ui/memo-equality.test.ts#17	273	4	1	what an Aufträge row shows > a project without a visible state shows a dash, because it has no priority
+lib/ui/memo-equality.test.ts#18	278	19	3	what an Aufträge row shows > a project row reads $shown on both layouts when its jobs give that state
+lib/ui/month-block-drag.test.ts#1	140	24	6	a block dragged in the month view on a device in %s > keeps its Berlin times %s
+lib/ui/month-block-drag.test.ts#2	171	31	2	a block whose device date differs from its Berlin date > goes to the Berlin date it is dropped on, beside a closed month: $zone
+lib/ui/month-block-drag.test.ts#3	203	10	1	a block whose device date differs from its Berlin date > a drop on the Berlin date does nothing and a drop on the adjacent day moves the block
+lib/ui/month-block-drag.test.ts#4	214	16	4	a block whose device date differs from its Berlin date > keeps clear of a block on the target Berlin date: %s, from %s
+lib/ui/month-block-drag.test.ts#5	232	15	1	a time in the hour the clocks skip goes forward by it, and one that exists twice keeps its UTC offset
+lib/ui/month-block-drag.test.ts#6	248	8	3	a drop is refused when the skipped hour takes %s
+lib/ui/month-block-drag.test.ts#7	257	4	1	a drop is refused when a block recorded over the repeated hour would turn round on a day without it
+lib/ui/month-block-drag.test.ts#8	262	8	1	a break that ends with the shift, without work after it, moves with its block
+lib/ui/month-block-drag.test.ts#9	271	11	1	a block belongs to its Berlin start day and must clear both sides of midnight
+lib/ui/month-block-drag.test.ts#10	283	8	1	the check while dragging compares the times the drop proposes with the other blocks of the day
+lib/ui/month-cell-clock-change.test.tsx#1	78	13	2	work from 01:00 to 04:00 on %s counts the hours that passed
+lib/ui/month-cell-clock-change.test.tsx#2	92	10	1	a break over the clock change takes the time that passed out of the block
+lib/ui/nav-names.test.ts#1	15	5	1	the field worker and the office each read their own names
+lib/ui/nav-names.test.ts#2	21	5	1	an unknown role names none of them, and every other link keeps its name
+lib/ui/number-table.test.tsx#1	48	9	1	the phone shows every period with every number and its counts, in the order of the columns
+lib/ui/number-table.test.tsx#2	58	10	1	only the running period says so, and the phone explains each group once
+lib/ui/number-table.test.tsx#3	69	6	1	the table has a header for each row and group beside every number
+lib/ui/number-table.test.tsx#4	76	11	1	while it loads, every text is an unseen bar and the frame stays
+lib/ui/number-table.test.tsx#5	88	5	1	the page keeps its title while the twelve weeks load
+lib/ui/optimistic-list-revert.test.tsx#1	66	10	1	a revert puts the changed row back and shows its sentence once
+lib/ui/optimistic-list-revert.test.tsx#2	77	6	1	a revert of several drafts removes them all and shows one sentence
+lib/ui/optimistic-overlay.test.ts#1	10	9	1	an update echo stays while the list does not carry every echoed field
+lib/ui/optimistic-overlay.test.ts#2	20	7	1	a settled update leaves with the next authoritative list, also when a server-set field differs or its row is gone
+lib/ui/optimistic-overlay.test.ts#3	28	8	1	a settled insert under a temporary id leaves with the next list, an unsettled one waits for its id
+lib/ui/optimistic-overlay.test.ts#4	37	8	1	a remove leaves when the row is gone and only the confirmed entries leave
+lib/ui/order-record.test.tsx#1	116	14	1	an order offers the receipt and the cancel step its state allows
+lib/ui/organization-membership-fallback.test.tsx#1	198	14	1	a lost membership leaves no day of the former organization, and a stale fallback never overrides a newer choice
+lib/ui/page-error-retry.test.tsx#1	13	6	1	app/(app)/error.tsx hands Next's retry to its retry button
+lib/ui/page-error-retry.test.tsx#2	20	6	1	app/error.tsx hands Next's retry to its retry button
+lib/ui/personnel-own-requirement-list.test.tsx#1	10	32	1	the own requirement list offers „Bestätigen“ only on an open acknowledgement

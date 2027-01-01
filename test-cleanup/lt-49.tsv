@@ -1,0 +1,92 @@
+lib/ui/time-correction-berlin-time.test.ts#1	54	4	1	`a correction on a device in ${zone}` > name
+lib/ui/time-correction-dialog-facts.test.ts#1	63	14	1	switching from an edited activity or job picker to split keeps the recorded activity and job
+lib/ui/time-correction-dialog-facts.test.ts#2	78	10	1	without a recorded end the fields keep their one-hour Berlin clock defaults
+lib/ui/time-correction-dialog-facts.test.ts#3	89	14	1	start, split and end are ordered by their instants, not by their text
+lib/ui/time-correction-dialog-facts.test.ts#4	104	13	1	a time field that names no time asks for one, and only where the kind shows it
+lib/ui/time-correction-dialog-facts.test.ts#5	118	11	1	a split opens on the recorded end and elapsed midpoint, down to a Berlin minute
+lib/ui/time-correction-dialog-facts.test.ts#6	130	27	1	a split across the repeated hour sends each unchanged bound exactly and the second 02:05
+lib/ui/time-correction-dialog-facts.test.ts#7	158	9	1	a split with no interior minute asks for a valid split without extending the activity
+lib/ui/time-correction-dialog-facts.test.ts#8	168	13	1	a split asks for another time where a piece would be too short for a job to count it
+lib/ui/time-correction-dialog-facts.test.ts#9	183	33	1	the end of a break that a correction made work can be corrected, and so can the start after it
+lib/ui/time-correction-dialog-facts.test.ts#10	239	23	1	the activity action and the server agree on complete applied sessions
+lib/ui/time-correction-dialog-facts.test.ts#11	291	31	1	'deletion choices agree with the server for ' + label
+lib/ui/time-correction-dialog-facts.test.ts#12	346	32	1	all four rows split the entire 23:00–01:00 segment and keep both hours after the server merge
+lib/ui/time-correction-dialog-facts.test.ts#13	379	6	1	a canonical pair clipped by either end of the read window cannot replace its source
+lib/ui/time-correction-dialog-facts.test.ts#14	386	36	1	a split is refused on a single legacy boundary and accepted beside a break, which keeps its boundary
+lib/ui/time-correction-dialog-facts.test.ts#15	449	87	1	'stamped deletion of ' + label
+lib/ui/time-correction-dialog-facts.test.ts#16	538	31	1	time that still runs offers no deletion, split or reassignment, also where the view closes it at midnight
+lib/ui/time-correction-dialog-facts.test.ts#17	570	26	1	a forgotten clock-out on an earlier day changes nothing in what a later shift offers
+lib/ui/time-correction-dialog-send.test.ts#1	33	7	1	an edited retry after a lost response is not reported as saved
+lib/ui/time-correction-dialog-send.test.ts#2	41	8	1	a plain retry after a lost response is reported as saved
+lib/ui/time-correction-dialog-send.test.ts#3	50	15	1	a refusal after a lost response keeps the earlier content
+lib/ui/time-correction-review-refusal.test.ts#1	24	25	1	an approval that the timeline check refuses names its reason to the approver
+lib/ui/time-correction-split-prefill.property.test.ts#1	157	25	1	a prefilled split of one activity is accepted and keeps both ends to the second
+lib/ui/time-correction-split-prefill.property.test.ts#2	183	18	1	the prefilled time splits a forgotten clock of up to 48 hours into two pieces the server accepts
+lib/ui/time-correction-split-prefill.property.test.ts#3	202	13	1	a prefilled split before or after a break over midnight is accepted and keeps the break
+lib/ui/time-period-findings.test.tsx#1	96	14	1	period findings > one card per kind with every affected person, not one row per finding
+lib/ui/time-period-findings.test.tsx#2	111	13	1	period findings > as Admin, each setup gap links to its fixing screen
+lib/ui/time-period-findings.test.tsx#3	125	11	1	period findings > as Büro, Admin-only gaps say „Nur Admin“ without a link, the Wochenplan stays linked
+lib/ui/time-period-findings.test.tsx#4	137	5	1	period findings > a time-approval holder without an office role is pointed to Admin and Büro for the Wochenplan
+lib/ui/time-period-findings.test.tsx#5	143	23	1	period findings > running sessions join one card with the stored finding of their kind
+lib/ui/time-period-findings.test.tsx#6	167	17	1	period findings > time that waits for approval names the person and the days and links to the approvals
+lib/ui/time-period-findings.test.tsx#7	185	8	1	period findings > „Zeit ohne Zuordnung“ names the day, the minutes and the entry, and labels its reason field
+lib/ui/time-period-findings.test.tsx#8	212	14	?	recorded time that only Admin and Büro correct in the history > %s links Büro to the history and tells an approver without an office role who fixes it
+lib/ui/time-period-findings.test.tsx#9	262	16	1	changes a closed month misses > one card names each person with what changed on which days, before the other findings
+lib/ui/time-period-findings.test.tsx#10	279	10	1	changes a closed month misses > an Admin reads how to reopen the month, Büro whom to ask
+lib/ui/time-period-findings.test.tsx#11	290	7	1	changes a closed month misses > without a difference, or for a viewer who is not told, there is no card
+lib/ui/time-period-findings.test.tsx#12	334	9	1	people outside the period by their entry and exit date > the recorded time shows its day and hours, and Büro reaches the personnel record from both
+lib/ui/time-period-findings.test.tsx#13	344	9	1	people outside the period by their entry and exit date > an approver without an office role decides without a link to the personnel record
+lib/ui/time-period-findings.test.tsx#14	356	12	1	period close > „Monat abschließen“ stays enabled while blockers remain and names them beside it
+lib/ui/time-views-loading-screen.test.tsx#1	175	14	1	the time page waits with „Anträge“ for the office and for open approvals, not for the address
+lib/ui/two-digit-year-submissions.test.ts#1	4	12	1	a year typed as 26 is stored as 2026 by a time correction and by a closure day
+lib/ui/until-page-leaves.test.ts#1	8	10	1	untilPageLeaves does not settle while the page leaves, so the owner hook stays pending
+lib/ui/url-flash-banner.test.tsx#1	32	3	1	the post-redirect confirmation renders with the page, not after a later update
+lib/ui/url-flash-banner.test.tsx#2	36	3	1	without its param the page renders no confirmation
+lib/ui/use-active-jobs.test.tsx#1	10	36	?	%s: %s %s refreshes active jobs only when relevant
+lib/ui/visible-link-preload.test.ts#1	73	13	2	%s preloads a link by its newest visibility report
+lib/ui/wait-ladder.test.ts#1	43	9	1	wait ladder > an action that answers within five seconds never shows the wait line
+lib/ui/wait-ladder.test.ts#2	53	9	1	wait ladder > past five seconds the line says what is happening, and the answer removes it
+lib/ui/wait-ladder.test.ts#3	63	9	1	wait ladder > a failure ends the line at once, and a second end changes nothing
+lib/ui/wait-ladder.test.ts#4	73	9	1	wait ladder > the spinner stays transparent for its first second, also under reduced motion
+lib/ui/weekly-figures.test.tsx#1	63	24	1	the last Berlin week matches the report total, releases and both rounded shares with their counts
+lib/ui/weekly-figures.test.tsx#2	88	10	?	only a report without activity is empty
+lib/ui/weekly-figures.test.tsx#3	99	13	4	earlier activity keeps a quiet running week visible with two zeros and two dashes
+lib/ui/weekly-figures.test.tsx#4	113	21	1	while the figures load, their place names the report, link and all four labels of the loaded week
+lib/ui/weekly-figures.test.tsx#5	135	10	1	a failed first read leaves the report link and a local retry, never empty figures
+lib/ui/wholesaler-loading-screen.test.tsx#1	37	8	1	`${deployment}: the „Großhändler“ settings load the ${offered} wholesalers the page shows`
+lib/ui/withdraw-submission.test.ts#1	27	8	1	a withdrawal reports > a lost request as a failure the person sees, then reads the list again
+lib/ui/withdraw-submission.test.ts#2	36	7	1	a withdrawal reports > a refusal with its sentence
+lib/ui/withdraw-submission.test.ts#3	44	4	1	a withdrawal reports > a withdrawn submission with the success banner
+lib/ui/work-artifact-field-errors.test.ts#1	10	22	?	a %s is not saved with a year before 1900 in %s
+lib/ui/work-artifact-field-errors.test.ts#2	34	21	1	an early date and an empty location are named in the order of the form
+lib/ui/work-artifact-web-draft.test.ts#1	10	32	1	the draft schema takes every content the web editor writes: for each kind, filled in or as a new form opens
+lib/ui/work-artifacts-hydration.test.tsx#1	6	17	1	„Neu“ in the Arbeitsnachweise takes no click before React owns it, so none is lost
+lib/ui/work-handover-gates.test.ts#1	37	16	1	every open closing check reaches the review with its label and count, in the fixed order
+lib/ui/work-handover-gates.test.ts#2	54	14	1	a check that is closed, unknown or unreadable is not shown
+lib/ui/work-orders-adjustments.test.tsx#1	12	67	1	the office work scope renders Nachlass and Zuschlag with the same amounts as the offer
+lib/ui/work-orders-changes.test.tsx#1	53	79	1	the office reads the order, each change with its state and the sum with the released changes
+lib/ui/work-orders-changes.test.tsx#2	133	33	1	the field reads a released change after the order, with no amount
+lib/ui/work-orders-changes.test.tsx#3	167	25	1	the field reads a released change „nach Aufwand“ as text, without the order’s number or a rate
+lib/ui/work-orders-changes.test.tsx#4	195	50	1	the office starts a Nachtragsangebot only on work with a baseline and a customer
+lib/ui/work-request-entries.test.tsx#1	40	4	1	the attached requests of one work > show nothing while the first read runs or the work has none
+lib/ui/work-request-entries.test.tsx#2	45	6	1	the attached requests of one work > a failed refresh after an empty read shows the failure with its retry
+lib/ui/work-request-entries.test.tsx#3	52	5	1	the attached requests of one work > a failed first read shows the failure with its retry
+lib/ui/work-request-entries.test.tsx#4	58	9	1	the attached requests of one work > an entry shows the request words, who added it and its request
+lib/ui/work-templates-loading-screens.test.tsx#1	49	14	1	the loading screens of Arbeitsvorlagen show their title to the office alone, and a switch offers no control
+lib/ui/worker-start-rows.test.ts#1	52	15	1	only confirmed work in the scoped day selects a visit, regardless of its position
+lib/ui/worker-start-rows.test.ts#2	68	18	1	break, travel, an old confirmation and an inconsistent job keep the summary hidden
+lib/ui/worker-start-rows.test.ts#3	87	14	1	a visit window must be unique and shortcuts require an address or dialable number
+lib/ui/worker-start-rows.test.ts#4	102	12	1	visit rows and the current summary date both ends across Berlin midnight
+lib/ui/zeiterfassung-target-stale.test.tsx#1	161	8	1	the words beside the ring > the automatic break names its numbers, one step or two
+lib/ui/zeiterfassung-target-stale.test.tsx#2	170	9	1	the words beside the ring > the note on the target stands below the three figures, before the break rule
+lib/ui/zeiterfassung-target-stale.test.tsx#3	181	14	1	the words beside the ring > the parts of the working time end with their dot
+lib/ui/zeiterfassung-target-stale.test.tsx#4	205	12	1	the words beside the ring > `${minutes} minutes and ${standby} of standby deduct ${deducted} under „Ab 6 Std. ${words} …“`
+lib/ui/zeiterfassung-target-stale.test.tsx#5	218	5	1	the words beside the ring > a standby that has just begun already counts as standby
+lib/ui/zeiterfassung-target-stale.test.tsx#6	224	7	1	the words beside the ring > a break of exactly one hour or one minute takes the singular
+lib/ui/zeiterfassung-target-stale.test.tsx#7	232	7	1	the words beside the ring > a rule that deducts nothing is not named, and a closed day names the rule it was counted by
+lib/ui/zeiterfassung-target-stale.test.tsx#8	240	18	1	the words beside the ring > a running clock says since when the person is clocked in, also during a break
+lib/ui/zeiterfassung-target-stale.test.tsx#9	259	24	1	the words beside the ring > a clock from an earlier Berlin day names that day, from midnight on
+lib/ui/zeiterfassung-target-stale.test.tsx#10	310	5	1	the week's target is one text
+lib/ui/zeiterfassung-target-stale.test.tsx#11	317	10	1	the Zeiterfassung's target after a failed targets read > the hero marks the last known target stale and offers the read again
+lib/ui/zeiterfassung-target-stale.test.tsx#12	328	3	1	the Zeiterfassung's target after a failed targets read > the hero says nothing about a target it never had
+lib/ui/zeiterfassung-target-stale.test.tsx#13	332	11	1	the Zeiterfassung's target after a failed targets read > the week marks the week's targets stale, and a failed week read keeps its own notice

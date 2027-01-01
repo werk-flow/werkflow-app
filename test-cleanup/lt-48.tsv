@@ -1,0 +1,102 @@
+lib/ui/planning-warning-retry.test.ts#1	43	11	1	a job save that plans a visit asks for the reason of each planning assessment > a save without conflicts runs once and asks nothing
+lib/ui/planning-warning-retry.test.ts#2	55	17	1	a job save that plans a visit asks for the reason of each planning assessment > a confirmed reason saves again with the fingerprint of the assessment it answers, also after a stale one
+lib/ui/planning-warning-retry.test.ts#3	73	6	1	a job save that plans a visit asks for the reason of each planning assessment > a change taken back ends with the warning and saves nothing more
+lib/ui/planning-warning-retry.test.ts#4	80	7	1	a job save that plans a visit asks for the reason of each planning assessment > any other failure ends the loop as it is
+lib/ui/popper-dependency.test.ts#1	150	3	1	installed Popper dependency resolution > every direct Radix consumer reaches the repaired installed override
+lib/ui/popper-dependency.test.ts#2	154	13	1	installed Popper dependency resolution > follows the consumer's nested menu and rejects its stale shadow Popper
+lib/ui/popper-dependency.test.ts#3	168	5	1	installed Popper dependency resolution > accepts a repaired transitive dependency resolved from the root installation
+lib/ui/popper-dependency.test.ts#4	174	36	1	installed Popper dependency resolution > shared dependencies retain both consumers without masking another consumer's private shadow
+lib/ui/popper-dependency.test.ts#5	211	14	1	installed Popper dependency resolution > matching installed and overridden old versions cannot bypass the repair floor
+lib/ui/primitive-state-themes.test.ts#1	13	10	1	primitives style their states once for both themes
+lib/ui/problem-report-automatic-answer.test.tsx#1	26	4	1	an answer a report thread wrote carries the automatic label on the card and in the table
+lib/ui/problem-report-automatic-answer.test.tsx#2	31	5	1	support's answer carries no automatic label
+lib/ui/project-material-sections.test.tsx#1	35	13	1	a project inherits booked facts and billing figures without job commands
+lib/ui/project-material-sections.test.tsx#2	49	22	1	office lines and project totals show each thousandth of a metre
+lib/ui/qualification-dates.test.tsx#1	39	6	1	qualification validity dates > Verwalten opens the qualifications tab even without entries
+lib/ui/qualification-dates.test.tsx#2	46	8	1	qualification validity dates > the Mitarbeiter detail pads day and month
+lib/ui/qualification-dates.test.tsx#3	72	16	1	qualification validity dates > the own list says the same in its phone row and its table row
+lib/ui/qualification-dates.test.tsx#4	89	10	1	qualification validity dates > an own entry counts through its last day, then it has expired
+lib/ui/qualification-dates.test.tsx#5	100	11	1	qualification validity dates > an own skill shows no confirmation and no evidence, and an open end shows no end date
+lib/ui/request-header-badges.test.tsx#1	14	11	1	request header state and urgency > `status ${status} and urgency render inside one wrap group`
+lib/ui/section-error.test.tsx#1	16	9	1	the type requires a name and a way on
+lib/ui/section-error.test.tsx#2	26	11	1	a title alone says that the rest works
+lib/ui/section-error.test.tsx#3	38	16	3	the message „%s“ splits after its first sentence
+lib/ui/section-error.test.tsx#4	55	7	1	a running retry keeps its name and is busy
+lib/ui/section-error.test.tsx#5	63	9	1	a region that has to be put right first lists what is missing and offers no retry
+lib/ui/section.test.tsx#1	9	14	1	a section shows its count, its action and its note beside the title
+lib/ui/section.test.tsx#2	24	10	1	while it loads, each part of the heading keeps its place and nothing can be pressed
+lib/ui/section.test.tsx#3	35	12	1	a failed region keeps its heading and action
+lib/ui/section.test.tsx#4	48	14	1	an action can say more than its label and shows that it runs
+lib/ui/section.test.tsx#5	63	15	1	an outlined action stands out without the filled button’s color, and can wait
+lib/ui/select-registry.test.ts#1	126	6	1	runtime equipment enum subsets stay under the raw Select limit
+lib/ui/select-registry.test.ts#2	133	4	1	the Skonto tiers an Annahme picks from stay under the raw Select limit
+lib/ui/select-registry.test.ts#3	138	47	1	every raw Select has fewer than ten bounded enum options
+lib/ui/select-registry.test.ts#4	186	17	1	options from a package resolve to their size, also through a re-export, and an unbounded or unknown one stays unresolved
+lib/ui/select-server-label.test.tsx#1	35	3	1	registry Select in server HTML > the trigger shows the selected item label before hydration
+lib/ui/select-server-label.test.tsx#2	39	5	1	registry Select in server HTML > an empty value shows the placeholder
+lib/ui/select-server-label.test.tsx#3	45	13	1	registry Select in server HTML > explicit SelectValue children win over the item label
+lib/ui/session-end-barrier-lapse.test.ts#1	67	1	1	the session end, with its check and timers replaced
+lib/ui/session-end-barrier-lapse.test.ts#2	69	14	1	a session end asks again when its barrier lapsed during the check, even after a later renewal
+lib/ui/session-end-offline-check.test.ts#1	63	1	1	the session end, with its question code unreachable
+lib/ui/session-end-offline-check.test.ts#2	65	14	1	without signal and without the question code, a session end with an unsent draft keeps the session and says the check failed
+lib/ui/sidebar-nav-coverage.test.ts#1	33	4	1	the route inventory finds the authenticated pages
+lib/ui/sidebar-nav-coverage.test.ts#2	38	12	1	every authenticated route highlights exactly one sidebar entry
+lib/ui/sidebar-nav-coverage.test.ts#3	51	7	1	the profile card still owns the settings and report highlights
+lib/ui/sidebar-nav-coverage.test.ts#4	59	8	1	the visual references expect on each page the entry the navigation marks there
+lib/ui/sidebar-nav-groups.test.ts#1	22	5	1	every area of the %s sidebar is one block
+lib/ui/sidebar-nav-groups.test.ts#2	28	9	?	the %s office opens templates under the work entry
+lib/ui/sidebar-nav-groups.test.ts#3	38	4	1	WerkFlow KI joins the area of the link it follows
+lib/ui/sidebar-nav-groups.test.ts#4	43	6	1	a field worker reads one area of their own, the calendar first
+lib/ui/sidebar-prefetch.test.ts#1	7	15	1	the persistent sidebar routes every link through the intent-prefetch owner
+lib/ui/skeleton-pairing.test.ts#1	104	3	1	custom row skeleton detection > name
+lib/ui/skeleton-pairing.test.ts#2	138	3	1	skeleton pairing (design canon, Loading states) > scans the loading files
+lib/ui/skeleton-pairing.test.ts#3	143	7	1	skeleton pairing (design canon, Loading states) > `${path} renders rows only through the list skeleton components`
+lib/ui/skeleton-pairing.test.ts#4	166	3	1	skeleton pairing (design canon, Loading states) > finds the column definitions
+lib/ui/skeleton-pairing.test.ts#5	180	31	1	skeleton pairing (design canon, Loading states) > `${identifier} (${path}) feeds both header and skeleton`
+lib/ui/start-loading-boundary.test.ts#1	12	8	1	the start page's loading view, which the field worker's browser gets too, carries no live office view
+lib/ui/start-row-pairs.test.tsx#1	23	29	3	$name and its placeholder are the same row, hover included
+lib/ui/status-families.test.tsx#1	74	15	1	the stylesheet draws each sign with its own Lucide icon
+lib/ui/status-families.test.tsx#2	90	11	1	the Grundlagen page shows every sign
+lib/ui/status-families.test.tsx#3	108	12	1	every pill wears one of the seven families or the quiet one
+lib/ui/status-families.test.tsx#4	130	5	1	one word has one family in every area
+lib/ui/status-families.test.tsx#5	136	12	1	a marker wears the colours of the pill with the same word
+lib/ui/status-families.test.tsx#6	149	17	1	a word in two families fails
+lib/ui/status-pill.test.tsx#1	5	21	1	StatusPill > refuses a foreign state, a colour, a variant and a class at the typecheck
+lib/ui/status-pill.test.tsx#2	27	17	1	StatusPill > a Badge has no variant in a state colour
+lib/ui/stylesheet-keyframes.test.ts#1	144	6	1	the production build keeps every keyframe declaration of app/globals.css
+lib/ui/stylesheet-keyframes.test.ts#2	151	20	1	the keyframe check sees a keyframe the build empties
+lib/ui/stylesheet-keyframes.test.ts#3	172	9	1	the keyframe check accepts what the minifier only rewrites
+lib/ui/support-queue-failed-read.test.tsx#1	74	8	1	a failed read of the support queue never looks like a queue without open reports
+lib/ui/support-queue-failed-read.test.tsx#2	83	6	1	a page past the end of the support queue leads to the first page instead of saying that nothing matches
+lib/ui/support-queue-failed-read.test.tsx#3	90	19	3	in the support queue $press
+lib/ui/switcher-select.test.tsx#1	25	6	1	the mark takes the first two words of a name, and no sign between them
+lib/ui/tab-strip-scroll.test.ts#1	8	4	1	inlineScrollDelta > a visible tab leaves the strip where it is
+lib/ui/tab-strip-scroll.test.ts#2	13	3	1	inlineScrollDelta > a tab past the right edge scrolls the strip on until its end is visible
+lib/ui/tab-strip-scroll.test.ts#3	17	3	1	inlineScrollDelta > a tab before the left edge scrolls the strip back until its start is visible
+lib/ui/tab-strip-scroll.test.ts#4	21	3	1	inlineScrollDelta > a tab wider than the strip keeps its start visible
+lib/ui/table-headers.test.ts#1	25	11	1	no column definition or table head renders an empty header cell
+lib/ui/table-headers.test.ts#2	37	6	1	probe: null, empty and self-closing headers are found, a hidden header is not
+lib/ui/tabs-hydration.test.tsx#1	6	8	1	a page dialog action cannot accept clicks before its event handler hydrates
+lib/ui/tabs-hydration.test.tsx#2	15	13	1	server-rendered tabs cannot accept a selection before their event handlers hydrate
+lib/ui/tabs-panels.test.ts#1	41	3	1	every tab set that renders no panel says so
+lib/ui/tabs-panels.test.ts#2	46	11	1	a panel-less tab set without panels={false} is reported
+lib/ui/tailwind-source.test.ts#1	9	13	1	Tailwind scans only class-bearing application sources
+lib/ui/tailwind-source.test.ts#2	29	7	1	`constant tokens in @theme ${theme} are declared once and inlined in utilities`
+lib/ui/tailwind-source.test.ts#3	78	18	1	no element uses a word the stylesheet excludes: Tailwind would drop its class silently
+lib/ui/tailwind-source.test.ts#4	97	33	1	an excluded word counts as a class wherever it may become one
+lib/ui/time-account-overview-lists.test.tsx#1	33	7	1	only an admin gets the link to open an account
+lib/ui/time-account-overview-lists.test.tsx#2	41	18	1	the account distinguishes adjustments and shows a closing month without exposing its stored date
+lib/ui/time-account-overview-lists.test.tsx#3	60	8	1	an uncalculated month shows „—“ and its cause in the table and on the phone card
+lib/ui/time-account-overview-lists.test.tsx#4	69	7	1	a calculated month of zero shows 0:00
+lib/ui/time-block-clock-change.test.tsx#1	87	14	2	work from 01:00 to 04:00 on %s counts the hours that passed
+lib/ui/time-block-clock-change.test.tsx#2	102	18	1	parts with seconds on an ordinary day add up before the figure is rounded
+lib/ui/time-block-clock-change.test.tsx#3	121	11	1	a break over the clock change counts the hours that passed, and the work around it as well
+lib/ui/time-block-clock-change.test.tsx#4	133	6	1	running work over the clock change counts until now
+lib/ui/time-block-only-break.test.tsx#1	162	5	1	A recorded block in the day view > `an approved start with a ${source} end reads „${expected}“ on both surfaces`
+lib/ui/time-block-only-break.test.tsx#2	170	5	1	A recorded block in the day view > hidden on the phone leaves a note, no free day and no filter reset
+lib/ui/time-block-only-break.test.tsx#3	176	11	1	A recorded block in the day view > the calendar excludes a pair waiting for deletion before grouping
+lib/ui/time-block-only-break.test.tsx#4	188	20	1	A recorded block in the day view > that is only a break names the break and its length, wide, narrow and spoken
+lib/ui/time-block-only-break.test.tsx#5	209	20	1	A recorded block in the day view > that starts with a break and holds work is named by the work, under both break rules
+lib/ui/time-block-only-break.test.tsx#6	230	14	1	A recorded block in the day view > of travel that the automatic break covers whole keeps its name
+lib/ui/time-block-only-break.test.tsx#7	245	11	1	A recorded block in the day view > of running work that is in a break now keeps its start, its work and its break
+lib/ui/time-block-only-break.test.tsx#8	257	11	1	A recorded block in the day view > with work keeps its work figure, its words and its cup
