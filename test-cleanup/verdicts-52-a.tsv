@@ -1,0 +1,196 @@
+apps/mobile/src/dictation/engine.test.ts#1	delete	no	Truth table of two one-line predicates; the session tests run both predicates for every model state and check the visible result.	apps/mobile/src/dictation/session.test.ts#29 (missing, downloading, unsupported, error) and apps/mobile/src/dictation/session.test.ts#31, apps/mobile/src/dictation/session.test.ts#32 (both unclear reasons)
+apps/mobile/src/dictation/engine.test.ts#2	delete	no	The schema and the ModelState type force the reason through; a cached answer already breaks the install case, which needs two different fresh states.	apps/mobile/src/dictation/engine.test.ts#4 (two fresh states), apps/mobile/src/dictation/engine.test.ts#3 (unclear without a reason is an error), type ModelState
+apps/mobile/src/dictation/engine.test.ts#3	keep	no	A speech service that dies, answers nonsense or stays silent would leave the microphone on „startet“ for ever.	-
+apps/mobile/src/dictation/engine.test.ts#4	keep	no	A failed or only started download would be reported as ready, so the worker dictates without German.	-
+apps/mobile/src/dictation/engine.test.ts#5	delete	no	Planted install call in state() or start() already breaks the exact call lists of two other cases.	apps/mobile/src/dictation/engine.test.ts#4 (state missing, calls install,state,install,state) and apps/mobile/src/dictation/engine.test.ts#7 (calls start 1)
+apps/mobile/src/dictation/engine.test.ts#6	keep	no	Swapped or flattened permission answers send a worker who could still be asked to the settings, or never ask.	-
+apps/mobile/src/dictation/engine.test.ts#7	keep	yes	A second final or a late error after the end would double or overwrite dictated words.	-
+apps/mobile/src/dictation/engine.test.ts#8	keep	yes	Words of a cancelled attempt would enter the field or the next dictation.	-
+apps/mobile/src/dictation/engine.test.ts#9	delete	yes	Repeats the first half of the next case: same replace path, same interrupted event, same cancel call.	apps/mobile/src/dictation/engine.test.ts#10 (expects interrupted/replaced for attempt 1 and calls start 1, cancel 1, start 2)
+apps/mobile/src/dictation/engine.test.ts#10	keep	yes	Telling the replaced receiver too early leaves an attempt running that nobody hears or ends.	-
+apps/mobile/src/dictation/engine.test.ts#11	keep	yes	Without the silence limit, or without its restart on each event, a field hangs on „letzte Wörter“ or cuts words off.	-
+apps/mobile/src/dictation/engine.test.ts#12	keep	no	Android can fail to reach its recognizer without a word; the field would say „startet“ for ever.	-
+apps/mobile/src/dictation/engine.test.ts#13	delete	no	Counts timers only. A leftover timer is harmless, because fail() ignores an attempt that is not current; the behaviour has its own case.	apps/mobile/src/dictation/engine.test.ts#14 (ten minutes later no call and no event)
+apps/mobile/src/dictation/engine.test.ts#14	keep	yes	A wait that survives its attempt or starts while the microphone is on would cancel a running dictation after ten seconds.	-
+apps/mobile/src/dictation/engine.test.ts#15	keep	yes	A refused finish would leave the microphone on and the field waiting.	-
+apps/mobile/src/dictation/engine.test.ts#16	keep	no	A late rejected start of a cancelled attempt would end the newer one, or a failed start would stay silent.	-
+apps/mobile/src/dictation/native-source.test.ts#1	keep	yes	Rule test on the real tree: a network recognizer on Android would send a customer conversation to a server.	-
+apps/mobile/src/dictation/native-source.test.ts#2	keep	yes	Rule test on the real tree: an iPhone request without requiresOnDeviceRecognition sends speech to Apple.	-
+apps/mobile/src/dictation/native-source.test.ts#3	keep	yes	Rule test on the real tree: sound or words written to a file or log is personal data left on the phone.	-
+apps/mobile/src/dictation/native-source.test.ts#4	keep	no	Rule test on the real tree: a dictation or state check that loads the model uses mobile data unasked.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#1	keep	yes	A wrong variant check in metro.config.js would ship the scripted engine to customers, or prove flows without it.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#2	keep	yes	Starts the child process that holds the kept cases below; without it they never run.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#3	delete	no	Second guard behind the bundler rule; without the throw nothing changes, because no other bundle can hold the file.	apps/mobile/src/dictation/scripted-engine.test.ts#1
+apps/mobile/src/dictation/scripted-engine.test.ts#4	delete	no	Counts one warm-up call of a test stand-in; without it a fresh simulator fails its flow visibly.	loud failure of apps/mobile/e2e/flows/dictation.yaml (Android in the merge queue)
+apps/mobile/src/dictation/scripted-engine.test.ts#5	keep	yes	If the stand-in answered without a script, the flow would accept its answer and no longer prove the phone’s own module.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#6	delete	no	Order of the test stand-in; the flow waits for preview, „letzte Wörter folgen“ and words in exactly this order.	loud failure of apps/mobile/e2e/flows/dictation.yaml (Android in the merge queue)
+apps/mobile/src/dictation/scripted-engine.test.ts#7	delete	no	Race inside a test stand-in that no flow reaches; the app never contains this code.	nothing, accepted
+apps/mobile/src/dictation/scripted-engine.test.ts#8	delete	no	The flow scripts the same faults and reads their messages on the screen.	loud failure of apps/mobile/e2e/flows/dictation.yaml (Android in the merge queue)
+apps/mobile/src/dictation/scripted-engine.test.ts#9	delete	no	A stand-in that stops answering fails its flow either way, only with another message.	loud failure of apps/mobile/e2e/flows/dictation.yaml (Android in the merge queue)
+apps/mobile/src/dictation/scripted-engine.test.ts#10	keep	no	Moving the script read behind the app’s five-second limit makes slow simulators fail at random and blocks the queue.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#11	delete	no	Two parallel reads of a test stand-in; a mix-up is no product fault and would fail the flow.	nothing, accepted
+apps/mobile/src/dictation/scripted-engine.test.ts#12	delete	no	The flow itself waits at „Diktat startet“, downloads, fails and finishes the model through the same script.	loud failure of apps/mobile/e2e/flows/dictation.yaml (Android in the merge queue)
+apps/mobile/src/dictation/session.test.ts#1	delete	no	The mounted field runs the same press and listening path with the real engine and reads both sentences.	apps/mobile/src/components/ui/dictation-row.test.tsx "a tap answers at once, listens, and hands the words to the form through its own onChange"
+apps/mobile/src/dictation/session.test.ts#2	keep	no	Without the kept model answer each start waits again for the speech service, up to five seconds.	-
+apps/mobile/src/dictation/session.test.ts#3	keep	yes	Wrong 300 ms rule: a tap would end at once or a hold would keep the microphone on after letting go.	-
+apps/mobile/src/dictation/session.test.ts#4	keep	yes	Scrolling past the microphone would start a dictation, or a hold that slides off would leave it on.	-
+apps/mobile/src/dictation/session.test.ts#5	keep	yes	A scroll over the button would end a running dictation in the middle of a sentence.	-
+apps/mobile/src/dictation/session.test.ts#6	keep	no	A finger that slides off at the end of a hold would leave the microphone on.	-
+apps/mobile/src/dictation/session.test.ts#7	keep	no	Every scroll over a microphone would leave an error or a permission message in the form.	-
+apps/mobile/src/dictation/session.test.ts#8	keep	yes	Words of a mere scroll would enter the field, or words of a real touch would be held back for ever.	-
+apps/mobile/src/dictation/session.test.ts#9	keep	yes	A tap that ends it before the phone is ready would still ask or start the microphone later.	-
+apps/mobile/src/dictation/session.test.ts#10	keep	yes	Scrolling over another field’s microphone would cancel the running dictation and lose its words.	-
+apps/mobile/src/dictation/session.test.ts#11	keep	yes	On a slow phone a scroll heard late would take over from the running dictation or ask for the microphone.	-
+apps/mobile/src/dictation/session.test.ts#12	delete	no	Restores a notice after a scroll. Losing it costs one more tap, which shows the same notice again; no text is at risk.	nothing, accepted
+apps/mobile/src/dictation/session.test.ts#13	keep	no	A field would say for ever that German is loading although it is installed, so the worker waits.	-
+apps/mobile/src/dictation/session.test.ts#14	keep	no	A held second microphone would never take over, or would run beside the first one.	-
+apps/mobile/src/dictation/session.test.ts#15	keep	yes	A closed field would take the microphone and cancel the dictation that is running.	-
+apps/mobile/src/dictation/session.test.ts#16	keep	yes	A dictation that had not started would begin to listen after the person returns to the app.	-
+apps/mobile/src/dictation/session.test.ts#17	delete	no	Same timer as two other cases: the touch counts as meant after 400 ms with the finger still down.	apps/mobile/src/dictation/session.test.ts#8 (finger stays, words enter), apps/mobile/src/dictation/session.test.ts#24 (finger stays, question comes); apps/mobile/src/components/ui/dictation-row.test.tsx "a blocked microphone leads to the settings and back" (the notice)
+apps/mobile/src/dictation/session.test.ts#18	keep	yes	A hold let go before the phone was ready would start the microphone with nobody holding it.	-
+apps/mobile/src/dictation/session.test.ts#19	keep	no	The row would say „Sprich jetzt“ while the phone already ended, or the preview would enter the field.	-
+apps/mobile/src/dictation/session.test.ts#20	keep	yes	Words would enter twice, at a new cursor, or beyond the limit of the field.	-
+apps/mobile/src/dictation/session.test.ts#21	rows	no	Drop rows „Alt␣“, „␣neu“, „\nNeu“ and „Alt 🔧“: they repeat the whitespace, punctuation and non-space branches. Keep the other eight.	apps/mobile/src/dictation/session.test.ts#21 rows with the selection (space on both sides), „. Neu“ and „Alt“
+apps/mobile/src/dictation/session.test.ts#22	delete	no	A phone that sends its own spaces would give a double space at worst; harmless wording.	nothing, accepted
+apps/mobile/src/dictation/session.test.ts#23	keep	yes	A blank result would replace the selected text with a space, or end without a message.	-
+apps/mobile/src/dictation/session.test.ts#24	keep	no	A scroll would trigger the permission question, or a yes would not start because Android sent the app to the background.	-
+apps/mobile/src/dictation/session.test.ts#25	keep	no	The first hold ever usually ends before the question; a yes would then only say „Nichts verstanden“.	-
+apps/mobile/src/dictation/session.test.ts#26	keep	no	A refusal would show the wrong way on (ask again or settings) or start anyway.	-
+apps/mobile/src/dictation/session.test.ts#27	delete	no	The mounted field runs the same path: blocked, settings, back with the permission, notice gone, never asked.	apps/mobile/src/components/ui/dictation-row.test.tsx "a blocked microphone leads to the settings and back"
+apps/mobile/src/dictation/session.test.ts#28	keep	no	A late permission answer would remove the row of a dictation that is listening, so nobody sees the microphone is on.	-
+apps/mobile/src/dictation/session.test.ts#29	keep	no	Each model state needs its own way on, and the next tap must work once the phone is ready.	-
+apps/mobile/src/dictation/session.test.ts#30	keep	no	A phone that cannot dictate would still ask for access to the microphone.	-
+apps/mobile/src/dictation/session.test.ts#31	keep	no	An iPhone before iOS 26 would offer a download the app cannot do, or keep relying on a wrong answer.	-
+apps/mobile/src/dictation/session.test.ts#32	keep	no	A failed download would say ready, a finished one failed, or a tap would start the download unasked.	-
+apps/mobile/src/dictation/session.test.ts#33	keep	no	A second field would start a second download, or its end would overwrite the row of a running dictation.	-
+apps/mobile/src/dictation/session.test.ts#34	rows	no	All five reasons pass the same single return. Keep dictationOff, drop notAvailable, nothingHeard, interrupted and failed.	apps/mobile/src/dictation/session.test.ts#34 row dictationOff; apps/mobile/src/components/ui/dictation-row.test.tsx "each problem says what helps, and its button does that"
+apps/mobile/src/dictation/session.test.ts#35	keep	no	A permission withdrawn during the start would show no way to the settings.	-
+apps/mobile/src/dictation/session.test.ts#36	keep	yes	Refused words would be lost to another tap or field, or inserted twice.	-
+apps/mobile/src/dictation/session.test.ts#37	keep	yes	Dropping words that are already on their way, or inserting into a closed field, falsifies the text.	-
+apps/mobile/src/dictation/session.test.ts#38	delete	yes	The mounted field drops refused words through the same function and checks that they are gone.	apps/mobile/src/components/ui/dictation-row.test.tsx "refused words stay beside their field with a way in and a way out"
+apps/mobile/src/dictation/session.test.ts#39	keep	yes	Words of a cancelled attempt would still enter once the cursor is known.	-
+apps/mobile/src/dictation/session.test.ts#40	keep	yes	Without a cursor the dictated words would be lost instead of kept in the row.	-
+apps/mobile/src/dictation/session.test.ts#41	keep	yes	A failing phone module would end a dictation in silence, and the worker believes the words are saved.	-
+apps/mobile/src/dictation/session.test.ts#42	keep	yes	Late words of the first field would enter it or the second field after the change.	-
+apps/mobile/src/dictation/session.test.ts#43	keep	yes	A cancelled attempt would still start the microphone, or its late answer would end the next one.	-
+apps/mobile/src/dictation/session.test.ts#44	keep	yes	A late error of the old attempt would end the new one and leave the microphone on without a row.	-
+apps/mobile/src/dictation/session.test.ts#45	keep	yes	Cancelling during the insertion would hide words the field then refuses, so they are lost.	-
+apps/mobile/src/dictation/session.test.ts#46	keep	yes	Switching the answer of the form would lose refused words, or keep the microphone on for a hidden field.	-
+apps/mobile/src/dictation/session.test.ts#47	delete	yes	Both effects of leave() are proven elsewhere: kept words go, and the running attempt is cancelled.	apps/mobile/src/dictation/session.test.ts#46 (leave removes kept words), apps/mobile/src/components/ui/dictation-row.test.tsx "locking the field, leaving the screen and unmounting cancel at once"
+apps/mobile/src/dictation/session.test.ts#48	delete	no	Counts timers only. A leftover hold timer changes nothing, because it checks that its attempt is still the next one.	apps/mobile/src/dictation/session.test.ts#24 (after a scroll 400 ms pass and nothing is asked)
+apps/mobile/src/material/choices.test.ts#1	keep	yes	A refused take would be booked anew on a line that now has another article, or offer a second booking.	-
+apps/mobile/src/material/choices.test.ts#2	keep	yes	A step would book on another line, or a stale link would open a form for nothing.	-
+apps/mobile/src/material/choices.test.ts#3	keep	yes	An article would appear twice or without its line, so the take makes a second line.	-
+apps/mobile/src/material/choices.test.ts#4	delete	yes	picksOf is a pure function without memory; the second call only repeats line first, then recent article without a line.	apps/mobile/src/material/choices.test.ts#3
+apps/mobile/src/material/choices.test.ts#5	keep	no	Old cached stock would win over the catalog, so a Lager with stock is not offered or an empty one is.	-
+apps/mobile/src/material/choices.test.ts#6	keep	no	Without signal the form would say that the article has no stock instead of that the question failed.	-
+apps/mobile/src/material/choices.test.ts#7	keep	no	An article missing in the answer would look like a failed request, or fresh stock would not arrive.	-
+apps/mobile/src/material/choices.test.ts#8	keep	yes	A note the server refuses would enter the queue, and the booking stops after the worker has left.	-
+apps/mobile/src/material/choices.test.ts#9	keep	yes	A note with a broken character would be stored and then refused by the server; an emoji must still pass.	-
+apps/mobile/src/material/lines.test.ts#1	keep	yes	Waiting quantities would be shown as the server’s, or refused ones would count as taken.	-
+apps/mobile/src/material/lines.test.ts#2	keep	yes	A use would be offered on a line that will never exist.	-
+apps/mobile/src/material/lines.test.ts#3	keep	yes	A line would vanish while its booking waits, or stay bookable after the job lost it.	-
+apps/mobile/src/material/lines.test.ts#4	delete	yes	Ignoring the article when bookings are matched to a line already breaks the case that books a refused take anew.	apps/mobile/src/material/choices.test.ts#1 (pack with another article on the line gives a new line, not the old one)
+apps/mobile/src/material/lines.test.ts#5	keep	yes	Bookings of another job would be shown and counted here.	-
+apps/mobile/src/material/lines.test.ts#6	keep	yes	A take would offer a Lager without stock, or a return and an unknown article no Lager at all.	-
+apps/mobile/src/material/lines.test.ts#7	keep	yes	Without signal a return could not go back to the Lager of the take made just before.	-
+apps/mobile/src/material/lines.test.ts#8	keep	yes	Wrong rounding or limit books a wrong quantity or one the server refuses.	-
+apps/mobile/src/material/lines.test.ts#9	keep	yes	A worker would be offered to rebook what can never succeed, or not what can.	-
+apps/mobile/src/material/lines.test.ts#10	keep	yes	The question before deleting would hide that further bookings go with it.	-
+apps/mobile/src/material/lines.test.ts#11	keep	no	A planned take without signal would offer no Lager, so it cannot be booked.	-
+apps/mobile/src/material/material.test.ts#1	keep	yes	A booking made offline would be lost at a restart or booked twice after a lost answer.	-
+apps/mobile/src/material/material.test.ts#2	keep	yes	Two taps with gloves would book the material twice.	-
+apps/mobile/src/material/material.test.ts#3	keep	yes	Passing a stored booking as article would carry its old id, so the second booking is dropped in silence.	-
+apps/mobile/src/material/material.test.ts#4	keep	yes	A full phone would keep a booking that is never sent, or refuse the next try.	-
+apps/mobile/src/material/material.test.ts#5	keep	yes	Another person on the phone would see or send the booking, or a sign-out would delete it.	-
+apps/mobile/src/material/material.test.ts#6	delete	yes	Both halves repeat reconciliation cases: a pack that cannot be read keeps the booking, the next good read removes it.	apps/mobile/src/material/reconciliation.test.ts#12 (pack failed, take recorded) and apps/mobile/src/material/reconciliation.test.ts#7 (next renewal clears it)
+apps/mobile/src/material/material.test.ts#7	keep	yes	A use would go out although its take was refused, or the worker would not see the reason.	-
+apps/mobile/src/material/material.test.ts#8	keep	yes	A use would stay on the dead line or go out under the old one after the take is made anew.	-
+apps/mobile/src/material/material.test.ts#9	keep	yes	Uses without a line would stay for ever or be sent after their take was deleted.	-
+apps/mobile/src/material/material.test.ts#10	keep	yes	Deleting a refused take on a planned line would also delete a use that really happened.	-
+apps/mobile/src/material/material.test.ts#11	keep	yes	One refused booking would block the material of every other line.	-
+apps/mobile/src/material/material.test.ts#12	keep	yes	A waiting booking could be deleted here although the server already booked it.	-
+apps/mobile/src/material/material.test.ts#13	rows	yes	All codes pass one branch. Keep forbidden, drop not_found, idempotency_conflict and invalid.	apps/mobile/src/material/material.test.ts#13 row forbidden, apps/mobile/src/material/material.test.ts#8 (idempotency_conflict), apps/mobile/src/material/material.test.ts#15 (invalid)
+apps/mobile/src/material/material.test.ts#14	keep	yes	Bookings stopped by lost access would be deleted a day early, never, or with a wrong date.	-
+apps/mobile/src/material/material.test.ts#15	keep	yes	One unreadable note from an older version would block all later bookings or hide its own.	-
+apps/mobile/src/material/material.test.ts#16	keep	no	The list of recent articles would never be renewed, or be asked for on every return.	-
+apps/mobile/src/material/material.test.ts#17	keep	yes	Without the list no take is possible offline, and it must not stay for the next person.	-
+apps/mobile/src/material/material.test.ts#18	keep	yes	Supplier details that only the office may see would be stored on the phone.	-
+apps/mobile/src/material/material.test.ts#19	keep	yes	The sign-out question would not name waiting material, or would warn of bookings the server has.	-
+apps/mobile/src/material/material.test.ts#20	keep	yes	A refusal that could not be written would be sent again and book after all.	-
+apps/mobile/src/material/material.test.ts#21	keep	yes	A booking would be reported as arrived, or sent twice, although the phone could not store the answer.	-
+apps/mobile/src/material/material.test.ts#22	keep	yes	A save that ends after a handover would land in the other organization or vanish without a notice.	-
+apps/mobile/src/material/material.test.ts#23	keep	yes	A use would be moved to another article than the one the worker used.	-
+apps/mobile/src/material/material.test.ts#24	keep	no	A first start without signal would leave the material list loading for ever.	-
+apps/mobile/src/material/material.test.ts#25	keep	yes	A failed read would look like an empty list, and the worker books everything again.	-
+apps/mobile/src/material/material.test.ts#26	delete	no	Tests the routing of the fixture’s own server by kind, no code of the app.	nothing, accepted
+apps/mobile/src/material/material.test.ts#27	keep	no	A failed request would look like no articles, without a retry.	-
+apps/mobile/src/material/material.test.ts#28	delete	no	Needs an emoji exactly at character 80 of a search; at worst that one search says it failed.	nothing, accepted
+apps/mobile/src/material/reconciliation.test.ts#1	keep	yes	A very small quantity would be rounded to nothing on the screen once the server has it.	-
+apps/mobile/src/material/reconciliation.test.ts#2	keep	yes	A refused take of the replaced article would block or move bookings of the new one.	-
+apps/mobile/src/material/reconciliation.test.ts#3	delete	yes	Checks how the fixture’s server adds up a pack. What the app sends per action is checked elsewhere, and the payload is typed.	apps/mobile/src/material/material.test.ts#1 (take, use), apps/mobile/src/material/material.test.ts#13 (valid return payload), type MaterialBookingPayload
+apps/mobile/src/material/reconciliation.test.ts#4	keep	yes	A take with a lost answer would be counted twice on the line.	-
+apps/mobile/src/material/reconciliation.test.ts#5	keep	yes	An unanswered use would be subtracted twice, so the worker sees too little material.	-
+apps/mobile/src/material/reconciliation.test.ts#6	keep	yes	A refusal would stay invisible, or quantities old, after the phone failed to write once.	-
+apps/mobile/src/material/reconciliation.test.ts#7	keep	yes	Pack and recorded booking would be written apart, so a quantity counts twice or not at all.	-
+apps/mobile/src/material/reconciliation.test.ts#8	keep	yes	A refusal recovered by a later read would never reach the screen.	-
+apps/mobile/src/material/reconciliation.test.ts#9	keep	yes	Lost access to one job would leave the quantities of every other job old.	-
+apps/mobile/src/material/reconciliation.test.ts#10	keep	yes	Every return would ask again for a job that is no longer planned, or the booking would stay for ever.	-
+apps/mobile/src/material/reconciliation.test.ts#11	keep	yes	Unsent material would be deleted with the pack at a sign-out, expiry or change of organization.	-
+apps/mobile/src/material/reconciliation.test.ts#12	keep	yes	A recorded booking of a replaced article would stay on the screen for ever and count twice.	-
+apps/mobile/src/material/reconciliation.test.ts#13	keep	yes	After one failed read the refused use would show no fresh quantities.	-
+apps/mobile/src/material/reconciliation.test.ts#14	keep	yes	Recorded bookings would vanish while the old pack still stands, so the quantity is too low.	-
+apps/mobile/src/material/reconciliation.test.ts#15	keep	yes	A recorded booking of a job outside today would stay alone on the phone without its pack.	-
+apps/mobile/src/material/reconciliation.test.ts#16	keep	yes	After a failed renewal the phone would keep old quantities and never ask again.	-
+apps/mobile/src/photos/backup-rules.test.ts#1	delete	yes	If the file is not found, the check gets empty rules and the Android run fails with „no <cloud-backup>“; it cannot pass by mistake.	apps/mobile/src/photos/backup-rules.test.ts#3 (empty rules are a problem), loud failure in apps/mobile/e2e/run.ts
+apps/mobile/src/photos/backup-rules.test.ts#2	keep	yes	Correct sample that gives the breach cases their meaning: a check that always complains would otherwise pass them.	-
+apps/mobile/src/photos/backup-rules.test.ts#3	keep	yes	A weaker check would let customer photos go into cloud backups or to another phone.	-
+apps/mobile/src/photos/clean-jpeg.test.ts#1	keep	yes	Photos would reach the office with the GPS position, or turned and damaged.	-
+apps/mobile/src/photos/clean-jpeg.test.ts#2	keep	yes	A cut-off or foreign file would be stored as the photo, and the original deleted.	-
+apps/mobile/src/photos/clean-jpeg.test.ts#3	keep	yes	Comments, previews and other tags with personal data would stay, or the colours would be wrong.	-
+apps/mobile/src/photos/image-type.test.ts#1	rows	yes	Drop the Exif JPEG, hevc, GIF89a, PDF and empty rows: same expressions as JFIF, heic and the mp4 row without a match.	apps/mobile/src/photos/image-type.test.ts#1 rows JFIF, heic and mp42; apps/mobile/src/photos/photos.test.ts#4 (empty file is no photo)
+apps/mobile/src/photos/image-type.test.ts#2	keep	no	A converted iPhone photo would keep the ending .HEIC, and the office cannot open it.	-
+apps/mobile/src/photos/photos.test.ts#1	keep	yes	A photo that could not be converted would be sent with its location, or one too large would be stored.	-
+apps/mobile/src/photos/photos.test.ts#2	delete	yes	Reads back a row that the upload cases depend on field by field; a wrong size, name, time or state breaks them.	apps/mobile/src/photos/photos.test.ts#5 (name, time, cache empty), apps/mobile/src/photos/photos.test.ts#3 (file and row after on_device), apps/mobile/src/photos/photos.test.ts#20 (state saved, file kept)
+apps/mobile/src/photos/photos.test.ts#3	keep	yes	On a full phone the photo would count as saved, leave half a copy, or be stored twice at the next try.	-
+apps/mobile/src/photos/photos.test.ts#4	keep	yes	A film or a file above the limit would be stored and then refused by the server.	-
+apps/mobile/src/photos/photos.test.ts#5	keep	yes	The basic way: a photo registered twice, with wrong data, or never deleted from the phone.	-
+apps/mobile/src/photos/photos.test.ts#6	keep	yes	Without the stored state before the transfer, an app killed during it would not ask the server first.	-
+apps/mobile/src/photos/photos.test.ts#7	keep	yes	The app ends at each step: a photo would be lost, doubled or sent twice.	-
+apps/mobile/src/photos/photos.test.ts#8	keep	yes	A copy of a customer photo would stay on the phone for ever after a broken clean-up.	-
+apps/mobile/src/photos/photos.test.ts#9	keep	yes	A photo that waited longer than its address would never arrive.	-
+apps/mobile/src/photos/photos.test.ts#10	keep	yes	Storage that is down would be asked without end, or the photo would be given up.	-
+apps/mobile/src/photos/photos.test.ts#11	keep	yes	Bytes lost on the server would leave the photo stuck or start an endless upload.	-
+apps/mobile/src/photos/photos.test.ts#12	keep	yes	A missing file would stay invisible and block every later photo.	-
+apps/mobile/src/photos/photos.test.ts#13	keep	yes	A refused photo would be deleted, lose its reason or hold back the next one.	-
+apps/mobile/src/photos/photos.test.ts#14	keep	yes	Photos that always break off would starve the others on a weak connection.	-
+apps/mobile/src/photos/photos.test.ts#15	delete	yes	Ending the pass after one broken transfer already breaks the previous case, which expects the second photo to be tried.	apps/mobile/src/photos/photos.test.ts#14 (tried equals first and second photo)
+apps/mobile/src/photos/photos.test.ts#16	keep	yes	A name cut inside an emoji would be refused by the database, so the photo never arrives.	-
+apps/mobile/src/photos/photos.test.ts#17	keep	yes	One stored bad name would block every later photo or hide its own.	-
+apps/mobile/src/photos/photos.test.ts#18	keep	yes	A photo already registered would be shown as refused after a lost answer.	-
+apps/mobile/src/photos/photos.test.ts#19	keep	yes	The app would start transfers in the background that Android then kills halfway.	-
+apps/mobile/src/photos/photos.test.ts#20	keep	yes	A colleague on the same phone would send or see the photo, or the sign-out would delete it.	-
+apps/mobile/src/photos/photos.test.ts#21	keep	yes	A photo uploaded but not registered would be registered under the next person or lost.	-
+apps/mobile/src/photos/photos.test.ts#22	keep	yes	One unreadable file would block all photos or be treated as missing for good.	-
+apps/mobile/src/photos/photos.test.ts#23	keep	yes	One stalled transfer would hold back all photos until the app restarts.	-
+apps/mobile/src/photos/photos.test.ts#24	keep	yes	A transfer would go on for a signed-out person, and its late answer would change the photo.	-
+apps/mobile/src/photos/photos.test.ts#25	keep	yes	A blocked old version would go on sending and register with an outdated contract.	-
+apps/mobile/src/photos/photos.test.ts#26	keep	yes	Losing the membership would delete the photo or still send it.	-
+apps/mobile/src/photos/photos.test.ts#27	keep	yes	A photo whose job was taken away would be asked for without end or vanish without a reason.	-
+apps/mobile/src/photos/photos.test.ts#28	keep	yes	Cleaning up would delete the waiting photo of the person who is signed out.	-
+apps/mobile/src/photos/photos.test.ts#29	keep	yes	Forgetting a row that is not registered deletes the only trace of a photo.	-
+apps/mobile/src/photos/photos.test.ts#30	keep	yes	A locked database would look like no photos, and the clean-up would delete all files.	-
+apps/mobile/src/photos/photos.test.ts#31	keep	yes	The camera’s original with its location would stay in the cache for ever.	-
+apps/mobile/src/photos/photos.test.ts#32	keep	yes	Bytes would go to the address of another photo.	-
+apps/mobile/src/photos/photos.test.ts#33	keep	yes	An answer about another document would delete the only copy of this photo.	-
+apps/mobile/src/photos/photos.test.ts#34	keep	yes	Leaving the app during the request would start a transfer that Android kills.	-
+apps/mobile/src/photos/photos.test.ts#35	keep	yes	A required update would throw away the photo just taken, or allow new ones.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#1	rows	yes	Keep „the app just ended“, drop the other three: no report exists in any of them, so the start sees the same state.	apps/mobile/src/photos/picker-leftovers.test.ts#1 row „the app just ended“, apps/mobile/src/photos/picker-leftovers.test.ts#6 (lost access with a report)
+apps/mobile/src/photos/picker-leftovers.test.ts#2	keep	yes	The photo taken when Android ended the app would be deleted before the report can take it back.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#3	keep	yes	A colleague’s sign-in would delete the picture that still waits for its person.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#4	keep	yes	On the iPhone a picture of a customer’s home would stay in the cache for ever.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#5	keep	yes	The clean-up would delete a picture in the moment between the camera and the report.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#6	keep	yes	After lost access the picture would stay on the phone for good.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#7	keep	yes	Deleting the report would leave its picture on the phone.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#8	keep	yes	A picture that could not be saved yet would be deleted before the next try.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#9	keep	yes	A locked database would delete the picture of a waiting report.	-
