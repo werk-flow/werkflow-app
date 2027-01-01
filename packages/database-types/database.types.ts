@@ -25139,10 +25139,6 @@ export type Database = {
         };
         Returns: Json;
       };
-      ensure_inventory_defaults: {
-        Args: { p_actor_id: string; p_org_id: string };
-        Returns: undefined;
-      };
       expire_werkflow_billing_mail: {
         Args: { p_mail_id: string; p_organization_id: string };
         Returns: boolean;
