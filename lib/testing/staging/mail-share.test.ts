@@ -24,7 +24,14 @@ test('the count starts at midnight UTC, when Resend starts its day', () => {
 
 test('an answer without exactly one count throws instead of reading as no mails', () => {
   expect(testMailsIn({ result: [{ mails: 107 }] })).toBe(107);
-  for (const answer of [{ result: [] }, { error: 'timeout' }, { result: [{ mails: null }] }, null])
+  for (const answer of [
+    { result: [] },
+    { error: 'timeout' },
+    { error: 'timeout', result: [{ mails: 0 }] },
+    { result: [{ mails: null }] },
+    { result: [{ mails: -1 }] },
+    null,
+  ])
     expect(() => testMailsIn(answer)).toThrow();
 });
 
@@ -35,6 +42,6 @@ test("the skill states each journey's mails and the share", () => {
     'utf8',
   );
   for (const [journey, mails] of Object.entries(MAILS_PER_RUN))
-    expect(skill).toMatch(new RegExp(`^bun run staging:${journey} .*; ${mails} mails$`, 'm'));
+    expect(skill).toMatch(new RegExp(`^bun run staging:${journey} .*\\b${mails} mails\\b`, 'm'));
   expect(skill).toContain(`${DAILY_TEST_MAILS} test mails a day`);
 });

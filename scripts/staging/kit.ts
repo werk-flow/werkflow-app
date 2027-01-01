@@ -153,7 +153,13 @@ export function failureLine(kit: Kit, error: unknown): string {
 }
 
 async function call(url: string, init: RequestInit): Promise<Response> {
-  return fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
+  // BUN_CONFIG_VERBOSE_FETCH in the environment would print the key's header.
+  return fetch(url, {
+    ...init,
+    redirect: 'manual',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    verbose: false,
+  });
 }
 
 /** A JSON answer, or a throw naming the step and the status, never the body or a parser's quote of it. */

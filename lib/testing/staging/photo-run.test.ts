@@ -50,6 +50,7 @@ async function failedCreation(
   const lines: string[] = [];
   const kit = fakeKit(lines);
   const calls: string[] = [];
+  const traceable: string[] = [];
   const queries: string[] = [];
   let issuance: string | undefined;
   let journey: string | undefined;
@@ -57,6 +58,7 @@ async function failedCreation(
   const answer = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = String(input);
     calls.push(`${init?.redirect} ${init?.method ?? 'GET'} ${url}`);
+    if (!init || !('verbose' in init) || init.verbose !== false) traceable.push(url);
     if (url === sql && typeof init?.body === 'string') {
       queries.push(init.body);
       if (init.body.includes('select 1 from auth.users'))
@@ -114,6 +116,8 @@ async function failedCreation(
     browser.mockRestore();
     network.mockRestore();
   }
+  // Bun's fetch tracing (BUN_CONFIG_VERBOSE_FETCH) would print these requests' keys.
+  expect(traceable).toEqual([]);
   if (reply !== 'occupied') {
     expect(createdEmail).toBe(adminEmail);
     expect(journey).toBe('photo-link');

@@ -14,20 +14,25 @@ export const MAILS_PER_RUN = { smoke: 2, invoice: 6, 'photo-link': 2, 'photo-bus
 export type Journey = keyof typeof MAILS_PER_RUN;
 
 const path = "log_attributes['request.path']";
-const accepted = "log_attributes['response.status_code'] = '200'";
+/** A request that may have sent a mail: a 4xx was refused before the send, a 5xx can follow one. */
+const maySend =
+  "log_attributes['request.method'] = 'POST' and not startsWith(log_attributes['response.status_code'], '4')";
 
 /**
  * Counts the mails staging sent, in its own request logs: they cover every machine and outlast a run's
- * cleanup. A billing or document mail settles through one database call, whatever Resend answered.
+ * cleanup. A billing or document mail settles through one database call after its send, which counts
+ * whatever Resend or the database answered. In doubt the count errs high: two payment signals that send
+ * one mail under the same key settle twice.
  * Invitations and address changes go through an edge function, sign-up and recovery codes through Auth.
  * Not counted: the notices Auth sends by itself after a password or address change.
  * A log line can arrive some minutes late, so the count can miss the newest mails.
  */
 const TEST_MAILS_SQL = `select countIf(
-  (source = 'edge_logs' and ${accepted} and ${path} in (
-    '/rest/v1/rpc/settle_werkflow_billing_mail', '/rest/v1/rpc/settle_document_delivery',
+  (source = 'edge_logs' and ${path} in (
+    '/rest/v1/rpc/settle_werkflow_billing_mail', '/rest/v1/rpc/settle_document_delivery'))
+  or (source = 'edge_logs' and ${maySend} and ${path} in (
     '/auth/v1/signup', '/auth/v1/recover', '/auth/v1/otp', '/auth/v1/resend'))
-  or (source = 'function_edge_logs' and ${accepted}
+  or (source = 'function_edge_logs' and ${maySend}
     and startsWith(log_attributes['request.pathname'], '/functions/v1/send-'))
 ) as mails from logs`;
 
@@ -42,7 +47,10 @@ export function testMailsQuery(now: Date): URLSearchParams {
   });
 }
 
-const answerSchema = z.object({ result: z.array(z.object({ mails: z.number() })) });
+const answerSchema = z.object({
+  error: z.null().optional(),
+  result: z.array(z.object({ mails: z.number().int().nonnegative() })),
+});
 
 /** The number in the log query's answer; anything else throws, so an error never reads as no mails. */
 export function testMailsIn(answer: unknown): number {
