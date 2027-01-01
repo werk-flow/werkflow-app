@@ -380,7 +380,9 @@ test('at 375 px the request offers its next step, the caller and the way there',
   }
 });
 
-test('at 375 px the request form keeps a failed save and its retry in view', async ({ page }) => {
+test('at 375 px the request form keeps a failed save and its retry in view, and on desktop Abbrechen waits for the answer', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await openContractFixture(page, 'request-capture', { stylesheet: true });
   await page.getByRole('button', { name: 'Anfrage erfassen' }).click();
@@ -399,11 +401,17 @@ test('at 375 px the request form keeps a failed save and its retry in view', asy
   await save.click();
   await heldSaveKeys(page, 1);
   await expect(cancel).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await expect(cancel).toBeDisabled();
+  await page.setViewportSize({ width: 375, height: 812 });
   await answerHeldWrite(page, 'lost');
   await expect(form.locator('[data-pattern-region="feedback"]').getByRole('alert')).toBeInViewport({
     ratio: 1,
   });
   await expect(save).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await cancel.click();
+  await expect(dialog).toBeHidden();
 });
 
 test('Beschreibung links to the case even without text and names photos only when present', async ({

@@ -123,11 +123,11 @@ test('a stale read keeps its last tasks, due maintenance included, marked stale 
   expect(await due.evaluate((element) => element.closest('[data-stale]') !== null)).toBe(true);
   await expect(region.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
   // With only personnel tasks open, the way to Aufgaben stays explained too.
-  await expect(
-    page
-      .getByTestId('office-start-personnel-only-stale')
-      .getByText('Andere offene Aufgaben findest du unter „Aufgaben“.'),
-  ).toBeVisible();
+  const personnel = page.getByTestId('office-start-personnel-only-stale');
+  await expect(personnel.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
+  const kept = personnel.locator('[data-stale] [inert]');
+  await expect(kept.getByText('Andere offene Aufgaben findest du unter „Aufgaben“.')).toBeVisible();
+  await expect(kept.getByText('Aufgaben öffnen')).toBeVisible();
 });
 
 async function resolveCalendarRead(page: Page, index: number, title: string, success = true) {
@@ -207,6 +207,7 @@ test('a failed refresh leaves the calendar heading, Heute and planning action un
 for (const [view, next, previous] of [
   ['week', 'Nächste Woche', 'Vorherige Woche'],
   ['day', 'Nächster Tag', 'Vorheriger Tag'],
+  ['month', 'Nächster Monat', 'Vorheriger Monat'],
 ] as const) {
   test(`returning to a failed ${view} with j then t or the arrows keeps edits locked until recovery`, async ({
     page,
@@ -219,6 +220,7 @@ for (const [view, next, previous] of [
     await resolveCalendarRead(page, 1, '', false);
     const retry = page.getByRole('alert').getByRole('button', { name: 'Erneut versuchen' });
     await expect(retry).toBeVisible();
+    await page.getByRole('main').getByRole('button', { name: 'Einsatz planen' }).click({ trial: true });
     let index = 2;
     for (const back of ['t', 'k', 'arrows']) {
       if (back === 'arrows') await page.getByRole('button', { name: next }).click();
