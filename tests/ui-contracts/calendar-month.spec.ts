@@ -136,7 +136,8 @@ test.describe('month on touch screens', () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.getByRole('button', { name: 'Persönlich' }).tap();
     await monthCell(page, '2026-06-03').tap();
-    await expect(page.getByRole('button', { name: /Arbeit.*08:00/ })).toBeVisible();
+    const own = page.getByRole('region', { name: 'Alex Test', exact: true });
+    await expect(own.getByRole('button', { name: /Arbeit.*08:00/ })).toBeVisible();
   });
 
   for (const standard of [14, 18]) {

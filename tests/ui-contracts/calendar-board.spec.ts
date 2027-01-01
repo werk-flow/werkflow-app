@@ -207,23 +207,27 @@ test('pointer moves during a drag commit nothing in React and Escape cancels wit
   await expect(boardRowCard(page, 'r1', TITLE)).toBeVisible();
 });
 
-test('a stationary touch long-press shows the current card label and Escape cancels', async ({ page }) => {
-  const source = card(page, TITLE);
-  const bounds = await source.boundingBox();
-  if (!bounds) throw new Error('Missing card');
-  await source.dispatchEvent('pointerdown', {
-    pointerId: 7,
-    pointerType: 'touch',
-    button: 0,
-    buttons: 1,
-    clientX: bounds.x + 20,
-    clientY: bounds.y + bounds.height / 2,
+test.describe('the board on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('a stationary touch long-press shows the current card label and Escape cancels', async ({ page }) => {
+    const source = card(page, TITLE);
+    const bounds = await source.boundingBox();
+    if (!bounds) throw new Error('Missing card');
+    await source.dispatchEvent('pointerdown', {
+      pointerId: 7,
+      pointerType: 'touch',
+      button: 0,
+      buttons: 1,
+      clientX: bounds.x + 20,
+      clientY: bounds.y + bounds.height / 2,
+    });
+    await expect(dragGhost(page)).toBeVisible();
+    await expect(dragGhost(page)).toContainText(TITLE);
+    await page.keyboard.press('Escape');
+    await expect(dragGhost(page)).toBeHidden();
+    expect(await writeCount(page)).toBe(0);
   });
-  await expect(dragGhost(page)).toBeVisible();
-  await expect(dragGhost(page)).toContainText(TITLE);
-  await page.keyboard.press('Escape');
-  await expect(dragGhost(page)).toBeHidden();
-  expect(await writeCount(page)).toBe(0);
 });
 
 // realtime-and-caching.md, "Feedback and stability": another person's change never moves what

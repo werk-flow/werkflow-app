@@ -882,7 +882,7 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
                   todayIso: '2026-06-15',
                   jobs,
                   entries,
-                  members,
+                  members: personal ? members.slice(0, 1) : members,
                   holidays: crowded
                     ? { ...holidays, closureDays: [{ closureDate: '2026-06-17', label: 'Betriebsruhe' }] }
                     : holidays,

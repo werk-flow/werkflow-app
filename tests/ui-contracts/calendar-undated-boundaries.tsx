@@ -73,7 +73,11 @@ const prefetched = {
       {
         ...contractJob('Rohrprüfung'),
         plannedDate: initialDate,
-        ...(personal && { assignedUserIds: ['contract-caller'], assignedEmployeeRecordIds: ['r1'] }),
+        ...(personal && {
+          assignedUserIds: ['contract-caller'],
+          // Without a row the visit names only the account.
+          ...(people ? { assignedEmployeeRecordIds: ['r1'] } : { plannedTime: '08:30' }),
+        }),
       },
     ],
     vacation: [],
