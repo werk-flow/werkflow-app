@@ -29188,6 +29188,24 @@ export type Database = {
         };
         Returns: string;
       };
+      save_shown_inventory_item_supplier: {
+        Args: {
+          p_actor_id: string;
+          p_base_quantity: number;
+          p_is_preferred: boolean;
+          p_item_id: string;
+          p_organization_id: string;
+          p_pack_quantity: number;
+          p_purchase_unit: string;
+          p_reference_id: string;
+          p_shown_references: Json;
+          p_supplier_article_number: string;
+          p_supplier_id: string;
+          p_supplier_name: string;
+          p_unit: string;
+        };
+        Returns: string;
+      };
       save_standby_allowance_rule: {
         Args: {
           p_actor_id: string;

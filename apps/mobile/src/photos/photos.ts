@@ -1,6 +1,7 @@
 import { createQueue } from '@/store/queue';
 import { jpegName } from '@/photos/image-type';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
+import { isStorableText } from '@werkflow/contracts/storable-text';
 import { jobPhotoUploadTicketSchema, uploadStateSchema } from '@werkflow/contracts/uploads';
 import { isForbidden, type Answer, type createFieldSyncClient } from '@/api/field-sync-client';
 import { answerOf } from '@/operations/operations';
@@ -295,7 +296,9 @@ export function createPhotos({
         if (!kept) return 'unsafe_photo';
         if (kept > DOCUMENT_MAX_FILE_SIZE_BYTES) return 'too_large';
         const contentType = 'image/jpeg';
-        const fileName = jpegName(photo.fileName);
+        const named = jpegName(photo.fileName);
+        // The length limit can cut an emoji in half, and the server refuses such a name for good.
+        const fileName = isStorableText(named) ? named : NAMELESS;
         return (await store.add(owner, { ...photo, fileName, contentType, sizeBytes: kept }, source))
           ? 'on_device'
           : 'too_many';
