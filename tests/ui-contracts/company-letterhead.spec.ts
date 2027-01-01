@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { textInDom } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The logo row and the Musterangebot belong to the organization shown
@@ -52,7 +53,7 @@ test('a refused removal answered after a switch shows no error on the other orga
   await answerHeldWrite(page, 'file_changed');
   await showLaterRender(page);
   // The whole page: a banner stands outside `main`.
-  await expect(page.getByText(/Jemand hat die Datei inzwischen geändert/)).toHaveCount(0);
+  await expect(textInDom(page, 'Jemand hat die Datei inzwischen geändert')).toHaveCount(0);
 });
 
 test('a removal accepted after a switch shows no success on the other organization', async ({ page }) => {
