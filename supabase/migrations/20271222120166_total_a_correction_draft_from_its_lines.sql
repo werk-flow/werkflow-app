@@ -324,25 +324,19 @@ revoke all on function app_private.check_invoice_history_kept() from public, ano
 
 -- 3. Only the three totals change. The version stays, so an open page still saves, and so does updated_at, so
 -- the list keeps its order. A draft that waits for release stays as submitted (guard_invoice_release); its
--- issue stores its final totals. Each row is locked before the statement that reads its lines, so a save
--- that commits meanwhile is read whole.
-do $$
-declare
-  v_draft record;
-begin
-  for v_draft in
-    select draft.id, draft.organization_id from public.invoices draft
-    where draft.status = 'entwurf' and draft.kind = 'schlussrechnung'
-      and draft.corrects_invoice_id is not null and draft.submitted_at is null
-    order by draft.id
-    for update
-  loop
-    update public.invoices draft set
-      line_net_cents = totals.line_net_cents, tax_cents = totals.tax_cents, gross_cents = totals.gross_cents
-    from app_private.invoice_line_totals(v_draft.organization_id, v_draft.id) totals
-    where draft.id = v_draft.id and draft.organization_id = v_draft.organization_id
-      and (draft.line_net_cents, draft.tax_cents, draft.gross_cents)
-        is distinct from (totals.line_net_cents, totals.tax_cents, totals.gross_cents);
-  end loop;
-end;
-$$;
+-- issue stores its final totals. The first statement locks the drafts and the second reads their
+-- lines, so a save that commits meanwhile is read whole.
+select draft.id from public.invoices draft
+where draft.status = 'entwurf' and draft.kind = 'schlussrechnung'
+  and draft.corrects_invoice_id is not null and draft.submitted_at is null
+order by draft.id
+for update;
+update public.invoices draft set
+  line_net_cents = totals.line_net_cents, tax_cents = totals.tax_cents, gross_cents = totals.gross_cents
+from public.invoices source
+cross join lateral app_private.invoice_line_totals(source.organization_id, source.id) totals
+where source.status = 'entwurf' and source.kind = 'schlussrechnung'
+  and source.corrects_invoice_id is not null and source.submitted_at is null
+  and draft.id = source.id
+  and (draft.line_net_cents, draft.tax_cents, draft.gross_cents)
+    is distinct from (totals.line_net_cents, totals.tax_cents, totals.gross_cents);

@@ -525,24 +525,23 @@ $$;
 -- The migration's repair, as it ran: only an unsaved correction draft of a Schlussrechnung with what was left
 -- takes its lines' totals. Every other row stays, and so do that draft's version and its open page's save.
 create function pg_temp.repair_correction_drafts() returns void language plpgsql as $$
-declare
-  v_draft record;
 begin
-  for v_draft in
-    select draft.id, draft.organization_id from public.invoices draft
-    where draft.status = 'entwurf' and draft.kind = 'schlussrechnung'
-      and draft.corrects_invoice_id is not null and draft.submitted_at is null
-      and draft.organization_id = '38100000-0000-4000-8000-000000000010'
-    order by draft.id
-    for update
-  loop
-    update public.invoices draft set
-      line_net_cents = totals.line_net_cents, tax_cents = totals.tax_cents, gross_cents = totals.gross_cents
-    from app_private.invoice_line_totals(v_draft.organization_id, v_draft.id) totals
-    where draft.id = v_draft.id and draft.organization_id = v_draft.organization_id
-      and (draft.line_net_cents, draft.tax_cents, draft.gross_cents)
-        is distinct from (totals.line_net_cents, totals.tax_cents, totals.gross_cents);
-  end loop;
+  perform draft.id from public.invoices draft
+  where draft.status = 'entwurf' and draft.kind = 'schlussrechnung'
+    and draft.corrects_invoice_id is not null and draft.submitted_at is null
+    and draft.organization_id = '38100000-0000-4000-8000-000000000010'
+  order by draft.id
+  for update;
+  update public.invoices draft set
+    line_net_cents = totals.line_net_cents, tax_cents = totals.tax_cents, gross_cents = totals.gross_cents
+  from public.invoices source
+  cross join lateral app_private.invoice_line_totals(source.organization_id, source.id) totals
+  where source.status = 'entwurf' and source.kind = 'schlussrechnung'
+    and source.corrects_invoice_id is not null and source.submitted_at is null
+    and source.organization_id = '38100000-0000-4000-8000-000000000010'
+    and draft.id = source.id
+    and (draft.line_net_cents, draft.tax_cents, draft.gross_cents)
+      is distinct from (totals.line_net_cents, totals.tax_cents, totals.gross_cents);
 end;
 $$;
 select pg_temp.correct('bath_correction', 'bath_waiting');
