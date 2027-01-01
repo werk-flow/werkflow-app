@@ -2,22 +2,24 @@
 
 import { useMemo, type ReactNode } from 'react';
 import { Building2, FolderOpen } from 'lucide-react';
+import { JOB_DOCUMENTS, NO_CLIENT, NO_PROJECT } from './job-record-labels';
+import { JobRelations, JobProjectFact } from './job-record-facts';
 
 import { Badge } from '@/components/ui/badge';
 import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import { EntityLinkCard } from '@/components/shared/entity-link-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { Section } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
+import { OfficeMaterialsSection } from '@/components/inventar/office-materials-section';
 import { ApplyWorkTemplateCard } from '@/components/arbeitsvorlagen/apply-work-template-card';
-import type { WorkArtifactSummary } from '@/lib/work-artifacts/types';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
 // Static here: the office job page is a daily journey, and its own chunk group
 // would cost a request and the section's script on every open (lab.office.job-open).
 import { BareWorkBillingPartiesSection } from '../shared/work-billing-parties-bare-loader';
-import type { TimeEntry } from '@/lib/time-tracking/types';
-import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
 import { resolveChildState } from '@/lib/work-handover/project-state';
 import { isTerminalWorkExecutionState } from '@/lib/work-lifecycle/types';
 import {
@@ -26,29 +28,21 @@ import {
   CLIENT_TYPE_LABELS,
 } from '@/lib/jobs/types';
 import type { OrganizationDocument } from '@/lib/documents/types';
-import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
-import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobInstructionItemsCard } from '../instructions/job-instruction-items-card';
 import { JobQualificationSection } from './job-qualification-section';
 import { JobDispatchSection } from './job-dispatch-section';
-import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
 import { JobDetailAssigneesCard } from './job-detail-assignees-card';
-import { JobDetailTimeCard } from './job-detail-time-card';
-import type { JobDetailTimeSummary } from './use-job-detail-time-summary';
-import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
+import { JobEvidenceSection, JobTimeSection } from './job-recorded-time';
+import type { JobReads } from './use-job-reads';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
 type JobDetailMainColumnProps = {
   liveJob: JobWithDetails;
   isAdminOrManager: boolean;
   currentUserId: string;
-  members: OrgMemberOption[];
+  reads: Pick<JobReads, 'instructions' | 'artifacts' | 'documents' | 'documentsFailure' | 'members'>;
   metadataFields: MetadataField[];
-  // Null: the server read failed, and the region shows the failure.
-  instructionItems: JobInstructionItemWithDetails[] | null;
-  initialArtifacts: WorkArtifactSummary[] | null;
-  documents: OrganizationDocument[] | null;
-  timeEntries: TimeEntry[];
+  record: boolean;
   setShowClientDialog: (open: boolean) => void;
   billingParties: WorkBillingParties | undefined;
   ordersSection: ReactNode;
@@ -57,18 +51,17 @@ type JobDetailMainColumnProps = {
   handleUnassign: (userId: string) => Promise<void>;
 };
 
-type JobDetailMainColumnOptionsInput = Pick<
-  JobDetailMainColumnProps,
-  'liveJob' | 'currentUserId' | 'members' | 'instructionItems' | 'timeEntries'
->;
+type JobDetailMainColumnOptionsInput = Pick<JobDetailMainColumnProps, 'liveJob' | 'currentUserId'> & {
+  members: JobReads['members'];
+  instructionItems: JobInstructionItemWithDetails[] | null;
+};
 
-/** The acting user and the instruction, evidence and time options the work evidence section offers. */
+/** The acting user and the instruction and evidence options the work evidence section offers. */
 function useJobDetailMainColumnOptions({
   liveJob,
   currentUserId,
   members,
   instructionItems,
-  timeEntries,
 }: JobDetailMainColumnOptionsInput) {
   const currentUserActor = useMemo(() => {
     const currentMember = members.find((member) => member.userId === currentUserId);
@@ -103,21 +96,11 @@ function useJobDetailMainColumnOptions({
     () => (instructionItems ?? []).map((item) => ({ id: item.id, label: item.content })),
     [instructionItems],
   );
-  const artifactTimeEntryOptions = useMemo(
-    () => workArtifactTimeOptions(timeEntries, { jobId: liveJob.id }),
-    [liveJob.id, timeEntries],
-  );
-  const artifactRecordedVisit = useMemo(
-    () => recordedVisitWindow(timeEntries, { jobId: liveJob.id, userId: currentUserId, now: new Date() }),
-    [currentUserId, liveJob.id, timeEntries],
-  );
 
   return {
     currentUserActor,
     artifactEvidenceRequirements,
     artifactInstructionOptions,
-    artifactTimeEntryOptions,
-    artifactRecordedVisit,
   };
 }
 
@@ -149,7 +132,7 @@ function JobDetailClientCard({ client, isAdminOrManager, setShowClientDialog }: 
       title=""
       href=""
       icon={<Building2 className="size-5" />}
-      emptyState={{ text: 'Kein Kunde zugewiesen' }}
+      emptyState={{ text: NO_CLIENT }}
       onEmptyClick={isAdminOrManager ? () => setShowClientDialog(true) : undefined}
     />
   );
@@ -170,17 +153,15 @@ function jobBillingSection(liveJob: JobWithDetails, billingParties: WorkBillingP
   );
 }
 
-/** Left column: details, instructions, work evidence, customer and assigned employees. */
-export function JobDetailMainColumn({
+const NO_DOCUMENTS: OrganizationDocument[] = [];
+
+export function useJobMainParts({
+  record,
   liveJob,
   isAdminOrManager,
   currentUserId,
-  members,
+  reads,
   metadataFields,
-  instructionItems,
-  initialArtifacts,
-  documents,
-  timeEntries,
   setShowClientDialog,
   billingParties,
   ordersSection,
@@ -188,67 +169,52 @@ export function JobDetailMainColumn({
   isUnassigning,
   handleUnassign,
 }: JobDetailMainColumnProps) {
-  const {
-    currentUserActor,
-    artifactEvidenceRequirements,
-    artifactInstructionOptions,
-    artifactTimeEntryOptions,
-    artifactRecordedVisit,
-  } = useJobDetailMainColumnOptions({ liveJob, currentUserId, members, instructionItems, timeEntries });
+  const { instructions, artifacts, documents, members } = reads;
+  const instructionItems = instructions.shown;
+  const { currentUserActor, artifactEvidenceRequirements, artifactInstructionOptions } =
+    useJobDetailMainColumnOptions({ liveJob, currentUserId, members, instructionItems });
 
-  return (
-    <div className="space-y-6">
-      <MetadataSection
-        title="Details"
-        fields={metadataFields}
-        isEditable={isAdminOrManager}
-        editor={MetadataFieldEditor}
-      />
-
-      {isAdminOrManager && ordersSection}
-
+  const work = (
+    <>
       {instructionItems ? (
-        <JobInstructionItemsCard
-          jobId={liveJob.id}
-          initialItems={instructionItems}
-          isAdminOrManager={isAdminOrManager}
-          currentUserActor={currentUserActor}
-        />
+        <StaleRegion {...instructions.stale}>
+          <JobInstructionItemsCard
+            jobId={liveJob.id}
+            initialItems={instructionItems}
+            isAdminOrManager={isAdminOrManager}
+            currentUserActor={currentUserActor}
+          />
+        </StaleRegion>
       ) : (
         <RegionLoadError title="Arbeitsschritte konnten nicht geladen werden" />
       )}
 
-      {initialArtifacts ? (
-        <WorkArtifactsSection
-          targetType="job"
-          targetId={liveJob.id}
-          initialArtifacts={initialArtifacts}
-          isManager={isAdminOrManager}
-          currentUserId={currentUserId}
-          documents={documents ?? []}
-          evidenceRequirements={artifactEvidenceRequirements}
-          instructionOptions={artifactInstructionOptions}
-          defaultSiteId={liveJob.site?.id}
-          timeEntryOptions={artifactTimeEntryOptions}
-          recordedVisit={artifactRecordedVisit}
-        />
+      {artifacts.shown ? (
+        <StaleRegion {...artifacts.stale}>
+          <JobEvidenceSection
+            bare={record}
+            targetId={liveJob.id}
+            initialArtifacts={artifacts.shown}
+            isManager={isAdminOrManager}
+            currentUserId={currentUserId}
+            documents={documents.shown ?? NO_DOCUMENTS}
+            documentsFailure={reads.documentsFailure}
+            evidenceRequirements={artifactEvidenceRequirements}
+            instructionOptions={artifactInstructionOptions}
+            defaultSiteId={liveJob.site?.id}
+          />
+        </StaleRegion>
       ) : (
         <RegionLoadError title="Arbeitsnachweise konnten nicht geladen werden" />
       )}
-
-      {isAdminOrManager && !isTerminalWorkExecutionState(resolveChildState(liveJob)) && (
-        <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />
-      )}
-
-      <JobDetailClientCard
-        client={liveJob.client}
-        isAdminOrManager={isAdminOrManager}
-        setShowClientDialog={setShowClientDialog}
-      />
-
-      {isAdminOrManager && jobBillingSection(liveJob, billingParties)}
-
-      {/* Assigned Employees */}
+    </>
+  );
+  return {
+    ...jobFacts({ liveJob, record, metadataFields, isAdminOrManager, setShowClientDialog }),
+    work,
+    orders: isAdminOrManager && ordersSection,
+    billing: isAdminOrManager && jobBillingSection(liveJob, billingParties),
+    team: (
       <JobDetailAssigneesCard
         assignments={liveJob.assignments}
         isAdminOrManager={isAdminOrManager}
@@ -256,48 +222,80 @@ export function JobDetailMainColumn({
         isUnassigning={isUnassigning}
         handleUnassign={handleUnassign}
       />
-    </div>
+    ),
+  };
+}
+
+function jobFacts({
+  liveJob,
+  record,
+  metadataFields,
+  isAdminOrManager,
+  setShowClientDialog,
+}: Pick<
+  JobDetailMainColumnProps,
+  'liveJob' | 'record' | 'metadataFields' | 'isAdminOrManager' | 'setShowClientDialog'
+>) {
+  const details = (
+    <MetadataSection
+      {...(!record && { title: 'Details' })}
+      fields={metadataFields}
+      isEditable={isAdminOrManager}
+      editor={MetadataFieldEditor}
+      variant={record ? 'compact' : 'card'}
+    />
   );
+  return {
+    details,
+    template: isAdminOrManager && !isTerminalWorkExecutionState(resolveChildState(liveJob)) && (
+      <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />
+    ),
+    client: record ? (
+      <JobRelations job={liveJob} onClient={() => setShowClientDialog(true)} />
+    ) : (
+      <JobDetailClientCard
+        client={liveJob.client}
+        isAdminOrManager={isAdminOrManager}
+        setShowClientDialog={setShowClientDialog}
+      />
+    ),
+  };
 }
 
 type JobDetailSideColumnProps = {
   liveJob: JobWithDetails;
   projectInfo: JobWithDetails['project'];
+  record: boolean;
   isAdminOrManager: boolean;
-  // Null: the server read failed, and the region shows the failure.
-  documents: OrganizationDocument[] | null;
-  materialLines: JobMaterialLine[] | null;
-  inventoryItems: InventoryPickerOption[] | null;
-  inventoryLocations: InventoryLocation[] | null;
+  reads: Pick<JobReads, 'documents' | 'lines' | 'catalog' | 'members'>;
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
-  isLoadingTime: boolean;
-  isTimeStale: boolean;
-  retryTime: () => Promise<void>;
-  timeSummary: JobDetailTimeSummary | null;
   setShowProjectDialog: (open: boolean) => void;
   /** The „Projektleitung“ of a standalone job for Admin and Büro; null elsewhere. */
   workLeadSection: ReactNode;
 };
 
-/** Right column: project, dispatch, materials, qualifications, documents and recorded time. */
-export function JobDetailSideColumn({
+const recordMaterialFailure = {
+  kind: 'failed',
+  message: 'Material konnte nicht geladen werden',
+  detail: 'Du kannst den Auftrag weiter ansehen.',
+} as const;
+
+export function jobSideParts({
+  record,
   liveJob,
   projectInfo,
   isAdminOrManager,
-  documents,
-  materialLines,
-  inventoryItems,
-  inventoryLocations,
+  reads,
   waitingIdsBaskets,
-  isLoadingTime,
-  isTimeStale,
-  retryTime,
-  timeSummary,
   setShowProjectDialog,
   workLeadSection,
 }: JobDetailSideColumnProps) {
-  return (
-    <div className="space-y-6">
+  const { lines, catalog } = reads;
+  const MaterialsSection = isAdminOrManager ? OfficeMaterialsSection : JobMaterialsSection;
+  const project = record ? (
+    <JobProjectFact project={projectInfo} onProject={() => setShowProjectDialog(true)} />
+  ) : (
+    <>
       {projectInfo?.projectNumber ? (
         <EntityLinkCard
           title={projectInfo.name}
@@ -315,62 +313,68 @@ export function JobDetailSideColumn({
           title=""
           href=""
           icon={<FolderOpen className="size-5" />}
-          emptyState={{ text: 'Keinem Projekt zugeordnet' }}
+          emptyState={{ text: NO_PROJECT }}
           onEmptyClick={isAdminOrManager ? () => setShowProjectDialog(true) : undefined}
         />
       )}
 
       {workLeadSection}
-
-      <JobDispatchSection jobId={liveJob.id} />
-
-      {materialLines && inventoryItems && inventoryLocations ? (
-        <JobMaterialsSection
+    </>
+  );
+  return {
+    project,
+    lead: workLeadSection,
+    dispatch: <JobDispatchSection jobId={liveJob.id} />,
+    stock: lines.shown ? (
+      <StaleRegion {...lines.stale}>
+        <MaterialsSection
           jobId={liveJob.id}
-          initialLines={materialLines}
-          inventoryItems={inventoryItems}
-          locations={inventoryLocations}
-          isAdminOrManager={isAdminOrManager}
+          initialLines={lines.shown}
+          inventoryItems={catalog.items}
+          locations={catalog.locations}
+          catalogFailure={catalog.failure}
           workCancelled={liveJob.executionState === 'cancelled'}
           waitingIdsBaskets={waitingIdsBaskets}
         />
-      ) : (
-        <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />
-      )}
-      {isAdminOrManager && <JobQualificationSection jobId={liveJob.id} canEdit={isAdminOrManager} />}
-
-      {jobDocuments({ documents, liveJob, isAdminOrManager })}
-
-      {/* Zeiterfassung und Aktivität */}
-      <JobDetailTimeCard
-        isLoadingTime={isLoadingTime}
-        isTimeStale={isTimeStale}
-        retryTime={retryTime}
+      </StaleRegion>
+    ) : record ? (
+      <Section title="Material" state={recordMaterialFailure} />
+    ) : (
+      <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />
+    ),
+    qualification: isAdminOrManager && (
+      <JobQualificationSection jobId={liveJob.id} canEdit={isAdminOrManager} />
+    ),
+    files: jobDocuments({ documents: reads.documents, liveJob, isAdminOrManager }),
+    time: (
+      <JobTimeSection
+        jobId={liveJob.id}
+        assignments={liveJob.assignments}
+        members={reads.members}
         progressTargetMinutes={liveJob.plannedWorkingMinutes}
-        timeSummary={timeSummary}
       />
-    </div>
-  );
+    ),
+  };
 }
 
 function jobDocuments({
   documents,
   liveJob,
   isAdminOrManager,
-}: Pick<JobDetailSideColumnProps, 'documents' | 'liveJob' | 'isAdminOrManager'>) {
-  return documents ? (
-    <ContextualDocumentsSection
-      bare
-      showCount
-      emphasizeUpload={false}
-      title="Dokumente & Bilder"
-      description="Lade Dateien zu diesem Auftrag hoch oder verknüpfe vorhandene Dokumente."
-      documents={documents}
-      documentTarget={{ kind: 'job', jobId: liveJob.id }}
-      contextLabel={liveJob.title}
-      canUpload
-      canManage={isAdminOrManager}
-    />
+}: Pick<JobDetailSideColumnProps, 'liveJob' | 'isAdminOrManager'> & Pick<JobReads, 'documents'>) {
+  return documents.shown ? (
+    <StaleRegion {...documents.stale}>
+      <ContextualDocumentsSection
+        bare
+        showCount
+        {...JOB_DOCUMENTS}
+        documents={documents.shown}
+        documentTarget={{ kind: 'job', jobId: liveJob.id }}
+        contextLabel={liveJob.title}
+        canUpload
+        canManage={isAdminOrManager}
+      />
+    </StaleRegion>
   ) : (
     <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
   );

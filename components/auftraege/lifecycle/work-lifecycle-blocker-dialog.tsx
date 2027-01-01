@@ -1,5 +1,6 @@
 'use client';
 
+import { LifecycleSubmit } from './work-lifecycle-submit';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import {
@@ -113,9 +114,7 @@ export function WorkBlockerDialog(props: WorkBlockerDialogProps) {
             <Button type="button" variant="outline" onClick={onClose} disabled={form.pending}>
               Abbrechen
             </Button>
-            <Button pending={form.pending} type="submit" disabled={form.pending}>
-              Speichern
-            </Button>
+            <LifecycleSubmit pending={form.pending}>Speichern</LifecycleSubmit>
           </DialogFooter>
         </form>
       </DialogContent>

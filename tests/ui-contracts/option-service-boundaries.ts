@@ -44,7 +44,7 @@ window.optionContract = {
     settle({ success: false, error: 'held_failure' });
   },
 };
-/** The `entity-options` and `supplier-options` background reads: held until the spec resolves or fails it. */
+/** The `entity-options`, `supplier-options` and `invoice-order-options` background reads: held until the spec resolves or fails it. */
 export function readEntityOptionContract(input: unknown): Promise<JobOptionResult> {
   // The raw request is kept: a parsed one would show the schema's defaults, not what the picker sent.
   if (!isContractRequest(input)) throw new Error(`Malformed option request: ${JSON.stringify(input)}`);
@@ -55,4 +55,5 @@ export function readEntityOptionContract(input: unknown): Promise<JobOptionResul
 answerReads({
   'entity-options': (input) => readEntityOptionContract(input),
   'supplier-options': (input) => readEntityOptionContract(input),
+  'invoice-order-options': (input) => readEntityOptionContract(input),
 });
