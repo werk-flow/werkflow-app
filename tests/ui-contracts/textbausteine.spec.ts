@@ -112,9 +112,10 @@ test('the use narrows the list through the address, and a new Textbaustein start
 test('the preview shows every paragraph of a Textbaustein', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openTextBlocks(page);
-  await expect(page.getByRole('complementary').getByText('Wir freuen uns')).toHaveText(
-    'Wir freuen uns auf Ihren Auftrag.\n\nMit freundlichen Grüßen',
-  );
+  const body = page.getByRole('complementary').getByText('Wir freuen uns');
+  await expect(body).toHaveText('Wir freuen uns auf Ihren Auftrag.\n\nMit freundlichen Grüßen');
+  // A clamped paragraph keeps its text and only hides it.
+  expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
 });
 
 test('the new text preview waits for the saved version before editing again', async ({ page }) => {
