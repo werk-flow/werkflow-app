@@ -1,6 +1,7 @@
 // Time added to a day that already holds time (werk-flow/werkflow-planning#1156), in the world of
 // running-time-correction-world.ts: a Zeitkorrektur, „Zeit nachtragen“, their approval and the calendar's
 // deletion, through the real actions. Prints the answers and the minutes of every case as JSON.
+import { insertManualTimeEntries } from './manual-entry-insert';
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
 import { formatBerlinLocalDate, formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
@@ -56,6 +57,7 @@ function storeDefaults(): void {
 let beforeReview: (() => Promise<void>) | null = null;
 const correctionFunctions = world.rpc;
 world.rpc = async (call) => {
+  if (call.name === 'insert_manual_time_entries') return insertManualTimeEntries(world.tables, call.args);
   const named = call.args.p_entry_ids;
   if (call.name !== 'review_time_entries') return correctionFunctions(call);
   assert.ok(Array.isArray(named));

@@ -1,6 +1,9 @@
 // Actual legacy time-entry actions with only identity, membership,
 // responsibility and the database replaced: a caller-supplied id never reaches
 // a row of another organization or person.
+import { insertManualTimeEntries } from './manual-entry-insert';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { TIME_VALIDATION_MESSAGES } from '@/lib/time-tracking/validation-messages';
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from './in-memory-admin';
@@ -187,25 +190,12 @@ const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
 let rpcRefusal: string | null = null;
 /** A table whose reads fail as a dropped connection would. */
 let failingReadTable: string | null = null;
-/** The message a time_entries insert is refused with, as a database trigger would. */
-let entryInsertRefusal: string | null = null;
 const createAdmin = () => {
   const admin = createInMemoryAdmin(tables);
   return {
     ...admin,
     from: (table: string) => {
       const query = admin.from(table);
-      const refusal = entryInsertRefusal;
-      if (table === 'time_entries' && refusal) {
-        query.insert = () => {
-          query.then = (onFulfilled, onRejected) =>
-            Promise.resolve({ data: null, error: { code: 'P0001', message: refusal }, count: null }).then(
-              onFulfilled,
-              onRejected,
-            );
-          return query;
-        };
-      }
       if (table === failingReadTable) {
         query.then = (onFulfilled, onRejected) =>
           Promise.resolve({ data: null, error: { code: '08006', message: 'read failed' }, count: null }).then(
@@ -228,6 +218,8 @@ const createAdmin = () => {
       rpcCalls.push({ name, args });
       if (rpcRefusal)
         return Promise.resolve({ data: null, error: { code: 'P0001', message: rpcRefusal }, count: null });
+      if (name === 'insert_manual_time_entries')
+        return Promise.resolve(insertManualTimeEntries(tables, args));
       return admin.rpc(name, args);
     },
   };
@@ -581,6 +573,59 @@ assert.deepEqual(await deleteBlock(formerUser, [formerIn]), {
 });
 assert.ok(entryIds().includes(formerIn));
 
+// Both callers read the empty day before either saves. The loser must see
+// exactly the refusal it would have seen had it opened the day after the save.
+const previousEntries = tables.time_entries;
+tables.time_entries = [];
+setSystemTime(new Date('2026-11-04T12:00:00.000Z'));
+const manualPair = (targetUserId: string, start = '07', end = '09') =>
+  addManualEntry({
+    organizationId: ownOrganization,
+    targetUserId,
+    entries: [
+      { entryType: 'clock_in', timestamp: `2026-11-04T${start}:00:00.000Z` },
+      { entryType: 'clock_out', timestamp: `2026-11-04T${end}:00:00.000Z` },
+    ],
+  });
+assert.deepEqual(await manualPair(strangerUser), { success: false, error: 'target_not_a_member' });
+const simultaneous = await Promise.all([manualPair(employeeUser), manualPair(employeeUser)]);
+assert.equal(
+  simultaneous.filter((answer) => answer.success).length,
+  1,
+  'only one overlapping save may succeed',
+);
+const refused = simultaneous.find((answer) => !answer.success);
+assert.ok(refused);
+assert.deepEqual(refused, {
+  success: false,
+  error: 'entry_minute_taken',
+  at: '2026-11-04T07:00:00.000Z',
+});
+assert.equal(entryIds().length, 2, 'only one pair was written');
+assert.equal(
+  describeFailure(refused, TIME_VALIDATION_MESSAGES, 'missing'),
+  'Ein Eintrag existiert bereits um 08:00. Der früheste verfügbare Zeitpunkt ist eine Minute später.',
+);
+assert.deepEqual(await manualPair(employeeUser), refused);
+assert.deepEqual(await manualPair(employeeUser, '09', '10'), {
+  success: false,
+  error: 'entry_minute_taken',
+  at: '2026-11-04T09:00:00.000Z',
+});
+assert.deepEqual(await manualPair(employeeUser, '08', '10'), {
+  success: false,
+  error: 'pair_overlaps_work',
+  start: '2026-11-04T07:00:00.000Z',
+  end: '2026-11-04T09:00:00.000Z',
+});
+
+// A different person's save changes the same revision. Check again and keep both.
+const independent = await Promise.all([manualPair(callerUser), manualPair(colleagueUser)]);
+assert.ok(independent.every((answer) => answer.success));
+assert.equal(entryIds().length, 6);
+tables.time_entries = previousEntries ?? [];
+setSystemTime();
+
 // A manual entry names a job of its organization, and an employee's entry
 // only a job the employee is assigned to, as the live clock requires. A
 // refused job writes nothing; a failed job read is a load failure.
@@ -618,11 +663,11 @@ tables.job_assignments = [
 ];
 // An assignment removed after the action read it: the database refuses the
 // insert, and the employee reads the same refusal.
-entryInsertRefusal = 'manual_entry_job_not_assigned';
+rpcRefusal = 'manual_entry_job_not_assigned';
 const beforeRefusedInsert = entryIds();
 assert.deepEqual(await employeeClockIn(ownJob), { success: false, error: 'job_not_assigned' });
 assert.deepEqual(entryIds(), beforeRefusedInsert);
-entryInsertRefusal = null;
+rpcRefusal = null;
 const assigned = await employeeClockIn(ownJob);
 assert.ok(assigned.success);
 assert.deepEqual(
@@ -727,25 +772,3 @@ assert.deepEqual(
   'a pair needs one start and one end',
 );
 assert.deepEqual(tables.time_entries, beforeStarts);
-
-// Both callers read the empty day before either saves. The loser must see
-// exactly the refusal it would have seen had it opened the day after the save.
-tables.time_entries = [];
-const manualPair = (targetUserId: string) =>
-  addManualEntry({
-    organizationId: ownOrganization,
-    targetUserId,
-    entries: [
-      { entryType: 'clock_in', timestamp: '2026-11-04T07:00:00.000Z' },
-      { entryType: 'clock_out', timestamp: '2026-11-04T09:00:00.000Z' },
-    ],
-  });
-assert.deepEqual(await manualPair(strangerUser), { success: false, error: 'target_not_a_member' });
-const simultaneous = await Promise.all([manualPair(employeeUser), manualPair(employeeUser)]);
-assert.equal(simultaneous.filter((answer) => answer.success).length, 1, 'only one overlapping save may succeed');
-assert.deepEqual(simultaneous.find((answer) => !answer.success), {
-  success: false,
-  error: 'entry_minute_taken',
-  at: '2026-11-04T07:00:00.000Z',
-});
-assert.equal(entryIds().length, 2, 'only one pair was written');

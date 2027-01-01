@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { logError } from '@/lib/logging';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
+import { readCorrectionTimelineRevision } from '@/lib/time-corrections/timeline-server';
 import { getAuthenticatedUser } from '@/lib/data/cached';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { addManualEntryInputSchema, recordingTimeLimit } from './action-schemas';
@@ -21,24 +22,16 @@ import { stageManualEntries } from './manual-entry-staging';
 
 // The Server Actions that write time entries by hand: „Zeit nachtragen“ and its withdrawal.
 
-/**
- * The action failure of a refused manual entry insert. The database refuses
- * an employee's job whose assignment was removed after
- * attachManualEntryJob (manual-entry-staging.ts) read it (migration
- * 20261029212937_recheck_manual_entry_job_assignment.sql).
- */
+// As for a calendar save, another person's write can advance the organization's revision.
+const SAVE_TRIES = 4;
+
 function manualEntryInsertFailure(error: { message: string } | null): string {
   if (error?.message === 'manual_entry_job_not_assigned') return 'job_not_assigned';
+  if (error?.message === 'target_not_a_member' || error?.message === 'not_authorized') return error.message;
   return timeWriteFailure('Error inserting manual entries:', error, 'insert_failed');
 }
 
-// ============================================
-// Manual Entry Actions
-// ============================================
-
-/**
- * Add manual time entries
- */
+// separate-writes: one-write-retried — timeline_changed rolls back the whole insert. Each try checks the new day.
 export async function addManualEntry(rawParams: AddManualEntryParams): Promise<AddManualEntryResult> {
   try {
     const parsed = addManualEntryInputSchema.safeParse(rawParams);
@@ -61,7 +54,6 @@ export async function addManualEntry(rawParams: AddManualEntryParams): Promise<A
 
     const admin = createSupabaseAdminClient();
 
-    // Get target user's role
     const { data: targetMember, error: targetMemberError } = await loggedRead(
       'addManualEntry: organization_members read failed',
       admin
@@ -76,7 +68,6 @@ export async function addManualEntry(rawParams: AddManualEntryParams): Promise<A
 
     const targetRole = targetMember.role;
 
-    // Check if caller can add entries for target
     if (!canAddEntriesFor(callerRole, targetRole, user.id, targetUserId)) {
       return { success: false, error: 'not_authorized' };
     }
@@ -87,38 +78,40 @@ export async function addManualEntry(rawParams: AddManualEntryParams): Promise<A
       return { success: false, error: 'period_closed' };
     }
 
-    const staged = await stageManualEntries(admin, {
-      params,
-      day: new Date(firstEntry.timestamp),
-      callerRole,
-      callerId: user.id,
-      targetRole,
-    });
-    if ('refusal' in staged) return staged.refusal;
-    const { entries: normalizedEntries, status } = staged;
+    for (let attempt = 1; attempt <= SAVE_TRIES; attempt += 1) {
+      // Read before staging. A competing save must invalidate the day we checked.
+      const timeline = await readCorrectionTimelineRevision(organizationId);
+      if (!timeline.success) return { success: false, error: 'load_failed' };
+      const staged = await stageManualEntries(admin, {
+        params,
+        day: new Date(firstEntry.timestamp),
+        callerRole,
+        callerId: user.id,
+        targetRole,
+      });
+      if ('refusal' in staged) return staged.refusal;
 
-    const insertData = normalizedEntries.map((entry) => ({
-      user_id: targetUserId,
-      organization_id: organizationId,
-      entry_type: entry.entryType,
-      timestamp: entry.timestamp,
-      is_manual: true,
-      status,
-      reviewed_by: status === 'approved' ? user.id : null,
-      reviewed_at: status === 'approved' ? new Date().toISOString() : null,
-      job_id: entry.jobId ?? null,
-    }));
+      const { data, error } = await admin.rpc('insert_manual_time_entries', {
+        p_actor_id: user.id,
+        p_actor_role: callerRole,
+        p_organization_id: organizationId,
+        p_user_id: targetUserId,
+        p_timeline_revision: timeline.revision,
+        p_status: staged.status,
+        p_entries: staged.entries.map((entry) => ({
+          entry_type: entry.entryType,
+          timestamp: new Date(entry.timestamp).toISOString(),
+          job_id: entry.jobId,
+        })),
+      });
+      if (error?.code === 'P0001' && error.message === 'timeline_changed') continue;
+      if (error || data?.length !== entries.length)
+        return { success: false, error: manualEntryInsertFailure(error) };
 
-    const { data: newEntries, error: insertError } = await admin
-      .from('time_entries')
-      .insert(insertData)
-      .select();
-
-    if (insertError || !newEntries) return { success: false, error: manualEntryInsertFailure(insertError) };
-
-    revalidatePath('/zeiterfassung');
-
-    return { success: true, entries: toTimeEntries(newEntries) };
+      revalidatePath('/zeiterfassung');
+      return { success: true, entries: toTimeEntries(data) };
+    }
+    return { success: false, error: 'insert_failed' };
   } catch (error) {
     logError('Unexpected error in addManualEntry:', error);
     return { success: false, error: 'unexpected_error' };
