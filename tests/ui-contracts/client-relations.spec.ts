@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { appFonts } from './app-fonts';
-import { textInDom } from '../golden/support/steps/shared';
+import { confirmed, textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // Archiving a contact or a work site from its dialog moves the row in the
@@ -666,4 +666,205 @@ test('roles that could not be read show the failure with a retry and offer no en
   await expect(dialog.getByText('Die Rollen konnten nicht geladen werden')).toHaveCount(0);
   await expect(dialog.getByRole('region', { name: 'Hausverwaltung' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Beenden' })).toBeFocused();
+});
+
+async function lastAttempt(page: Page): Promise<string> {
+  const input = await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
+  if (!input || typeof input !== 'object' || !('attemptKey' in input) || typeof input.attemptKey !== 'string')
+    throw new Error('The create did not send its attempt key');
+  return input.attemptKey;
+}
+
+for (const [entity, field, write] of [
+  ['Ansprechpartner', 'Name', 'create-client-contact'],
+  ['Einsatzort', 'Bezeichnung', 'create-client-site'],
+] as const) {
+  async function createRow(page: Page) {
+    const main = page.getByRole('main', { includeHidden: true });
+    const row = main.getByRole('listitem', { includeHidden: true }).filter({ hasText: 'Delta' });
+    const edit = row.getByRole('button', { name: `${entity} bearbeiten` });
+    await main.getByRole('button', { name: `${entity} hinzufügen` }).click();
+    const dialog = page.getByRole('dialog');
+    const name = dialog.getByRole('textbox', { name: field, exact: true });
+    const save = dialog.getByRole('button', { name: 'Speichern' });
+    await name.fill('Delta');
+    await save.click();
+    await expectHeldWrite(page, write);
+    await expect(edit).toBeDisabled();
+    return { row, edit, name, save, dialog };
+  }
+
+  test(`a lost ${entity} answer and an unchanged retry leave one saved row`, async ({ page }) => {
+    const { row, edit, name, save } = await createRow(page);
+    await answerHeldWrite(page, 'transport');
+    await expect(name).toHaveValue('Delta');
+    await save.click();
+    await expectHeldWrite(page, write, write);
+    await answerHeldWrite(page, null);
+    await expect(confirmed(row)).toHaveCount(1);
+    await expect(edit).toBeEnabled();
+    const key = await lastAttempt(page);
+    expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+      attemptKey: key,
+    });
+  });
+
+  test(`a listed ${entity} closes the unchanged draft without another request`, async ({ page }) => {
+    const { row, edit, save, dialog } = await createRow(page);
+    await answerHeldWrite(page, 'transport');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+    await expect(row).toHaveCount(1);
+    await save.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toHaveCount(1);
+    await expect(edit).toBeEnabled();
+    expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ kind }) => kind))).toEqual([write]);
+  });
+
+  test(`a changed ${entity} draft gets another key`, async ({ page }) => {
+    const { name, save } = await createRow(page);
+    const key = await lastAttempt(page);
+    await answerHeldWrite(page, 'transport');
+    await name.fill('Echo');
+    await save.click();
+    await expectHeldWrite(page, write, write);
+    expect(await lastAttempt(page)).not.toBe(key);
+    await answerHeldWrite(page, null);
+  });
+
+  test(`a late ${entity} failure waits behind a newer draft and keeps its own retry`, async ({ page }) => {
+    const { name, save, dialog } = await createRow(page);
+    const key = await lastAttempt(page);
+    const main = page.getByRole('main', { includeHidden: true });
+    await main.getByRole('button', { name: `${entity} hinzufügen` }).click();
+    await name.fill('Echo');
+    await answerHeldWrite(page, 'transport');
+    await expect(main.getByText('Delta', { exact: true })).toHaveCount(0);
+    await expect(name).toHaveValue('Echo');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(name).toHaveValue('Delta');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await save.click();
+    await expectHeldWrite(page, write, write);
+    expect(await lastAttempt(page)).toBe(key);
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test(`two ${entity} creates that lose their answers each keep their own retry`, async ({ page }) => {
+    const { name, save, dialog } = await createRow(page);
+    const key = await lastAttempt(page);
+    const delta = await page.evaluateHandle(() => window.uiContractWrites.answer);
+    const main = page.getByRole('main', { includeHidden: true });
+    await main.getByRole('button', { name: `${entity} hinzufügen` }).click();
+    await name.fill('Echo');
+    await save.click();
+    await expectHeldWrite(page, write, write);
+    const echo = await page.evaluateHandle(() => window.uiContractWrites.answer);
+    await delta.evaluate((answer) => answer?.('transport'));
+    await expect(name).toHaveValue('Delta');
+    await echo.evaluate((answer) => answer?.('transport'));
+    await expect(main.getByText('Echo', { exact: true })).toHaveCount(0);
+    await expect(name).toHaveValue('Delta');
+    await save.click();
+    await expectHeldWrite(page, write, write, write);
+    expect(await lastAttempt(page)).toBe(key);
+    await expect(name).toHaveValue('Echo');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    // The next read lists the row that Echo saved. Its kept key recognizes it, so no second one is sent.
+    await answerHeldWrite(page, null);
+    await expect(main.getByText('Echo', { exact: true })).toHaveCount(1);
+    await save.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(main.getByText('Echo', { exact: true })).toHaveCount(1);
+    expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(3);
+  });
+
+  test(`a listed ${entity} stays open for its edit when the answer to its retry is lost`, async ({
+    page,
+  }) => {
+    const { row, edit, name, save, dialog } = await createRow(page);
+    await answerHeldWrite(page, 'transport');
+    await save.click();
+    await expectHeldWrite(page, write, write);
+    await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+    await expect(edit).toBeEnabled();
+    await expect(row).toHaveCount(1);
+    await edit.click();
+    await name.fill('Echo');
+    await answerHeldWrite(page, 'transport');
+    await expect(visibleText(page, `${entity} gespeichert.`)).toBeVisible();
+    await expect(name).toHaveValue('Echo');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await save.click();
+    await expectHeldWrite(page, write, write, write.replace('create', 'update'));
+    await answerHeldWrite(page, null);
+    await expect(confirmed(page.getByRole('main').getByText('Echo', { exact: true }))).toBeVisible();
+    await expect(row).toHaveCount(0);
+  });
+
+  test(`a saved ${entity} accepts an edit before the next list read`, async ({ page }) => {
+    const { row, edit, name, save } = await createRow(page);
+    await page.evaluate(() =>
+      window.addEventListener('ui-contract:route-refresh', (event) => event.stopImmediatePropagation(), {
+        capture: true,
+        once: true,
+      }),
+    );
+    await answerHeldWrite(page, null);
+    await edit.click();
+    await name.fill('Echo');
+    await save.click();
+    await expectHeldWrite(page, write, write.replace('create', 'update'));
+    await expect(row).toHaveCount(0);
+    const edited = page.getByRole('listitem').filter({ hasText: 'Echo' });
+    await expect(edited).toHaveCount(1);
+    await expect(edited.getByRole('button', { name: `${entity} bearbeiten` })).toBeDisabled();
+    await answerHeldWrite(page, null);
+    await expect(confirmed(edited)).toHaveCount(1);
+    await expect(edited.getByRole('button', { name: `${entity} bearbeiten` })).toBeEnabled();
+  });
+}
+
+test('the job form keeps the site attempt across a lost reply and reopening the dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 950 });
+  await page.addInitScript(() => {
+    window.uiContractSavedRelations = true;
+    window.officeListContract = true;
+    window.workerListContract = true;
+    window.projectListContract = true;
+  });
+  await openContractFixture(page, 'job-list-filters', {
+    stylesheet: true,
+    heading: 'Aktuelle Aufträge und Projekte',
+  });
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'Heizkörper entlüften' })
+    .getByRole('button', { name: 'Aktionen öffnen' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+  const open = page
+    .getByRole('dialog', { name: 'Auftrag bearbeiten' })
+    .getByRole('button', { name: 'Einsatzort anlegen' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Einsatzort anlegen' });
+  const city = dialog.getByRole('textbox', { name: 'Ort', exact: true });
+  const save = dialog.getByRole('button', { name: 'Einsatzort anlegen' });
+  await city.fill('Berlin');
+  await save.click();
+  await expectHeldWrite(page, 'create-client-site');
+  const key = await lastAttempt(page);
+  await answerHeldWrite(page, 'transport');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await open.click();
+  await expect(city).toHaveValue('Berlin');
+  await save.click();
+  await expectHeldWrite(page, 'create-client-site', 'create-client-site');
+  expect(await lastAttempt(page)).toBe(key);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
 });

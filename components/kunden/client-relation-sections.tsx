@@ -8,7 +8,6 @@ import type { ClientSiteRole } from '@/lib/clients/site-roles';
 import type { EquipmentListItem } from '@/lib/installed-equipment/types';
 
 import { ClientContactDialog } from './client-contact-dialog';
-import { isProvisionalRelationId } from './client-relation-drafts';
 import { ClientContactsSection } from './client-contacts-section';
 import { ClientSiteDialog } from './client-site-dialog';
 import { ClientSiteRolesDialog } from './client-site-roles-dialog';
@@ -62,9 +61,7 @@ function ClientRelationDialogs({
   return (
     <>
       <ClientContactDialog
-        sites={[...siteState.activeSites, ...siteState.inactiveSites].filter(
-          (site) => !isProvisionalRelationId(site.id),
-        )}
+        sites={siteState.savedSites}
         contactDialog={contactState.contactDialog}
         onContactDialogChange={contactState.setContactDialog}
         onSave={contactState.saveContact}
@@ -113,7 +110,7 @@ export function useClientRelationSections(props: ClientRelationSectionsInput) {
     setSectionError: setSiteError,
   });
   const isPendingRow = (id: string) =>
-    rowTasks.isBusy(id) || contactState.isOptimistic(id) || siteState.isOptimistic(id);
+    rowTasks.isBusy(id) || contactState.pendingIds.has(id) || siteState.pendingIds.has(id);
 
   return {
     /** The contacts and sites as last read; null until a read succeeded. */
