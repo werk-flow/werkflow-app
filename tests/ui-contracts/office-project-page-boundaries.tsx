@@ -50,6 +50,8 @@ declare global {
       )[];
       /** The address names the second of two projects. */
       other?: boolean;
+      /** Someone else has renamed the first project. */
+      renamed?: boolean;
       employee?: boolean;
       cancelled?: boolean;
       /** The work is done: the office person reviews its Übergabe, or has released it. */
@@ -127,6 +129,7 @@ function serverAnswer() {
   const {
     failed = [],
     other = false,
+    renamed = false,
     cancelled = false,
     handover,
     customerPhone,
@@ -143,7 +146,7 @@ function serverAnswer() {
     organizationId: exampleJob.organizationId,
     clientId: client.id,
     projectNumber: other ? 'PRO-2026-008' : 'PRO-2026-007',
-    name: other ? 'Lüftung Süd' : 'Heizzentrale Nord',
+    name: other ? 'Lüftung Süd' : renamed ? 'Heizzentrale West' : 'Heizzentrale Nord',
     description: null,
     statusOverride: null,
     executionStateOverride: cancelled ? 'cancelled' : (doneState ?? null),
