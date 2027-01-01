@@ -71,6 +71,9 @@ test('a failed request list read keeps the chosen request for the next good one'
     'href',
     '/anfragen/contract-request-due',
   );
+  const row = page.getByRole('table').getByRole('row', { name: /Wartung bestätigen/ });
+  await expect(row.getByRole('link')).toHaveAttribute('href', '/anfragen/contract-request-due');
+  await expect(row).toContainText('— · Ines Imhof (neu) · Wartung');
   await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
   await expect(visibleText(page, 'Die Anfragen konnten nicht geladen werden')).toBeVisible();
   await expect(pane).toHaveCount(0);

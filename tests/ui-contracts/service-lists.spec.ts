@@ -130,9 +130,18 @@ test('a failed equipment refresh keeps the last row and its preview inert until 
 
   // The phone draws its own row.
   await page.setViewportSize({ width: 375, height: 812 });
-  await expect(page.getByRole('link', { name: /Gastherme Keller/ })).toHaveAttribute(
-    'href',
-    '/service/anlagen/ANL-2026-001',
+  const row = page.getByRole('link', { name: /Gastherme Keller/ });
+  await expect(row).toHaveAttribute('href', '/service/anlagen/ANL-2026-001');
+  for (const fact of [
+    'Hausverwaltung Lindenhof · Lindenstraße 4',
+    'ANL-2026-001 · Wärmeerzeugung',
+    'Musterwerk · GT 20',
+    'Aktiv',
+  ])
+    await expect(row).toContainText(fact);
+  // A long state stands on its own line.
+  await expect(page.getByRole('link', { name: /Lüftung Laden/ })).toContainText(
+    'Vorübergehend außer Betrieb',
   );
 });
 
@@ -191,6 +200,7 @@ test('the phone filters service cases in a sheet and removes the filter from its
   const row = page.getByRole('link', { name: /Heizung im Dachgeschoss wird nicht warm/ });
   await expect(row).toContainText('Hausverwaltung Lindenhof · Lindenstraße 4');
   await expect(row).toContainText('SRV-2026-002 · 1 Anlage · Hoch');
+  await expect(row).toContainText('Nacharbeit erforderlich');
   await expect(row).toHaveAttribute('href', '/service/faelle/SRV-2026-002');
   await page.getByRole('button', { name: 'Filter 1', exact: true }).click();
   await page.getByRole('combobox', { name: 'Servicefälle nach Status filtern', exact: true }).click();
@@ -214,6 +224,8 @@ test('the equipment list filters, recovers from a failed first read and places a
   const rows = table.locator('tbody tr');
   const active = [/Gastherme Keller.*Musterwerk.*GT 20.*Aktiv/, /Lüftung Laden.*Nicht erfasst/];
   await expect(rows).toHaveText(active);
+  const count = page.getByRole('main').locator('header').getByRole('status');
+  await expect(count).toHaveText('2 Anlagen');
 
   await page.getByRole('button', { name: 'Archivierte anzeigen', exact: true }).click();
   expect(await commitNavigation(page)).toBe('/ui-contracts?archived=1&page=1');
@@ -228,6 +240,7 @@ test('the equipment list filters, recovers from a failed first read and places a
   });
   expect(await commitNavigation(page)).toBe('/ui-contracts?archived=1&page=1&category=ventilation');
   await expect(visibleText(page, EQUIPMENT_LIST.failure)).toBeVisible();
+  await expect(count).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: /^Anlagen nach Nummer, .* durchsuchen$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Kategorie: Lüftung', exact: true })).toHaveText(
     'Kategorie: Lüftung',
@@ -262,6 +275,7 @@ test('a failed first read leaves service creation with the dialog instead of a m
     window.listNavigationContract.commit('/ui-contracts?status=all');
   });
   await expect(visibleText(page, SERVICE_CASE_LIST.failure)).toBeVisible();
+  await expect(page.getByRole('main').locator('header').getByRole('status')).toHaveCount(0);
   await page.getByRole('button', { name: 'Servicefall', exact: true }).click();
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   expect(await page.evaluate(() => window.serviceListContract.opened)).toEqual([
