@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures';
-import { removeRoute, waitForRouteIntercept } from '../support/network';
+import { removeRoute, routeFirst, waitForRouteIntercept } from '../support/network';
 import { expectButtonTextContrast } from '../support/button-contrast';
 import { getJobCountByNumber, getJobProjectNumber } from '../../golden/support/db/work';
 import {
@@ -143,10 +143,8 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await expect(workTemplateSelect(dialog, 'project')).toBeVisible();
 
     // Only the next list omits the selected version. The next remount can resolve the same ID again.
-    await adminPage.route(
-      '**/api/background-read?kind=published-work-templates*',
-      (route) => route.fulfill({ json: { success: true, data: [] } }),
-      { times: 1 },
+    await routeFirst(adminPage, 1, '**/api/background-read?kind=published-work-templates*', (route) =>
+      route.fulfill({ json: { success: true, data: [] } }),
     );
     await job.click();
     await expect(picker).toHaveText(WORK_CREATE_COPY.relationUnavailable);
@@ -231,17 +229,13 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     const intercepted = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const failed = Promise.withResolvers<void>();
-    await adminPage.route(
-      `${options}customer-work*`,
-      async (route) => {
-        intercepted.resolve();
-        await release.promise;
-        // An answer of the server is final; a broken connection would be asked for once more.
-        await route.fulfill({ status: 500 });
-        failed.resolve();
-      },
-      { times: 1 },
-    );
+    await routeFirst(adminPage, 1, `${options}customer-work*`, async (route) => {
+      intercepted.resolve();
+      await release.promise;
+      // An answer of the server is final; a broken connection would be asked for once more.
+      await route.fulfill({ status: 500 });
+      failed.resolve();
+    });
     const chosen = createJobDialog.getByRole('combobox').filter({ hasText: inlineCustomer });
     try {
       await customerCreateSubmit(adminPage).click();
@@ -268,9 +262,7 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     // On remount each draft still knows its own customer, even if neither lookup answers.
     await adminPage.route(options, (route) => route.abort());
     // A read whose connection breaks is sent once more by itself (lib/data/repeat-broken-read.ts), so both break.
-    await adminPage.route('**/api/background-read?kind=client-relations*', (route) => route.abort(), {
-      times: 2,
-    });
+    await routeFirst(adminPage, 2, '**/api/background-read?kind=client-relations*', (route) => route.abort());
     await workCreateTab(createJobDialog, 'job').click();
     await expect(site).toHaveText(WORK_CREATE_COPY.relationUnavailable);
     await expect(site).toBeDisabled();
@@ -341,24 +333,20 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     const lookups = '**/api/background-read?kind=entity-options*';
     const oldName = testData`Früherer Kunde ${world.runId}`;
     const oldId = crypto.randomUUID();
-    await adminPage.route(
-      `${lookups}${projectNumber}*`,
-      async (route) => {
-        const response = await route.fetch();
-        const optionSchema = z.object({ number: z.string().nullish() }).passthrough();
-        const result = z
-          .object({ options: z.array(optionSchema) })
-          .passthrough()
-          .parse(await response.json());
-        const options = result.options.map((option) =>
-          option.number === projectNumber
-            ? { ...option, clientId: oldId, clientName: oldName, description: oldName }
-            : option,
-        );
-        await route.fulfill({ response, json: { ...result, options } });
-      },
-      { times: 1 },
-    );
+    await routeFirst(adminPage, 1, `${lookups}${projectNumber}*`, async (route) => {
+      const response = await route.fetch();
+      const optionSchema = z.object({ number: z.string().nullish() }).passthrough();
+      const result = z
+        .object({ options: z.array(optionSchema) })
+        .passthrough()
+        .parse(await response.json());
+      const options = result.options.map((option) =>
+        option.number === projectNumber
+          ? { ...option, clientId: oldId, clientName: oldName, description: oldName }
+          : option,
+      );
+      await route.fulfill({ response, json: { ...result, options } });
+    });
     await project.click();
     await adminPage
       .getByPlaceholder(SHARED_COPY.picker.searchProject)

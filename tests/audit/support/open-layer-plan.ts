@@ -1,3 +1,4 @@
+import type { DialogAuditTarget, DialogOpenerId } from '../../../lib/testing/selection/dialog-inventory';
 import type { DialogOpener } from './dialog-opener';
 
 export const DESKTOP = { width: 1280, height: 800 } as const;
@@ -28,6 +29,32 @@ export function openingPlan(
   const viewport = opener.viewport ?? { width, height: VIEWPORT_HEIGHT[width] ?? DESKTOP.height };
   const desktopFirst = opener.opensOn === 'desktop' && viewport.width < DESKTOP.width;
   return desktopFirst ? { openAt: DESKTOP, narrowTo: viewport } : { openAt: viewport, narrowTo: null };
+}
+
+const SEPARATE_DESKTOP_OPENINGS: ReadonlySet<DialogOpenerId> = new Set([
+  'commercial.payment',
+  'commercial.reverse-payment',
+  'customers.contact',
+  'customers.site',
+]);
+
+/** Only a plain dialog on a fresh page can share the keyboard opening with the desktop measures. */
+export function measureOnKeyboardOpen(
+  target: Pick<DialogAuditTarget, 'opener' | 'tabs'>,
+  opener: Omit<DialogOpener, 'trigger' | 'layer'>,
+  fresh: boolean,
+): boolean {
+  return (
+    fresh &&
+    !target.tabs?.length &&
+    !SEPARATE_DESKTOP_OPENINGS.has(target.opener) &&
+    !opener.loading &&
+    !opener.viewport &&
+    !opener.opensOn &&
+    !opener.parents &&
+    !opener.discardParent &&
+    !opener.prepareLayer
+  );
 }
 
 /** The failure of a trigger that is not on screen where the plan opens it. */

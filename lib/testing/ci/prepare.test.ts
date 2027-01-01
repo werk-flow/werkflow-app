@@ -19,7 +19,8 @@ import { join, resolve } from 'node:path';
 const PREPARE = resolve(import.meta.dir, '../../../scripts/ci/prepare.ts');
 
 // The stack's commands. `docker ps` prints $STUB/containers (empty: no stack runs); `supabase start`
-// writes $STUB/started-containers there, as the CLI's containers would appear.
+// writes $STUB/started-containers there, as the CLI's containers would appear, or fails with the text of
+// $STUB/start.fail.
 const STACK_STUBS: Record<string, string> = {
   docker: `#!/usr/bin/env bash
 echo "docker $*" >> "$STUB/calls"
@@ -34,6 +35,7 @@ echo "supabase $*" >> "$STUB/calls"
 case "$1" in
   --version) echo 2.122.1 ;;
   start)
+    if test -e "$STUB/start.fail"; then cat "$STUB/start.fail" >&2; exit 1; fi
     cp "$STUB/started-containers" "$STUB/containers" ;;
 esac
 `,
@@ -90,6 +92,18 @@ test("a stack that already runs fails the step, so no job tests another's schema
   expect(refused.output).toContain('A stack of the project runs already');
   expect(read('calls')).not.toContain('supabase stop');
   expect(read('calls')).not.toContain('supabase start');
+});
+
+test('a migration that fails ends the step at the first start, with its own error', () => {
+  writeFileSync(join(stub, 'started-containers'), LOOPBACK);
+  writeFileSync(join(stub, 'start.fail'), 'ERROR: relation "missing" does not exist (SQLSTATE 42P01)\n');
+  const started = prepare('stack', {});
+  expect(started.passed).toBe(false);
+  expect(started.output).toContain('SQLSTATE 42P01');
+  expect(read('calls').match(/^supabase start/gm)).toHaveLength(1);
+  // A later check of the stack would hide the migration's error behind its own.
+  expect(read('calls').trim().split('\n').at(-1)).toStartWith('supabase start');
+  expect(existsSync(join(repository, '.env.local-stack-backup'))).toBe(false);
 });
 
 test('a stack port published beyond loopback fails the start', () => {

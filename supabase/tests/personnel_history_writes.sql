@@ -134,6 +134,28 @@ select pg_temp.expect_refusal('master data edited by a field worker', $sql$
   select public.update_employee_master_data('c3000000-0000-4000-8000-000000000003', 'c3000000-0000-4000-8000-000000000010',
     'c3000000-0000-4000-8000-000000000020', '{"phone": "0711"}')
 $sql$, 'not_authorized');
+select pg_temp.expect_refusal('repeat by a field worker', $sql$
+  select public.update_employee_master_data('c3000000-0000-4000-8000-000000000003', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000020', '{"notes":null,"_expected":{"notes":null}}')
+$sql$, 'not_authorized');
+select pg_temp.expect_refusal('repeat in another organization', $sql$
+  select public.update_employee_master_data('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000011',
+    'c3000000-0000-4000-8000-000000000029', '{"notes":null,"_expected":{"notes":null}}')
+$sql$, 'not_authorized');
+select pg_temp.expect_refusal('repeat on a foreign record', $sql$
+  select public.update_employee_master_data('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000029', '{"notes":null,"_expected":{"notes":null}}')
+$sql$, 'record_not_found');
+
+select pg_temp.expect_refusal('invalid opened values ' || opened::text, format($sql$
+  select public.update_employee_master_data('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000020', %L)
+$sql$, jsonb_build_object('notes', null, '_expected', opened)), 'invalid_input')
+from jsonb_array_elements('[
+  null, [], "text", 1, true, {}, {"phone":null}, {"notes":null,"phone":null},
+  {"notes":1}, {"notes":false}, {"notes":[]}, {"notes":{}}
+]') as invalid(opened);
+
 select pg_temp.expect_refusal('master data with an unknown field', $sql$
   select public.update_employee_master_data('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
     'c3000000-0000-4000-8000-000000000020', '{"user_id": "c3000000-0000-4000-8000-000000000004"}')
@@ -414,6 +436,38 @@ begin
   if (select count(*) from public.employee_record_events where employee_record_id in (v_record, v_linked))
     is distinct from v_events_before
   then raise exception 'a patch without a change recorded history'; end if;
+
+  -- Two editors saw no note and the same exit date. Only the office's first save of each counts.
+  perform public.update_employee_master_data(v_actor, v_org, v_record,
+    '{"notes":"Office","_expected":{"notes":""}}');
+  perform public.update_employee_master_data(v_actor, v_org, v_record,
+    '{"notes":"Office","_expected":{"notes":""}}');
+  perform pg_temp.expect_refusal('note edited since opening', $sql$
+    select public.update_employee_master_data('c3000000-0000-4000-8000-000000000001', 'c3000000-0000-4000-8000-000000000010',
+      'c3000000-0000-4000-8000-000000000020', '{"notes":"Admin","_expected":{"notes":null}}')
+  $sql$, 'stale_version');
+  perform public.update_employee_master_data(v_actor, v_org, v_record,
+    jsonb_build_object('exit_date', '2037-01-31', '_expected', jsonb_build_object('exit_date', v_row.exit_date)));
+  perform pg_temp.expect_refusal('exit date edited since opening', format($sql$
+    select public.update_employee_master_data('c3000000-0000-4000-8000-000000000001', 'c3000000-0000-4000-8000-000000000010',
+      'c3000000-0000-4000-8000-000000000020', '{"exit_date":null,"_expected":{"exit_date":"%s"}}')
+  $sql$, v_row.exit_date), 'stale_version');
+  -- The other editor can still save a different field from the same read.
+  perform public.update_employee_master_data('c3000000-0000-4000-8000-000000000001', v_org, v_record,
+    '{"phone":"123","_expected":{"phone":"0711"}}');
+  if not exists (select 1 from public.employee_records where id = v_record
+    and notes = 'Office' and exit_date = '2037-01-31' and phone = '123')
+  then raise exception 'independent edits did not preserve the first note and exit date'; end if;
+  if (select count(*) from public.employee_record_events where employee_record_id in (v_record, v_linked))
+      is distinct from v_events_before + 3
+    or not exists (select 1 from public.employee_record_events where employee_record_id = v_record
+      and event_type = 'master_data_updated' and created_by = v_actor
+      and event_payload = '{"changes":{"notes":{"from":null,"to":"Office"}}}'::jsonb)
+    or not exists (select 1 from public.employee_record_events where employee_record_id = v_record
+      and event_type = 'master_data_updated' and created_by = v_actor
+      and event_payload = jsonb_build_object('changes', jsonb_build_object('exit_date',
+        jsonb_build_object('from', v_row.exit_date, 'to', '2037-01-31'))))
+  then raise exception 'a repeated or stale save changed the office edits in history'; end if;
 
   -- Conditions: add, correct, delete.
   v_new_id := public.add_employment_condition(v_actor, v_org, v_record, '2027-01-01', 'teilzeit', 37.5, 28, 'Neu');

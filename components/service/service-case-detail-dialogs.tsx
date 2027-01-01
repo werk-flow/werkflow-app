@@ -1,5 +1,5 @@
 'use client';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 
 import { useEffect, useState, type ReactElement } from 'react';
@@ -321,9 +321,15 @@ function useServiceCaseFollowUpForm({ workspace, onOpenChange }: Omit<FollowUpDi
       dueAt: dueDate.toISOString(),
       sourceType: 'service_case',
       sourceId: workspace.serviceCase.id,
-    }).catch(() => null);
-    if (!result?.success) {
-      setError('Die Nachfassaktion konnte nicht angelegt werden.');
+    }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
+    if (!result.success) {
+      setError(
+        describeFailure(
+          result.error,
+          { owner_not_found: ASSIGNEE_UNAVAILABLE },
+          'Die Nachfassaktion konnte nicht angelegt werden.',
+        ),
+      );
       return;
     }
     onOpenChange(false);

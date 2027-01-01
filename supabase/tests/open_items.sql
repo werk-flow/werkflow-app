@@ -421,7 +421,7 @@ begin
   end loop;
 end $$;
 
--- The server calls the page's functions, and nothing else of the open items is exposed.
+-- Only the server entry points for open items belong in public.
 do $$
 begin
   if (select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace
@@ -431,8 +431,8 @@ begin
     is distinct from array['get_invoice_payments', 'get_open_item_figures', 'get_supplier_invoice_payments',
       'list_open_item_page', 'list_set_off_invoices', 'record_invoice_payment',
       'record_open_item_payment', 'record_payment_with_rest', 'record_supplier_invoice_payment', 'reverse_invoice_payment',
-      'set_off_shown_supplier_credit', 'set_off_supplier_credit'] then
-    raise exception 'the server must reach exactly the functions the page calls';
+      'reverse_supplier_credit_set_off', 'set_off_shown_supplier_credit', 'set_off_supplier_credit'] then
+    raise exception 'unexpected open item entry points for the server';
   end if;
 end $$;
 
