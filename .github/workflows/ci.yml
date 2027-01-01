@@ -182,7 +182,7 @@ jobs:
           job: fast
 
   # The run's one production build, which every browser shard serves. It waits for no gate
-  # (werk-flow/werkflow-planning#1564, a trial).
+  # (docs/decisions/0012-pull-requests-ci-and-releases.md, 2027-01-01).
   build:
     name: Build
     needs: plan
