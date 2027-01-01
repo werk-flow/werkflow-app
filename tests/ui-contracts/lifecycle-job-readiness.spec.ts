@@ -118,6 +118,8 @@ test('the job record spells out each different conflict once beside a material s
   await expect(region.getByRole('link', { name: 'Material', exact: true })).toBeVisible();
   await expect(region.getByText(north, { exact: true })).toBeVisible();
   await expect(region.getByText(south, { exact: true })).toBeVisible();
+  const shortage = page.getByRole('region', { name: 'Material', exact: true });
+  await expect(shortage.getByText('Kupferrohr: 2 m fehlen.', { exact: true })).toBeVisible();
 });
 
 test('retrying a failed material check restores the assessment and its start action', async ({ page }) => {
