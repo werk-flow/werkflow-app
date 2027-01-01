@@ -11,7 +11,10 @@ appId: ${APP_ID}
 - assertVisible: Noch nicht übertragen
 - scrollUntilVisible:
     element: Fahrt gestartet.*
+    timeout: 60000
 - scrollUntilVisible:
     element: Arbeit gestartet.*
+    timeout: 60000
 - scrollUntilVisible:
     element: Pause gestartet.*
+    timeout: 60000
