@@ -34,6 +34,14 @@ test("a colleague's overdue callback and blocker name who is responsible, and Au
   );
 });
 
+test('four handovers past their time count as four above the first three', async ({ page }) => {
+  const handovers = page
+    .getByTestId('owner-start-filled')
+    .getByTestId('owner-start-attention-work-handover-tasks');
+  await expect(handovers.getByRole('heading', { name: /^Übergaben prüfen\s*\(4\)$/ })).toBeVisible();
+  await expect(handovers.getByRole('link', { name: /^Übergabe für / })).toHaveCount(3);
+});
+
 test('approvals show only how many wait for Admin, never a name or a date', async ({ page }) => {
   const filled = page.getByTestId('owner-start-filled');
   await expect(

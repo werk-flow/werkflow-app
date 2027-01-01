@@ -185,3 +185,25 @@ test('the focus that follows a deletion scrolls to its control for a keyboard us
   await expect(block(page, 'Dienstag', /10:00/)).toBeFocused();
   await expect(block(page, 'Dienstag', /10:00/)).toBeInViewport();
 });
+
+test('the focus that follows a deletion does not undo a finger that moved the page', async ({ page }) => {
+  await makePageScroll(page);
+  await page.clock.install();
+  await answerDialog(page, /08:00/, 'Löschen');
+  await expect(block(page, 'Dienstag', /08:00/)).toBeFocused();
+  const session = await page.context().newCDPSession(page);
+  const finger = (type: 'touchStart' | 'touchMove', y: number) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x: 600, y }] });
+  await finger('touchStart', 800);
+  for (let y = 700; y >= 200; y -= 100) await finger('touchMove', y);
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(() => scrollPosition(page)).toBeGreaterThan(400);
+  const scrolled = await scrollPosition(page);
+  await refresh(page);
+  await expect(block(page, 'Dienstag', /08:00/)).toHaveCount(0);
+  await page.clock.runFor(3_000);
+  // The page may still glide on; only a jump back to the deleted block would lower the position.
+  expect(await scrollPosition(page), 'The page stays where the finger moved it.').toBeGreaterThanOrEqual(
+    scrolled,
+  );
+});
