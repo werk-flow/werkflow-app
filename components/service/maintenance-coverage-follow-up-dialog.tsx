@@ -1,6 +1,6 @@
 'use client';
 
-import { ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
+import { ANSWER_LOST, ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
 import { useState, type ReactElement } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
@@ -12,6 +12,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
+import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useServerAction } from '@/hooks/use-server-action';
 import { createCustomerFollowUp } from '@/lib/customer-relationships/actions';
 import { parseBerlinDateTimeInput, tomorrowMorningInBerlin } from '@werkflow/domain/berlin';
@@ -48,28 +49,35 @@ function useCoverageFollowUpForm({
   const [dueAt, setDueAt] = useState(() => tomorrowMorningInBerlin());
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
+  const attempt = usePayloadAttemptKey();
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(async () => {
     const dueDate = parseBerlinDateTimeInput(dueAt);
     if (!dueDate) return;
-    const result = await createCustomerFollowUp(coverage.clientId, {
+    const { clientId } = coverage;
+    const input = {
       title,
       note,
       ownerUserId,
       dueAt: dueDate.toISOString(),
       sourceType: 'maintenance_coverage',
       sourceId: coverage.id,
-    }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
-    if (!result.success) {
+    } as const;
+    const key = attempt.keyFor(JSON.stringify({ clientId, input }));
+    const result = await createCustomerFollowUp(clientId, input, key).catch(() => null);
+    if (!result?.success) {
       setError(
-        describeFailure(
-          result.error,
-          { owner_not_found: ASSIGNEE_UNAVAILABLE },
-          'Die Nachfassaktion konnte nicht angelegt werden.',
-        ),
+        result
+          ? describeFailure(
+              result.error,
+              { owner_not_found: ASSIGNEE_UNAVAILABLE },
+              'Die Nachfassaktion konnte nicht angelegt werden.',
+            )
+          : ANSWER_LOST,
       );
       return;
     }
+    attempt.settle();
     onOpenChange(false);
     // The follow-up lives under Aufgaben, not on this page: the banner is the
     // only confirmation the user gets here.
@@ -82,9 +90,6 @@ function useCoverageFollowUpForm({
       ? undefined
       : 'Bitte gib eine Fälligkeit an.',
   };
-  const titleError = attempted ? errors['coverage-follow-up-title'] : undefined;
-  const ownerError = attempted ? errors['coverage-follow-up-owner'] : undefined;
-  const dueError = attempted ? errors['coverage-follow-up-due-date'] : undefined;
 
   function submit(): void {
     setError(null);
@@ -104,9 +109,9 @@ function useCoverageFollowUpForm({
     setDueAt,
     error,
     isPending,
-    titleError,
-    ownerError,
-    dueError,
+    titleError: attempted ? errors['coverage-follow-up-title'] : undefined,
+    ownerError: attempted ? errors['coverage-follow-up-owner'] : undefined,
+    dueError: attempted ? errors['coverage-follow-up-due-date'] : undefined,
     submit,
   };
 }

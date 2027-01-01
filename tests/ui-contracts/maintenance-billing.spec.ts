@@ -607,7 +607,7 @@ test('a contract follow-up names a failed owner read once, takes its retry and s
   await expect(owner).toContainText('Erika Musterfrau');
   await dialog.getByLabel('Titel').press('Enter');
   await expectHeldWrite(page, 'create-follow-up');
-  await answerHeldWrite(page, 'unexpected_error');
+  await answerHeldWrite(page, 'create_failed');
   await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(dialog.getByLabel('Titel')).toHaveValue('Wartungsvertrag WV-2037-9 prüfen');
   await save.click();

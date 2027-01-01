@@ -24060,6 +24060,42 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      create_client_follow_up_once: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_client_id: string;
+          p_organization_id: string;
+          p_values: Json;
+        };
+        Returns: {
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          client_id: string;
+          completed_at: string | null;
+          completed_by: string | null;
+          created_at: string;
+          created_by: string;
+          due_at: string;
+          id: string;
+          note: string | null;
+          organization_id: string;
+          owner_user_id: string;
+          resolution_note: string | null;
+          source_id: string | null;
+          source_type: string | null;
+          status: string;
+          title: string;
+          updated_at: string;
+          updated_by: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "client_follow_ups";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       create_client_request: {
         Args: {
           p_actor_id: string;

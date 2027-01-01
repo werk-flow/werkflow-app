@@ -119,7 +119,7 @@ test('a lost follow-up save keeps the draft and retries the same key until the t
   await save.click();
   await expectHeldWrite(page, 'create-follow-up', 'create-follow-up', 'create-follow-up');
   const [first, retry, changed] = await page.evaluate(() =>
-    window.uiContractWrites.calls.map(({ input }) => (Array.isArray(input) ? input[2] : null)),
+    window.uiContractWrites.calls.map(({ input }): unknown => (Array.isArray(input) ? input[2] : null)),
   );
   expect(first).toEqual(expect.any(String));
   expect(retry).toBe(first);
