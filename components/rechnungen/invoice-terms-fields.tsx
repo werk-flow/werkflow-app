@@ -1,6 +1,7 @@
 'use client';
 
-import { SectionTitle } from '@/components/shared/section-title';
+import type { FormSection } from '@/components/shared/form-body';
+import { FormPair } from '@/components/shared/form-pair';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -8,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { TERM_FIELD_IDS, type DraftForm } from '@/lib/invoices/draft-form';
 import { INVOICE_REFERENCE_MAX_LENGTH } from '@/lib/invoices/types';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
+import { DraftHalf } from './invoice-draft-frame';
 
 type Props = {
   form: DraftForm;
@@ -16,17 +18,22 @@ type Props = {
   disabled: boolean;
 };
 
+/** The draft's sections under its lines: „Leistung und Zahlung“ and „Texte“. */
+export function termsSections(props: Props): FormSection[] {
+  return [
+    { title: 'Leistung und Zahlung', fields: <InvoiceTermsFields {...props} /> },
+    { title: 'Texte', fields: <InvoiceTextFields {...props} /> },
+  ];
+}
+
 /** Leistungsdatum or -zeitraum, Zahlungsziel and Skonto, the buyer's references. */
-export function InvoiceTermsFields(props: Props) {
+function InvoiceTermsFields(props: Props) {
   return (
-    <section className="space-y-4">
-      <SectionTitle as="h2">Leistung und Zahlung</SectionTitle>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <ServicePeriodFields {...props} />
-        <PaymentFields {...props} />
-        <ReferenceFields {...props} />
-      </div>
-    </section>
+    <>
+      <ServicePeriodFields {...props} />
+      <PaymentFields {...props} />
+      <ReferenceFields {...props} />
+    </>
   );
 }
 
@@ -34,8 +41,9 @@ function ServicePeriodFields({ form, onChange, errors, disabled }: Props) {
   // The picker answers the chosen day as the browser's local midnight: keep that calendar day.
   const day = (value: Date | undefined) => (value ? toLocalDateString(value) : '');
   return (
-    <>
+    <FormPair>
       <Field
+        density="form"
         label="Leistungsdatum"
         htmlFor={TERM_FIELD_IDS.serviceStart}
         description="Bei einem Zeitraum der erste Tag."
@@ -50,6 +58,7 @@ function ServicePeriodFields({ form, onChange, errors, disabled }: Props) {
         />
       </Field>
       <Field
+        density="form"
         label="Leistung bis"
         htmlFor={TERM_FIELD_IDS.serviceEnd}
         description="Nur bei einem Leistungszeitraum."
@@ -63,29 +72,33 @@ function ServicePeriodFields({ form, onChange, errors, disabled }: Props) {
           disabled={disabled}
         />
       </Field>
-    </>
+    </FormPair>
   );
 }
 
 function PaymentFields({ form, onChange, errors, disabled }: Props) {
   return (
     <>
-      <Field
-        label="Zahlungsziel in Tagen"
-        htmlFor={TERM_FIELD_IDS.paymentDueDays}
-        required
-        error={errors[TERM_FIELD_IDS.paymentDueDays]}
-      >
-        <Input
-          inputMode="numeric"
-          autoComplete="off"
-          value={form.paymentDueDays}
-          onChange={(event) => onChange({ ...form, paymentDueDays: event.target.value })}
-          disabled={disabled}
-        />
-      </Field>
-      <div className="grid grid-cols-2 gap-4">
+      <DraftHalf>
         <Field
+          density="form"
+          label="Zahlungsziel in Tagen"
+          htmlFor={TERM_FIELD_IDS.paymentDueDays}
+          required
+          error={errors[TERM_FIELD_IDS.paymentDueDays]}
+        >
+          <Input
+            inputMode="numeric"
+            autoComplete="off"
+            value={form.paymentDueDays}
+            onChange={(event) => onChange({ ...form, paymentDueDays: event.target.value })}
+            disabled={disabled}
+          />
+        </Field>
+      </DraftHalf>
+      <FormPair>
+        <Field
+          density="form"
           label="Skonto in %"
           htmlFor={TERM_FIELD_IDS.discountPercent}
           error={errors[TERM_FIELD_IDS.discountPercent]}
@@ -100,6 +113,7 @@ function PaymentFields({ form, onChange, errors, disabled }: Props) {
           />
         </Field>
         <Field
+          density="form"
           label="Skontofrist in Tagen"
           htmlFor={TERM_FIELD_IDS.discountDays}
           error={errors[TERM_FIELD_IDS.discountDays]}
@@ -112,15 +126,15 @@ function PaymentFields({ form, onChange, errors, disabled }: Props) {
             disabled={disabled}
           />
         </Field>
-      </div>
+      </FormPair>
     </>
   );
 }
 
 function ReferenceFields({ form, onChange, disabled }: Omit<Props, 'errors'>) {
   return (
-    <>
-      <Field label="Bestellnummer des Kunden" htmlFor="invoice-order-reference">
+    <FormPair>
+      <Field density="form" label="Bestellnummer des Kunden" htmlFor="invoice-order-reference">
         <Input
           value={form.orderReference}
           onChange={(event) => onChange({ ...form, orderReference: event.target.value })}
@@ -130,6 +144,7 @@ function ReferenceFields({ form, onChange, disabled }: Omit<Props, 'errors'>) {
         />
       </Field>
       <Field
+        density="form"
         label="Referenz des Kunden"
         htmlFor="invoice-buyer-reference"
         description="Zum Beispiel Kostenstelle oder Leitweg-ID."
@@ -142,33 +157,30 @@ function ReferenceFields({ form, onChange, disabled }: Omit<Props, 'errors'>) {
           disabled={disabled}
         />
       </Field>
-    </>
+    </FormPair>
   );
 }
 
 /** Opening and closing text of the invoice. */
-export function InvoiceTextFields({ form, onChange, disabled }: Omit<Props, 'errors'>) {
+function InvoiceTextFields({ form, onChange, disabled }: Omit<Props, 'errors'>) {
   return (
-    <section className="space-y-4">
-      <SectionTitle as="h2">Texte</SectionTitle>
-      <Field label="Einleitung" htmlFor="invoice-opening-text">
+    <>
+      <Field density="form" label="Einleitung" htmlFor="invoice-opening-text">
         <Textarea
           value={form.openingText}
           onChange={(event) => onChange({ ...form, openingText: event.target.value })}
           maxLength={4000}
-          rows={3}
           disabled={disabled}
         />
       </Field>
-      <Field label="Schlusstext" htmlFor="invoice-closing-text">
+      <Field density="form" label="Schlusstext" htmlFor="invoice-closing-text">
         <Textarea
           value={form.closingText}
           onChange={(event) => onChange({ ...form, closingText: event.target.value })}
           maxLength={4000}
-          rows={3}
           disabled={disabled}
         />
       </Field>
-    </section>
+    </>
   );
 }

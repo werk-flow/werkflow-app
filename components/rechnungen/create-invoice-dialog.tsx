@@ -9,6 +9,7 @@ import {
 } from '@/components/auftraege/shared/client-select-with-create';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-layout';
+import { useRecordNavigation } from '@/components/shared/record-title';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -25,6 +26,7 @@ import {
   invoiceKindSchema,
   invoiceWorkKindSchema,
   billsWorkChain,
+  invoiceDraftTitle,
   type InvoiceKind,
   type InvoiceWorkKind,
 } from '@/lib/invoices/types';
@@ -86,6 +88,7 @@ function formErrors(form: Form): Record<string, string | undefined> {
  */
 export function CreateInvoiceDialog({ onClose, preset }: { onClose: () => void; preset?: InvoicePreset }) {
   const router = useRouter();
+  const remember = useRecordNavigation();
   // A changed form gets a new key: only a repeat of the same press answers with the first draft.
   const [attemptKey, setAttemptKey] = useState(() => crypto.randomUUID());
   const [form, setFormState] = useState<Form>({
@@ -115,7 +118,9 @@ export function CreateInvoiceDialog({ onClose, preset }: { onClose: () => void; 
         setError(result ? describeFailure(result.error, INVOICE_FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED);
         return;
       }
-      router.push(`/rechnungen/${result.invoiceId}`);
+      const href = `/rechnungen/${result.invoiceId}`;
+      remember?.(href, invoiceDraftTitle(form.kind), 'form');
+      router.push(href);
       return untilPageLeaves();
     });
   };

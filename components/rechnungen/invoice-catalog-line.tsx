@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { FormPair } from '@/components/shared/form-pair';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -91,8 +92,8 @@ export function InvoiceCatalogLine({
 
   return (
     <div className="space-y-2">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] sm:items-end">
-        <Field label="Aus dem Katalog" htmlFor={KIND_FIELD}>
+      <FormPair>
+        <Field density="form" label="Aus dem Katalog" htmlFor={KIND_FIELD}>
           <Select
             value={kind}
             onValueChange={(value) => {
@@ -114,7 +115,7 @@ export function InvoiceCatalogLine({
             </SelectContent>
           </Select>
         </Field>
-        <Field label={`${INVOICE_LINE_SOURCE_LABELS[kind]} übernehmen`} htmlFor={ENTRY_FIELD}>
+        <Field density="form" label={`${INVOICE_LINE_SOURCE_LABELS[kind]} übernehmen`} htmlFor={ENTRY_FIELD}>
           <div className="flex items-center gap-2">
             <SearchableSelect
               id={ENTRY_FIELD}
@@ -133,7 +134,7 @@ export function InvoiceCatalogLine({
             <InlinePending active={isPending} label="Preis wird übernommen" />
           </div>
         </Field>
-      </div>
+      </FormPair>
       <ErrorText>{error}</ErrorText>
     </div>
   );

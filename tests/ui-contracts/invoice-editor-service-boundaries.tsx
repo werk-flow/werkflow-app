@@ -1,7 +1,7 @@
 // Isolated stand-ins for what the invoice editor, the invoice settings forms
 // and „Versand“ reach on the server: the catalog read, the settings and series
-// saves, a manual record and a retried send wait for the spec's answer (held-write-boundary.ts); issuing,
-// release, sending, realtime and links stay inert. Router pushes update the URL.
+// saves, issuing, a submit for release, a return, a manual record and a retried send wait for the spec's
+// answer (held-write-boundary.ts); sending, realtime and links stay inert. Router pushes update the URL.
 import type { DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
 import type { BatchReleaseInput, BatchReleaseOutcome } from '@/lib/invoices/batch-release';
 import type { InvoiceLineSourceRef } from '@/lib/invoices/line-sources';
@@ -11,8 +11,9 @@ import type {
   SaveInvoiceSettingsInput,
   SetInvoiceKindSeriesInput,
 } from '@/lib/invoices/settings';
-import { holdWrite, unexpectedWrite } from './held-write-boundary';
+import { holdWrite } from './held-write-boundary';
 import { answerReads, unexpectedRead } from './background-read-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 export async function readInvoiceLineSource(input: InvoiceLineSourceRef) {
   const refusal = await holdWrite('readInvoiceLineSource', input);
@@ -126,13 +127,34 @@ export async function fileInvoiceOriginal(input: { invoiceId: string }) {
   };
 }
 
-export const issueInvoice = unexpectedWrite;
-export const submitInvoiceForRelease = unexpectedWrite;
-export const returnInvoiceToDraft = unexpectedWrite;
+/** `findings` is the server's check that keeps the invoice a draft; any other code refuses the press. */
+export async function issueInvoice(input: { invoiceId: string; expectedVersion: number }) {
+  const refusal = (await holdWrite('issueInvoice', input)) ?? 'issue_failed';
+  return refusal === 'findings'
+    ? {
+        success: false as const,
+        findings: [
+          { label: 'Rechnungsempfänger: Name oder Anschrift (Regel BR-08)', href: '/kunden/kunde-1' },
+        ],
+      }
+    : { success: false as const, error: refusal };
+}
+export async function submitInvoiceForRelease(input: { invoiceId: string; expectedVersion: number }) {
+  return {
+    success: false as const,
+    error: (await holdWrite('submitInvoiceForRelease', input)) ?? 'submit_failed',
+  };
+}
+export async function returnInvoiceToDraft(input: { invoiceId: string; note: string }) {
+  return {
+    success: false as const,
+    error: (await holdWrite('returnInvoiceToDraft', input)) ?? 'return_failed',
+  };
+}
 
 export function useRouter() {
   return {
-    refresh() {},
+    refresh: () => void window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT)),
     push: (path: string) => window.history.pushState(null, '', path),
     replace() {},
     back() {},

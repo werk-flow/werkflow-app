@@ -56,7 +56,10 @@ export function invoiceCorrectAction(page: Page): Locator {
   return page.getByRole('main').getByRole('button', { name: CANCEL_MODES.correct.action, exact: true });
 }
 
-/** „Weitere Aktionen“, which holds „Stornieren“ and stands only while the invoice can be cancelled. */
+/**
+ * „Weitere Aktionen“, which holds an issued invoice's „Stornieren“ and stands only while it can be
+ * cancelled, or a draft's „Entwurf löschen“.
+ */
 export function invoiceActionsMenu(page: Page): Locator {
   return page.getByRole('main').getByRole('button', { name: 'Weitere Aktionen', exact: true });
 }
@@ -111,7 +114,7 @@ export function invoiceChainLink(chain: Locator, label: string | RegExp): Locato
 }
 
 /** What names a Stornorechnung in the chain, any number. */
-export const STORNO_CHAIN_LABEL = /Stornorechnung \S+/;
+export const STORNO_CHAIN_LABEL = /Stornorechnung [A-Z]+-[\d-]+/;
 
 /** The label of a correction draft's chain link. */
 export const CORRECTION_DRAFT_CHAIN_LABEL = 'Korrektur ohne Nummer';

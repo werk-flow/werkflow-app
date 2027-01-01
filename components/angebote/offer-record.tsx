@@ -1,4 +1,5 @@
 import { contactActions } from '@/components/shared/contact-actions';
+import { KeptRecordRegion } from '@/components/shared/kept-record';
 import { section } from '@/components/shared/record-groups';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import type { OfferPhone } from '@/lib/offers/contact-phone-read';
@@ -45,6 +46,7 @@ export function OfferRecord({ offer, revisions, decisions, work, extra, phone, s
       variant="standard"
       back={OFFERS_CRUMB}
       number={newest ? `${offer.offerNumber}, Revision ${newest.revision}` : offer.offerNumber}
+      region={KeptRecordRegion}
       tools={<OfferToolsMenu revisable={offer.status === 'gesendet' && !!newest} reasons={reasons} />}
       state={{
         kind: 'ready',
