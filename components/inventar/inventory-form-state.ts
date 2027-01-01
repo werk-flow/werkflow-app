@@ -1,6 +1,6 @@
 import { ANSWER_LOST, CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import type { UpdateInventoryItemInput } from '@/lib/inventory/action-schemas';
-import type { CreateInventoryItemInput } from '@/lib/inventory/action-inputs';
+import type { InventoryItemCreateInput } from '@/lib/inventory/action-inputs';
 import type { InventoryItemType, InventoryLocationType, InventoryOverviewItem } from '@/lib/inventory/types';
 import { NEW_SUPPLIER_VALUE } from './supplier-quick-create-dialog';
 import { parseDecimalInput } from '@/lib/ui/decimal';
@@ -230,7 +230,7 @@ function articleValues(itemForm: ItemFormState) {
 export function buildItemCreateInput(
   itemForm: ItemFormState,
   initialQuantity: number,
-): CreateInventoryItemInput {
+): InventoryItemCreateInput {
   return {
     ...articleValues(itemForm),
     attemptKey: itemForm.attemptKey,

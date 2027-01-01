@@ -28,7 +28,7 @@ import {
 } from './catalog-reads';
 import { inventoryPageQuerySchema } from './list-page';
 import { readInventoryOverview } from './overview-read';
-import type { CreateInventoryItemInput } from './action-inputs';
+import type { InventoryItemCreateInput } from './action-inputs';
 import type { InventoryItem, InventoryLocation, InventoryMovementPage, InventoryOverview } from './types';
 import { toInventoryItem } from './types';
 import { normalizeInventoryUnitInput } from './units';
@@ -140,7 +140,7 @@ export async function getInventoryLocationOptions(): Promise<
 }
 
 export async function createInventoryItem(
-  rawInput: CreateInventoryItemInput,
+  rawInput: InventoryItemCreateInput,
 ): Promise<ActionResult<{ item: InventoryItem }>> {
   const parsedInput = createInventoryItemSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
