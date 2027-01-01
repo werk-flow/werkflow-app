@@ -244,6 +244,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
 export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
   'equipment_replacement_carry_over.sql',
   'equipment_replacement_concurrency.sql',
+  'maintenance_saves_concurrency.sql',
   'equipment_replacement_ends_plans.sql',
 ];
 
