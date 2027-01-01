@@ -22,7 +22,6 @@ export function ProjectEvidence({
   return (
     <StaleRegion {...artifacts.stale}>
       <WorkArtifactsSection
-        bare
         targetType="project"
         targetId={state.liveProject.id}
         initialArtifacts={artifacts.shown}

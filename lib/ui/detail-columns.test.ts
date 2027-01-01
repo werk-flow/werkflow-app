@@ -171,8 +171,6 @@ const TIME_OVERVIEWS = [
 
 /** Pages that render columns but share a route whose skeleton mirrors another variant, with the reason. */
 const VARIANT_PAGES: Readonly<Record<string, string>> = {
-  'components/auftraege/job-detail/job-detail-content.tsx':
-    'its columns are for an employee, and no route shows an employee this page',
   'components/mitarbeiter/personnel-record-detail-content.tsx':
     'the record without a login at /mitarbeiter/[userId]; the skeleton mirrors the member detail',
 };

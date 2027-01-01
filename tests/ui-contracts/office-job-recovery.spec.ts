@@ -312,12 +312,3 @@ test('a failed document read keeps the link action of a report and its retry ins
   await page.getByRole('button', RETRY).click();
   await expect(page.getByRole('option', { name: 'Erster Plan.pdf' })).toBeVisible();
 });
-
-test('a role without the permission sees neither the action nor a failure in its place', async ({ page }) => {
-  await openJob(page, { failed: ['members', 'inventoryItems', 'inventoryLocations'], employee: true });
-  await expect(row(page, 'Erster', 'Heizkörper')).toBeVisible();
-  for (const action of ['Zuweisen', 'Material planen', 'Reservieren'])
-    await expect(page.getByRole('button', { name: action, exact: true })).toHaveCount(0);
-  for (const failure of [PEOPLE_FAILED, MATERIAL_FAILED])
-    await expect(textInDom(page, failure)).toHaveCount(0);
-});

@@ -182,7 +182,7 @@ export function workLifecycleCardSections(
     />
   );
   const project = props.office?.projectSteps;
-  const record = !!props.office?.jobSteps?.record || !!project;
+  const record = !!props.office?.jobSteps || !!project;
   const next = props.office && props.office.work.step({ ...props, office: props.office }, readiness);
   const actions = transitionActions(
     next?.promoted

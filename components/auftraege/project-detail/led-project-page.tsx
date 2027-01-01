@@ -37,7 +37,6 @@ export function LedProjectPage({
             id: 'evidence',
             region: (
               <WorkArtifactsSection
-                bare
                 refreshOnLeadSignal
                 targetType="project"
                 targetId={overview.projectId}

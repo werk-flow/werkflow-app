@@ -111,7 +111,7 @@ function OfficeJob({ children }: { children?: ReactNode }): React.JSX.Element {
   }, []);
   return (
     <BannerProvider>
-      <JobDetailRefreshGate job={OFFICE_JOB} isAdminOrManager {...useJobDetailRefreshHolds()} />
+      <JobDetailRefreshGate job={OFFICE_JOB} {...useJobDetailRefreshHolds()} />
       <h1>Auftrag im Büro</h1>
       {children}
       <JobInstructionItemsCard jobId="job-1" initialItems={steps} isAdminOrManager currentUserActor={null} />

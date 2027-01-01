@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server';
 
 import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { OrganizationProvider } from '@/components/organization/organization-context';
-import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
+import { lazyCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-loader';
 import { InvoiceDeliverySection, useInvoiceSend } from '@/components/rechnungen/invoice-delivery';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
 import { InvoicesContent } from '@/components/rechnungen/invoices-content';
@@ -13,6 +13,7 @@ import { useSearchParams } from './list-navigation-service-boundaries';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { BannerProvider } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
 import type { DeliveryEntry, DeliveryList } from '@/lib/delivery/delivery-types';
 import type { InvoiceNumbering, InvoiceSettings } from '@/lib/invoices/settings';
 import type { InvoiceDetail, InvoiceListEntry } from '@/lib/invoices/types';
@@ -140,6 +141,7 @@ const TERMS: InvoiceSettings = {
 
 export function InvoiceEditorContractFixture(): React.JSX.Element {
   const [invoice, setInvoice] = useState(DRAFT);
+  const [creating, setCreating] = useState(false);
   useEffect(() => {
     window.uiContractInvoiceIssuedElsewhere = () =>
       setInvoice({
@@ -155,7 +157,12 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
       <BannerProvider>
         <main>
           <h1>Komponentenverträge</h1>
-          <CreateInvoiceButton preset={{ client: DRAFT.client, work: { kind: 'job', id: 'job-1' } }} />
+          <Button onClick={() => setCreating(true)}>Rechnung erstellen</Button>
+          <lazyCreateInvoiceDialog.Dialog
+            open={creating}
+            onOpenChange={setCreating}
+            preset={{ client: DRAFT.client, work: { kind: 'job', id: 'job-1' } }}
+          />
           {invoice.status === 'entwurf' ? (
             <InvoiceEditor invoice={invoice} />
           ) : (

@@ -120,7 +120,6 @@ function LedJobItem({
       </Button>
       {open && (
         <WorkArtifactsSection
-          bare
           refreshOnLeadSignal
           targetType="job"
           targetId={job.id}

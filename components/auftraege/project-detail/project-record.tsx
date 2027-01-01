@@ -2,7 +2,7 @@
 
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Trash2 } from 'lucide-react';
-import { lazyCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-button';
+import { lazyCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-loader';
 import { RecordPage } from '@/components/shared/record-page';
 import { RecordTitle } from '@/components/shared/record-title';
 import { StaleRegion } from '@/components/shared/stale-region';

@@ -47,7 +47,7 @@ const JOB_RELATIONS = { clientId: null, siteId: null, contactId: null };
 function JobPage({ snapshot }: Pick<Visit, 'snapshot'>) {
   return (
     <>
-      <JobDetailRefreshGate job={JOB_RELATIONS} isAdminOrManager {...useJobDetailRefreshHolds()} />
+      <JobDetailRefreshGate job={JOB_RELATIONS} {...useJobDetailRefreshHolds()} />
       <h1>Auftrag</h1>
       <WorkLifecycleCard
         initialSnapshot={snapshot}

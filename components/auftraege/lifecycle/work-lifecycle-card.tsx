@@ -16,7 +16,6 @@ import { useFieldTab } from '@/components/shared/field-record-slots';
 import { useLiveView } from '@/hooks/use-live-view';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useBanner } from '@/components/ui/banner';
-import { cardProps } from '@/components/ui/card';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { DEFAULT_STALE_NOTICE, type StaleRegion } from '@/components/shared/stale-region';
 import { SectionError } from '@/components/ui/section-error';
@@ -401,7 +400,7 @@ const VisitedWorkLifecycleCard = memo(function VisitedWorkLifecycleCard({
   const failure = initialSnapshot ? null : <WorkLifecycleLoadError />;
   if (!state) {
     const overview = <WorkLifecycleLoadError />;
-    return (office?.projectSteps ?? office?.jobSteps)?.record?.({ overview }) ?? overview;
+    return (office?.projectSteps ?? office?.jobSteps)?.record({ overview }) ?? overview;
   }
   const { pendingState, snapshot } = state;
   const view = viewOnRoute(state.view, route);
@@ -433,11 +432,7 @@ const VisitedWorkLifecycleCard = memo(function VisitedWorkLifecycleCard({
     ...unconfirmedMarker(pendingState !== null),
   };
   const overview = (
-    <section
-      {...(fieldMode || officeWork ? { className: 'flex flex-col gap-4' } : cardProps('gap-4 p-4'))}
-      id="arbeitsstand"
-      {...lifecycleProps}
-    >
+    <section className="flex flex-col gap-4" id="arbeitsstand" {...lifecycleProps}>
       {!failure && !officeWork && workLifecycleStatusHeader(header)}
       {parts.overview}
       <lazyCardDialogs.Dialog
@@ -460,7 +455,7 @@ const VisitedWorkLifecycleCard = memo(function VisitedWorkLifecycleCard({
       ...(!failure && { history: officeWork.work.history(snapshot, { ...view, staleNotice: null }) }),
     });
   const jobSteps = officeWork?.jobSteps;
-  if (!officeWork || !jobSteps?.record) return overview;
+  if (!officeWork || !jobSteps) return overview;
   if (failure) return jobSteps.record({ overview });
   return jobSteps.record(officeWork.work.recordParts(overview, header, view, jobSteps.status));
 });

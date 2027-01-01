@@ -1,19 +1,15 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
-import { Building2, FolderOpen } from 'lucide-react';
-import { JOB_DOCUMENTS, NO_CLIENT, NO_PROJECT } from './job-record-labels';
+import { JOB_DOCUMENTS } from './job-record-labels';
 import { JobRelations, JobProjectFact } from './job-record-facts';
 
-import { Badge } from '@/components/ui/badge';
 import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
-import { EntityLinkCard } from '@/components/shared/entity-link-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Section } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
-import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { OfficeMaterialsSection } from '@/components/inventar/office-materials-section';
 import { ApplyWorkTemplateCard } from '@/components/arbeitsvorlagen/apply-work-template-card';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
@@ -22,11 +18,7 @@ import type { WorkBillingParties } from '@/lib/billing-parties/types';
 import { BareWorkBillingPartiesSection } from '../shared/work-billing-parties-bare-loader';
 import { resolveChildState } from '@/lib/work-handover/project-state';
 import { isTerminalWorkExecutionState } from '@/lib/work-lifecycle/types';
-import {
-  type JobWithDetails,
-  type JobInstructionItemWithDetails,
-  CLIENT_TYPE_LABELS,
-} from '@/lib/jobs/types';
+import type { JobInstructionItemWithDetails, JobWithDetails } from '@/lib/jobs/types';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import { JobInstructionItemsCard } from '../instructions/job-instruction-items-card';
 import { JobQualificationSection } from './job-qualification-section';
@@ -38,11 +30,9 @@ import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
 type JobDetailMainColumnProps = {
   liveJob: JobWithDetails;
-  isAdminOrManager: boolean;
   currentUserId: string;
   reads: Pick<JobReads, 'instructions' | 'artifacts' | 'documents' | 'documentsFailure' | 'members'>;
   metadataFields: MetadataField[];
-  record: boolean;
   setShowClientDialog: (open: boolean) => void;
   billingParties: WorkBillingParties | undefined;
   ordersSection: ReactNode;
@@ -104,40 +94,6 @@ function useJobDetailMainColumnOptions({
   };
 }
 
-type JobDetailClientCardProps = {
-  client: JobWithDetails['client'];
-  isAdminOrManager: boolean;
-  setShowClientDialog: (open: boolean) => void;
-};
-
-/** The customer card, or the empty card that opens the customer dialog. */
-function JobDetailClientCard({ client, isAdminOrManager, setShowClientDialog }: JobDetailClientCardProps) {
-  return client ? (
-    <EntityLinkCard
-      title={client.name}
-      href={`/kunden/${client.id}`}
-      icon={<Building2 className="size-5" />}
-      badge={
-        <Badge variant="outline" className="text-xs">
-          {CLIENT_TYPE_LABELS[client.clientType]}
-        </Badge>
-      }
-      metadata={[
-        ...(client.email ? [{ label: 'E-Mail', value: client.email }] : []),
-        ...(client.phone ? [{ label: 'Telefon', value: client.phone }] : []),
-      ]}
-    />
-  ) : (
-    <EntityLinkCard
-      title=""
-      href=""
-      icon={<Building2 className="size-5" />}
-      emptyState={{ text: NO_CLIENT }}
-      onEmptyClick={isAdminOrManager ? () => setShowClientDialog(true) : undefined}
-    />
-  );
-}
-
 /** The office's Auftraggeber and Rechnungsempfänger, with the site and customer the job already holds. */
 function jobBillingSection(liveJob: JobWithDetails, billingParties: WorkBillingParties | undefined) {
   return (
@@ -156,9 +112,7 @@ function jobBillingSection(liveJob: JobWithDetails, billingParties: WorkBillingP
 const NO_DOCUMENTS: OrganizationDocument[] = [];
 
 export function useJobMainParts({
-  record,
   liveJob,
-  isAdminOrManager,
   currentUserId,
   reads,
   metadataFields,
@@ -181,7 +135,7 @@ export function useJobMainParts({
           <JobInstructionItemsCard
             jobId={liveJob.id}
             initialItems={instructionItems}
-            isAdminOrManager={isAdminOrManager}
+            isAdminOrManager
             currentUserActor={currentUserActor}
           />
         </StaleRegion>
@@ -192,10 +146,9 @@ export function useJobMainParts({
       {artifacts.shown ? (
         <StaleRegion {...artifacts.stale}>
           <JobEvidenceSection
-            bare={record}
             targetId={liveJob.id}
             initialArtifacts={artifacts.shown}
-            isManager={isAdminOrManager}
+            isManager
             currentUserId={currentUserId}
             documents={documents.shown ?? NO_DOCUMENTS}
             documentsFailure={reads.documentsFailure}
@@ -210,14 +163,13 @@ export function useJobMainParts({
     </>
   );
   return {
-    ...jobFacts({ liveJob, record, metadataFields, isAdminOrManager, setShowClientDialog }),
+    ...jobFacts({ liveJob, metadataFields, setShowClientDialog }),
     work,
-    orders: isAdminOrManager && ordersSection,
-    billing: isAdminOrManager && jobBillingSection(liveJob, billingParties),
+    orders: ordersSection,
+    billing: jobBillingSection(liveJob, billingParties),
     team: (
       <JobDetailAssigneesCard
         assignments={liveJob.assignments}
-        isAdminOrManager={isAdminOrManager}
         openAssignDialog={openAssignDialog}
         isUnassigning={isUnassigning}
         handleUnassign={handleUnassign}
@@ -228,49 +180,28 @@ export function useJobMainParts({
 
 function jobFacts({
   liveJob,
-  record,
   metadataFields,
-  isAdminOrManager,
   setShowClientDialog,
-}: Pick<
-  JobDetailMainColumnProps,
-  'liveJob' | 'record' | 'metadataFields' | 'isAdminOrManager' | 'setShowClientDialog'
->) {
+}: Pick<JobDetailMainColumnProps, 'liveJob' | 'metadataFields' | 'setShowClientDialog'>) {
   const details = (
-    <MetadataSection
-      {...(!record && { title: 'Details' })}
-      fields={metadataFields}
-      isEditable={isAdminOrManager}
-      editor={MetadataFieldEditor}
-      variant={record ? 'compact' : 'card'}
-    />
+    <MetadataSection fields={metadataFields} isEditable editor={MetadataFieldEditor} variant="compact" />
   );
   return {
     details,
-    template: isAdminOrManager && !isTerminalWorkExecutionState(resolveChildState(liveJob)) && (
+    template: !isTerminalWorkExecutionState(resolveChildState(liveJob)) && (
       <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />
     ),
-    client: record ? (
-      <JobRelations job={liveJob} onClient={() => setShowClientDialog(true)} />
-    ) : (
-      <JobDetailClientCard
-        client={liveJob.client}
-        isAdminOrManager={isAdminOrManager}
-        setShowClientDialog={setShowClientDialog}
-      />
-    ),
+    client: <JobRelations job={liveJob} onClient={() => setShowClientDialog(true)} />,
   };
 }
 
 type JobDetailSideColumnProps = {
   liveJob: JobWithDetails;
   projectInfo: JobWithDetails['project'];
-  record: boolean;
-  isAdminOrManager: boolean;
   reads: Pick<JobReads, 'documents' | 'retryStaleFiles' | 'lines' | 'catalog' | 'members'>;
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
   setShowProjectDialog: (open: boolean) => void;
-  /** The „Projektleitung“ of a standalone job for Admin and Büro; null elsewhere. */
+  /** The „Projektleitung“ of the job, or of its project. */
   workLeadSection: ReactNode;
 };
 
@@ -281,53 +212,21 @@ const recordMaterialFailure = {
 } as const;
 
 export function jobSideParts({
-  record,
   liveJob,
   projectInfo,
-  isAdminOrManager,
   reads,
   waitingIdsBaskets,
   setShowProjectDialog,
   workLeadSection,
 }: JobDetailSideColumnProps) {
   const { lines, catalog } = reads;
-  const MaterialsSection = isAdminOrManager ? OfficeMaterialsSection : JobMaterialsSection;
-  const project = record ? (
-    <JobProjectFact project={projectInfo} onProject={() => setShowProjectDialog(true)} />
-  ) : (
-    <>
-      {projectInfo?.projectNumber ? (
-        <EntityLinkCard
-          title={projectInfo.name}
-          href={`/auftraege/projekt/${encodeURIComponent(projectInfo.projectNumber)}`}
-          icon={<FolderOpen className="size-5" />}
-          metadata={[
-            {
-              label: 'Projektnummer',
-              value: projectInfo.projectNumber,
-            },
-          ]}
-        />
-      ) : (
-        <EntityLinkCard
-          title=""
-          href=""
-          icon={<FolderOpen className="size-5" />}
-          emptyState={{ text: NO_PROJECT }}
-          onEmptyClick={isAdminOrManager ? () => setShowProjectDialog(true) : undefined}
-        />
-      )}
-
-      {workLeadSection}
-    </>
-  );
   return {
-    project,
+    project: <JobProjectFact project={projectInfo} onProject={() => setShowProjectDialog(true)} />,
     lead: workLeadSection,
     dispatch: <JobDispatchSection jobId={liveJob.id} />,
     stock: lines.shown ? (
       <StaleRegion {...lines.stale}>
-        <MaterialsSection
+        <OfficeMaterialsSection
           jobId={liveJob.id}
           initialLines={lines.shown}
           inventoryItems={catalog.items}
@@ -337,15 +236,11 @@ export function jobSideParts({
           waitingIdsBaskets={waitingIdsBaskets}
         />
       </StaleRegion>
-    ) : record ? (
-      <Section title="Material" state={recordMaterialFailure} />
     ) : (
-      <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />
+      <Section title="Material" state={recordMaterialFailure} />
     ),
-    qualification: isAdminOrManager && (
-      <JobQualificationSection jobId={liveJob.id} canEdit={isAdminOrManager} />
-    ),
-    files: jobDocuments({ ...reads, liveJob, isAdminOrManager }),
+    qualification: <JobQualificationSection jobId={liveJob.id} canEdit />,
+    files: jobDocuments({ ...reads, liveJob }),
     time: (
       <JobTimeSection
         jobId={liveJob.id}
@@ -361,9 +256,7 @@ function jobDocuments({
   documents,
   retryStaleFiles,
   liveJob,
-  isAdminOrManager,
-}: Pick<JobDetailSideColumnProps, 'liveJob' | 'isAdminOrManager'> &
-  Pick<JobReads, 'documents' | 'retryStaleFiles'>) {
+}: Pick<JobDetailSideColumnProps, 'liveJob'> & Pick<JobReads, 'documents' | 'retryStaleFiles'>) {
   return documents.shown ? (
     <StaleRegion {...documents.stale}>
       <ContextualDocumentsSection
@@ -374,7 +267,7 @@ function jobDocuments({
         documentTarget={{ kind: 'job', jobId: liveJob.id }}
         contextLabel={liveJob.title}
         canUpload
-        canManage={isAdminOrManager}
+        canManage
         retryStale={retryStaleFiles}
       />
     </StaleRegion>

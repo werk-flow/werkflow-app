@@ -74,8 +74,8 @@ async function failedRecord() {
 async function openWithoutMembers() {
   const root = await shownElement(page);
   assert.equal(root.type, OfficeJobPage);
-  assert.equal(field(root.props, 'job', 'title'), job.title);
-  assert.equal(field(root.props, 'members'), null, 'the picker must learn of the failure');
+  assert.equal(field(root.props, 'content', 'job', 'title'), job.title);
+  assert.equal(field(root.props, 'content', 'members'), null, 'the picker must learn of the failure');
 }
 
 async function retryRecord() {
@@ -85,7 +85,7 @@ async function retryRecord() {
   const recovered = await refreshes.pop();
   assert.ok(recovered);
   assert.equal(recovered.type, OfficeJobPage, 'retry must restore the job');
-  assert.equal(field(recovered.props, 'job', 'title'), job.title);
+  assert.equal(field(recovered.props, 'content', 'job', 'title'), job.title);
 }
 
 for (const role of ['admin', 'buero'] as const) {
@@ -120,10 +120,11 @@ for (const released of [false, true]) {
     world.tables.jobs = [{ ...job, project_id: standalone ? null : project.id }];
     const root = await shownElement(page);
     assert.equal(root.type, OfficeJobPage);
-    assert.equal(field(root.props, 'instructionItems'), null);
-    assert.ok(root.props && typeof root.props === 'object');
-    assert.equal(Object.hasOwn(root.props, 'kiPanel'), released);
-    assert.equal(Object.hasOwn(root.props, 'workLeadPanel'), standalone);
+    assert.equal(field(root.props, 'content', 'instructionItems'), null);
+    const content = field(root.props, 'content');
+    assert.ok(content && typeof content === 'object');
+    assert.equal(Object.hasOwn(content, 'kiPanel'), released);
+    assert.equal(Object.hasOwn(content, 'workLeadPanel'), standalone);
   }
 }
 world.tables.projects = [{ ...project, project_number: 'P-2026-029' }];

@@ -2,7 +2,10 @@
 // refresh, from a region's own retry too, renders the page again with what the server then answers.
 import { useEffect, useState } from 'react';
 
-import { OfficeJobPage } from '@/components/auftraege/job-detail/job-detail-content-loader';
+import {
+  OfficeJobPage,
+  type OfficeJobContent,
+} from '@/components/auftraege/job-detail/job-detail-content-loader';
 import {
   JobChargingBasisSection,
   JobOrdersSection,
@@ -42,7 +45,6 @@ declare global {
       revised?: boolean;
       /** The address names the second of two jobs. */
       other?: boolean;
-      employee?: boolean;
       /** The work is done and the office person reviews its Übergabe. */
       handoverDue?: boolean;
     };
@@ -90,7 +92,6 @@ function serverAnswer() {
   const {
     failed = [],
     other = false,
-    employee = false,
     revised = false,
     handoverDue = false,
   } = window.uiContractOfficeJob ?? {};
@@ -143,11 +144,9 @@ function serverAnswer() {
   // The page and the card's own read answer from one Arbeitsstand.
   if (handoverDue) window.uiContractLifecycle.snapshot.executionState = 'execution_complete';
   const { snapshot } = window.uiContractLifecycle;
-  return {
-    readKey,
+  const content: OfficeJobContent = {
     job,
     ...reads,
-    isAdminOrManager: !employee,
     currentUserId: firstJob.createdBy,
     lifecycleSnapshot: failed.includes('lifecycleSnapshot')
       ? null
@@ -169,6 +168,7 @@ function serverAnswer() {
         : ('not_reviewer' as const),
     requestEntries: [],
   };
+  return { readKey, content };
 }
 
 export function OfficeJobPageFixture(): React.JSX.Element {

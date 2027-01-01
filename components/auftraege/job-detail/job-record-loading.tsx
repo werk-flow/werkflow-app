@@ -118,7 +118,7 @@ function JobKiPlaceholder() {
   const released = useKiReleased();
   if (!released) return null;
   return (
-    <ButtonSkeleton variant="outline" className="mt-2">
+    <ButtonSkeleton variant="outline">
       <span className="size-4" />
       {AI_SUBJECT_TASKS.auftrag.button}
     </ButtonSkeleton>

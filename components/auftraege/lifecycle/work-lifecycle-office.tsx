@@ -3,8 +3,7 @@ import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import type { LiveViewState } from '@/hooks/use-live-view';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { StatusPill } from '@/components/ui/badge';
-import { jobStatusPill } from '../job-status';
+import { JobStatusPill } from '../job-status-pill';
 import type { JobStatus } from '@/lib/jobs/types';
 import type { RecordAction } from '@/components/shared/record-actions';
 import { RecordNextStep } from '@/components/shared/record-groups';
@@ -40,7 +39,7 @@ export type OfficeRecord = {
 
 export type JobSteps = {
   status: JobStatus;
-  record?: (parts: OfficeRecord) => ReactElement;
+  record: (parts: OfficeRecord) => ReactElement;
   plan: RecordAction;
   assign: RecordAction;
   /** Missing while the Übergabe is outdated or unread: it may have moved on, so it is no next step. */
@@ -196,12 +195,12 @@ function officeWorkStep(
       />
       {unpark && <InlinePending active={props.rowBusy.isBusy(unpark)} label="Blocker wird aktualisiert" />}
       {pendingState && <InlinePending active label="Arbeitsstand wird gespeichert" />}
-      {jobSteps?.record && (
+      {jobSteps && (
         <div className="pt-3.5 @4xl/detail:pt-4.5">
           {cloneElement(readiness, { officeChecks: recordChecks })}
         </div>
       )}
-      {!jobSteps?.record && workStatusBadges({ snapshot, canStart, parking, blockingCount })}
+      {!jobSteps && workStatusBadges({ snapshot, canStart, parking, blockingCount })}
     </div>
   );
   return {
@@ -444,7 +443,7 @@ function recordParts(
     : snapshot.readiness?.dimensions.find(hasStockBreakdown);
   const badges = workStatusBadges({
     ...header,
-    record: <StatusPill {...jobStatusPill({ status, executionState })} />,
+    record: <JobStatusPill job={{ status, executionState }} />,
   });
   return {
     overview,
