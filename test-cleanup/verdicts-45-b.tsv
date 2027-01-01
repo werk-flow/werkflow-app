@@ -1,0 +1,94 @@
+lib/ui/create-placement.test.tsx#1	keep	no	Rekeying a confirmed insert by appending it could swap two pending rows in either creation order.	-
+lib/ui/create-placement.test.tsx#2	keep	no	A newly numbered customer could jump from its German alphabetical position when the server assigns an ID.	-
+lib/ui/create-placement.test.tsx#3	keep	no	The previous primary contact could keep first place until refresh instead of immediately sorting under its name.	-
+lib/ui/create-placement.test.tsx#4	keep	no	Demoting a primary contact could leave equal names in the wrong ID order until refresh.	-
+lib/ui/create-placement.test.tsx#5	keep	yes	A failed second primary save could lose the first confirmed contact or fail to restore its primary flag before listing.	-
+lib/ui/create-placement.test.tsx#6	keep	yes	An intervening stale list could restore the previous primary while the second save is pending.	-
+lib/ui/create-placement.test.tsx#7	keep	no	A new site could jump on refresh if ordinary names sort ahead of the primary site.	-
+lib/ui/create-placement.test.tsx#8	keep	no	Replacing a temporary ID could swap two contacts with the same name.	-
+lib/ui/create-placement.test.tsx#9	keep	no	A new active team could shift on refresh if dissolved teams enter its alphabetical sort.	-
+lib/ui/create-placement.test.tsx#10	keep	no	Sorting same-day memberships by generated ID could move the new employee when confirmation arrives.	-
+lib/ui/create-placement.test.tsx#11	keep	no	A qualification inserted by creation date could jump when the refreshed reader orders by validity date.	-
+lib/ui/create-placement.test.tsx#12	keep	no	A new invitation could move to the bottom when the server supplies its creation timestamp.	-
+lib/ui/create-placement.test.tsx#13	keep	no	A new offer text block could jump on confirmation if drafts sort by temporary ID instead of name.	-
+lib/ui/create-placement.test.tsx#14	keep	no	Two identically named text blocks could swap positions when a generated ID replaces the draft ID.	-
+lib/ui/create-placement.test.tsx#15	keep	no	Undoing archive reuses the saved ID, so a commit handling only temporary IDs could drop the restored text block.	-
+lib/ui/create-placement.test.tsx#16	keep	no	Restoring an archived service package could place it outside the alphabetical position its refreshed list uses.	-
+lib/ui/create-placement.test.tsx#17	keep	no	A draft template could lose first place when the server replaces the provisional update time.	-
+lib/ui/create-placement.test.tsx#18	keep	no	A qualification created in the editor could move within its skill group when the refreshed choices arrive.	-
+lib/ui/create-placement.test.tsx#19	keep	no	Prepending a new material line would move every existing line when the oldest-first job list refreshes.	-
+lib/ui/custom-time-input.test.ts#1	keep	no	The source check catches a coarse-pointer fallback to a forbidden native time picker.	-
+lib/ui/date-segments.test.ts#1	keep	yes	A fixed century cutoff could save two-digit years a century off as the current year advances.	-
+lib/ui/date-segments.test.ts#2	keep	yes	Expanding longer year fragments as shortcuts could turn incomplete or zero input into an unintended saved date.	-
+lib/ui/date-segments.test.ts#3	keep	yes	A mistyped three-digit year could be accepted for saving, or the earliest supported date rejected.	-
+lib/ui/date-segments.test.ts#4	keep	yes	A UTC or month-index conversion could send the wrong local calendar day to a form.	-
+lib/ui/date-segments.test.ts#5	keep	yes	JavaScript date rollover could silently push month-end entries into March or May instead of clamping them.	-
+lib/ui/date-segments.test.ts#6	keep	yes	Normalizing a partial year to a modern year could bypass the early-date refusal.	-
+lib/ui/date-segments.test.ts#7	keep	yes	A zero day, month or year could roll into another valid date and be submitted.	-
+lib/ui/dated-record-row.test.tsx#1	delete	no	An extra placeholder briefly narrows the loading title. Counting skeleton elements proves nothing about the loaded visit or its status.	nothing, accepted
+lib/ui/decimal.test.ts#1	keep	yes	Misreading comma decimals or converting blanks to zero could change weekly hours and vacation allowances.	-
+lib/ui/decimal.test.ts#2	keep	yes	Permissive parsing could silently round employee hours or vacation days, or accept negative and malformed quantities.	-
+lib/ui/design-tokens.test.ts#1	keep	no	The real stylesheet comparison catches phone colours or radii drifting from the web in either theme.	-
+lib/ui/design-tokens.test.ts#2	keep	no	A scanner that ignores dark overrides, corner sizes or independently changed aliases could silently accept inconsistent tokens.	-
+lib/ui/design-tokens.test.ts#3	keep	no	Giving theme-specific declarations unconditional priority could hide a later shared override in dark mode.	-
+lib/ui/design-tokens.test.ts#4	keep	no	Comparing only common names could silently skip a deleted web token or a missing phone theme value.	-
+lib/ui/design-tokens.test.ts#5	keep	no	The scanner could reject valid web-only additions or treat local and responsive overrides as global token changes.	-
+lib/ui/empty-state.test.tsx#1	keep	no	Weakening the prop union would allow missing reasons, conflicting steps or a reset label without an action across the app.	-
+lib/ui/empty-state.test.tsx#2	keep	no	Dropping the textual next step would leave users without guidance where they cannot act directly.	-
+lib/ui/empty-state.test.tsx#3	keep	no	Ignoring the supplied action could remove the only way to create a first record.	-
+lib/ui/empty-state.test.tsx#4	keep	no	A filtered region could lose its reset or tell users to clear filters when only search is active.	-
+lib/ui/empty-state.test.tsx#5	keep	no	A compact reset could disappear or submit the surrounding form instead of acting as an independent button.	-
+lib/ui/empty-state.test.tsx#6	delete	no	Omitting a full stop or doubling punctuation between title and reason is a minor copy defect.	nothing, accepted
+lib/ui/empty-state.test.tsx#7	delete	no	Passing a create button alongside done would fail at the call site. The type test already rejects this exact combination.	lib/ui/empty-state.test.tsx#1 done-action and EmptyStateNext in components/ui/empty-state.tsx
+lib/ui/entry-details-permissions.test.ts#1	keep	yes	A hidden next job could make a delegate see completed work as running and overcount its minutes.	-
+lib/ui/entry-details-permissions.test.ts#2	keep	yes	Admin or Büro could directly edit corrected time or lose review of its pending end.	-
+lib/ui/entry-details-permissions.test.ts#3	keep	yes	Correction-only guidance could appear for users without edit rights or for closed periods and canonical segments.	-
+lib/ui/entry-details-permissions.test.ts#4	keep	yes	Allowing direct edits beside a reclassified break could remove a shared boundary and lose recorded work.	-
+lib/ui/entry-details-permissions.test.ts#5	keep	yes	A correction from yesterday could split or lock today's otherwise editable block.	-
+lib/ui/entry-history-activities.test.tsx#1	keep	yes	Correcting a running shift's start could hide the separate end correction once the worker clocks out across midnight.	-
+lib/ui/entry-history-labels.test.tsx#1	keep	yes	A break end carrying travel metadata could be labelled as the end of travel in time history.	-
+lib/ui/entry-history-labels.test.tsx#2	delete	no	Changing the lazy skeleton height only shifts the loading layout. The assertion never reads a time value or exercises a correction.	nothing, accepted
+lib/ui/entry-history-labels.test.tsx#3	keep	yes	A withdrawal could announce the wrong activity boundary or UTC hour, leading someone to withdraw the wrong submission.	-
+lib/ui/entry-history-labels.test.tsx#4	keep	yes	After two corrections the history could lose the following activity's correction or offer it on the wrong side of a shared instant.	-
+lib/ui/equipment-empty-state.test.tsx#1	keep	no	A past-end page could suggest everything is archived, clearing search could exit the archive, or a failed site read could hide retry.	-
+lib/ui/equipment-record.test.ts#1	keep	yes	The record could offer replacement for retired equipment or archive an active installation.	-
+lib/ui/equipment-record.test.ts#2	keep	yes	Archived or voided equipment could expose edits and corrections that should be unavailable.	-
+lib/ui/equipment-record.test.ts#3	keep	yes	A correction could target an already reversed event, an unrelated state or an event with no previous state.	-
+lib/ui/field-contracts.test.tsx#1	keep	no	A read-only single or multiple choice could override its explicit accessible name with the surrounding field label.	-
+lib/ui/field-contracts.test.tsx#2	keep	no	Clicking a required radio label or focusing its error could target a disabled option or ignore the current selection.	-
+lib/ui/field-contracts.test.tsx#3	keep	no	A fixed-choice trigger could omit the required announcement inherited from its field.	-
+lib/ui/field-contracts.test.tsx#4	delete	no	Restyling the optional suffix or removing its inner span would fail these exact markup checks without changing the accessible name.	nothing, accepted
+lib/ui/field-contracts.test.tsx#5	keep	no	Quantity or duration inputs could lose their error association or allow decrementing below the minimum.	-
+lib/ui/field-contracts.test.tsx#6	keep	yes	Rendering a blank quantity as actual zero could change submitted stock counts instead of showing an empty input.	-
+lib/ui/field-contracts.test.tsx#7	delete	no	Changing the opacity or border utilities would fail even with identical appearance. The case checks no keyboard, validation or locking behaviour.	nothing, accepted
+lib/ui/field-contracts.test.tsx#8	keep	no	Date, time or duration controls could stop announcing their label, error or required description to assistive technology.	-
+lib/ui/field-instruction-history.test.ts#1	keep	yes	A missing name could expose an office email to field workers through the creator or completion history fallback.	-
+lib/ui/forgiving-input.test.ts#1	keep	yes	Normalization could drop the international prefix, retain a domestic trunk zero or accept a truncated phone number.	-
+lib/ui/forgiving-input.test.ts#2	keep	yes	A bad check digit or shortened German IBAN could pass, or a valid foreign account could be refused.	-
+lib/ui/forgiving-input.test.ts#3	keep	yes	A formatted German postal code could be saved incorrectly or a four-digit address accepted.	-
+lib/ui/forgiving-input.test.ts#4	keep	yes	Confusing German grouping with decimals could change a payment amount or silently convert empty input to zero.	-
+lib/ui/form-draft.test.ts#1	keep	yes	A completed save could leave the unchanged price draft in place, inviting another submission.	-
+lib/ui/form-draft.test.ts#2	keep	yes	Comparing values instead of draft identity could clear a price someone edited back while the save ran.	-
+lib/ui/form-draft.test.ts#3	keep	yes	Merging a late response field by field could pair the new amount with the wrong price quantity.	-
+lib/ui/form-draft.test.ts#4	keep	yes	Treating a replaced list as unchanged could discard line edits when the earlier response clears the form.	-
+lib/ui/form-draft.test.ts#5	keep	yes	Comparing only object identity could mark identical fields dirty, or missing a changed amount could suppress an unsaved-price warning.	-
+lib/ui/form-layout.test.tsx#1	keep	no	A page could expose a submit while its fields are placeholders or lose its only save after loading.	-
+lib/ui/form-layout.test.tsx#2	keep	no	A failed dialog save could lose the error announcement or the submit needed to retry.	-
+lib/ui/form-layout.test.tsx#3	keep	yes	Enter could submit an unintended decision, choice values could swap, or a pending decision could be submitted twice.	-
+lib/ui/form-layout.test.tsx#4	keep	no	An unreadable or empty form could offer save without data or strand users without retry and navigation.	-
+lib/ui/form-layout.test.tsx#5	keep	yes	Nested settings forms could submit the wrong group, or GET submission before hydration could leak values into the URL.	-
+lib/ui/form-layout.test.tsx#6	keep	no	A non-editable group could expose a live submit while loading or lose its retry after a failed read.	-
+lib/ui/form-layout.test.tsx#7	keep	no	A grouped save could remain enabled despite missing prerequisites or lose its accessible explanation.	-
+lib/ui/handover-task-link.test.tsx#1	keep	no	Rebuilding the link from the job number could lead to a refused route instead of opening the project job's handover.	-
+lib/ui/held-until-hydrated.test.tsx#1	keep	yes	Server-rendered job fields could accept edits that disappear when the interactive page replaces them.	-
+lib/ui/held-until-hydrated.test.tsx#2	keep	no	The server could omit the page wrapper assumed by hydration, making visible job content disappear during a delayed download.	-
+lib/ui/hydration.test.tsx#1	delete	no	Returning true from the server snapshot would also enable the real job fieldset. This synthetic button adds no production behaviour.	lib/ui/held-until-hydrated.test.tsx#1
+lib/ui/interaction-lint.test.ts#1	rows	no	Drop the loadEditor sample on line 12. Failure to resolve a local loader initializer also breaks the two-hop alias sample.	lib/ui/interaction-lint.test.ts#1 dynamic(alias) sample
+lib/ui/interaction-lint.test.ts#2	keep	no	Matching loader names without resolving bindings would flag unrelated local functions that shadow imports.	-
+lib/ui/interaction-lint.test.ts#3	keep	no	Matching dialog anywhere in a path would wrongly ban a deferred timeline section with its own loading state.	-
+lib/ui/interaction-lint.test.ts#4	keep	no	The lint rule could let table cells swallow row clicks or reject the designated actions cell.	-
+lib/ui/inventar-loading-screen.test.tsx#1	keep	yes	A worker opening an office tab could see restricted inventory tools while loading, or office users could get the wrong tab's controls.	-
+lib/ui/inventory-locations-view.test.tsx#1	keep	no	The first pending warehouse could remain invisible while the empty state still invites a duplicate creation.	-
+lib/ui/inventory-transfer-opener.test.tsx#1	keep	no	The transfer button could open a dead end when the source is the only active location, or disappear despite a valid destination.	-
+lib/ui/invoice-delivery-render.test.ts#1	keep	yes	A failed defaults read could hide invoice deliveries, or older history and phone lookups could mix organizations or recipients.	-
+lib/ui/invoice-delivery-render.test.ts#2	keep	yes	Removing the parent runner or ignoring its exit would silently skip the isolated invoice history and recipient checks.	-
