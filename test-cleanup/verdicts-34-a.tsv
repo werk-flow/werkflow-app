@@ -1,0 +1,92 @@
+tests/ui-contracts/article-terms.spec.ts#1	delete	no	Repeats the pack sentence the unit test proves and the preferred mark the inventory journey reads; only display of fixture rows.	lib/inventory/article-terms-format.test.ts "a pack reads as a sentence, and a supplier selling in the base unit says so"; tests/audit/wave-1/a1-inventar.spec.ts reads „Bevorzugt“ on the supplier row
+tests/ui-contracts/article-terms.spec.ts#2	keep	yes	A pack of 0 or a wrong parsed decimal would save a wrong purchase conversion; also pins the snapshot the save sends.	-
+tests/ui-contracts/article-terms.spec.ts#3	rows	no	Keep width 375 and both drafts surviving a tab change. Drop width 1280 and the `top` comparisons: field pairing is registry layout.	components/shared/form-body.tsx FormPair; tests/audit/layout/surfaces-inventory.spec.ts for the dialog fit; field pairing itself: nothing, accepted
+tests/ui-contracts/article-terms.spec.ts#4	keep	yes	A new price saved without its price quantity would be a hundred times wrong; an empty amount must send nothing.	-
+tests/ui-contracts/article-terms.spec.ts#5	keep	yes	A price save that answers late would clear or mix the amount and price quantity typed meanwhile.	-
+tests/ui-contracts/article-terms.spec.ts#6	delete	no	Only checks the words of three empty states of the registry control.	article-terms.spec.ts#11 reads the empty supplier state in the same panel; the price wording: nothing, accepted
+tests/ui-contracts/article-terms.spec.ts#7	keep	yes	A failed read shown as „Kein Preis“ would mislead about prices; both tabs need their retry and the master data must stay usable.	-
+tests/ui-contracts/article-terms.spec.ts#8	delete	no	Twelve runs take screenshots that nothing compares; they assert only that a tab is active.	tests/audit/layout/surfaces-inventory.spec.ts measures this dialog and its tabs; the pictures: nothing, accepted
+tests/ui-contracts/article-terms.spec.ts#9	keep	yes	A refused save that adopts the refreshed number as its base would overwrite another person’s change on the second press.	-
+tests/ui-contracts/article-terms.spec.ts#10	keep	no	After a refusal the dialog would keep an outdated supplier number once a refresh drops the article from the list.	-
+tests/ui-contracts/article-terms.spec.ts#11	keep	no	A supplier just removed would stay on screen, with its buttons, when the removal drops the article from the search.	-
+tests/ui-contracts/article-terms.spec.ts#12	keep	no	A failed by-id read would swallow the refusal or leave the supplier tab without a retry.	-
+tests/ui-contracts/article-terms.spec.ts#13	keep	no	A removed supplier would come back with its buttons while the read after a failed one still runs.	-
+tests/ui-contracts/article-terms.spec.ts#14	delete	no	Guards the references an open form was opened with; the same edit breaks the snapshot check in case 9. The server refuses the save.	article-terms.spec.ts#9 (second save still sends the opening `shownReferences` after a refresh); the lock after a failed read: nothing, accepted
+tests/ui-contracts/calendar-filter.spec.ts#1	rows	no	Keep week/admin at 375 and 1280, calendar/buero at 375, day/employee at 375. The other 21 rows repeat the same toolbar code.	the kept rows; calendar-day-filter.spec.ts#1 (count in the name at 320); audit:visual:drift:* for Grundlagen; other widths: nothing, accepted
+tests/ui-contracts/calendar-layout.spec.ts#1	rows	no	Keep widths 375 and 1280. Drop 320, 768, 1920 and the closing layoutFindings block: same retry code, and the drift guard measures the layout.	calendar-weekdays.spec.ts#1 (admin week fails and recovers at all five widths); tests/audit/visual/drift-admin.spec.ts "admin-kalender has no drift"; 320 px filter row: nothing, accepted
+tests/ui-contracts/calendar-layout.spec.ts#2	delete	no	Same layoutFindings and root pattern check that the drift guard runs on the real page for every product change.	tests/audit/visual/drift-team.spec.ts "employee-kalender has no drift" (every layout width, light and dark)
+tests/ui-contracts/calendar-layout.spec.ts#3	delete	no	Retry after a failed refresh in the real Start layout at 320 px on a short phone is proven twice elsewhere.	calendar-undated.spec.ts "a short start keeps the second job, toolbar and retry reachable" and "start at 320 keeps the phone queue focused and dates and visits together below the failed refresh"
+tests/ui-contracts/incoming-invoices.spec.ts#1	keep	yes	A wrong due or Skonto label on a supplier invoice costs a deadline; also the disputed filter request.	-
+tests/ui-contracts/incoming-invoices.spec.ts#2	keep	yes	Approved or paid supplier invoices would be flagged overdue, or unchecked ones would lose the warning.	-
+tests/ui-contracts/incoming-invoices.spec.ts#3	keep	yes	After a failed read, invoices of another filter would stand under the new one, or upload would be blocked.	-
+tests/ui-contracts/incoming-invoices.spec.ts#4	rows	no	Keep width 375. Drop width 1280: the same five states and sentences, no branch depends on the width.	the kept 375 row; tests/audit/visual/drift-admin.spec.ts for the desktop layout of the list
+tests/ui-contracts/incoming-invoices.spec.ts#5	keep	yes	Duplicate supplier invoices could be registered twice, uploaded again, or accepted without reason or without all matching ids.	-
+tests/ui-contracts/incoming-invoices.spec.ts#6	keep	yes	A file would be uploaded into another organization after a switch between two files.	-
+tests/ui-contracts/incoming-invoices.spec.ts#7	keep	yes	Closing would silently drop an invoice that still waits for the duplicate decision.	-
+tests/ui-contracts/incoming-invoices.spec.ts#8	keep	yes	A cancel asked for before a new duplicate appeared would discard that invoice without naming it.	-
+tests/ui-contracts/incoming-record.spec.ts#1	keep	yes	After a failed refresh the invoice amounts would vanish, or stale lines would stay when the document changes.	-
+tests/ui-contracts/incoming-record.spec.ts#2	keep	yes	An expired signed link would leave the original unreadable, or hide the duplicate check beside it.	-
+tests/ui-contracts/incoming-record.spec.ts#3	keep	yes	A failed first read of a supplier invoice would leave the page without a working retry.	-
+tests/ui-contracts/incoming-record.spec.ts#4	delete	no	The skeleton audit compares the same loading frame on the same kind of approvable structured invoice at 375 and 1280.	tests/audit/layout/skeletons-commercial-3.spec.ts "admin--rechnungen-eingang-supplierInvoiceId" and its buero case; card height and history columns: nothing, accepted
+tests/ui-contracts/incoming-record.spec.ts#5	keep	yes	Two tax categories at 0 % merged into one line would misstate the invoice; also names a proposed supplier as proposed.	-
+tests/ui-contracts/incoming-record.spec.ts#6	keep	yes	A broken transfer of the photographed original would stay broken until a reload, so nobody can check it.	-
+tests/ui-contracts/incoming-values.spec.ts#1	keep	yes	Values typed from a scan could be approved, edited or rejected against an outdated version after save, replay or conflict.	-
+tests/ui-contracts/incoming-values.spec.ts#2	keep	yes	A missing imported number would block every correction, or blanks would be saved as the number.	-
+tests/ui-contracts/incoming-values.spec.ts#3	keep	yes	A scan without an invoice number would show no problem when leaving the field; the correction form is another branch.	-
+tests/ui-contracts/incoming-values.spec.ts#4	keep	yes	A cleared invoice number would go unnoticed or keep its error after it was corrected.	-
+tests/ui-contracts/incoming-values.spec.ts#5	keep	yes	A changed retry under a lost key or version would overwrite a colleague’s values or write twice.	-
+tests/ui-contracts/incoming-values.spec.ts#6	keep	yes	An older revision would unlock the form, so the office would approve values that are not current.	-
+tests/ui-contracts/incoming-values.spec.ts#7	keep	yes	A retry with a new key or version would write twice; competing actions must stay away while it runs.	-
+tests/ui-contracts/incoming-values.spec.ts#8	keep	yes	After a supplier assignment the invoice could be approved from a stale view, in four ways out of the dialog.	-
+tests/ui-contracts/incoming-values.spec.ts#9	keep	yes	Assigning a supplier would accept a duplicate invoice without a reason or without every matching id.	-
+tests/ui-contracts/incoming-values.spec.ts#10	keep	yes	Rejecting after a discarded draft would save the discarded values or stay blocked.	-
+tests/ui-contracts/invoice-editor.spec.ts#1	keep	yes	A late catalog answer would show a line on an invoice that was already issued without it.	-
+tests/ui-contracts/invoice-editor.spec.ts#2	keep	yes	Text typed before hydration would disappear silently, and the draft invoice would be saved without it.	-
+tests/ui-contracts/invoice-editor.spec.ts#3	keep	yes	The invoice would lose its preset customer or its job when the kind changes, so it bills the wrong work.	-
+tests/ui-contracts/invoice-editor.spec.ts#4	keep	yes	After New Year the old next number would save into the new year and break the invoice number series.	-
+tests/ui-contracts/invoice-editor.spec.ts#5	keep	yes	An unsaved number series choice would flip back on refresh, so invoices take numbers from another series.	-
+tests/ui-contracts/invoice-editor.spec.ts#6	keep	yes	An issued invoice page would misstate a figure, tax line, deduction or legal sentence for one of seven kinds.	-
+tests/ui-contracts/invoice-editor.spec.ts#7	keep	yes	Correct, cancel or send would be offered where the server says no, or missing where the caller may act.	-
+tests/ui-contracts/invoice-editor.spec.ts#8	keep	yes	A second cancel after a lost answer would issue another Stornorechnung instead of leading to the first.	-
+tests/ui-contracts/invoice-editor.spec.ts#9	keep	yes	The page would ask for payment before the invoice went out, or hide that the send proposals failed.	-
+tests/ui-contracts/invoice-editor.spec.ts#10	keep	yes	The page would promise an e-mail for a customer who wants post or whose channel is unknown.	-
+tests/ui-contracts/invoice-editor.spec.ts#11	keep	yes	An unread send history would offer a first send again, so the customer gets the invoice twice.	-
+tests/ui-contracts/invoice-editor.spec.ts#12	keep	no	The button that opened the dialog goes with the step; without the handover a keyboard user falls back to the page start.	-
+tests/ui-contracts/invoice-editor.spec.ts#13	keep	yes	A second press after an unclear answer would send the invoice twice under a new key.	-
+tests/ui-contracts/invoice-editor.spec.ts#14	keep	yes	A repeated manual record would be written twice or lose its note when the history cannot be read.	-
+tests/ui-contracts/invoice-editor.spec.ts#15	keep	yes	The correction dialog would stay open, or reopen, for an invoice another session already cancelled.	-
+tests/ui-contracts/invoice-editor.spec.ts#16	delete	no	Reads the outline of the shared `focus-control` class on two links; a CSS value of the registry.	app/globals.css utility `focus-control`; focus.spec.ts "@ACCEPT e17-focus keyboard contrast"; lint no-pointer-focus-ring; dropping the class from this link: nothing, accepted
+tests/ui-contracts/invoice-editor.spec.ts#17	keep	yes	An open dialog would record a send of an invoice that another session cancelled.	-
+tests/ui-contracts/invoice-editor.spec.ts#18	keep	yes	An issued invoice without its filed original would not ask for it, or would hide the refusal.	-
+tests/ui-contracts/invoice-editor.spec.ts#19	delete	no	Exact loading height of one settings card; the skeleton audit compares this page’s loading frame at both widths.	tests/audit/layout/skeletons-settings-5.spec.ts "admin--einstellungen-rechnungen" and its buero case for the page frame; the card height itself: nothing, accepted
+tests/ui-contracts/invoice-editor.spec.ts#20	keep	yes	A cancelled invoice would offer a send or retry, or lose the history of how it went out.	-
+tests/ui-contracts/invoice-editor.spec.ts#21	keep	yes	An issued invoice would lose the way to send it, record a send or retry a failed one.	-
+tests/ui-contracts/invoice-editor.spec.ts#22	keep	yes	A possibly delivered invoice would read as failed, so the office sends a duplicate.	-
+tests/ui-contracts/invoice-editor.spec.ts#23	keep	yes	After a failed retry the send would read as definitely failed, or show two contradicting outcomes.	-
+tests/ui-contracts/invoice-editor.spec.ts#24	keep	yes	An expired retry would invite a new e-mail without asking whether the first arrived.	-
+tests/ui-contracts/invoice-editor.spec.ts#25	keep	yes	A page older than the unanswered attempt would call the send failed, so the office sends a duplicate.	-
+tests/ui-contracts/invoice-editor.spec.ts#26	keep	yes	Server and browser would render the send state differently, and the unanswered send would not turn retryable.	-
+tests/ui-contracts/invoice-editor.spec.ts#27	keep	yes	A customer who wants post would get an e-mail unasked, or e-mail would become impossible.	-
+tests/ui-contracts/invoice-editor.spec.ts#28	keep	yes	Failed send proposals would leave the invoice unsendable until a reload.	-
+tests/ui-contracts/invoice-editor.spec.ts#29	keep	yes	The manual record would wait for, or fail with, mail defaults it does not need.	-
+tests/ui-contracts/invoice-editor.spec.ts#30	delete	no	Exact loading height of two phone rows; a shift of a few pixels while loading would not stop other work.	tests/audit/layout/skeletons-commercial-2.spec.ts "admin--rechnungen-freigabe" for the page frame; the row height: nothing, accepted
+tests/ui-contracts/invoice-editor.spec.ts#31	keep	yes	A batch release would issue invoices the admin never saw, or issue them twice after a lost answer.	-
+tests/ui-contracts/invoice-editor.spec.ts#32	keep	yes	The batch button would appear for unusual invoices, or hide that only the oldest 20 are released.	-
+tests/ui-contracts/invoice-editor.spec.ts#33	keep	no	A long free-text number prefix would run over the amount on a phone and make it unreadable.	-
+tests/ui-contracts/invoice-editor.spec.ts#34	delete	no	Only asserts that column positions stay equal with very long numbers; a shifted table stays readable and usable.	nothing, accepted
+tests/ui-contracts/invoice-editor.spec.ts#35	rows	no	Keep width 1280. Drop width 375: the status change that keeps the pending search is the same code; the sheet is a registry control.	the kept 1280 row; drift-layouts.spec.ts "at 375 px the filter stands in the search row and Tab follows what is seen"; job-list-filters.spec.ts "a phone keeps every filter in one sheet with its count"
+tests/ui-contracts/invoice-editor.spec.ts#36	keep	no	The arrow keys would start at „Alle“ instead of the chosen status; no other test opens a filter with a chosen radio by keyboard.	-
+tests/ui-contracts/invoice-editor.spec.ts#37	keep	no	Back or a linked status would show a filter or search that the list does not use; the page keeps its own pending state.	-
+tests/ui-contracts/invoice-editor.spec.ts#38	keep	yes	A failed, running or unread send would promote payment as if the customer had the invoice.	-
+tests/ui-contracts/invoice-editor.spec.ts#39	keep	yes	A paid invoice that never went out would ask for a payment instead of its send.	-
+tests/ui-contracts/invoice-editor.spec.ts#40	keep	yes	Stale or unread payments would allow a payment on a wrong open balance.	-
+tests/ui-contracts/invoice-editor.spec.ts#41	keep	yes	A payment would be sent twice, or against a balance that another session changed.	-
+tests/ui-contracts/invoice-editor.spec.ts#42	keep	yes	A credit would be booked as a payment or called an overpayment instead of a refund.	-
+tests/ui-contracts/invoice-editor.spec.ts#43	delete	no	Loading heights within 8 px of two regions; the skeleton audit compares the issued invoice page’s loading frame.	tests/audit/layout/skeletons-commercial-3.spec.ts "admin--rechnungen-invoiceId" and its buero case; the payment row’s own height: nothing, accepted
+tests/ui-contracts/invoice-editor.spec.ts#44	keep	yes	A reversal would run without a reason, twice, or for another entry of the payment history.	-
+tests/ui-contracts/invoice-editor.spec.ts#45	delete	no	The dialog audit opens both dialogs on the real invoice page with axe in both themes, Tab cycle and focus return.	tests/audit/layout/surfaces-commercial.spec.ts (commercial.payment, commercial.reverse-payment); focus return also in invoice-editor.spec.ts#41 and #44
+tests/ui-contracts/invoice-editor.spec.ts#46	keep	yes	Skonto already used would be proposed again, or a larger deduction would pass without a warning.	-
+tests/ui-contracts/invoice-editor.spec.ts#47	keep	yes	A rejected first send would leave no way to correct the address or record a manual send.	-
+tests/ui-contracts/invoice-editor.spec.ts#48	keep	yes	An expired unanswered send would block the invoice, or offer a new one without the warning.	-
+tests/ui-contracts/invoice-editor.spec.ts#49	keep	no	A failed read of the phone number would block the invoice page or leave no retry.	-
+tests/ui-contracts/invoice-editor.spec.ts#50	keep	yes	An unclear send outside the newest fifty would go unmentioned, so the customer gets a duplicate.	-
