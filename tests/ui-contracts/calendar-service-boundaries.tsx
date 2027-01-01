@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import { useOpenDialogs } from '@/components/kalender/calendar-open-dialogs';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
 import type { CalendarWindowInput, CalendarWindowResult } from '@/lib/calendar/actions';
@@ -296,8 +296,10 @@ export function CalendarDialogs({
 }: {
   data: { handleSilentRefresh: () => void; fetchParkedJobs: () => Promise<unknown> };
 }) {
-  window.calendarContract.planningSaved = data.handleSilentRefresh;
-  window.calendarContract.readQueues = data.fetchParkedJobs;
+  useEffect(() => {
+    window.calendarContract.planningSaved = data.handleSilentRefresh;
+    window.calendarContract.readQueues = data.fetchParkedJobs;
+  }, [data]);
   return <output aria-label="Offener Termin">{useOpenDialogs().openCard?.job.title}</output>;
 }
 export function CalendarEntryDialog() {

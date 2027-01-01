@@ -37,7 +37,7 @@ import { DispatchPanel } from './dispatch-panel';
 import { ParkplatzPanel } from './parkplatz-panel';
 import type { CalendarData } from './use-calendar-data';
 import { useSetDialogs } from './calendar-open-dialogs';
-import type { CalendarPanels } from './use-calendar-panels';
+import type { CalendarPanels } from './use-calendar-overlays';
 import type { CalendarViewScope } from './use-calendar-view-scope';
 import type { CalendarViewState } from './use-calendar-view-state';
 import { useTodayJump } from './use-today-jump';
