@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { calculateEmployeePeriod, roundSecondsToMinutes } from './calculation';
+import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets } from '@/lib/personnel/targets';
+import {
+  calculateEmployeePeriod,
+  daysWithoutScheduleRequirement,
+  roundSecondsToMinutes,
+} from './calculation';
 import type { TimeAccountPolicy } from './types';
 
 const policy: TimeAccountPolicy = {
@@ -43,6 +48,23 @@ const policy: TimeAccountPolicy = {
 };
 
 describe('P1-23 time-account calculation', () => {
+  test('an unplanned exit day needs a plan, and so does the part of a shift after the exit', () => {
+    const targets = resolveDailyTargets(['2027-02-16', '2027-02-17', '2027-02-18', '2027-02-19'], {
+      employment: { entryDate: null, exitDate: '2027-02-17', earlier: [] },
+      schedules: [],
+      conditions: [],
+      calendar: EMPTY_HOLIDAY_CALENDAR,
+    });
+    expect([...daysWithoutScheduleRequirement(targets, [])]).toEqual(['2027-02-18', '2027-02-19']);
+    const overnight = {
+      sourceId: 'overnight',
+      activityKind: 'work' as const,
+      startedAt: '2027-02-17T22:00:00Z',
+      endedAt: '2027-02-17T23:15:00Z',
+    };
+    expect([...daysWithoutScheduleRequirement(targets, [overnight])]).toEqual(['2027-02-19']);
+  });
+
   test('rounds one aggregate bucket once and exposes the delta', () => {
     expect(roundSecondsToMinutes(89)).toEqual({
       minutes: 1,

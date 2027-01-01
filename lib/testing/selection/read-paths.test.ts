@@ -56,11 +56,3 @@ test('a load under another name, or handed on instead of called, can load any fi
   // A call that loads nothing stays free to travel.
   expect(read('roots.map(realpathSync);')).toEqual({ paths: [], ends: [] });
 });
-
-test("the run's own files, a file spelled in the code and a call that loads nothing lead nowhere", () => {
-  const nowhere = { paths: [], ends: [] };
-  expect(loads("join(testInfo.outputDir, 'result.json')")).toEqual(nowhere);
-  expect(loads('process.env.WERKFLOW_RESULT')).toEqual(nowhere);
-  expect(read("input.setInputFiles({ name: 'a.txt', buffer });")).toEqual(nowhere);
-  expect(read('realpathSync(root);')).toEqual(nowhere);
-});

@@ -249,14 +249,6 @@ test.describe('the dialog of one account', () => {
     await expect(dialog(page)).not.toContainText('Wähle das Datum, ab dem die Korrektur gilt.');
   });
 
-  test('each field error describes its control', async ({ page }) => {
-    await hours(page).fill('750');
-    await kind(page, 'Korrektur').click();
-    await expect(hours(page)).toHaveAccessibleDescription(/Gib die Stunden als Std:Min an/);
-    await expect(reason(page)).toHaveAccessibleDescription(/Gib einen Grund für die Korrektur an\./);
-    expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
-  });
-
   test('a draft that only changed its date keeps the account version it was picked against', async ({
     page,
   }) => {

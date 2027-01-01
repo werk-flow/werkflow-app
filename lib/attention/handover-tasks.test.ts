@@ -54,6 +54,17 @@ test('a released handover package leaves the list', () => {
   expect(tasks.map((task) => task.sourceId)).toEqual(['j-open']);
 });
 
+test('a numbered job whose project has no number opens its handover by id', () => {
+  const [task] = toWorkHandoverTasks(
+    [{ ...job('j-1', '2026-10-01T08:00:00Z'), project_id: 'p-1' }],
+    [],
+    [],
+    [],
+    [{ id: 'p-1', project_number: null }],
+  );
+  expect(task).toMatchObject({ targetNumber: 'A-j-1', targetHref: '/auftraege/uebergaben/auftrag/j-1' });
+});
+
 test('a handover waits since the Berlin day its execution completed', () => {
   const tasks = toWorkHandoverTasks(
     [
