@@ -4,9 +4,9 @@ import { logError } from '@/lib/logging';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
-import { TIME_ENTRY_TYPES } from '@werkflow/domain/time-entries';
+import { compareTimeEntries, TIME_ENTRY_TYPES, type TimeEntryType } from '@werkflow/domain/time-entries';
 import { constrainedValue } from '@/lib/validation/constrained-value';
-import { closesDayBefore } from './work-sessions';
+import { isInEntryWindow, windowReadEnd } from './work-sessions';
 
 type OpenSessionOrg = { organizationId: string; organizationName: string };
 
@@ -21,18 +21,21 @@ export async function getOpenSessionOrgsForUserOnDay(
   referenceDate: Date,
   scope: 'all' | 'entries-only' = 'all',
 ): Promise<OpenSessionOrg[] | null> {
-  const start = getLocalDayStart(referenceDate);
-  const end = getLocalDayEnd(referenceDate);
-  const effectiveEnd = new Date(Math.min(end.getTime(), Date.now())).toISOString();
+  const day = {
+    fromMs: getLocalDayStart(referenceDate).getTime(),
+    toMs: getLocalDayEnd(referenceDate).getTime(),
+  };
+  // An end at the next midnight closes this day.
+  const effectiveEnd = new Date(Math.min(windowReadEnd(day.toMs), Date.now())).toISOString();
 
   const { data: rows, error } = await readCompleteRows(
     (from, to) =>
       // tenant-scope: cross-organization-by-design — one person works in one organization at a time, so the open-session guard reads that person's entries in every organization and returns only organization names.
       admin
         .from('time_entries')
-        .select('organization_id, entry_type, timestamp, status')
+        .select('id, organization_id, entry_type, timestamp, status, created_at')
         .eq('user_id', userId)
-        .gte('timestamp', start.toISOString())
+        .gte('timestamp', new Date(day.fromMs).toISOString())
         .lte('timestamp', effectiveEnd)
         .neq('status', 'rejected')
         .neq('status', 'pending_delete')
@@ -47,20 +50,21 @@ export async function getOpenSessionOrgsForUserOnDay(
     return null;
   }
 
-  const seenOrgs = new Set<string>();
-  const openOrgIds = new Set<string>();
-
+  // The day's order, not only its instants: a break and the day can end in the same minute.
+  const latestByOrg = new Map<
+    string,
+    { id: string; entryType: TimeEntryType; timestamp: string; createdAt: string }
+  >();
   for (const row of rows || []) {
-    const orgId = row.organization_id;
-    if (!orgId || seenOrgs.has(orgId)) continue;
     const entryType = constrainedValue(TIME_ENTRY_TYPES, row.entry_type, 'time_entries.entry_type');
-    if (closesDayBefore({ entryType, timestamp: row.timestamp })) continue;
-    seenOrgs.add(orgId);
-
-    if (entryType !== 'clock_out') {
-      openOrgIds.add(orgId);
-    }
+    const entry = { id: row.id, entryType, timestamp: row.timestamp, createdAt: row.created_at };
+    if (!isInEntryWindow(entry, day)) continue;
+    const latest = latestByOrg.get(row.organization_id);
+    if (!latest || compareTimeEntries(entry, latest) > 0) latestByOrg.set(row.organization_id, entry);
   }
+  const openOrgIds = new Set(
+    [...latestByOrg].flatMap(([orgId, { entryType }]) => (entryType === 'clock_out' ? [] : [orgId])),
+  );
 
   if (scope === 'all') {
     const sessions = await readCompleteRows(
@@ -95,10 +99,7 @@ export async function getOpenSessionOrgsForUserOnDay(
     logError('Error fetching org names for open-session check:', orgErr);
   }
 
-  const nameById = new Map<string, string>();
-  for (const o of orgs || []) {
-    nameById.set(o.id, o.name);
-  }
+  const nameById = new Map((orgs ?? []).map((org) => [org.id, org.name]));
 
   return [...openOrgIds].map((id) => ({
     organizationId: id,
