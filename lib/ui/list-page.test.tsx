@@ -229,6 +229,26 @@ test('grouped headings announce only the active sort and selected wins over open
   expect(html).toContain('data-state="selected"');
 });
 
+test('the sorted heading shows an arrow in both directions, and the two differ', () => {
+  const arrows = (['asc', 'desc'] as const).map((currentDirection) =>
+    renderToStaticMarkup(
+      <Table list>
+        <ColumnsTableHeader
+          columns={[
+            { id: 'name', header: 'Name', sort: [{ column: 'name', label: 'Name' }] },
+            { id: 'hours', header: 'Stunden', sort: [{ column: 'hours', label: 'Stunden' }] },
+          ]}
+          sort={{ currentColumn: 'name', currentDirection, onSort: () => undefined }}
+        />
+      </Table>,
+    ).match(/<svg .*?<\/svg>/g),
+  );
+  const [ascending, descending] = arrows;
+  expect(ascending).toHaveLength(1);
+  expect(descending).toHaveLength(1);
+  expect(ascending).not.toEqual(descending);
+});
+
 test('unavailable figures have no controls and a passive detail stays beside its value', () => {
   expect(renderToStaticMarkup(<ListFigures items={[]} />)).toBe('');
   const figures = [

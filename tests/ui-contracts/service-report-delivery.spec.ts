@@ -239,4 +239,7 @@ test('the field’s problem is read with the note about an earlier email, and a 
   await recipient.fill('hausmeister');
   await dialog.getByRole('button', { name: 'Senden' }).click();
   await expect(recipient).toHaveAccessibleDescription(/Gib eine E-Mail-Adresse ein.*ist unklar/);
+  // An upright phone shows the note too, not only its screen reader text.
+  await page.setViewportSize({ width: 375, height: 667 });
+  await expect(dialog.getByText('Frag am besten beim Kunden nach', { exact: false })).toBeVisible();
 });
