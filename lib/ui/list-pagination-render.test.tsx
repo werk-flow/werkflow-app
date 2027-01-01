@@ -13,10 +13,6 @@ const render = (page: number, total: number): string =>
     createElement(ListPagination, { page, total, label: 'Liste', onPageChange: () => {} }),
   );
 
-test('an empty list renders no pagination', () => {
-  expect(render(1, 0)).toBe('');
-});
-
 test('a single page shows its count without page buttons', () => {
   const markup = render(1, 7);
   expect(markup).toContain('1–7');

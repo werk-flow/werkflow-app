@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { billingQuerySchema, type MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
+import { switchScheme } from '@/lib/testing/scheme';
+import { appFonts } from './app-fonts';
 import { typeIntoDatePickerById, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -510,6 +512,55 @@ test('Enter plans a due item exactly once, and a lost answer keeps the choice fo
   expect(second?.input).toEqual(first?.input);
   await answerHeldWrite(page, null);
   await expect(dialog).toBeHidden();
+});
+
+test('@ACCEPT a changed retry keeps the reason and the original key after a lost answer', async ({
+  page,
+}, info) => {
+  const dialog = await openDueAction(page, 'none');
+  await page.addStyleTag({ content: appFonts() });
+  await dialog.getByRole('combobox', { name: 'Aktion' }).click();
+  await page.getByRole('option', { name: 'Fälligkeit überspringen' }).click();
+  const reason = dialog.getByLabel('Begründung');
+  const save = dialog.getByRole('button', { name: 'Aktion ausführen' });
+  await reason.fill('Ersatzteil fehlt');
+  await save.click();
+  await expectHeldWrite(page, 'due-exception');
+  await answerHeldWrite(page, 'lost_answer');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+
+  const changed = 'Lieferung verschoben';
+  await reason.fill(changed);
+  await save.click();
+  await expectHeldWrite(page, 'due-exception', 'due-exception');
+  const [first, second] = await sentWrites(page);
+  const original = first?.input;
+  if (!original || typeof original !== 'object' || !('idempotencyKey' in original))
+    throw new Error('Missing retry key');
+  expect(original).toMatchObject({ reason: 'Ersatzteil fehlt', idempotencyKey: expect.any(String) });
+  expect(second?.input).toEqual({ ...original, reason: changed });
+  await answerHeldWrite(page, 'attempt_changed');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Ein früherer Versuch hat andere Werte gespeichert. Lade die Seite neu und prüfe, was gespeichert ist.',
+  );
+  await expect(reason).toHaveValue(changed);
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 800 });
+    for (const scheme of ['light', 'dark'] as const) {
+      await switchScheme(page, scheme);
+      await page.screenshot({
+        path: info.outputPath(`refused-${width}-${scheme}.png`),
+        animations: 'disabled',
+      });
+    }
+  }
+
+  await save.click();
+  await expectHeldWrite(page, 'due-exception', 'due-exception', 'due-exception');
+  expect((await sentWrites(page))[2]?.input).toEqual(second?.input);
+  await answerHeldWrite(page, 'attempt_changed');
+  await expect(reason).toHaveValue(changed);
 });
 
 test.describe('on a device ahead of Berlin', () => {

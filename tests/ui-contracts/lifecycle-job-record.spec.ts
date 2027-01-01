@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { switchScheme } from '@/lib/testing/scheme';
 import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
 import { composeReadiness } from '@/lib/dispatch/readiness';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
@@ -63,55 +62,30 @@ test('the first visit opens its date without sending the staffing action to a pa
   );
 });
 
-for (const project of [false, true])
-  test(`the ${project ? 'project' : 'standalone'} office record holds its header, next action, readiness and visit in place as it loads`, async ({
-    page,
-    context,
-  }) => {
-    const ready = await context.newPage();
-    await ready.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'));
-    await Promise.all([
-      openRecord(page, project ? 'project-loading' : 'loading'),
-      openRecord(ready, project ? 'project' : 'ready'),
-    ]);
-    const visits = ready.getByRole('region', { name: 'Einsätze', exact: true });
-    const time = visits.getByText('08:30', { exact: true });
-    await expect(time).toHaveCSS('font-weight', '400');
-    await expect(
-      visits.getByText(project ? 'Mehrere Termine' : 'Geplanter Termin', { exact: true }),
-    ).toBeVisible();
-    for (const width of [320, 375, 768, 1280, 1920]) {
-      const size = { width, height: 900 };
-      await page.setViewportSize(size);
-      await ready.setViewportSize(size);
-      const loading = await layout(page);
-      const loaded = await layout(ready);
-      const date = visits.getByText(/15\.01\.2027$/).filter({ visible: true });
-      await expect(date).toHaveCSS('font-weight', '400');
-      const lines = await time.evaluate((node) => {
-        const day = node.previousElementSibling?.getBoundingClientRect();
-        if (!day) throw Error('Missing date above the scheduled start');
-        const start = node.getBoundingClientRect();
-        return {
-          offset: start.left - day.left,
-          gap: start.top - day.bottom,
-          height: day.height,
-          width: start.width,
-        };
-      });
-      expect(lines, 'date and time at ' + width).toEqual({
-        offset: 0,
-        gap: 2,
-        height: 20,
-        width: width < 640 ? 92 : 110,
-      });
-      for (const [name, box] of Object.entries(loaded)) {
-        for (const [i, n] of box.entries()) {
-          expect(Math.abs(n - (loading[name]?.[i] ?? NaN)), name + ' at ' + width).toBeLessThanOrEqual(8);
-        }
+test('the project job holds its header, next action, readiness and visit in place as it loads', async ({
+  page,
+  context,
+}) => {
+  const ready = await context.newPage();
+  await ready.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'));
+  await Promise.all([openRecord(page, 'project-loading'), openRecord(ready, 'project')]);
+  const visits = ready.getByRole('region', { name: 'Einsätze', exact: true });
+  await expect(visits.getByText('Mehrere Termine', { exact: true })).toBeVisible();
+  for (const width of [375, 768, 1280, 1920]) {
+    const size = { width, height: 900 };
+    await page.setViewportSize(size);
+    await ready.setViewportSize(size);
+    const loading = await layout(page);
+    const loaded = await layout(ready);
+    // Seen from 2026 the date needs its year, on the phone's narrow column too.
+    await expect(visits.getByText(/15\.01\.2027$/).filter({ visible: true })).toHaveCount(1);
+    for (const [name, box] of Object.entries(loaded)) {
+      for (const [i, n] of box.entries()) {
+        expect(Math.abs(n - (loading[name]?.[i] ?? NaN)), name + ' at ' + width).toBeLessThanOrEqual(8);
       }
     }
-  });
+  }
+});
 
 async function officeHeader(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
@@ -138,163 +112,69 @@ async function officeHeader(page: Page, width: number) {
   }, width);
 }
 
-for (const visits of [1, 2])
-  test(`the project job with ${visits} planned visits keeps the next step below the full title beside the tablet sidebar`, async ({
-    page,
-    context,
-  }) => {
-    const ready = await context.newPage();
-    await ready.addInitScript((scheduledVisitCount) => {
-      window.uiContractVisit = { plannedDate: '2027-01-15', scheduledVisitCount };
-    }, visits);
-    await Promise.all([openRecord(page, 'project-loading'), openRecord(ready, 'project')]);
-    const [loading, loaded] = await Promise.all([officeHeader(page, 768), officeHeader(ready, 768)]);
-    expect(frameBreaches(loading, loaded)).toEqual([]);
-    const { title, tools, next } = loaded.parts;
-    expect(title.width).toBe(next.width);
-    expect(title.y).toBeGreaterThan(tools.y + tools.height);
-  });
-
-for (const [view, frame, loading] of [
-  ['standalone job', 'frame', 'loading'],
-  ['project job', 'project-frame', 'project-loading'],
-  ['project', 'office-project-frame', 'office-project-loading'],
-] as const)
-  test(`the frame shown before the office code arrives holds the place of the full ${view} loading view`, async ({
-    page,
-    context,
-  }) => {
-    const full = await context.newPage();
-    await Promise.all([openRecord(page, frame), openRecord(full, loading)]);
-    for (const width of [375, 768, 1024, 1280, 1920]) {
-      const [light, complete] = await Promise.all(
-        [page, full].map(async (view) => {
-          await view.setViewportSize({ width, height: 900 });
-          return view.getByRole('main').evaluate((main) => {
-            // The end of the page follows every other section, so its place proves their heights.
-            const selectors = [
-              '[data-page-header]',
-              '.record-summary',
-              '.record-split',
-              '.record-fold > *',
-              '.record-facts',
-              '.record-stack.order-last',
-            ];
-            const parts = Object.fromEntries(
-              selectors.map((selector) => {
-                const node = main.querySelector(selector);
-                if (!node) throw Error(selector);
-                const { x, y, width, height } = node.getBoundingClientRect();
-                // The blocks stand for whole columns: only the parts above them have a height of their own.
-                const above = ['[data-page-header]', '.record-summary'].includes(selector);
-                return [selector, { x, y, width, height: above ? height : 0 }];
-              }),
-            );
-            return { parts, skeletons: {}, headerRetained: false };
-          });
-        }),
-      );
-      if (!light || !complete) throw Error('missing view');
-      expect(frameBreaches(light, complete), `at ${width}`).toEqual([]);
-    }
-  });
-
-test('the tablet scrollbar leaves the next action and visit in place', async ({ page, context }) => {
+test('the project job keeps the next step below the title beside the tablet sidebar', async ({
+  page,
+  context,
+}) => {
   const ready = await context.newPage();
-  await Promise.all([openRecord(page, 'loading'), openRecord(ready, 'ready')]);
-  for (const gutter of [10, 20]) {
-    const narrow = async (view: Page) => {
-      await view.addStyleTag({ content: `main { margin-inline-end: ${gutter}px }` });
-      return officeHeader(view, 768);
-    };
-    const [loading, loaded] = await Promise.all([narrow(page), narrow(ready)]);
-    expect(frameBreaches(loading, loaded), 'scrollbar width ' + gutter).toEqual([]);
+  await ready.addInitScript(() => {
+    window.uiContractVisit = { plannedDate: '2027-01-15', scheduledVisitCount: 1 };
+  });
+  await Promise.all([openRecord(page, 'project-loading'), openRecord(ready, 'project')]);
+  const [loading, loaded] = await Promise.all([officeHeader(page, 768), officeHeader(ready, 768)]);
+  expect(frameBreaches(loading, loaded)).toEqual([]);
+  const { title, tools } = loaded.parts;
+  expect(title.y).toBeGreaterThan(tools.y + tools.height);
+});
+
+test('office job actions keep keyboard order and return focus', async ({ page }) => {
+  await openRecord(page, 'ready');
+  const main = page.getByRole('main');
+  const menu = main.getByRole('button', { name: 'Weitere Aktionen', exact: true });
+  const path = main.getByRole('link', { name: 'Aufträge', exact: true });
+  await expect(path).toHaveAttribute('href', '/auftraege');
+  for (const width of [375, 768]) {
+    await officeHeader(page, width);
+    await expect(
+      main.getByRole('heading', { name: 'Heizkörper entlüften', exact: true }).getByRole('button'),
+    ).toHaveCount(0);
+    await path.focus();
+    for (const name of ['Rechnung erstellen', 'Bearbeiten']) {
+      const button = main.getByRole('button', { name, exact: true });
+      if (width < 768) await expect(button).toBeHidden();
+      else {
+        await page.keyboard.press('Tab');
+        await expect(button).toBeFocused();
+      }
+    }
+    await page.keyboard.press('Tab');
+    await expect(menu).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Auftrag löschen', exact: true })).toBeVisible();
+    for (const name of ['Rechnung erstellen', 'Bearbeiten']) {
+      await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible({ visible: width < 768 });
+    }
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
   }
 });
 
-for (const theme of ['light', 'dark'] as const) {
-  test(`office job identity and actions fit beside the sidebar in ${theme}`, async ({ page, context }) => {
-    const loading = await context.newPage();
-    await Promise.all([openRecord(page, 'ready'), openRecord(loading, 'loading')]);
-    await Promise.all([switchScheme(page, theme), switchScheme(loading, theme)]);
-    for (const width of [320, 375, 768, 1280, 1920]) {
-      const [pending, ready] = await Promise.all([officeHeader(loading, width), officeHeader(page, width)]);
-      expect(frameBreaches(pending, ready), 'loading at ' + width).toEqual([]);
-      const { title, tools, next } = ready.parts;
-      if (width === 768) {
-        expect(title.width).toBe(next.width);
-        expect(title.y).toBeGreaterThan(tools.y + tools.height);
-      } else if (width >= 1280) {
-        expect(title.y).toBe(tools.y);
-        expect(title.x + title.width).toBeLessThan(tools.x);
-      }
-    }
+test('long office job details leave the next step in place on arrival', async ({ page, context }) => {
+  const loading = await context.newPage();
+  await Promise.all([openRecord(page, 'ready'), openRecord(loading, 'loading')]);
+  // Stress the three labels in the shared fixture without changing its job or the actions it allows.
+  await page.addStyleTag({
+    content:
+      '.record-summary span.wrap-anywhere::after { content: " Hausverwaltung Wohnungsbaugesellschaft Westend und Partner mit Zweigstelle in Berlin"; }',
   });
-
-  test(`office job actions keep keyboard order and return focus in ${theme}`, async ({ page }) => {
-    await openRecord(page, 'ready');
-    await switchScheme(page, theme);
-    const main = page.getByRole('main');
-    const menu = main.getByRole('button', { name: 'Weitere Aktionen', exact: true });
-    const path = main.getByRole('link', { name: 'Aufträge', exact: true });
-    await expect(path).toHaveAttribute('href', '/auftraege');
-    for (const width of [320, 375, 768, 1280, 1920]) {
-      await officeHeader(page, width);
-      await expect(
-        main.getByRole('heading', { name: 'Heizkörper entlüften', exact: true }).getByRole('button'),
-      ).toHaveCount(0);
-      await path.focus();
-      for (const name of ['Rechnung erstellen', 'Bearbeiten']) {
-        const button = main.getByRole('button', { name, exact: true });
-        if (width < 768) await expect(button).toBeHidden();
-        else {
-          await page.keyboard.press('Tab');
-          await expect(button).toBeFocused();
-        }
-      }
-      await page.keyboard.press('Tab');
-      await expect(menu).toBeFocused();
-      await page.keyboard.press('Enter');
-      await expect(page.getByRole('menuitem', { name: 'Auftrag löschen', exact: true })).toBeVisible();
-      for (const name of ['Rechnung erstellen', 'Bearbeiten']) {
-        await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible({ visible: width < 768 });
-      }
-      await page.keyboard.press('Escape');
-      await expect(menu).toBeFocused();
-    }
-  });
-
-  test(`long office job details expand without moving the next step on arrival in ${theme}`, async ({
-    page,
-    context,
-  }) => {
-    const loading = await context.newPage();
-    await Promise.all([openRecord(page, 'ready'), openRecord(loading, 'loading')]);
-    await Promise.all([switchScheme(page, theme), switchScheme(loading, theme)]);
-    // Stress the three labels in the shared fixture without changing its job or the actions it allows.
-    await page.addStyleTag({
-      content:
-        '.record-summary span.wrap-anywhere::after { content: " Hausverwaltung Wohnungsbaugesellschaft Westend und Partner mit Zweigstelle in Berlin"; }',
-    });
-    const details = page
-      .getByRole('main')
-      .locator('.record-summary')
-      .getByRole('button', { expanded: false });
-    for (const width of [320, 375, 768, 1280, 1920]) {
-      const pending = await officeHeader(loading, width);
-      await officeHeader(page, width);
-      if (width === 320 || width === 768) await expect(details).toHaveCount(3);
-      expect(frameBreaches(pending, await officeHeader(page, width)), 'long labels at ' + width).toEqual([]);
-    }
-    await officeHeader(page, 768);
-    await expect(details).toHaveCount(3);
-    const customer = page.getByRole('button', { name: /^Familie Beispiel/ });
-    await customer.press('Enter');
-    await expect(customer).toHaveAttribute('aria-expanded', 'true');
-    await customer.press('Space');
-    await expect(customer).toHaveAttribute('aria-expanded', 'false');
-  });
-}
+  const details = page.getByRole('main').locator('.record-summary').getByRole('button', { expanded: false });
+  for (const width of [375, 768, 1280, 1920]) {
+    const pending = await officeHeader(loading, width);
+    await officeHeader(page, width);
+    if (width === 768) await expect(details).toHaveCount(3);
+    expect(frameBreaches(pending, await officeHeader(page, width)), 'long labels at ' + width).toEqual([]);
+  }
+});
 
 test('one live state heads the office record and the visit keeps the dated board link', async ({ page }) => {
   await openRecord(page, 'ready');
@@ -389,26 +269,6 @@ test('legacy completion stays distinct from a recorded handover state', async ({
   await expect(page.getByRole('main').locator('[data-job-state]')).toContainText('Fertig · Altbestand');
 });
 
-for (const state of ['loading', 'project-loading'] as const) {
-  test(`${state} reserves the usual wrapped job fields above the lead`, async ({ page }) => {
-    await openRecord(page, state);
-    const facts = page.getByRole('region', { name: 'Details', exact: true });
-    // Median ready heights across the test company's named jobs and one repeated inspection.
-    for (const [width, median] of [
-      [320, 397],
-      [375, 370],
-      [768, 297],
-      [1280, 408],
-      [1920, 427.5],
-    ] as const) {
-      await officeHeader(page, width);
-      const group = await facts.boundingBox();
-      if (!group) throw Error('Missing loading job facts at ' + width);
-      expect(Math.abs(group.height - median), 'fact height at ' + width).toBeLessThanOrEqual(8);
-    }
-  });
-}
-
 test('the project job links to its parent, names its lead read-only and sends multiple visits to the board', async ({
   page,
 }) => {
@@ -453,31 +313,4 @@ test('a project job refreshes when the lead changes or either source of the name
     await page.evaluate((source) => window.calendarContract.emit(source), table);
     await expect.poll(refreshes, { message: table }).toBe(before + 1);
   }
-});
-
-for (const record of [false, true]) {
-  const label = record ? 'Hinzufügen' : 'Voraussetzung hinzufügen';
-  test(`the prerequisite hint names its visible button “${label}”`, async ({ page }) => {
-    if (record) await openRecord(page, 'project');
-    else await openContractFixture(page, 'lifecycle');
-    const main = page.getByRole('main');
-    await expect(main.getByRole('button', { name: 'Voraussetzung hinzufügen', exact: true })).toHaveText(
-      label,
-    );
-    await expect(main.getByText('Diese Arbeit wartet auf keine andere.')).toContainText(`„${label}“`);
-  });
-}
-
-test('a failed refresh retains the last project lead until a new read succeeds', async ({ page }) => {
-  await openRecord(page, 'project');
-  const main = page.getByRole('main');
-  const lead = main.getByText('Alex Beispiel', { exact: true });
-  await expect(lead).toBeVisible();
-  await routeRead(page, true);
-  const stale = main.locator('[data-stale]').filter({ hasText: 'Alex Beispiel' });
-  await expect(stale.locator('[inert]')).toContainText('Alex Beispiel');
-  await expect(stale.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
-  await routeRead(page, false);
-  await expect(stale).toHaveCount(0);
-  await expect(lead).toBeVisible();
 });

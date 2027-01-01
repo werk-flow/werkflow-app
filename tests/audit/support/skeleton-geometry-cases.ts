@@ -17,7 +17,8 @@ export function skeletonGeometryCases(group: SurfaceGroup): CaptureSpec[] {
       target.role === 'admin' && officeCanOpen(target.route) ? ['admin', 'buero'] : [target.role];
     return roles.flatMap((role) => {
       const id = `${role}-${target.route.replaceAll('/', '-').replaceAll('[', '').replaceAll(']', '')}`;
-      const base = { role, route: target.route, widths: [1280, 375], schemes: ['light', 'dark'] } as const;
+      // design-tokens.test.ts and primitive-state-themes.test.ts keep shell geometry identical in dark mode.
+      const base = { role, route: target.route, widths: [1280, 375], schemes: ['light'] } as const;
       return [
         { ...base, id, view: { kind: 'page' } },
         ...target.tabs.map(

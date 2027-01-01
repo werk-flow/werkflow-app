@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { customerEntrySchema, customerRequest, PHOTO_TOPIC_QUESTIONS } from './customer-form';
+import {
+  customerEntrySchema,
+  customerRequest,
+  PHOTO_TOPIC_QUESTIONS,
+  PHOTO_TOPICS,
+  readCustomerConcern,
+} from './customer-form';
 
 const EMPTY = { topic: 'anderes', answers: {}, text: '', street: '', postalCode: '', city: '', phone: '' };
 const request = (changes: Record<string, unknown>) =>
@@ -74,4 +80,62 @@ test('no topic asks more than three questions, and each question has its own id'
     expect(questions.length).toBeLessThanOrEqual(3);
     expect(new Set(questions.map(({ id }) => id)).size).toBe(questions.length);
   }
+});
+
+describe('the description read back for the office', () => {
+  const heating = { topic: 'heizung', answers: { betroffen: 'beides', seit: 'heute' } };
+  const pairs = [
+    { label: 'Was geht nicht?', value: 'Beides' },
+    { label: 'Seit wann ist das so?', value: 'Seit heute' },
+  ];
+
+  test('every answer a topic offers comes back as written, apart from the words', () => {
+    for (const topic of PHOTO_TOPICS)
+      for (const pick of [0, -1]) {
+        const answers = Object.fromEntries(
+          PHOTO_TOPIC_QUESTIONS[topic].map(({ id, options }) => [id, options.at(pick)?.value]),
+        );
+        const sent = request({ topic, answers, text: 'Es tropft.\n\nSeit gestern stärker.' });
+        const read = readCustomerConcern(topic, sent.answers, sent.details ?? '');
+        expect(read.words).toBe('Es tropft.\n\nSeit gestern stärker.');
+        expect(read.answers.map(({ label }) => label)).toEqual(
+          PHOTO_TOPIC_QUESTIONS[topic].map(({ label }) => label),
+        );
+        expect(read.below).toBe('');
+      }
+  });
+
+  test('answers without words, words without answers, and nothing at all', () => {
+    expect(readCustomerConcern('heizung', heating.answers, request(heating).details ?? '')).toEqual({
+      words: '',
+      answers: pairs,
+      below: '',
+    });
+    expect(readCustomerConcern('heizung', {}, 'Es tropft.')).toEqual({
+      words: 'Es tropft.',
+      answers: [],
+      below: '',
+    });
+    expect(readCustomerConcern('heizung', null, '')).toEqual({ words: '', answers: [], below: '' });
+  });
+
+  test('a line the office added below keeps the answers; a changed answer leaves the whole text as it is', () => {
+    const details = request({ ...heating, text: 'Es tropft.' }).details ?? '';
+    expect(readCustomerConcern('heizung', heating.answers, `${details}\n\nRückruf ab 14 Uhr.`)).toEqual({
+      words: 'Es tropft.',
+      answers: pairs,
+      below: 'Rückruf ab 14 Uhr.',
+    });
+    for (const edited of [
+      details.replace('Seit heute', 'Seit heute früh'),
+      details.replace('Beides', 'Die Heizung'),
+      details.replace('Beides', 'Beides\nWarmwasser geht wieder'),
+      details.replace('\n\n', '\n'),
+    ])
+      expect(readCustomerConcern('heizung', heating.answers, edited)).toEqual({
+        words: edited,
+        answers: [],
+        below: '',
+      });
+  });
 });

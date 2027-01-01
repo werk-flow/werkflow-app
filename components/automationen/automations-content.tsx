@@ -13,8 +13,8 @@ import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { PhotoCaseListEntry, PhotoCaseListQuery, PhotoCasePage } from '@/lib/photo-cases/list-page';
 import { PHOTO_CASE_STAGE_LABELS, type PhotoCaseStage } from '@/lib/photo-cases/stages';
-import { lastListPage } from '@/lib/ui/list-pagination';
-import { NEW_PHOTO_LINK, PhotoCaseFigures } from './automations-frame';
+import { lastListPage, LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
+import { NEW_PHOTO_LINK, PhotoCaseFigures, PhotoCaseRowsSkeleton } from './automations-frame';
 import { DeletePhotoCaseDialog } from './delete-photo-case-dialog';
 import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
 import { PhotoCaseRows } from './photo-case-rows';
@@ -50,16 +50,21 @@ function emptyStage(pageGone: boolean, noCustomers: boolean, onCreate: () => voi
       };
 }
 
-/** The customers of the chosen stage under its name. */
+/**
+ * The customers of the chosen stage under its name. `entries` is null until they are read: the heading and the
+ * number are known, so only the rows are placeholders.
+ */
 function StageCustomers({
   query: { stage, page },
-  data: { counts, entries },
+  counts,
+  entries,
   onCreate,
   onFurtherLink,
   onDelete,
 }: {
   query: PhotoCaseListQuery;
-  data: PhotoCasePage;
+  counts: PhotoCasePage['counts'];
+  entries: PhotoCasePage['entries'] | null;
   onCreate: () => void;
 } & Omit<ComponentProps<typeof PhotoCaseRows>, 'stage' | 'entries'>) {
   return (
@@ -67,16 +72,18 @@ function StageCustomers({
       title={PHOTO_CASE_STAGE_LABELS[stage]}
       count={counts[stage]}
       state={
-        entries.length > 0
+        !entries || entries.length > 0
           ? {
               kind: 'ready',
-              content: (
+              content: entries ? (
                 <PhotoCaseRows
                   stage={stage}
                   entries={entries}
                   onFurtherLink={onFurtherLink}
                   onDelete={onDelete}
                 />
+              ) : (
+                <PhotoCaseRowsSkeleton count={Math.min(counts[stage], LIST_PAGE_SIZE)} />
               ),
             }
           : {
@@ -90,15 +97,25 @@ function StageCustomers({
 
 type AutomationsProps = { organizationId: string; query: PhotoCaseListQuery };
 
+const readKey = (organizationId: string, { stage, page }: PhotoCaseListQuery) =>
+  `${organizationId}:${stage}:${page}`;
+
+/** What a pressed stage shows until its read arrives: nobody where its number says so, else its last customers. */
+function stageEntries(count: number, last: PhotoCasePage | null): PhotoCasePage['entries'] | null {
+  if (count === 0) return [];
+  return last?.entries.length ? last.entries : null;
+}
+
 /** `/automationen` of an organization with the release. `data` is null when the read failed. */
 export function AutomationsContent({ data, ...props }: AutomationsProps & { data: PhotoCasePage | null }) {
-  const key = `${props.organizationId}:${props.query.stage}:${props.query.page}`;
-  const shown = useLastGoodData(key, data);
+  const lastRead = useLastGoodData(readKey(props.organizationId, props.query), data);
+  const shown = lastRead(readKey(props.organizationId, props.query));
   return shown ? (
     <LoadedAutomations
       organizationId={props.organizationId}
       query={props.query}
       data={shown}
+      lastRead={lastRead}
       refreshFailed={!data}
     />
   ) : (
@@ -149,27 +166,42 @@ function UnsentCaseDeletion({
   );
 }
 
+/** A pressed stage counts from the press on, while the address and its read are still on their way. */
+function usePressedStage(readQuery: PhotoCaseListQuery) {
+  const navigation = useListNavigation();
+  const [pressed, setPressed] = useState<PhotoCaseStage | null>(null);
+  if (pressed && !navigation.busy) setPressed(null);
+  const choose = (stage: PhotoCaseStage) => {
+    setPressed(stage);
+    navigation.navigate({ schritt: stage === 'gesendet' ? null : stage, page: null });
+  };
+  return { navigation, pressed, query: pressed ? { stage: pressed, page: 1 } : readQuery, choose };
+}
+
 /** The chart, and the customers of the chosen stage. */
 function LoadedAutomations({
   organizationId,
-  query,
+  query: readQuery,
   data,
+  lastRead,
   refreshFailed,
-}: AutomationsProps & { data: PhotoCasePage; refreshFailed: boolean }) {
+}: AutomationsProps & {
+  data: PhotoCasePage;
+  lastRead: (key: string) => PhotoCasePage | null;
+  refreshFailed: boolean;
+}) {
   useRealtimeRouterRefresh({ tables: PHOTO_CASE_LIVE_TABLES });
-  const navigation = useListNavigation();
-  const [chosen, setChosen] = useState(query.stage);
+  const { navigation, pressed, query, choose } = usePressedStage(readQuery);
   const [deleting, setDeleting] = useState<PhotoCaseListEntry | null>(null);
   const dialog = usePhotoLinkDialog(organizationId);
   const { step } = dialog;
   const { counts } = data;
+  const entries = pressed
+    ? stageEntries(counts[pressed], lastRead(readKey(organizationId, query)))
+    : data.entries;
   const customers = customerCount(counts);
   const summary = `${customers} ${customers === 1 ? 'Kunde' : 'Kunden'}`;
 
-  const choose = (stage: PhotoCaseStage) => {
-    setChosen(stage);
-    navigation.navigate({ schritt: stage === 'gesendet' ? null : stage, page: null });
-  };
   return (
     <ListPage
       title="Automationen"
@@ -178,19 +210,14 @@ function LoadedAutomations({
     >
       <LastGoodCases refreshFailed={refreshFailed}>
         <ListPageContent
-          figures={
-            <PhotoCaseFigures
-              counts={counts}
-              selected={navigation.busy ? chosen : query.stage}
-              onSelect={choose}
-            />
-          }
+          figures={<PhotoCaseFigures counts={counts} selected={query.stage} onSelect={choose} />}
           results={{
             kind: 'ready',
             content: (
               <StageCustomers
                 query={query}
-                data={data}
+                counts={counts}
+                entries={entries}
                 onCreate={dialog.openForm}
                 onFurtherLink={dialog.issueFurther}
                 onDelete={setDeleting}

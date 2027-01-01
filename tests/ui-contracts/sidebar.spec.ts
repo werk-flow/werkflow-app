@@ -6,6 +6,8 @@ import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import { getSettingsNavigation } from '@/lib/settings/sections';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { switchScheme } from '@/lib/testing/scheme';
+import { measureInteractions } from '@/lib/testing/interaction-audit/measure';
 import { frameBreaches, type LoadingFrame } from '@/lib/testing/skeleton-geometry/geometry';
 import { readSkeletonGeometry, startSkeletonGeometry } from '@/lib/testing/skeleton-geometry/recorder';
 import { appFonts } from './app-fonts';
@@ -152,6 +154,7 @@ for (const role of Constants.public.Enums.org_role) {
       window.sidebarFitRole = member;
     }, role);
     await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    if (role !== 'buero') await switchScheme(page, 'dark');
     const bar = page.getByRole('navigation', { name: 'Schnellzugriff' });
     expect(new Set(await bar.getByRole('link').allInnerTexts())).toEqual(new Set(PHONE_TABS[role]));
     if (role === 'employee') {
@@ -165,6 +168,16 @@ for (const role of Constants.public.Enums.org_role) {
     const menu = page.getByRole('navigation', { name: 'Hauptnavigation' });
     await expect(menu.getByRole('link')).toHaveCount(linkCount(role));
     await expect(page.getByRole('button', { name: 'Menü schließen' })).toBeFocused();
+    if (role !== 'buero') {
+      const drawer = page.getByRole('complementary').filter({ has: menu });
+      await expect(drawer).toBeInViewport({ ratio: 1 });
+      const breaches = await measureInteractions(
+        page,
+        { role, id: 'menu', width: 375, scheme: 'dark' },
+        drawer,
+      );
+      expect(breaches.filter((key) => /^(press|target44)\|/.test(key))).toEqual([]);
+    }
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(more).toBeFocused();

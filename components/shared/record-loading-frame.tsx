@@ -22,8 +22,7 @@ const blocks = (heights: string[]) => heights.map((height) => <Skeleton key={hei
  * The office's page of a job or a project while its code is under way: the tracks of the standard record,
  * drawn without `RecordPageFrame`, because every field worker carries this file. The classes are the ones
  * `StandardRecordHeader` and `RecordStacks` set, and the blocks of a column are together as high as the
- * sections they stand for, so the full view takes over in place. `lifecycle-job-record.spec.ts` holds both
- * to the same boxes.
+ * sections they stand for, so the full view takes over in place.
  */
 export function RecordLoadingFrame({ record = 'job' }: { record?: keyof typeof BLOCKS }) {
   const { main, side, facts } = BLOCKS[record];

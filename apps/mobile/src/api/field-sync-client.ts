@@ -11,10 +11,10 @@ export type Answer<T> =
   | { kind: 'refused'; status: number; verdict: Verdict }
   | { kind: 'ended' | 'offline' | 'failed' };
 
-/** With what stood when the answered request left: the refusal of this version of the app, and `confirmations`. */
+/** A successful answer carries the visit, app refusal and confirmation count at dispatch. */
 type Asked<T> =
   | Exclude<Answer<T>, { kind: 'ok' }>
-  | { kind: 'ok'; value: T; refusal: symbol | null; known: number };
+  | { kind: 'ok'; value: T; refusal: symbol | null; known: number; visit: number | null };
 
 /** `stayed`: the person cancelled. `replaced`: a newer tap took the place of this choice. */
 export type ChoiceResult = 'chosen' | 'replaced' | 'stayed' | NoAnswer;
@@ -111,7 +111,8 @@ export function createFieldSyncClient({
     const { path, method = 'GET', body, onlyOpen = false } = asked;
     if (asked.mayDispatch && !(await asked.mayDispatch())) return 'held' as const;
     // The session may have ended, or the app been left, since the token was handed out.
-    if (!session.isLive(binding) || (onlyOpen && session.visit() === null) || isHeld(asked)) return null;
+    const visit = session.visit();
+    if (!session.isLive(binding) || (onlyOpen && visit === null) || isHeld(asked)) return null;
     const stopped = new AbortController();
     const stop = () => stopped.abort();
     const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
@@ -133,7 +134,7 @@ export function createFieldSyncClient({
       if (session.isLive(binding)) onAnswer?.(response.headers.get('date'), askedAt, Date.now());
       const json = parsed(await response.text());
       const verdict = response.ok ? undefined : verdictSchema.safeParse(json).data;
-      return { status: response.status, ok: response.ok, json, verdict, refusal, known };
+      return { status: response.status, ok: response.ok, json, verdict, refusal, known, visit };
     } catch {
       // No signal, no answer in time, or the session ended.
       if (session.isLive(binding)) onOffline?.();
@@ -174,8 +175,8 @@ export function createFieldSyncClient({
     if (!answer) return { kind: isHeld(asked) ? 'failed' : 'offline' };
     if (answer.ok) {
       const value = schema.safeParse(answer.json);
-      const { refusal, known } = answer;
-      return value.success ? { kind: 'ok', value: value.data, refusal, known } : { kind: 'failed' };
+      const { refusal, known, visit } = answer;
+      return value.success ? { kind: 'ok', value: value.data, refusal, known, visit } : { kind: 'failed' };
     }
     if (refusedWith(answer, 426, UPDATE_REQUIRED)) session.checked(binding, 'outdated');
     if (isForbidden(answer)) {
@@ -215,12 +216,11 @@ export function createFieldSyncClient({
    * that the person left waits for the return and asks again.
    */
   async function check(binding: Binding): Promise<void> {
-    const visit = await opened(binding);
-    const before = confirmations;
+    const before = { visit: await opened(binding), known: confirmations };
     const answer = await ask(binding, binding.organizationId, { path: FIELD_SYNC_ME_PATH }, meSchema);
     if (answer.kind === 'ended') return;
-    const known = answer.kind === 'ok' ? answer.known : before;
-    if (session.visit() !== visit || confirmations !== known) return check(binding);
+    const { visit, known } = answer.kind === 'ok' ? answer : before;
+    if (visit === null || session.visit() !== visit || confirmations !== known) return check(binding);
     if (answer.kind !== 'ok')
       return session.checked(binding, answer.kind === 'offline' ? 'offline' : 'failed');
     const { userId, organizationId } = answer.value;
@@ -266,6 +266,12 @@ export function createFieldSyncClient({
     await checkAccess();
   }
 
+  /** Even a successful check already in flight may predate the list we just dropped. */
+  async function checkAfterReplacedChoice(binding: Binding): Promise<void> {
+    if (running?.generation === binding.generation) await running.done;
+    if (session.isLive(binding)) await checkAccess();
+  }
+
   let choices = 0;
 
   /**
@@ -296,13 +302,17 @@ export function createFieldSyncClient({
     if (organizationId === own) return 'chosen';
     const isReplaced = (): boolean => choice !== choices;
     for (;;) {
-      const visit = await opened(binding);
+      const asked = { visit: await opened(binding), known: confirmations };
       if (isReplaced()) return 'replaced';
-      const asked = confirmations;
       const answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, meSchema);
-      let known = answer.kind === 'ok' ? answer.known : asked;
-      const isLate = session.visit() !== visit || confirmations !== known;
-      if (isReplaced() && (isLate || answer.kind !== 'ok')) return 'replaced';
+      const { visit, known } = answer.kind === 'ok' ? answer : asked;
+      const isLate = visit === null || session.visit() !== visit || confirmations !== known;
+      if (isReplaced() && (isLate || answer.kind !== 'ok')) {
+        // A list and a `forbidden` can both say that a membership ended.
+        const isAboutAccess = answer.kind === 'ok' || (answer.kind === 'refused' && isForbidden(answer));
+        if (isAboutAccess && confirmations !== known) void checkAfterReplacedChoice(binding);
+        return 'replaced';
+      }
       if (answer.kind === 'ended') return 'failed';
       if (isLate) continue;
       if (answer.kind !== 'ok') return answer.kind === 'offline' ? 'offline' : 'failed';
@@ -325,15 +335,13 @@ export function createFieldSyncClient({
       }
       // Before the first answer there is no organization to stay in, except the one the server names.
       const stay = own ?? (isOffered ? null : value.organizationId);
-      if (stay !== null) {
-        confirm(binding, { ...value, organizationId: stay }, refusal);
-        known = confirmations;
-      }
+      if (stay !== null) confirm(binding, { ...value, organizationId: stay }, refusal);
       if (isReplaced()) return 'replaced';
       if (!isOffered) return 'failed';
+      const beforeRecheck = confirmations;
       if (recheck && (!(await recheck()) || isReplaced())) return 'replaced';
       // A refresh during the final count may have removed the destination.
-      if (session.visit() !== visit || confirmations !== known) continue;
+      if (session.visit() !== visit || confirmations !== beforeRecheck) continue;
       return session.choose(binding, value, refusal) ? 'chosen' : 'failed';
     }
   }

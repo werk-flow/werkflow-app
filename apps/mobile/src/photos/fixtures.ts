@@ -194,6 +194,7 @@ function memoryFiles(put: (address: string, bytes: number) => Promise<number>) {
     size: async (name) => disk.kept.get(name) ?? null,
     names: async () => [...disk.kept.keys()],
     clearRenders: async () => undefined,
+    pickerJpeg: async (uri) => (disk.cache.get(uri) ?? 0) > 0,
     pickerFiles: async () =>
       [...disk.cache.keys()].filter((uri) => uri.startsWith('file:///cache/ImagePicker/')),
     remove: async (name) => {

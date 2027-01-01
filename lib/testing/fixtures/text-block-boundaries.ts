@@ -25,6 +25,11 @@ const world = installActionWorld({
   ],
 });
 world.rpc = ({ name, args }) => {
+  if (name === 'search_offer_text_block_options')
+    return {
+      data: { options: [{ id: ownId, name: 'Wartung', body: 'Brenner reinigen.' }], hasMore: false },
+      error: null,
+    };
   if (name !== 'save_offer_text_block') return { data: null, error: { message: `unexpected ${name}` } };
   if (args.p_organization_id !== ORGANIZATION_A || args.p_text_block_id === foreignId) {
     return { data: null, error: { code: 'P0001', message: 'text_block_not_found' } };
@@ -65,8 +70,22 @@ await assertRefused(
   'none',
 );
 
-// Bad input never reaches the database: an unknown kind, an empty text, a new one at a version.
 signInAs(world, 'buero');
+const { readEntityOptions } = await import('@/lib/jobs/option-server');
+for (const kind of ['einleitung', 'position'] as const) {
+  const result = await readEntityOptions({
+    organizationId: ORGANIZATION_A,
+    kind: 'offer-text-blocks',
+    purpose: `text-${kind}`,
+    query: 'Wartung',
+  });
+  assert.equal(world.rpcCalls.at(-1)?.args.p_kind, kind);
+  assert.equal(world.rpcCalls.at(-1)?.args.p_search, 'Wartung');
+  assert.ok(result.success);
+  assert.equal(result.options[0]?.description, 'Brenner reinigen.');
+}
+
+// Bad input never reaches the database: an unknown kind, an empty text, a new one at a version.
 await assertRefused(
   world,
   [

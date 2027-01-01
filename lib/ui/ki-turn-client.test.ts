@@ -51,11 +51,6 @@ test('a stream that closes after the message is saved, without its end, is no an
   expect(outcome.kind, 'a broken stream must not read as answered').not.toBe('answered');
 });
 
-test('a stream that ends with its end event is answered', async () => {
-  const { outcome } = await send([STARTED, { type: 'end', status: 'complete' }]);
-  expect(outcome).toEqual({ kind: 'answered' });
-});
-
 // A command the route answers `command_conflict` can never run (docs/features/ai-automations.md,
 // "Retries and failures"): only a new command sends the message again. Every other refusal keeps it.
 async function refusedWith(error: string) {

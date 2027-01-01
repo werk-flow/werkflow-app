@@ -4,6 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { AcceptedScopeList } from '@/components/angebote/offer-decision';
 import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
+import {
+  workSkontoTermsState,
+  type WorkSkontoTermsState,
+} from '@/components/auftraege/job-detail/work-skonto-terms';
 import { BannerProvider } from '@/components/ui/banner';
 import type { WorkOrder } from '@/lib/orders/types';
 import { inertRouter } from '@/lib/testing/inert-router';
@@ -54,18 +58,29 @@ test('the office work scope renders Nachlass and Zuschlag with the same amounts 
   };
   const offer = renderToStaticMarkup(<AcceptedScopeList scope={order.scope} totals={order.totals} />);
   // „Alles Offene abrechnen“ beside the scope uses the router and the app banner.
-  const work = renderToStaticMarkup(
-    <AppRouterContext.Provider value={inertRouter}>
-      <BannerProvider>
-        <WorkOrdersSection
-          orders={[order]}
-          extras={null}
-          offerWork={{ baseline: true, customer: true }}
-          skontoTerms={null}
-        />
-      </BannerProvider>
-    </AppRouterContext.Provider>,
-  );
+  const renderOrder = (terms: WorkSkontoTermsState | null) =>
+    renderToStaticMarkup(
+      <AppRouterContext.Provider value={inertRouter}>
+        <BannerProvider>
+          <WorkOrdersSection
+            orders={[order]}
+            extras={null}
+            offerWork={{ baseline: true, customer: true }}
+            skontoTerms={terms}
+          />
+        </BannerProvider>
+      </AppRouterContext.Provider>,
+    );
+  for (const [tiers, label] of [
+    [[], 'Ohne Skonto für Anzahlung'],
+    [[{ prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 }], '5 % Skonto bei 50 % Anzahlung'],
+  ] as const) {
+    const markup = renderOrder(workSkontoTermsState({ success: true, tiers: [...tiers] }));
+    expect(markup).toContain('Auftragsumfang');
+    expect(markup).toContain(label);
+    expect(markup).not.toContain('data-slot="section-error"');
+  }
+  const work = renderOrder(null);
   expect(work).toContain(offer);
   for (const markup of [offer, work]) {
     expect(markup).toContain('Nachlass');

@@ -160,6 +160,7 @@ export function CreateClientContractFixture(): React.JSX.Element {
 
 declare global {
   interface Window {
+    uiContractClientNoteChangedElsewhere?: () => void;
     uiContractClientDeliveryChangedElsewhere?: () => void;
     /** Each move of focus out of a dialog, named by the control it went to. */
     uiContractDialogFocusLeaks: string[] | undefined;
@@ -325,8 +326,17 @@ const followUp: CustomerRelationshipBundle['followUps'][number] = {
 /** The same customer while loading and after all of its reads settle. */
 export function CustomerWorkContractFixture(): React.JSX.Element {
   const [failed, setFailed] = useState(false);
+  const [client, setClient] = useState<Client>(workClient);
+  useEffect(() => {
+    window.uiContractClientNoteChangedElsewhere = () =>
+      setClient({ ...workClient, notes: 'Office', customerNumber: 'KD-10013' });
+    return () => {
+      delete window.uiContractClientNoteChangedElsewhere;
+    };
+  }, []);
   const [recordFailed, setRecordFailed] = useState(false);
   const [requestsFailed, setRequestsFailed] = useState(false);
+  const [ownerHasAccess, setOwnerHasAccess] = useState(true);
   return (
     <BannerProvider>
       <RealtimeProvider>
@@ -335,6 +345,7 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
           <Button onClick={() => setFailed(!failed)}>Arbeitsdaten umschalten</Button>
           <Button onClick={() => setRecordFailed(!recordFailed)}>Kundendaten umschalten</Button>
           <Button onClick={() => setRequestsFailed(!requestsFailed)}>Anfragen umschalten</Button>
+          <Button onClick={() => setOwnerHasAccess(!ownerHasAccess)}>Zugang umschalten</Button>
           <div role="group" aria-label="Kunde lädt">
             <KundenDetailLoading />
           </div>
@@ -344,7 +355,7 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
                 recordFailed
                   ? null
                   : {
-                      client: workClient,
+                      client,
                       archivedAt: null,
                       sourceNumber: null,
                       relations: { contacts: [], sites: [] },
@@ -359,7 +370,11 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
                       relationshipBundle: {
                         ...COMMUNICATION_BUNDLE,
                         communicationSettings: null,
-                        followUps: [followUp],
+                        followUps: [{ ...followUp, ownerIsActiveManager: ownerHasAccess }],
+                        followUpOwners: [
+                          ...(ownerHasAccess ? [{ userId: 'contract-admin', name: 'Sabine Kirsch' }] : []),
+                          { userId: 'contract-office', name: 'Jana Weber' },
+                        ],
                       },
                       offers: { entries: [], total: 0, hasAnyOffer: false },
                       conditions: { versions: [], total: 0, applyingId: null },
