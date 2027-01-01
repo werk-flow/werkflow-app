@@ -145,7 +145,7 @@
   },
   "components/arbeitsvorlagen/use-work-template-editor-options.ts::createInventoryItem": {
     "pending": "inline",
-    "reason": "baseline"
+    "reason": "server-only-check"
   },
   "components/arbeitsvorlagen/use-work-template-editor.ts::createNextWorkTemplateDraft": {
     "pending": "inline",
@@ -681,7 +681,11 @@
   },
   "components/inventar/use-inventory-editing.ts::createInventoryItem": {
     "pending": "inline",
-    "reason": "baseline"
+    "reason": "server-only-check"
+  },
+  "components/inventar/use-inventory-editing.ts::updateInventoryItem": {
+    "pending": "inline",
+    "reason": "server-only-check"
   },
   "components/inventar/use-job-material-mutations.ts::createJobMaterialLine": {
     "pending": "dialog",

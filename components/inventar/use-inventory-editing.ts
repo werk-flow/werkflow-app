@@ -8,10 +8,11 @@ import { useBusyIds } from '@/hooks/use-busy-id';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { adjustInventoryStock, createInventoryLocation } from '@/lib/inventory/actions';
-import { createInventoryItem } from '@/lib/inventory/catalog-actions';
+import { createInventoryItem, updateInventoryItem } from '@/lib/inventory/catalog-actions';
 import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
 import {
-  buildItemSaveInput,
+  buildItemCreateInput,
+  buildItemUpdateInput,
   EMPTY_ITEM_FORM,
   EMPTY_LOCATION_FORM,
   getInventoryActionErrorMessage,
@@ -89,7 +90,7 @@ type ItemCreateFeedback = Pick<SharedItemFeedback, 'setFormError' | 'waitForItem
 function createItemWithDraft(
   itemForm: ItemFormState,
   initialQuantity: number,
-  input: ReturnType<typeof buildItemSaveInput>,
+  input: ReturnType<typeof buildItemCreateInput>,
   {
     locations,
     setItemDialogOpen,
@@ -137,11 +138,12 @@ function useInventoryItemEditor(
 ): ItemEditor {
   const { showBanner } = useBanner();
   const [itemDialogOpen, setItemDialogOpen] = useState(false);
+  const [openedItem, setOpenedItem] = useState<InventoryOverviewItem | null>(null);
   const [itemForm, setItemForm] = useState<ItemFormState>(EMPTY_ITEM_FORM);
   const [pendingItemDraft, setPendingItemDraft] = useState<PendingItemDraft | null>(null);
   // Dialog edits: the button spins while the action runs; the changed row
   // shows an inline indicator until the refreshed props land.
-  const itemSave = useServerAction(createInventoryItem);
+  const itemSave = useServerAction(updateInventoryItem);
 
   const visiblePendingItemDraft =
     pendingItemDraft?.confirmedId && overview.items.some((item) => item.id === pendingItemDraft.confirmedId)
@@ -150,12 +152,14 @@ function useInventoryItemEditor(
 
   function openCreateItemDialog() {
     setFormError(null);
+    setOpenedItem(null);
     setItemForm({ ...EMPTY_ITEM_FORM, attemptKey: crypto.randomUUID() });
     setItemDialogOpen(true);
   }
 
   function openEditItemDialog(item: InventoryOverviewItem) {
     setFormError(null);
+    setOpenedItem(item);
     setItemForm(itemToForm(item));
     setItemDialogOpen(true);
   }
@@ -168,9 +172,8 @@ function useInventoryItemEditor(
       return;
     }
 
-    const input = buildItemSaveInput(itemForm, initialQuantity);
-
     if (!itemForm.id) {
+      const input = buildItemCreateInput(itemForm, initialQuantity);
       createItemWithDraft(itemForm, initialQuantity, input, {
         locations: overview.locations,
         setItemDialogOpen,
@@ -183,16 +186,17 @@ function useInventoryItemEditor(
       return;
     }
 
-    const itemId = itemForm.id;
+    if (!openedItem) return;
+    const input = buildItemUpdateInput(itemForm, openedItem);
     void (async () => {
       const result = await itemSave.run(input).catch(() => null);
-      if (!result?.success) {
+      if (!result?.success && result?.error !== 'no_changes') {
         setFormError(getInventoryActionErrorMessage(result?.error ?? 'save_failed'));
         return;
       }
       setItemDialogOpen(false);
       showBanner({ variant: 'success', message: 'Der Artikel wurde gespeichert.' });
-      void busyItems.run(itemId, waitForItems);
+      if (result.success) void busyItems.run(openedItem.id, waitForItems);
     })();
   }
 

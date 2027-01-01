@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import { textInDom } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
@@ -336,4 +338,48 @@ test('a failed order or basket refresh keeps just that region inert', async ({ p
     await expect(stale).toHaveCount(0);
     await expect(open).toHaveAttribute('href', '/inventar/bestellungen/second');
   }
+});
+
+test('a refused article edit keeps the draft and sends only the same changed fields and opened values twice', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'inventory-refresh', office);
+  await page
+    .getByRole('row', { name: /Kupferrohr/ })
+    .getByRole('button', { name: 'Aktionen' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Artikel bearbeiten' });
+  const sku = dialog.locator('#inventory-item-internal-sku');
+  const minimum = dialog.locator('#inventory-item-minimum-stock');
+  const submit = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await sku.fill('ROHR-15');
+  await minimum.fill('7,125');
+  const input = {
+    id: 'listed',
+    internalSku: 'ROHR-15',
+    globalMinimumStock: 7.125,
+    expected: { internalSku: null, globalMinimumStock: 0 },
+  };
+  for (const count of [1, 2]) {
+    await submit.click();
+    await expect(submit).toBeDisabled();
+    const calls = await page.evaluate(() => window.uiContractWrites.calls);
+    expect(calls).toEqual(Array.from({ length: count }, () => ({ kind: 'update-article', input })));
+    await answerHeldWrite(page, 'item_changed');
+    await expect(dialog.getByRole('alert')).toHaveText(CHANGED_MEANWHILE);
+    await expect(textInDom(page, CHANGED_MEANWHILE)).toHaveCount(1);
+    await expect(sku).toHaveValue('ROHR-15');
+    await expect(minimum).toHaveValue('7,125');
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('booked'));
+  }
+  await sku.fill('');
+  await minimum.fill('0');
+  await submit.click();
+  expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toEqual({
+    id: 'listed',
+    expected: {},
+  });
+  await answerHeldWrite(page, 'no_changes');
+  await expect(dialog).toHaveCount(0);
 });

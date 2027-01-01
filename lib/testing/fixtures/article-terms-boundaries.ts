@@ -51,7 +51,7 @@ mock.module('next/cache', () => ({
   revalidateTag: () => {},
 }));
 
-const { addArticlePrice, getArticleTerms, removeArticleSupplier, saveArticleSupplier, createInventoryItem } =
+const { addArticlePrice, getArticleTerms, removeArticleSupplier, saveArticleSupplier, updateInventoryItem } =
   await import('@/lib/inventory/catalog-actions');
 
 const supplierInput = (fields: Partial<Parameters<typeof saveArticleSupplier>[0]> = {}) => ({
@@ -292,18 +292,18 @@ world.rpc = () => ({
   error: null,
 });
 world.rpcCalls.length = 0;
-await createInventoryItem({
-  id: ownItemId,
-  name: 'Kupferrohr 15 mm',
-  itemType: 'material',
-  unit: 'meter',
-  isBillable: true,
+const articleEdit = { id: ownItemId, name: 'Kupferrohr 15 mm', expected: { name: 'Kupferrohr' } };
+const withTerms = {
+  ...articleEdit,
   supplierId: foreignSupplierId,
   supplierName: 'Großhandel Nordrohr',
   supplierArticleNumber: 'NR-1',
   purchasePriceCents: 1,
   salePriceCents: 2,
-});
+};
+assert.deepEqual(await updateInventoryItem(withTerms), { success: false, error: 'invalid_input' });
+assert.equal(world.rpcCalls.length, 0);
+await updateInventoryItem(articleEdit);
 const savedItem = world.rpcCalls.find((call) => call.name === 'save_inventory_item')?.args.p_item;
 assert.ok(savedItem && typeof savedItem === 'object', 'save_inventory_item received the item');
 for (const key of ['supplier_id', 'supplier_article_number', 'purchase_price_cents', 'sale_price_cents']) {

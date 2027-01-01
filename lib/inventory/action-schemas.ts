@@ -5,6 +5,7 @@ import { INVENTORY_IMPORT_MAX_ROWS } from '@/lib/inventory/action-inputs';
 import { INVENTORY_IMPORT_MODES } from '@/lib/inventory/csv-import';
 import { MAX_PRICE_CENTS } from '@/lib/price-catalog/money';
 import { ARTICLE_PRICE_KINDS, PRICE_QUANTITIES } from './article-price-terms';
+import { INVENTORY_ITEM_TYPES } from './types';
 import { OFFERED_INVENTORY_UNITS } from './units';
 
 // Boundary schemas of the inventory Server Actions: types, ids and bounds.
@@ -25,9 +26,7 @@ export const createInventoryLocationSchema = z.object({
   parentLocationId: optionalId,
 });
 
-export const createInventoryItemSchema = z.object({
-  id: uuidSchema.optional(),
-  attemptKey: uuidSchema.optional(),
+const articleFields = z.strictObject({
   name: boundedText(300),
   itemType: boundedText(40),
   description: nullableBoundedText(5000),
@@ -35,21 +34,44 @@ export const createInventoryItemSchema = z.object({
   unit: boundedText(40),
   internalSku: nullableBoundedText(200),
   manufacturer: nullableBoundedText(300),
+  isBillable: z.boolean(),
+  globalMinimumStock: amount.optional(),
+  globalTargetStock: optionalAmount,
+  trackIndividualAssets: z.boolean().optional(),
+  notes: nullableBoundedText(5000),
+});
+
+export const createInventoryItemSchema = articleFields.extend({
+  attemptKey: uuidSchema.optional(),
   supplierId: optionalId,
   supplierName: nullableBoundedText(300),
   supplierArticleNumber: nullableBoundedText(200),
   purchasePriceCents: optionalAmount,
   salePriceCents: optionalAmount,
-  isBillable: z.boolean(),
-  globalMinimumStock: amount.optional(),
-  globalTargetStock: optionalAmount,
   trackQuantity: z.boolean().optional(),
-  trackIndividualAssets: z.boolean().optional(),
   barcode: nullableBoundedText(200),
-  notes: nullableBoundedText(5000),
   initialLocationId: optionalId,
   initialQuantity: optionalAmount,
 });
+
+const editedFields = articleFields
+  .extend({
+    itemType: z.enum(INVENTORY_ITEM_TYPES),
+    primaryBarcode: nullableBoundedText(200),
+  })
+  .partial();
+
+export const updateInventoryItemSchema = editedFields.extend({
+  id: uuidSchema,
+  // The supplier catalog can supply a longer name than the dialog accepts for a new one.
+  expected: editedFields.extend({
+    name: z
+      .string()
+      .refine((name) => [...name].length <= 500)
+      .optional(),
+  }),
+});
+export type UpdateInventoryItemInput = z.infer<typeof updateInventoryItemSchema>;
 
 /** A quantity as `numeric(12,3)` holds it. */
 const conversionQuantity = z.number().finite().max(999_999_999.999);

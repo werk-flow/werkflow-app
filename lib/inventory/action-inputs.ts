@@ -13,8 +13,7 @@ export type CreateInventoryLocationInput = {
 };
 
 export type CreateInventoryItemInput = {
-  id?: string;
-  /** One create attempt. Tabs opened before creates had a key omit it, and an edit needs none. */
+  /** Tabs opened before creates had a key omit it. */
   attemptKey?: string;
   name: string;
   itemType: InventoryItemType;

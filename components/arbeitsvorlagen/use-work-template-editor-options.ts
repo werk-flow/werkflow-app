@@ -6,7 +6,7 @@ import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { usePayloadAttemptKey, type PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
-import { createInventoryItem } from '@/lib/inventory/catalog-actions';
+import { createInventoryItem as createArticle } from '@/lib/inventory/catalog-actions';
 import { CAPABILITY_OPTION_PLACEMENT } from './list-placements';
 import { createCapability } from '@/lib/qualifications/actions';
 import type { CapabilityDefinition } from '@/lib/qualifications/types';
@@ -104,7 +104,7 @@ function createInventoryItemOption(
     ),
   }));
   void optionBusy.run(tempId, async () => {
-    const result = await createInventoryItem({
+    const result = await createArticle({
       attemptKey,
       name: pendingItem.name,
       unit: pendingItem.unit,
