@@ -480,7 +480,11 @@ async function refuseAsOutdated(page: Page, now: { openCents: number; creditCent
   }, now);
   await answerHeldWrite(page, 'open_amount_changed');
 }
-for (const width of [768, 1280]) {
+// At one width the payment leaves exactly the agreed Skonto open, and the Nachlass must still be what is sent.
+for (const [width, paid, paidCents] of [
+  [768, '5831,00', 583100],
+  [1280, '5800,00', 580000],
+] as const) {
   test(`payment at ${width}: the agreed rest, one write on double click and the same retry after refusal`, async ({
     page,
   }) => {
@@ -519,7 +523,7 @@ for (const width of [768, 1280]) {
     await expect(reason).toHaveCount(0);
     await reduction.check();
     await expect(reason).toBeVisible();
-    await amount.fill('5800,00');
+    await amount.fill(paid);
     const save = dialog.getByRole('button', { name: 'Zahlung erfassen' });
     await save.click();
     await expect(reason).toBeFocused();
@@ -533,7 +537,7 @@ for (const width of [768, 1280]) {
       expect.objectContaining({
         kind: 'reduction',
         reason: 'Kulanz',
-        amountCents: 580000,
+        amountCents: paidCents,
         expectedOpenCents: 595000,
         day: '2026-12-28',
         attemptKey: expect.any(String),
@@ -542,7 +546,7 @@ for (const width of [768, 1280]) {
     await refuseAsOutdated(page, { openCents: 590000, creditCents: 0 });
     await expect(dialog.getByText(/Der offene Betrag hat sich geändert/)).toBeVisible();
     await expect(dialog).toContainText('Offen sind 5.900,00 €.');
-    await expect(amount).toHaveValue('5800,00');
+    await expect(amount).toHaveValue(paid);
     await expect(reason).toHaveValue('Kulanz');
     await save.click();
     await expectHeldWrite(page, 'payment', 'payment');
