@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { MENU_ITEM_CLASS } from '@/components/ui/menu-item';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
@@ -38,7 +39,8 @@ type MenuPosition = Pick<CSSProperties, 'top' | 'right' | 'bottom'>;
 
 /** Below the trigger when the items fit there, otherwise above it. */
 function menuPosition(bounds: DOMRect, itemCount: number): MenuPosition {
-  const estimatedHeight = itemCount * 36 + 16;
+  // An item is 44 px high where a field worker taps it.
+  const estimatedHeight = itemCount * 44 + 16;
   const right = Math.max(8, window.innerWidth - bounds.right);
   return window.innerHeight - bounds.bottom >= estimatedHeight || bounds.top < estimatedHeight
     ? { top: bounds.bottom + 4, right }
@@ -139,11 +141,8 @@ function RowActionsMenuList({
           <button
             type="button"
             role="menuitem"
-            className={cn(
-              'relative flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm focus-surface focus-visible:bg-hover focus-visible:text-hover-foreground',
-              action.variant === 'destructive' &&
-                'text-destructive focus-visible:bg-destructive-soft focus-visible:text-destructive-soft-foreground',
-            )}
+            data-variant={action.variant}
+            className={cn(MENU_ITEM_CLASS, 'w-full text-left')}
             onClick={() => onSelectAction(action)}
           >
             {action.icon}

@@ -46,8 +46,18 @@ function pathClass(pattern: PathPattern) {
 }
 
 /** The way to a detail page; its first crumb is the way back. */
-function PagePath({ breadcrumbs, pattern }: { breadcrumbs: PageBreadcrumb[]; pattern: PathPattern }) {
+function PagePath({
+  breadcrumbs,
+  pattern,
+  nameToCome,
+}: {
+  breadcrumbs: PageBreadcrumb[];
+  pattern: PathPattern;
+  nameToCome?: boolean | undefined;
+}) {
   const standard = pattern === 'standard';
+  // On the desktop a record's path reads „Bereich › Name“. Alone, the area needs the arrow to read as the way back.
+  const alone = breadcrumbs.length === 1 && !nameToCome;
   const list = pattern === 'list-page';
   const backHref = breadcrumbs[0]?.href;
   return (
@@ -66,7 +76,7 @@ function PagePath({ breadcrumbs, pattern }: { breadcrumbs: PageBreadcrumb[]; pat
           )}
         >
           <ArrowLeft
-            className={standard ? 'size-5.5 md:hidden' : pattern ? 'size-5.5 md:size-4' : 'size-4'}
+            className={cn(pattern ? 'size-5.5 md:size-4' : 'size-4', standard && !alone && 'md:hidden')}
           />
           <span
             className={standard || list || pattern === 'form' ? 'max-md:sr-only' : 'sr-only sm:not-sr-only'}
@@ -245,9 +255,12 @@ export function RecordHeading({ children, standard = false }: { children: ReactN
  * beside the title, leaving precisely their actual width and a gap out of its line. */
 export function StandardRecordHeader({
   breadcrumbs,
+  nameToCome,
   actions,
 }: {
   breadcrumbs: PageBreadcrumb[];
+  /** The record's own entry is still loading, so the path already keeps its final look. */
+  nameToCome?: boolean | undefined;
   actions: ReactNode;
 }) {
   return (
@@ -256,7 +269,7 @@ export function StandardRecordHeader({
       data-pattern-region="header"
       className="top-0 z-10 -mx-4 flex h-14 items-center border-b bg-background px-4 sticky md:static md:block md:h-auto md:border-0"
     >
-      <PagePath pattern="standard" breadcrumbs={breadcrumbs} />
+      <PagePath pattern="standard" breadcrumbs={breadcrumbs} nameToCome={nameToCome} />
       <div className="flex items-center gap-2 pr-(--shell-actions) md:float-right md:ml-4">{actions}</div>
     </header>
   );

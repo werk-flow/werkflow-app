@@ -37,6 +37,9 @@
   --tracking-widest: 0.1em;
 }
 
+/* The menu item in use: Radix marks its own, a row's menu uses buttons. */
+@custom-variant highlighted (&:is([data-highlighted], button:hover, button:focus-visible));
+
 /* A press wins over hover/selected recipes and never paints a disabled action. */
 @utility press-feedback {
   --press-default-bg: color-mix(in oklab, var(--foreground) 6%, var(--muted));

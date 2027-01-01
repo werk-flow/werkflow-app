@@ -3,6 +3,7 @@ import type { PhotoVerdict } from '../../../../lib/photo-cases/photo-check';
 import type { PhotoCaseStage } from '../../../../lib/photo-cases/stages';
 import { releaseAutomations, seedPhotoLink, seedSentPhotoCase } from '../../../golden/support/db/photo-cases';
 import { seedFurtherRequest } from '../../../golden/support/db/photo-case-rounds';
+import { photoCaseMenuButton, photoCaseRow } from '../../../golden/support/steps/automations';
 import {
   arrivedPhoto,
   customerAnswer,
@@ -279,6 +280,22 @@ acceptanceSet({
   id: 'automationen-2026-12-25',
   captures: [
     { id: 'admin-automationen', ...filled, view: { kind: 'page' } },
+    {
+      // The fill reaches under the row's menu, as it does for a selected row.
+      id: 'admin-automationen-zeile',
+      ...filled,
+      view: { kind: 'page' },
+      act: async (scope) => photoCaseRow(scope.page(), 'Familie Oberländer').getByRole('link').hover(),
+    },
+    {
+      id: 'admin-automationen-menue',
+      ...filled,
+      view: { kind: 'page' },
+      act: async (scope) => {
+        await photoCaseMenuButton(scope.page(), 'Familie Oberländer').click();
+        await scope.page().getByRole('menuitem', { name: 'Löschen' }).hover();
+      },
+    },
     { id: 'buero-automationen-fotos', ...inStage('fotos'), role: 'buero', view: { kind: 'page' } },
     { id: 'buero-automationen-bereit', ...inStage('bereit'), role: 'buero', view: { kind: 'page' } },
     {

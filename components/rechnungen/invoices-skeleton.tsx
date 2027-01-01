@@ -77,7 +77,7 @@ export function InvoicePageSkeleton() {
     <RecordPageFrame
       variant="standard"
       back={INVOICES_CRUMB}
-      fallback="Rechnung"
+      number={null}
       state={{
         kind: 'loading',
         badges: true,

@@ -59,7 +59,7 @@ export function CasePageSkeleton() {
     <RecordPage
       variant="standard"
       back={caseBack}
-      fallback="Kunde"
+      number={null}
       state={{
         kind: 'loading',
         shortTitle: true,

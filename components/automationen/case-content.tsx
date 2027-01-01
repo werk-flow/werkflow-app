@@ -419,7 +419,7 @@ function LoadedCase({
       <RecordPage
         variant="standard"
         back={caseBack}
-        fallback="Kunde"
+        number={data.customerName}
         state={{
           kind: 'ready',
           title: data.customerName,
