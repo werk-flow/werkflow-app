@@ -58,6 +58,7 @@ test('a refused approval stays at its proposal, leaving the other decision and t
     .filter({ has: page.getByRole('button', { name: 'Übernehmen', exact: true }) });
   const business = rows.filter({ hasText: 'Über den Betrieb' });
   const rules = rows.filter({ hasText: 'Regeln' });
+  await expect(rules.getByText('Entfällt: Notfälle zuerst einplanen.', { exact: true })).toBeVisible();
   const accept = business.getByRole('button', { name: 'Übernehmen', exact: true });
   const decline = business.getByRole('button', { name: 'Ablehnen', exact: true });
   await accept.click();

@@ -124,9 +124,15 @@ export async function prepareLayoutDetails(world: TestWorld): Promise<LayoutDeta
   const jobId = randomUUID();
   const nestedJobId = randomUUID();
   const requestId = randomUUID();
-  const projectNumber = `PRJ-${world.runId}-LAYOUT`;
-  const jobNumber = `AUF-${world.runId}-LAYOUT`;
-  const nestedJobNumber = `AUF-${world.runId}-LAYOUT-P`;
+  // A random id is wider or narrower by its characters, so a page needs one line more in one run than in the next.
+  // A skeleton sweep compares heights and takes a number of fixed width.
+  const longNumber = world.auditGroup?.startsWith('layout/skeletons-') ? '0'.repeat(32) : world.runId;
+  // Only this group measures the office's project page, whose loading page reserves one line for a number like
+  // the app's own. Every other group keeps the long number, which proves that a page wraps it.
+  const projectNumber =
+    world.auditGroup === 'layout/skeletons-work-2.spec.ts' ? 'PRJ-2026-0901' : `PRJ-${longNumber}-LAYOUT`;
+  const jobNumber = `AUF-${longNumber}-LAYOUT`;
+  const nestedJobNumber = `AUF-${longNumber}-LAYOUT-P`;
   // All rows cascade from the already archived disposable organization. No
   // Auth users, storage objects or resources outside that ownership are created.
   await server

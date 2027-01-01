@@ -118,10 +118,12 @@ export const typedText = (limit: number): z.ZodType<string, string> =>
     );
 const typedLine = (limit: number) => typedText(limit).transform((text) => text.replace(/\s+/g, ' '));
 
+const answersSchema = z.record(z.string().max(20), z.string().max(20));
+
 /** Everything a customer sends. Only the topic is asked for; every other field may stay empty. */
 export const customerEntrySchema = z.object({
   topic: z.enum(PHOTO_TOPICS),
-  answers: z.record(z.string().max(20), z.string().max(20)),
+  answers: answersSchema,
   text: typedText(CUSTOMER_TEXT_LIMITS.text),
   street: typedLine(CUSTOMER_TEXT_LIMITS.street),
   postalCode: typedLine(CUSTOMER_TEXT_LIMITS.postalCode),
@@ -132,6 +134,15 @@ export type CustomerEntry = z.output<typeof customerEntrySchema>;
 
 const SUMMARY_TEXT_LENGTH = 80;
 
+/** The answers the topic offers, in the order of its questions. */
+const givenAnswers = (topic: PhotoTopic, answers: CustomerEntry['answers']) =>
+  PHOTO_TOPIC_QUESTIONS[topic].flatMap(({ id, label, options }) => {
+    const chosen = options.find((option) => option.value === answers[id]);
+    return chosen ? [{ id, label, chosen }] : [];
+  });
+const answerLines = (given: ReturnType<typeof givenAnswers>) =>
+  given.map(({ label, chosen }) => `${label} ${chosen.label}`).join('\n');
+
 /** The entry as the Anfrage keeps it. An answer the topic does not offer is dropped. */
 export function customerRequest({ topic, answers, text, street, postalCode, city, phone }: CustomerEntry): {
   summary: string;
@@ -140,10 +151,7 @@ export function customerRequest({ topic, answers, text, street, postalCode, city
   phone: string | null;
   answers: Record<string, string>;
 } {
-  const given = PHOTO_TOPIC_QUESTIONS[topic].flatMap(({ id, label, options }) => {
-    const chosen = options.find((option) => option.value === answers[id]);
-    return chosen ? [{ id, value: chosen.value, line: `${label} ${chosen.label}` }] : [];
-  });
+  const given = givenAnswers(topic, answers);
   const [firstLine = ''] = text.split('\n');
   // By whole signs: a cut inside an emoji would leave half of it.
   const signs = Array.from(firstLine);
@@ -151,7 +159,7 @@ export function customerRequest({ topic, answers, text, street, postalCode, city
     signs.length > SUMMARY_TEXT_LENGTH
       ? `${signs.slice(0, SUMMARY_TEXT_LENGTH).join('').trimEnd()}…`
       : firstLine;
-  const details = [text, given.map(({ line }) => line).join('\n')].filter(Boolean).join('\n\n');
+  const details = [text, answerLines(given)].filter(Boolean).join('\n\n');
   // „Straße 5, 12345 Ort“ is the form in which a new customer's first Einsatzort takes the address.
   const address = [street, [postalCode, city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   return {
@@ -159,6 +167,30 @@ export function customerRequest({ topic, answers, text, street, postalCode, city
     details: details || null,
     address: address || null,
     phone: phone || null,
-    answers: Object.fromEntries(given.map(({ id, value }) => [id, value])),
+    answers: Object.fromEntries(given.map(({ id, chosen }) => [id, chosen.value])),
+  };
+}
+
+/** The Anfrage's description, read back: the customer's own words, the answers, and what the office wrote below. */
+export type CustomerConcern = { words: string; answers: { label: string; value: string }[]; below: string };
+
+/**
+ * The office can edit the description, so the answers stand apart only while a paragraph holds exactly the lines
+ * `customerRequest` wrote for the stored ones. Everything else stays text, as it is.
+ */
+export function readCustomerConcern(
+  topic: PhotoTopic,
+  stored: unknown,
+  description: string,
+): CustomerConcern {
+  const answers = givenAnswers(topic, answersSchema.catch({}).parse(stored));
+  const paragraphs = description.split('\n\n');
+  // The answers follow the customer's words, so the last such paragraph is theirs.
+  const at = answers.length > 0 ? paragraphs.lastIndexOf(answerLines(answers)) : -1;
+  if (at < 0) return { words: description, answers: [], below: '' };
+  return {
+    words: paragraphs.slice(0, at).join('\n\n'),
+    answers: answers.map(({ label, chosen }) => ({ label, value: chosen.label })),
+    below: paragraphs.slice(at + 1).join('\n\n'),
   };
 }

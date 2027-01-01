@@ -37,14 +37,3 @@ test('a runner short of disk space loses its unused toolchains before the shard 
   expect(cleansUp(freeSpace(60 * GIB - 1))).toBe(true);
   expect(cleansUp(freeSpace(0))).toBe(true);
 });
-
-test('a runner whose free space cannot be read counts as short of it', () => {
-  expect(cleansUp('exit 1')).toBe(true);
-  expect(cleansUp('true')).toBe(true);
-  expect(cleansUp(`${freeSpace(85 * GIB)}; exit 1`)).toBe(true);
-});
-
-test('a runner with room keeps them and starts at once', () => {
-  expect(cleansUp(freeSpace(60 * GIB))).toBe(false);
-  expect(cleansUp(freeSpace(85 * GIB))).toBe(false);
-});

@@ -1,7 +1,8 @@
 import { cn } from '@/lib/utils';
 import { scheduleLampColor, type ScheduleState } from '../status-classes';
 
-const SCHEDULE_LABELS: Record<ScheduleState, string> = {
+export const PROJECT_FACTS_GRID = 'mt-3 grid gap-2.5 gap-x-5 lg:grid-cols-3';
+export const SCHEDULE_LABELS: Record<ScheduleState, string> = {
   green: 'Im Zeitplan',
   yellow: 'Leicht verzögert',
   red: 'Stark verzögert',

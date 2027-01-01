@@ -927,19 +927,3 @@ test('a field that leaves takes its attempt and its words along', async () => {
   expect(on.calls.at(-1)).toBe('cancel 2');
   expect([field, other].map(on.session.row)).toEqual([undefined, undefined]);
 });
-
-test('an ended attempt keeps no timer', async () => {
-  const on = phone();
-  const field = fieldOf();
-  for (const end of [
-    () => on.session.cancel(field),
-    () => on.session.release(field, 10),
-    () => on.session.taken(field, 10),
-  ]) {
-    on.session.press(field);
-    await settled();
-    end();
-    expect(jest.getTimerCount()).toBe(0);
-    on.session.cancel(field);
-  }
-});

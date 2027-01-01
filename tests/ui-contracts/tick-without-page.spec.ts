@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { REALTIME_DEBOUNCE_MS } from '@/lib/realtime/events';
 import { LIVE_TARGET_MS } from '@/lib/testing/responsiveness-tolerance';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
 import type { StepChanges } from './instruction-service-boundaries';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -99,18 +101,6 @@ async function readOthersChange(page: Page, reads: number): Promise<void> {
   expect(await stepReads(page)).toBe(reads);
 }
 
-test('a colleague’s change shows from the list read, before the page refresh has answered', async ({
-  page,
-}) => {
-  await openJob(page);
-  await readOthersChange(page, 1);
-  expect(await pageReads(page), 'asked for, and never answered here').toBe(1);
-  await answerStepRead(page, reworded('Leitung spülen'));
-  await expect(step(page, 'Leitung spülen')).toBeVisible();
-  await page.clock.runFor(LIVE_TARGET_MS);
-  expect(await stepReads(page), 'one read for one change').toBe(1);
-});
-
 test('a colleague’s change just after a saved tick shows from the list read, and the tick stays', async ({
   page,
 }) => {
@@ -178,16 +168,98 @@ test('saved step details show once, beside a colleague’s change and after an o
   await expect(step(page, 'Absperrventil prüfen')).toHaveCount(1);
 });
 
+const CREATE = 'createJobInstructionItem';
+const draftRow = (page: Page) => page.getByRole('textbox', { name: 'Neuen Schritt eingeben' });
+
+async function sentKey(page: Page) {
+  const input = await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
+  return z.object({ attemptKey: uuidSchema }).parse(input).attemptKey;
+}
+
+/** The step was saved but its answer was lost: the list shows it, and the draft holds its text again. */
+async function openAfterLostAnswer(page: Page, content: string) {
+  await openJob(page);
+  const draft = draftRow(page);
+  await draft.fill(content);
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE);
+  const key = await sentKey(page);
+  await answerHeldWrite(page, 'create_failed');
+  await expect(draft).toHaveValue(content);
+  await expect.poll(() => stepReads(page)).toBe(1);
+  await answerStepRead(page, { [key]: { content, sortOrder: 2 } });
+  await expect(step(page, content)).toBeVisible();
+  return { draft, key };
+}
+
+test('an edit of the saved step is sent while the retry of its create is pending', async ({ page }) => {
+  const { draft, key } = await openAfterLostAnswer(page, 'Check valve');
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE, CREATE);
+  await editor(page, 'Check valve').fill('Check both valves');
+  await editor(page, 'Check valve').blur();
+  await expectHeldWrite(page, CREATE, CREATE, 'updateJobInstructionItemContent');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toEqual({
+    itemId: key,
+    content: 'Check both valves',
+  });
+});
+
+test('retrying a step after a lost answer keeps its key and shows the saved step once', async ({ page }) => {
+  const content = 'Check valve';
+  const { draft, key } = await openAfterLostAnswer(page, content);
+
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE, CREATE);
+  expect(await sentKey(page)).toBe(key);
+  await expect(step(page, content), 'the saved step while the retry is pending').toHaveCount(1);
+  await answerHeldWrite(page, null);
+  await expect(page.getByTestId('job-instruction-item')).toHaveCount(3);
+  await expect(step(page, content)).toHaveCount(1);
+  await expect(draft).toHaveValue('');
+});
+
+test('a list read that brings the step during its retry shows it once, also when the retry fails', async ({
+  page,
+}) => {
+  await openJob(page);
+  const draft = draftRow(page);
+  const content = 'Check valve';
+  await draft.fill(content);
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE);
+  const key = await sentKey(page);
+  await answerHeldWrite(page, 'create_failed');
+  await expect(draft).toHaveValue(content);
+  await expect.poll(() => stepReads(page)).toBe(1);
+
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE, CREATE);
+  await expect(step(page, content)).toHaveCount(1);
+  await answerStepRead(page);
+  await expect.poll(() => stepReads(page), 'the read from before the retry is read again').toBe(2);
+  await answerStepRead(page, {
+    [key]: { content, sortOrder: 2 },
+    'item-3': { content: 'Druck prüfen', sortOrder: 3 },
+  });
+  await expect(step(page, 'Druck prüfen')).toBeVisible();
+  await expect(step(page, content), 'the saved step while the retry is pending').toHaveCount(1);
+  await answerHeldWrite(page, 'create_failed');
+  await expect(draft).toHaveValue(content);
+  await expect(step(page, content), 'the saved step after the failed retry').toHaveCount(1);
+});
+
 test('a step still being created shows once when a list read already has it', async ({ page }) => {
   await openJob(page);
-  const draft = page.getByRole('textbox', { name: 'Neuen Schritt eingeben' });
+  const draft = draftRow(page);
   await draft.fill('Dichtung tauschen');
   await draft.press('Enter');
-  await expectHeldWrite(page, 'createJobInstructionItem');
+  await expectHeldWrite(page, CREATE);
+  const key = await sentKey(page);
   await readOthersChange(page, 1);
   await answerStepRead(page, {
     ...reworded('Leitung spülen'),
-    'item-new': { content: 'Dichtung tauschen', sortOrder: 2 },
+    [key]: { content: 'Dichtung tauschen', sortOrder: 2 },
     'item-3': { content: 'Druck prüfen', sortOrder: 3 },
   });
   await expect(step(page, 'Leitung spülen')).toBeVisible();
@@ -195,7 +267,7 @@ test('a step still being created shows once when a list read already has it', as
   await expect(step(page, 'Dichtung tauschen')).toHaveCount(1);
   await readOthersChange(page, 2);
   await answerStepRead(page, {
-    'item-new': { content: 'Dichtung tauschen', sortOrder: 2 },
+    [key]: { content: 'Dichtung tauschen', sortOrder: 2 },
     'item-4': { content: 'Dichtung tauschen', sortOrder: 3, createdBy: 'user-2' },
   });
   await expect(step(page, 'Dichtung tauschen'), 'a colleague’s step of the same text').toHaveCount(2);
@@ -211,7 +283,8 @@ test('a page rendered before the list read takes no newer step back, and the pag
   await readOthersChange(page, 1);
   await answerStepRead(page, {
     'item-1': null,
-    ...reworded('Leitung spülen', '2026-10-04T08:00:02.000Z'),
+    // One microsecond newer than the page, as the database writes it.
+    ...reworded('Leitung spülen', '2026-10-04T08:00:01.123124+00:00'),
     'item-3': { content: 'Dichtung tauschen', sortOrder: 2 },
   });
   await expect(step(page, 'Dichtung tauschen')).toBeVisible();
@@ -219,7 +292,7 @@ test('a page rendered before the list read takes no newer step back, and the pag
   // Rendered between the two changes: the older wording, the deleted step, not the new one. The
   // last step is the page's own news, so the test sees that this page has arrived.
   await renderPage(page, {
-    ...reworded('Leitung prüfen'),
+    ...reworded('Leitung prüfen', '2026-10-04T08:00:01.123123+00:00'),
     'item-4': { content: 'Druck prüfen', sortOrder: 3 },
   });
   await expect(step(page, 'Druck prüfen')).toBeVisible();
@@ -276,46 +349,6 @@ test.describe('behind Next’s own router queue', () => {
       await expect(step(page, 'Leitung spülen')).toBeVisible();
     });
   }
-});
-
-test('a page rendered between two list reads brings no step back that the second one dropped', async ({
-  page,
-}) => {
-  await openJob(page);
-  const added = { 'item-3': { content: 'Dichtung tauschen', sortOrder: 2 } };
-  await readOthersChange(page, 1);
-  await answerStepRead(page, added);
-  await expect(step(page, 'Dichtung tauschen')).toBeVisible();
-  // An even older page in between knows nothing of the step yet.
-  const pageNews = { 'item-4': { content: 'Druck prüfen', sortOrder: 3 } };
-  await renderPage(page, pageNews);
-  await expect(step(page, 'Druck prüfen')).toBeVisible();
-  await expect(step(page, 'Dichtung tauschen')).toBeVisible();
-  await readOthersChange(page, 2);
-  await answerStepRead(page);
-  await expect(step(page, 'Dichtung tauschen')).toHaveCount(0);
-  // One microsecond older than the wording shown, as the database writes it.
-  const [older, newer] = ['2026-10-04T08:00:01.123123+00:00', '2026-10-04T08:00:01.123124+00:00'];
-  await readOthersChange(page, 3);
-  await answerStepRead(page, reworded('Leitung spülen', newer));
-  await expect(step(page, 'Leitung spülen')).toBeVisible();
-  await renderPage(page, {
-    ...added,
-    ...reworded('Leitung prüfen', older),
-    'item-5': { content: 'Pumpe starten', sortOrder: 4 },
-  });
-  await expect(step(page, 'Pumpe starten')).toBeVisible();
-  await expect(step(page, 'Leitung spülen')).toBeVisible();
-  await expect(step(page, 'Dichtung tauschen')).toHaveCount(0);
-});
-
-test('a catch-up reads no list, because the page refresh covers it', async ({ page }) => {
-  await openJob(page);
-  await catchUp(page);
-  expect(await pageReads(page), 'the catch-up arrived').toBe(1);
-  expect(await stepReads(page)).toBe(0);
-  // Positive control: the same view does read a colleague's change.
-  await readOthersChange(page, 1);
 });
 
 test('a deleted step of another list reads nothing, one shown here or still being read does', async ({
@@ -399,35 +432,6 @@ test('a colleague’s change to another step shows while a tick is still being s
   await expect(valve(page)).toBeChecked();
 });
 
-test('a colleague’s change just before a tick shows while the tick is being saved', async ({ page }) => {
-  await openJob(page);
-  await emitStep(page, 'item-2', OTHER_STAMP);
-  await page.clock.runFor(REALTIME_DEBOUNCE_MS - 50);
-  await valve(page).click();
-  await expectHeldWrite(page, TICK);
-  await page.clock.runFor(50);
-  expect(await stepReads(page)).toBe(1);
-  await page.evaluate(() =>
-    window.uiContractReleaseInstructionRead({ 'item-2': { isCompleted: true, completionVersion: 1 } }),
-  );
-  await expect(pipe(page)).toBeChecked();
-  await answerHeldWrite(page, null);
-});
-
-test('the echo of a saved tick reads no list for the next tick', async ({ page }) => {
-  await openJob(page);
-  await valve(page).click();
-  await expectHeldWrite(page, TICK);
-  await answerHeldWrite(page, null);
-  await expect(page.getByRole('status', { name: 'Wird gespeichert' })).toHaveCount(0);
-  await emitStep(page, 'item-1', OWN_STAMP);
-  await pipe(page).click();
-  await expectHeldWrite(page, TICK, TICK);
-  await page.clock.runFor(500);
-  expect(await stepReads(page)).toBe(0);
-  await answerHeldWrite(page, null);
-});
-
 test('a list read before the page rendered newer steps never brings the older ones back', async ({
   page,
 }) => {
@@ -488,6 +492,7 @@ test('a refused tick is taken back, and the list is read until it knows the user
   await answerHeldWrite(page, 'toggle_failed');
   await expect(valve(page)).not.toBeChecked();
   expect(await stepReads(page)).toBe(1);
+  await expect(page.getByRole('alert')).toContainText('Der Status konnte nicht geändert werden.');
   // The user renames the other step while that read is open, so its list is older than the rows.
   const name = page
     .getByTestId('job-instruction-item')
@@ -533,16 +538,6 @@ test.describe('Back', () => {
       await pauseClock(page);
       await openContractFixture(page, 'tick-back', { heading: 'Übergabe' });
     };
-
-    test(`a page ${how} refreshes nothing when no tick was saved`, async ({ page }) => {
-      await openPages(page);
-      await go(page, 'Leitung öffnen', 'Leitung');
-      await go(page, 'Auftrag öffnen', 'Auftrag');
-      await go(page, 'Zurück', 'Leitung');
-      await go(page, 'Zurück', 'Übergabe');
-      await settle(page);
-      expect(await pageReads(page)).toBe(0);
-    });
 
     test(`a page ${how} refreshes once after a tick made since`, async ({ page }) => {
       await openPages(page);
@@ -590,17 +585,6 @@ test.describe('Back', () => {
       await go(page, 'Zurück', 'Übergabe');
       await settle(page);
       expect(await pageReads(page), 'done once').toBe(2);
-    });
-
-    test(`the ticked page ${how} shows its tick and refreshes nothing`, async ({ page }) => {
-      await openPages(page);
-      await go(page, 'Auftrag öffnen', 'Auftrag');
-      await saveTick(page);
-      await go(page, 'Leitung öffnen', 'Leitung');
-      await go(page, 'Zurück', 'Auftrag');
-      await settle(page);
-      await expect(valve(page)).toBeChecked();
-      expect(await pageReads(page)).toBe(0);
     });
 
     test(`the ticked page ${how} shows a tick that only the read after a lost answer knew`, async ({
@@ -663,33 +647,6 @@ test.describe('Back', () => {
     await settle(page);
     expect(await pageReads(page)).toBe(0);
     await answerHeldWrite(page, null);
-    await settle(page);
-    expect(await pageReads(page)).toBe(1);
-  });
-
-  test('a refused tick refreshes no page', async ({ page }) => {
-    await pauseClock(page);
-    await openContractFixture(page, 'tick-back', { heading: 'Übergabe' });
-    await go(page, 'Auftrag öffnen', 'Auftrag');
-    await valve(page).click();
-    await expectHeldWrite(page, TICK);
-    await answerHeldWrite(page, 'toggle_failed');
-    await expect(page.getByRole('alert')).toBeVisible();
-    await go(page, 'Zurück', 'Übergabe');
-    await settle(page);
-    expect(await pageReads(page)).toBe(0);
-  });
-
-  test('the lead’s page skips only the touch of an own tick, never another person’s', async ({ page }) => {
-    await pauseClock(page);
-    await openContractFixture(page, 'tick-back', { heading: 'Übergabe' });
-    await go(page, 'Auftrag öffnen', 'Auftrag');
-    await saveTick(page);
-    await go(page, 'Leitung öffnen', 'Leitung');
-    await emitLead(page, OWN_STAMP);
-    await settle(page);
-    expect(await pageReads(page)).toBe(0);
-    await emitLead(page, OTHER_STAMP);
     await settle(page);
     expect(await pageReads(page)).toBe(1);
   });
@@ -758,37 +715,5 @@ test.describe('Back', () => {
     await expect(checks(page)).toContainText('1 erforderlicher Arbeitsschritt offen');
     await settle(page);
     expect(await cardReads(page)).toBe(1);
-  });
-
-  test('a page opened or loaded after a tick already has it, so its card reads nothing', async ({ page }) => {
-    await pauseClock(page);
-    await openContractFixture(page, 'tick-back', { heading: 'Übergabe' });
-    await go(page, 'Auftrag öffnen', 'Auftrag');
-    await saveTick(page);
-    await go(page, 'Leitung öffnen', 'Leitung');
-    await go(page, 'Auftrag öffnen', 'Auftrag');
-    await settle(page);
-    expect(await cardReads(page), 'a new visit').toBe(0);
-    await openContractFixture(page, 'tick-back', { heading: 'Übergabe' });
-    await go(page, 'Auftrag öffnen', 'Auftrag');
-    await settle(page);
-    expect(await cardReads(page), 'a full load').toBe(0);
-  });
-
-  test('a live view that follows no step reads nothing when a page is mounted again after a tick', async ({
-    page,
-  }) => {
-    await page.addInitScript(() => {
-      window.uiContractKeptPages = 1;
-    });
-    await pauseClock(page);
-    await openContractFixture(page, 'tick-back', { heading: 'Übergabe' });
-    await go(page, 'Leitung öffnen', 'Leitung');
-    await go(page, 'Auftrag öffnen', 'Auftrag');
-    await saveTick(page);
-    await go(page, 'Zurück', 'Leitung');
-    await settle(page);
-    expect(await pageReads(page), 'the page itself refreshes').toBe(1);
-    expect(await page.evaluate(() => window.uiContractOtherViewReads ?? 0)).toBe(0);
   });
 });

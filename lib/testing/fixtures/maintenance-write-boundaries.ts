@@ -36,8 +36,10 @@ const {
   createMaintenanceCoverage,
   createMaintenancePlan,
   createMaintenanceVisit,
+  linkMaintenanceServiceCase,
   reviseMaintenancePlan,
   scheduleMaintenanceVisit,
+  setMaintenanceDueException,
   transitionMaintenancePlan,
 } = await import('@/lib/maintenance/actions');
 
@@ -158,6 +160,32 @@ assert.deepEqual(
 );
 assert.deepEqual(world.tables.planning_occurrences, []);
 
+// A changed retry reaches the dialog with its specific refusal and the same key.
+const dueChange = { dueWorkId, reason: 'Ersatzteil fehlt', idempotencyKey };
+world.rpcCalls.length = 0;
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
+for (const write of [
+  () => scheduleMaintenanceVisit(scheduleInput),
+  () => setMaintenanceDueException({ ...dueChange, expectedVersion: 2, toStatus: 'skipped' }),
+  () =>
+    linkMaintenanceServiceCase({
+      ...dueChange,
+      planId,
+      expectedDueVersion: 2,
+      serviceCaseId: '40000000-0000-4000-8000-00000000000c',
+    }),
+]) {
+  assert.deepEqual(await write(), { success: false, error: 'attempt_changed' });
+}
+assert.deepEqual(
+  world.rpcCalls.map(({ name, args }) => [name, args.p_idempotency_key]),
+  [
+    ['schedule_maintenance_visit', idempotencyKey],
+    ['set_maintenance_due_exception', idempotencyKey],
+    ['link_maintenance_service_case', idempotencyKey],
+  ],
+);
+
 // Each clean write is one call with the caller's organization, the caller and a server-side horizon.
 world.rpc = () => ({ data: { id: planId, status: 'active', version: 3 }, error: null });
 world.rpcCalls.length = 0;
@@ -223,11 +251,51 @@ await assertLoggedFailure('maintenance_plans', 'plan and revision');
 await assertLoggedFailure('maintenance_plan_revisions', 'plan and revision');
 world.tables.maintenance_due_work_events.push({
   ...inOrganization,
+  actor_id: CALLER_ID,
   idempotency_key: idempotencyKey,
   request_operation: `due_visit_link:${dueWorkId}`,
   maintenance_due_work_id: dueWorkId,
   request_payload: { jobId },
+  reason: visitInput.reason,
 });
 await assertLoggedFailure('jobs', 'earlier job');
 assert.deepEqual(await createMaintenanceVisit(visitInput), { success: true, jobNumber: 'A-1' });
+assert.deepEqual(
+  await createMaintenanceVisit({ ...visitInput, expectedVersions: [2], reason: ' Wartung fällig ' }),
+  { success: true, jobNumber: 'A-1' },
+);
+for (const change of [{ reason: 'Neuer Grund' }, { dueWorkIds: [foreignDueWorkId] }]) {
+  assert.deepEqual(await createMaintenanceVisit({ ...visitInput, ...change }), {
+    success: false,
+    error: 'attempt_changed',
+  });
+}
+const [replayEvent] = world.tables.maintenance_due_work_events;
+assert.ok(replayEvent);
+replayEvent.actor_id = foreignDueWorkId;
+assert.deepEqual(
+  await createMaintenanceVisit(visitInput),
+  { success: false, error: 'attempt_changed' },
+  "another manager's request is no replay",
+);
+replayEvent.actor_id = CALLER_ID;
+const otherDueId = '40000000-0000-4000-8000-00000000000a';
+world.tables.maintenance_due_work_events.push({
+  ...inOrganization,
+  actor_id: CALLER_ID,
+  idempotency_key: idempotencyKey,
+  request_operation: `due_visit_link:${otherDueId}`,
+  maintenance_due_work_id: otherDueId,
+  request_payload: { jobId },
+  reason: visitInput.reason,
+});
+const combined = { ...visitInput, expectedVersions: [2, 2] };
+assert.deepEqual(
+  await createMaintenanceVisit({ ...combined, dueWorkIds: [otherDueId.toUpperCase(), dueWorkId] }),
+  { success: true, jobNumber: 'A-1' },
+);
+assert.deepEqual(await createMaintenanceVisit({ ...combined, dueWorkIds: [dueWorkId, dueWorkId] }), {
+  success: false,
+  error: 'attempt_changed',
+});
 assert.equal(world.rpcCalls.length, 0, 'a failed read and a replay create no job');

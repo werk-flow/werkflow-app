@@ -124,6 +124,162 @@ begin
  if not has_function_privilege('service_role','public.list_inventory_movement_page(uuid,jsonb)','execute') then raise exception 'movement server reader grant missing'; end if;
 end $$;
 
+-- Compare complete answers, including the unfiltered people and hasAny when the page is empty.
+savepoint movement_comparison;
+insert into auth.users(id,instance_id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
+values ('97000000-0000-4000-8000-000000000022','00000000-0000-0000-0000-000000000000','authenticated','authenticated','second-booking@example.test','',now(),'{}','{}',now(),now());
+-- Mix both ledgers across the same page boundary. Include inactive records, a missing job
+-- and location, and bookings whose article is missing or belongs to the other organization.
+set local session_replication_role = replica;
+do $$
+declare
+  org constant uuid := '97000000-0000-4000-8000-000000000002';
+  actor constant uuid := '97000000-0000-4000-8000-000000000022';
+  item uuid;
+  place uuid;
+  other_item uuid;
+  missing uuid := gen_random_uuid();
+  transfer uuid := gen_random_uuid();
+begin
+  update public.inventory_items set is_active=false, internal_sku='Rohr-12', manufacturer='Müller', supplier_article_number='L-875'
+    where organization_id=org and name='Item 1055' returning id into strict item;
+  update public.inventory_locations set is_active=false where organization_id=org and name='Location 02' returning id into strict place;
+  select id into strict other_item from public.inventory_items where organization_id='97000000-0000-4000-8000-000000000003';
+  insert into public.inventory_movements(organization_id,item_id,location_id,movement_type,quantity_delta,quantity_before,quantity_after,actor_id,transfer_id,created_at)
+  values (org,missing,place,'stock_in',1,0,1,actor,null,'2026-03-15'),
+    (org,other_item,place,'stock_in',1,0,1,actor,null,'2026-03-15'),
+    (org,item,missing,'stock_out',-0.125,1,0.875,null,null,'2026-03-14'),
+    (org,item,place,'transfer_out',-1,2,1,actor,transfer,'2026-03-13'),
+    (org,item,(select id from public.inventory_locations where organization_id=org and name='Location 01'),
+      'transfer_in',1,0,1,actor,transfer,'2026-03-13');
+  insert into public.job_material_use_events(organization_id,job_id,job_material_line_id,item_id,unit,quantity,actor_id,created_at)
+  select org,missing,gen_random_uuid(),item,'piece',n/10.0,actor,'2026-03-10 23:30:00+00' from generate_series(1,60) n;
+end $$;
+set local session_replication_role = origin;
+
+-- The previous reader, from 20270810090000_transfer_inventory_stock.sql.
+create function pg_temp.movement_before(p_organization_id uuid, p_query jsonb default '{}'::jsonb)
+returns jsonb language sql stable security invoker set search_path = '' as $$
+with settings as (
+  select greatest(1, least(100000, coalesce((p_query->>'page')::integer, 1))) as page,
+    lower(left(coalesce(p_query->>'search', ''), 200)) as search,
+    nullif(coalesce(p_query->>'location', 'all'), 'all')::uuid as location_id,
+    coalesce(p_query->>'kind', 'all') as kind,
+    nullif(coalesce(p_query->>'person', 'all'), 'all')::uuid as person_id,
+    (nullif(p_query->>'from', '')::date)::timestamp at time zone 'Europe/Berlin' as from_at,
+    (nullif(p_query->>'to', '')::date + 1)::timestamp at time zone 'Europe/Berlin' as to_at
+), history as (
+  select m.id, m.movement_type as kind, m.item_id, null::text as unit, m.location_id,
+    m.quantity_delta as quantity, m.quantity_before, m.quantity_after,
+    m.job_id, m.project_id, m.reason, m.actor_id, m.created_at, null::uuid as corrects_event_id
+  from public.inventory_movements m
+  where m.organization_id = p_organization_id
+  union all
+  select e.id, case when e.corrects_event_id is null then 'job_use' else 'job_use_correction' end,
+    e.item_id, e.unit, null::uuid, e.quantity, null::numeric, null::numeric,
+    e.job_id, e.project_id, e.note, e.actor_id, e.created_at, e.corrects_event_id
+  from public.job_material_use_events e
+  where e.organization_id = p_organization_id
+), filtered as (
+  select h.* from history h
+  cross join settings q
+  join public.inventory_items i on i.id = h.item_id and i.organization_id = p_organization_id
+  where (q.kind = 'all' or h.kind = q.kind or (q.kind = 'transfer' and h.kind in ('transfer_in', 'transfer_out')))
+    and (q.location_id is null or h.location_id = q.location_id)
+    and (q.person_id is null or h.actor_id = q.person_id)
+    and (q.from_at is null or h.created_at >= q.from_at)
+    and (q.to_at is null or h.created_at < q.to_at)
+    and (q.search = ''
+      or strpos(lower(concat_ws(' ', i.name, i.internal_sku, i.manufacturer, i.supplier_article_number)), q.search) > 0
+      or exists (
+        select 1 from public.inventory_item_barcodes b
+        where b.organization_id = p_organization_id and b.item_id = h.item_id
+          and strpos(lower(b.barcode_value), q.search) > 0
+      ))
+), page_rows as (
+  select * from filtered
+  order by created_at desc, id desc
+  limit 50 offset (select (page - 1) * 50 from settings)
+), actors as (
+  select actor_id from public.inventory_movements where organization_id = p_organization_id and actor_id is not null
+  union
+  select actor_id from public.job_material_use_events where organization_id = p_organization_id
+)
+select jsonb_build_object(
+  'total', (select count(*) from filtered),
+  'hasAny', exists (select 1 from history),
+  'people', coalesce((
+    select jsonb_agg(jsonb_build_object('id', p.id, 'firstName', p.first_name, 'lastName', p.last_name, 'email', p.email)
+      order by lower(coalesce(nullif(concat_ws(' ', p.first_name, p.last_name), ''), p.email, '')), p.id)
+    from actors a join public.profiles p on p.id = a.actor_id
+  ), '[]'::jsonb),
+  'rows', coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', r.id,
+      'kind', r.kind,
+      'itemId', r.item_id,
+      'itemName', i.name,
+      'unit', coalesce(r.unit, i.unit),
+      'locationId', r.location_id,
+      'locationName', l.name,
+      'counterLocationName', counter_location.name,
+      'quantity', r.quantity,
+      'quantityBefore', r.quantity_before,
+      'quantityAfter', r.quantity_after,
+      'jobId', j.id,
+      'jobNumber', j.job_number,
+      'jobTitle', j.title,
+      'projectId', pr.id,
+      'projectNumber', pr.project_number,
+      'projectName', pr.name,
+      'reason', r.reason,
+      'actorId', r.actor_id,
+      'createdAt', r.created_at,
+      'correctsEventId', r.corrects_event_id
+    ) order by r.created_at desc, r.id desc)
+    from page_rows r
+    join public.inventory_items i on i.id = r.item_id and i.organization_id = p_organization_id
+    left join public.inventory_locations l on l.id = r.location_id and l.organization_id = p_organization_id
+    left join public.inventory_movements original on original.id = r.id and original.organization_id = p_organization_id
+    left join public.inventory_movements peer on peer.transfer_id = original.transfer_id
+      and peer.organization_id = p_organization_id and peer.movement_type <> original.movement_type
+    left join public.inventory_locations counter_location on counter_location.id = peer.location_id
+      and counter_location.organization_id = p_organization_id
+    left join public.jobs j on j.id = r.job_id and j.organization_id = p_organization_id
+    left join public.projects pr on pr.id = r.project_id and pr.organization_id = p_organization_id
+  ), '[]'::jsonb)
+);
+$$;
+grant execute on function pg_temp.movement_before(uuid,jsonb) to service_role;
+set local role service_role;
+do $$
+declare
+  org constant uuid := '97000000-0000-4000-8000-000000000002';
+  company uuid;
+  query jsonb;
+  place uuid;
+begin
+  select id into strict place from public.inventory_locations where organization_id=org and name='Location 01';
+  for company, query in
+    select org, filters || jsonb_build_object('page',page)
+    from (values ('{}'::jsonb), ('{"kind":"transfer"}'), ('{"kind":"transfer_in"}'), ('{"kind":"stock_out"}'),
+      ('{"kind":"job_use"}'), ('{"kind":"job_use_correction"}'), ('{"search":"literal %_"}'),
+      ('{"search":"ROHR-12"}'), ('{"search":"mÜller"}'), ('{"search":"l-875"}'), ('{"search":"Foreign only"}'),
+      ('{"person":"97000000-0000-4000-8000-000000000022"}'), (jsonb_build_object('location',place)),
+      ('{"from":"2026-03-11","to":"2026-03-11"}'),
+      ('{"kind":"job_use","search":"item 1055","person":"97000000-0000-4000-8000-000000000022","to":"2026-03-11"}')
+    ) cases(filters) cross join generate_series(1,5) page
+    union all
+    select '97000000-0000-4000-8000-000000000003'::uuid, filters
+    from (values ('{}'::jsonb), ('{"search":"Item"}')) foreign_company(filters)
+  loop
+    if public.list_inventory_movement_page(company,query) is distinct from pg_temp.movement_before(company,query) then
+      raise exception 'movement page differs from the previous reader in % for %', company, query;
+    end if;
+  end loop;
+end $$;
+rollback to savepoint movement_comparison;
+
 -- Employee pages filter before counting and paging, even beyond the former 10,000-row cap.
 insert into public.inventory_locations(organization_id,name,location_type)
 values ('97000000-0000-4000-8000-000000000002','Location 14','vehicle'),

@@ -97,12 +97,14 @@ test('the Markdown subset renders as structure', () => {
   const markup = render(
     '# Plan\n\n**fett** und *kursiv* und `code`\n\n- eins\n- zwei\n\n3. drei\n4. vier\n\n> Zitat',
   );
-  expect(markup).toContain('<p class="font-semibold">Plan</p>');
+  expect(markup).toMatch(/<p class="(?:[^"]*\s)?font-semibold(?:\s[^"]*)?">Plan<\/p>/);
   expect(markup).toContain('<strong>fett</strong>');
   expect(markup).toContain('<em>kursiv</em>');
   expect(markup).toContain('<code>code</code>');
-  expect(markup).toContain('<li>zwei</li>');
-  expect(markup).toContain('<ol start="3"');
+  expect(markup).toMatch(/<li(?:\s[^>]*)?>zwei<\/li>/);
+  expect(markup).toMatch(
+    /<ol(?:\s[^>]*)?\sstart="3"[^>]*><li(?:\s[^>]*)?>drei<\/li><li(?:\s[^>]*)?>vier<\/li><\/ol>/,
+  );
   expect(markup).toContain('<blockquote');
 });
 
@@ -122,6 +124,21 @@ const ANSWER = [
   '',
   '> Hinweis',
 ].join('\n');
+
+test('every word of an answer stays readable, without the signs that mark it up', () => {
+  // Only a block ends a word: a lost space beside a bold number would name another material.
+  const words = render(
+    [ANSWER, '', '1. *Absperren*', '2. `DN 15` lösen', '3. Die **2** 15-mm-Rohre'].join('\n'),
+  )
+    .replace(/<\/?(?:strong|em|code|span|a)\b[^>]*>/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .join(' ');
+  expect(words).toBe(
+    'Material für die Heizung Du brauchst: 2 × Kugelhahn 1 × Pumpe Kupferrohr 15 mm Pressfitting Danach prüfen. Hinweis Absperren DN 15 lösen Die 2 15-mm-Rohre',
+  );
+});
 
 test('a finished block never changes while the answer grows', () => {
   const whole = splitAnswerBlocks(ANSWER);

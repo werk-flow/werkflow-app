@@ -126,16 +126,18 @@ export const REALTIME_TABLES = [
 
 export type RealtimeTable = (typeof REALTIME_TABLES)[number];
 
+/** What decides whether a member has access now, and so who can become responsible for a record. */
+export const MEMBER_ACCESS_TABLES = [
+  'employee_records',
+  'organization_members',
+  'personnel_access_lifecycles',
+  'personnel_onboarding_requirements',
+] as const satisfies readonly RealtimeTable[];
+
 // Transport-only INSERTs become business-table DELETE invalidations. It is not
 // a domain table and must never be exposed as a consumer subscription target.
 export const REALTIME_DELETION_TABLE = 'realtime_deletions';
-// Profiles stay published for older tabs. Their NULL organization_id never matches the filter.
-const PUBLISHED_ONLY_TABLE = 'profiles';
-export const REALTIME_PUBLISHED_TABLES = [
-  ...REALTIME_TABLES,
-  REALTIME_DELETION_TABLE,
-  PUBLISHED_ONLY_TABLE,
-] as const;
+export const REALTIME_PUBLISHED_TABLES = [...REALTIME_TABLES, REALTIME_DELETION_TABLE] as const;
 
 // Published tables whose every row belongs to one person, delivered only to
 // that person by a select-own policy. They carry no deletion notice: a notice
@@ -155,11 +157,10 @@ export const OWN_USER_REALTIME_TABLES: readonly RealtimeTable[] = [
 // Published tables whose DEFAULT replica identity is already minimal:
 // organization_settings, organization_qualification_settings and
 // ai_organization_settings have organization_id as their primary key.
-// A profile is global and identified by id. Every other published table uses the committed
+// Every other published table uses the committed
 // unique (id, organization_id) index. Raw DELETE delivery is disabled; these
 // identities retain the minimal logical-decoding contract for other changes.
-export const DEFAULT_IDENTITY_REALTIME_TABLES: readonly (typeof REALTIME_PUBLISHED_TABLES)[number][] = [
-  PUBLISHED_ONLY_TABLE,
+export const DEFAULT_IDENTITY_REALTIME_TABLES: readonly RealtimeTable[] = [
   'organization_settings',
   'organization_qualification_settings',
   'ai_organization_settings',

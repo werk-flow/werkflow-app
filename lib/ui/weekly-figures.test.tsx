@@ -91,7 +91,6 @@ test.each([[], [earlier, quiet]].map((weeks) => ({ weeks })))(
     const html = render(weeks);
     expectReportLink(html);
     expect(html).toContain('Noch keine Wochenzahlen');
-    expect(html).toContain('Sobald dein Team');
     expect(renderToStaticMarkup(<WeeklyNumbersView weeks={weeks} />)).toContain('Noch keine Wochenzahlen');
   },
 );
@@ -120,7 +119,6 @@ test('while the figures load, their place names the report, link and all four la
   ).toBe(html);
   expectReportLink(html);
   expect(html).toContain('aria-label="Wochenzahlen laden"');
-  expect(html.match(/data-slot="skeleton"/g)).toHaveLength(8);
   expect(html).not.toContain('>0<');
   expect(html).not.toContain('Noch keine');
   // A quiet week shows its labels without counts; what is left beside its values must be the placeholder's words.

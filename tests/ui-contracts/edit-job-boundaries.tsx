@@ -8,7 +8,6 @@ import {
   useJobDetailRefreshHolds,
 } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { JobRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
-import { RecordLoadingFrame } from '@/components/shared/record-loading-frame';
 import {
   JobProjectFact,
   JobRelations,
@@ -30,14 +29,7 @@ declare global {
   interface Window {
     uiContractJobReadFailed?: boolean;
     uiContractJobMaterialReadiness?: Window['uiContractLifecycle']['snapshot']['readiness'];
-    uiContractJobRecord?:
-      | 'frame'
-      | 'project-frame'
-      | 'loading'
-      | 'ready'
-      | 'project'
-      | 'project-loading'
-      | 'project-failed';
+    uiContractJobRecord?: 'loading' | 'ready' | 'project' | 'project-loading' | 'project-failed';
     uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
     /** How often the dialog handed a saved job to the page. */
@@ -71,9 +63,7 @@ export function EditJobContractFixture(): React.JSX.Element {
             initialActiveOrgCookieNeedsSync={false}
           >
             <RealtimeProvider>
-              {window.uiContractJobRecord.endsWith('frame') ? (
-                <RecordLoadingFrame nested={window.uiContractJobRecord === 'project-frame'} />
-              ) : window.uiContractJobRecord.endsWith('loading') ? (
+              {window.uiContractJobRecord.endsWith('loading') ? (
                 <JobRecordLoading nested={window.uiContractJobRecord === 'project-loading'} />
               ) : (
                 <OfficeRecordFixture />

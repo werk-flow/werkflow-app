@@ -90,6 +90,18 @@ test('a customer row names who owes what since when, and opens the invoice', asy
     '-321,30 €',
     'Erstattung erfassen',
   ]);
+  await rowOf(page, 'RE-2026-0139').getByRole('button', { name: 'Erstattung erfassen' }).click();
+  const refund = page.getByRole('dialog', { name: 'Erstattung erfassen' });
+  const amount = refund.getByRole('textbox', { name: 'Betrag' });
+  await expect(amount).toHaveValue('321,30');
+  await expect(refund.getByRole('group', { name: 'Gezahlt am' })).toBeVisible();
+  await amount.fill('120,50');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(refund).toBeVisible();
+  await expect(amount).toHaveValue('120,50');
+  await page.keyboard.press('Escape');
+  await expect(refund).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   const invoice = await page.evaluate(() => window.uiContractOpenItems.customers[0]?.id);
   await expect(rowOf(page, 'RE-2026-0131').getByRole('link', { name: /^Rechnung öffnen/ })).toHaveAttribute(
@@ -440,25 +452,12 @@ test('on a phone the whole row opens the invoice, and the filters open in a shee
   );
 });
 
-for (const width of [375, 768, 1280])
-  for (const side of ['', '?bei=lieferanten'])
-    test(`at ${width} px the loading page holds every place (${side || 'customers'})`, async ({ page }) => {
-      await open(page, width);
-      await commit(page, `/ui-contracts${side}`);
-      if (side)
-        await expect(page.getByRole('button', { name: 'Offen bei: Lieferanten entfernen' })).toBeVisible();
-      const places = async () => {
-        const boxes = await Promise.all(
-          ['header', 'figures', 'tools', 'results'].map((name) => region(page, name).boundingBox()),
-        );
-        return boxes.map((box) => box && [box.x, box.y, box.width].map(Math.round));
-      };
-      const ready = await places();
-      await change(page, { loading: true });
-      await expect(region(page, 'figures').getByRole('button')).toHaveCount(0);
-      expect(await places()).toEqual(ready);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    });
+test('open items show no totals before the balances arrive', async ({ page }) => {
+  await open(page);
+  await change(page, { loading: true });
+  await expect(main(page).getByRole('status', { name: 'Offene Posten werden geladen' })).toBeVisible();
+  await expect(region(page, 'figures')).not.toContainText('€');
+});
 
 test('phone rows offer no payment or refund button', async ({ page }) => {
   await open(page, 375);
@@ -473,37 +472,6 @@ test('phone rows offer no payment or refund button', async ({ page }) => {
   }
 });
 
-test('payment and refund controls keep phone touch targets when the open dialog narrows', async ({
-  page,
-}) => {
-  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
-  await open(page, 768);
-  for (const number of ['RE-2026-0147', 'RE-2026-0139']) {
-    // Phone rows open the invoice, so open the dialog before narrowing the viewport.
-    await page.setViewportSize({ width: 768, height: 812 });
-    await rowOf(page, number).getByRole('button').click();
-    const dialog = page.getByRole('dialog');
-    const amount = dialog.getByRole('textbox', { name: 'Betrag' });
-    const day = dialog.getByRole('group', { name: 'Gezahlt am' });
-    await expect(amount).toHaveCSS('height', '36px');
-    await expect(day).toHaveCSS('height', '36px');
-    await page.setViewportSize({ width: 375, height: 812 });
-    if (number === 'RE-2026-0147') {
-      await amount.fill('5831,00');
-      const terms = dialog.getByText(/Vereinbart sind/);
-      await expect(terms).toBeVisible();
-      expect(await terms.textContent()).toContain('119,00\u00a0€.');
-      await expect(dialog.getByRole('radiogroup')).toHaveCSS('height', '44px');
-      await dialog.getByRole('radio', { name: 'Nachlass' }).check();
-      await expect(dialog.getByRole('textbox', { name: 'Grund' })).toHaveCSS('height', '44px');
-    }
-    await expect(amount).toHaveCSS('height', '44px');
-    await expect(day).toHaveCSS('height', '44px');
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
-  }
-});
-
 const calls = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((c) => c.input));
 /** Another person's entry came first: the server refuses the write and names the amounts of now. */
 async function refuseAsOutdated(page: Page, now: { openCents: number; creditCents: number }) {
@@ -512,7 +480,11 @@ async function refuseAsOutdated(page: Page, now: { openCents: number; creditCent
   }, now);
   await answerHeldWrite(page, 'open_amount_changed');
 }
-for (const width of [768, 1280]) {
+// At one width the payment leaves exactly the agreed Skonto open, and the Nachlass must still be what is sent.
+for (const [width, paid, paidCents] of [
+  [768, '5831,00', 583100],
+  [1280, '5800,00', 580000],
+] as const) {
   test(`payment at ${width}: the agreed rest, one write on double click and the same retry after refusal`, async ({
     page,
   }) => {
@@ -525,16 +497,35 @@ for (const width of [768, 1280]) {
     await expect(dialog.getByRole('radio')).toHaveCount(0);
     await amount.fill('5831,00');
     await expect(dialog.getByRole('radio', { name: 'Skonto' })).toBeChecked();
-    // Playwright's text matchers normalize a non-breaking space to an ordinary one.
     const terms = dialog.getByText('Vereinbart sind 2 % Skonto bis 29.12.2026, das sind 119,00 €.');
     await expect(terms).toBeVisible();
+    // Phone rows offer no payment, but one already open keeps its entry when the window narrows.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(amount).toHaveValue('5831,00');
+    await expect(dialog.getByRole('radio', { name: 'Skonto' })).toBeChecked();
+    // Playwright's text matchers normalize a non-breaking space to an ordinary one.
+    await expect(terms).toBeVisible();
     expect(await terms.textContent()).toContain('119,00\u00a0€.');
+    const reduction = dialog.getByRole('radio', { name: 'Nachlass' });
+    await expect(reduction).toBeVisible();
+    await expect(reduction).toBeEnabled();
     await amount.fill('5800,00');
     await expect(dialog.getByRole('radio', { name: 'Bleibt offen' })).toBeChecked();
-    await dialog.getByRole('radio', { name: 'Nachlass' }).check();
+    await page.setViewportSize({ width, height: 900 });
+    await expect(amount).toHaveValue('5800,00');
+    await reduction.check();
+    const reason = dialog.getByRole('textbox', { name: 'Grund' });
+    // A rest that equals the agreed Skonto keeps the Nachlass the office chose.
+    await amount.fill('5831,00');
+    await expect(reduction).toBeChecked();
+    await expect(reason).toBeVisible();
+    await dialog.getByRole('radio', { name: 'Skonto' }).check();
+    await expect(reason).toHaveCount(0);
+    await reduction.check();
+    await expect(reason).toBeVisible();
+    await amount.fill(paid);
     const save = dialog.getByRole('button', { name: 'Zahlung erfassen' });
     await save.click();
-    const reason = dialog.getByRole('textbox', { name: 'Grund' });
     await expect(reason).toBeFocused();
     await reason.fill('Kulanz');
     await save.dblclick();
@@ -546,7 +537,7 @@ for (const width of [768, 1280]) {
       expect.objectContaining({
         kind: 'reduction',
         reason: 'Kulanz',
-        amountCents: 580000,
+        amountCents: paidCents,
         expectedOpenCents: 595000,
         day: '2026-12-28',
         attemptKey: expect.any(String),
@@ -555,7 +546,7 @@ for (const width of [768, 1280]) {
     await refuseAsOutdated(page, { openCents: 590000, creditCents: 0 });
     await expect(dialog.getByText(/Der offene Betrag hat sich geändert/)).toBeVisible();
     await expect(dialog).toContainText('Offen sind 5.900,00 €.');
-    await expect(amount).toHaveValue('5800,00');
+    await expect(amount).toHaveValue(paid);
     await expect(reason).toHaveValue('Kulanz');
     await save.click();
     await expectHeldWrite(page, 'payment', 'payment');
@@ -627,6 +618,91 @@ test('a payment stays a payment when the entry before it left a credit', async (
     amountCents: 595000,
     expectedBalanceCents: -100,
   });
+});
+async function openSetOff(page: Page) {
+  await open(page);
+  await commit(page, '/ui-contracts?bei=lieferanten');
+  await rowOf(page, 'GS-30098').getByRole('button', { name: 'Verrechnen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gutschrift verrechnen' });
+  await expect(dialog.getByRole('radio', { name: /NL-204377: 684,00 € offen/ })).toBeChecked();
+  return {
+    dialog,
+    amount: dialog.getByRole('textbox', { name: 'Betrag' }),
+    save: dialog.getByRole('button', { name: 'Verrechnen' }),
+  };
+}
+async function refuseSetOffAsOutdated(page: Page, now: { creditCents: number; openCents: number }) {
+  await page.evaluate((amounts) => {
+    window.changedAmounts = amounts;
+  }, now);
+  await answerHeldWrite(page, 'open_amount_changed');
+}
+test('an outdated set-off keeps the entry, shows both new amounts and counts with them', async ({ page }) => {
+  const { dialog, amount, save } = await openSetOff(page);
+  await save.click();
+  await expectHeldWrite(page, 'offset');
+  const [first] = await calls(page);
+  expect(first).toMatchObject({ amountCents: 21420, expectedCreditCents: 21420, expectedOpenCents: 68400 });
+  await refuseSetOffAsOutdated(page, { creditCents: 5000, openCents: 60000 });
+  await expect(
+    dialog.getByText(/Das Guthaben oder der offene Rechnungsbetrag hat sich geändert/),
+  ).toBeVisible();
+  await expect(dialog).toContainText('50,00 € Guthaben.');
+  await expect(dialog.getByRole('radio', { name: /NL-204377: 600,00 € offen/ })).toBeChecked();
+  await expect(amount).toHaveValue('214,20');
+  await expect(dialog).toContainText('Der Betrag ist höher als das Guthaben');
+  await amount.fill('50');
+  await expect(dialog).toContainText('Danach sind noch 550,00 € auf der Rechnung offen.');
+  await save.click();
+  await expectHeldWrite(page, 'offset', 'offset');
+  expect((await calls(page)).at(-1)).toEqual({
+    ...Object(first),
+    amountCents: 5000,
+    expectedCreditCents: 5000,
+    expectedOpenCents: 60000,
+  });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+});
+test('a used up invoice leaves the other ones, a used up credit says so and offers no refund', async ({
+  page,
+}) => {
+  const { dialog, amount, save } = await openSetOff(page);
+  await save.click();
+  await expectHeldWrite(page, 'offset');
+  await refuseSetOffAsOutdated(page, { creditCents: 21420, openCents: 0 });
+  await expect(dialog.getByRole('radio', { name: /NL-204377: 0,00 € offen/ })).toBeChecked();
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveAccessibleDescription(
+    /^Auf dieser Rechnung ist nichts mehr offen\. Wähle eine andere/,
+  );
+  await dialog.getByRole('radio', { name: /NL-204518/ }).click();
+  await expect(amount).toHaveValue('214,20');
+  await save.click();
+  await expectHeldWrite(page, 'offset', 'offset');
+  expect((await calls(page)).at(-1)).toMatchObject({ expectedCreditCents: 21420, expectedOpenCents: 148750 });
+  await expect(dialog.getByRole('button', { name: 'Erstattung erfassen' })).toBeVisible();
+  await refuseSetOffAsOutdated(page, { creditCents: 0, openCents: 148750 });
+  await expect(dialog).toContainText('0,00 € Guthaben.');
+  await expect(dialog.getByRole('button', { name: 'Erstattung erfassen' })).toHaveCount(0);
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveAccessibleDescription(/^Das Guthaben ist aufgebraucht/);
+  await expect(amount).toHaveValue('214,20');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+test('the refund after an outdated set-off starts from the credit that is left', async ({ page }) => {
+  const { dialog, save } = await openSetOff(page);
+  await save.click();
+  await expectHeldWrite(page, 'offset');
+  await refuseSetOffAsOutdated(page, { creditCents: 5000, openCents: 0 });
+  await dialog.getByRole('button', { name: 'Erstattung erfassen' }).click();
+  const refund = page.getByRole('dialog', { name: 'Erstattung erfassen' });
+  await expect(refund).toContainText('50,00 € Guthaben.');
+  await expect(refund.getByRole('textbox', { name: 'Betrag' })).toHaveValue('50,00');
+  await refund.getByRole('button', { name: 'Erstattung erfassen' }).click();
+  await expectHeldWrite(page, 'offset', 'payment');
+  expect((await calls(page)).at(-1)).toMatchObject({ kind: 'refund', expectedBalanceCents: -5000 });
 });
 test('supplier Skonto uses the day alone and a larger payment records no reduction', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));

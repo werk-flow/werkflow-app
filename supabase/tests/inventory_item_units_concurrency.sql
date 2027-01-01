@@ -68,16 +68,17 @@ select dblink_send_query('unit_race_unit', $update$
 update public.inventory_items set unit = 'piece' where id = '39700000-0000-4000-8000-000000000020'
 $update$);
 
+-- Each second session either waits or ends without waiting; the runner bounds
+-- the file, so no deadline of its own.
 do $$
 declare
   v_pid integer := (select pid from unit_race_unit_pid);
-  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
 begin
-  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
-    if clock_timestamp() > v_deadline then
-      raise exception 'the unit change never waited for the material line another session is writing';
-    end if;
+  while cardinality(pg_blocking_pids(v_pid)) = 0 and dblink_is_busy('unit_race_unit') = 1 loop
   end loop;
+  if cardinality(pg_blocking_pids(v_pid)) = 0 then
+    raise exception 'the unit change never waited for the material line another session is writing';
+  end if;
 end $$;
 
 select dblink_exec('unit_race_line', 'commit');
@@ -123,13 +124,12 @@ select dblink_send_query('create_race_second', statement) from create_race_call;
 do $$
 declare
   v_pid integer := (select pid from create_race_pid);
-  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
 begin
-  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
-    if clock_timestamp() > v_deadline then
-      raise exception 'the second create never waited for the first under the same attempt key';
-    end if;
+  while cardinality(pg_blocking_pids(v_pid)) = 0 and dblink_is_busy('create_race_second') = 1 loop
   end loop;
+  if cardinality(pg_blocking_pids(v_pid)) = 0 then
+    raise exception 'the second create never waited for the first under the same attempt key';
+  end if;
 end $$;
 
 select dblink_exec('create_race_first', 'commit');

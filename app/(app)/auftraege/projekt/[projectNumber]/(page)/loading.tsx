@@ -1,3 +1,5 @@
+import { OfficeProjectLoading } from '@/components/auftraege/job-detail/job-detail-content-intent';
+import FieldJobLoading from '@/components/auftraege/work-pack/field-job-loading';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -6,6 +8,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList } from '@/components/ui/skeleton-table';
 
 export default function ProjectDetailLoading() {
+  return <FieldJobLoading office={<OfficeProjectLoading />} field={<EmployeeProjectLoading />} />;
+}
+
+/** The page of an assigned employee. */
+function EmployeeProjectLoading() {
   return (
     <PageShell>
       <PageHeader
@@ -17,7 +24,6 @@ export default function ProjectDetailLoading() {
             <Skeleton className="h-5 w-14 rounded-full" />
           </>
         }
-        actions={<Skeleton className="h-9 w-36" />}
       />
 
       {/* The page's own columns, so the skeleton switches where the page switches */}

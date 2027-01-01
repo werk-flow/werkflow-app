@@ -1,7 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
-import { switchScheme } from '../../lib/testing/scheme';
-import { expectNoAxeViolations } from '../audit/support/axe';
 import { appFonts } from './app-fonts';
 import type { RecordExample } from './invoice-record-boundaries';
 import {
@@ -49,6 +47,24 @@ test('a catalog line that answers after the invoice was issued adds no line to t
   ]);
   await expect(textInDom(page, 'Monteurstunde')).toHaveCount(0);
 });
+
+for (const deposit of ['empty', 'prefilled'] as const) {
+  test(`the ${deposit} job deposit opens its positions`, async ({ page }) => {
+    await page.addInitScript((value) => {
+      window.uiContractDeposit = value;
+    }, deposit);
+    await openContractFixture(page, 'invoice-editor');
+    await expect(page.getByRole('heading', { name: 'Positionen', exact: true })).toBeVisible();
+    if (deposit === 'empty') {
+      await expect(page.getByRole('main').getByText(/^Noch keine Positionen\./)).toBeVisible();
+    } else {
+      await expect(page.getByRole('textbox', { name: 'Bezeichnung' })).toHaveValue(
+        'Anzahlung 30 % gemäß Angebot ANG-2037-001',
+      );
+      await expect(page.getByRole('textbox', { name: 'Einzelpreis netto' })).toHaveValue('30,01');
+    }
+  });
+}
 
 // The server sends the draft's fields before their script has loaded. Once it takes over, React puts the
 // stored values back and drops what was typed until then.
@@ -349,6 +365,11 @@ for (const { example, says, positions, without = [] } of ISSUED) {
     expect(says.filter((part) => !text.includes(part))).toEqual([]);
     expect(without.filter((part) => text.includes(part))).toEqual([]);
     await expect(main.getByRole('textbox')).toHaveCount(0);
+    const links = main.getByRole('link', { name: /Familie Sommer|Heizkörper tauschen/ });
+    expect(await links.evaluateAll((found) => found.map((link) => link.getAttribute('href')))).toEqual([
+      '/kunden/94000000-0000-4000-8000-000000000001',
+      ...(says.includes(WORK) ? ['/auftraege/AUF-2037-001'] : []),
+    ]);
 
     const section = page.getByRole('region', { name: 'Positionen', exact: true });
     await expect(section.locator('li[data-slot="list-row"]:not([data-press-feedback])')).toHaveCount(
@@ -377,6 +398,12 @@ for (const { example, says, positions, without = [] } of ISSUED) {
 test('an issued invoice offers only the steps its caller may take', async ({ page }) => {
   const button = (name: string) => page.getByRole('main').getByRole('button', { name, exact: true });
   await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037' });
+  const work = page.getByRole('link', { name: /Heizkörper tauschen/ });
+  await work.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('link', { name: 'Familie Sommer' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(work).toBeFocused();
   await expect(button('Korrigieren')).toBeVisible();
   await button('Weitere Aktionen').click();
   await page.getByRole('menuitem', { name: 'Stornieren', exact: true }).click();
@@ -559,21 +586,6 @@ test('the open correction closes as soon as its mode disappears and stays closed
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
 });
 
-test('the customer and work links show the registry outline on keyboard focus', async ({ page }) => {
-  await openContractFixture(page, 'invoice-record-plain', { stylesheet: true, heading: 'RE-2037' });
-  const customer = page.getByRole('link', { name: 'Familie Sommer' });
-  const work = page.getByRole('link', { name: /Heizkörper tauschen/ });
-  await work.focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(customer).toBeFocused();
-  await expect(customer).toHaveCSS('outline-style', 'solid');
-  await expect(customer).toHaveCSS('outline-offset', '2px');
-  await page.keyboard.press('Tab');
-  await expect(work).toBeFocused();
-  await expect(work).toHaveCSS('outline-style', 'solid');
-  await expect(work).toHaveCSS('outline-offset', '2px');
-});
-
 test('an invoice another session cancelled closes the open send dialog', async ({ page }) => {
   await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
   await nextStepPanel(page).getByRole('button', { name: 'Als manuell versendet markieren' }).click();
@@ -591,23 +603,6 @@ test('an invoice without its original asks for it, and a refusal stays beside th
   await answerHeldWrite(page, 'original_failed');
   await expect(nextStepPanel(page).getByRole('alert')).toBeVisible();
 });
-
-for (const width of [375, 1280]) {
-  test(`at ${width} px the number series take the same room while they load`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'invoice-settings', { stylesheet: true });
-    const card = page
-      .getByRole('main')
-      .locator('[data-slot="form-group"]')
-      .filter({ hasText: 'Jeder Nummernkreis vergibt seine Nummern lückenlos' });
-    const height = () => card.evaluate((element) => element.getBoundingClientRect().height);
-    await expect(card.getByRole('button', { name: 'Nummernkreis hinzufügen' })).toBeVisible();
-    const ready = await height();
-    await page.evaluate(() => window.uiContractInvoiceSettingsLoading?.());
-    await expect(card.getByRole('button')).toHaveCount(0);
-    expect(await height()).toBe(ready);
-  });
-}
 
 // „Versand“ on the invoice page ("Sending invoices"): a cancelled invoice keeps the history of how
 // it went out, read-only, since the database refuses every further send of it.
@@ -757,22 +752,6 @@ test('the explicit manual record opens without reading mail defaults', async ({ 
 const showQueue = (page: Page, view: string) =>
   page.getByRole('button', { name: view, exact: true, includeHidden: true }).dispatchEvent('click');
 
-test('on a phone the amount keeps the ordinary release rows at their loading height', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'invoice-release', {
-    stylesheet: true,
-    extraCss: appFonts(),
-    heading: 'Freigabe',
-  });
-  const rows = page.getByRole('main').locator('[data-slot="list-row"]');
-  const heights = () => rows.evaluateAll((items) => items.slice(0, 2).map((item) => item.clientHeight));
-  await expect(rows).toHaveCount(3);
-  const loaded = await heights();
-  await showQueue(page, 'Lädt');
-  await expect(rows).toHaveCount(4);
-  expect(await heights()).toEqual(loaded);
-});
-
 for (const width of [375, 1280]) {
   test(`at ${width} px one press keeps the batch it showed and names the invoice it could not release`, async ({
     page,
@@ -854,6 +833,8 @@ for (const width of [375, 1280]) {
       extraCss: appFonts(),
       heading: 'Freigabe',
     });
+    for (const customer of ['Familie Sommer 1', 'Familie Sommer 2'])
+      await expect(page.getByRole('link', { name: 'Rechnung öffnen: ' + customer + ',' })).toBeVisible();
     const show = (view: string) => showQueue(page, view);
     const release = page.getByRole('main').getByRole('button', { name: /freigeben/ });
     const unusual = page.getByRole('region', { name: 'Auffällig', exact: true });
@@ -905,23 +886,12 @@ test('at 375 px a long invoice number wraps before the amount and ordinary detai
     expect((await extent(detail)).lines, detail).toBe(1);
 });
 
-for (const width of [1280, 1920]) {
-  test(`at ${width} px long invoice numbers wrap in their column and move no other column`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 812 });
-    await openContractFixture(page, 'invoice-list', { stylesheet: true, extraCss: appFonts() });
-    const columns = () =>
-      page
-        .getByRole('columnheader')
-        .evaluateAll((headers) => headers.map((header) => header.getBoundingClientRect().left));
-    const before = await columns();
-    expect(before).toHaveLength(5);
-    await page.getByRole('button', { name: 'Lange Nummern zeigen' }).click();
-    await expect(visibleText(page, 'Korrektur zu SHK-HAMBURG-2026-000001')).toBeVisible();
-    expect(await columns()).toEqual(before);
-  });
-}
+test('the table names the invoice that a draft without a number corrects', async ({ page }) => {
+  await openContractFixture(page, 'invoice-list', { stylesheet: true });
+  await page.getByRole('button', { name: 'Lange Nummern zeigen' }).click();
+  const draft = page.getByRole('row').filter({ hasText: 'Ohne Nummer' });
+  await expect(draft.getByText('Korrektur zu SHK-HAMBURG-2026-000001', { exact: true })).toBeVisible();
+});
 
 for (const width of [375, 1280]) {
   test(`at ${width} px the keyboard can filter invoices awaiting release without losing a pending search`, async ({
@@ -1047,6 +1017,7 @@ test('a failed refresh keeps payment history and balance stale with one retry an
   await page.evaluate(() => window.uiContractPaymentRefresh('partial'));
   await expect(nextStepPanel(page)).toContainText('Noch 293,72 € offen');
   await expect(balance).toContainText('Bezahlt100,00 €Offen293,72 €');
+  await expect(balance).toContainText('Fällig am04.12.2037');
   await expect(balance).toContainText('Skonto2 % bis 27.11.2037');
   const lastBalance = await balance.innerText();
   await page.evaluate(() => window.uiContractPaymentRefresh('payment-error'));
@@ -1106,6 +1077,38 @@ for (const width of [375, 768, 1280]) {
     },
   );
 }
+
+test('the keyboard can record a second payment for the remaining balance', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037', stylesheet: true });
+  const dialog = page.getByRole('dialog');
+  const save = dialog.getByRole('button', { name: 'Zahlung erfassen' });
+  await paymentButton(page).press('Enter');
+  await dialog.getByLabel('Betrag').fill('100');
+  await save.press('Enter');
+  await expectHeldWrite(page, 'payment');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => window.uiContractPaymentRefresh('partial'));
+  await expect(nextStepPanel(page)).toContainText('Noch 293,72 € offen');
+  await paymentButton(page).press('Enter');
+  await expect(dialog.getByLabel('Betrag')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+  await save.press('Enter');
+  await expectHeldWrite(page, 'payment', 'payment');
+  const sent = await heldInputs(page, 'payment');
+  expect(sent).toMatchObject([
+    { kind: 'payment', amountCents: 10000, expectedBalanceCents: 39372 },
+    { kind: 'payment', amountCents: 29372, expectedBalanceCents: 29372 },
+  ]);
+  // The server refuses a second payment that reuses the first one's attempt key.
+  const keys = new Set(sent.map((input) => Object(input).attemptKey));
+  expect(keys.size).toBe(2);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await expect(paymentButton(page)).toBeFocused();
+});
+
 test('a credit on a negative invoice offers a refund without claiming overpayment', async ({ page }) => {
   await openContractFixture(page, 'invoice-record-credit', { heading: 'RE-2037' });
   await expect(nextStepPanel(page)).toContainText('32,01 € Guthaben');
@@ -1117,26 +1120,6 @@ test('a credit on a negative invoice offers a refund without claiming overpaymen
     { kind: 'refund', amountCents: 3201, expectedBalanceCents: -3201 },
   ]);
 });
-for (const width of [375, 1280]) {
-  test('a payment row and the balance hold their loading height at ' + width, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    const heights = async (example: 'partial' | 'loading') => {
-      await openContractFixture(page, `invoice-record-${example}`, {
-        heading: example === 'loading' ? 'Rechnung' : 'RE-2037',
-        stylesheet: true,
-        extraCss: appFonts(),
-      });
-      await page.evaluate(() => document.fonts.ready);
-      const height = (name: string) =>
-        page.getByRole('region', { name, exact: true }).evaluate((element) => element.clientHeight);
-      return Promise.all([height('Betrag'), height('Zahlungen')]);
-    };
-    const [actual, skeleton] = [await heights('partial'), await heights('loading')];
-    expect(
-      actual.map((height, index) => Math.abs(height - (skeleton[index] ?? 0))).every((diff) => diff <= 8),
-    ).toBe(true);
-  });
-}
 
 for (const width of [375, 768, 1280]) {
   test('reversal needs a reason and retries only its own entry at ' + width, async ({ page }) => {
@@ -1158,6 +1141,9 @@ for (const width of [375, 768, 1280]) {
     await expect(dialog).toContainText('Das Skonto über 7,00 € vom 25.11.2037 bleibt bestehen.');
     await expect(dialog).toContainText('Der Nachlass über 1,72 € vom 25.11.2037 bleibt bestehen.');
     const reason = dialog.getByRole('textbox', { name: 'Grund' });
+    await expect(reason).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
     const save = dialog.getByRole('button', { name: 'Zurücknehmen', exact: true });
     await save.click();
     await expect(reason).toBeFocused();
@@ -1189,31 +1175,6 @@ for (const width of [375, 768, 1280]) {
       section.getByText(amount, { exact: true }).evaluate((element) => element.getBoundingClientRect().right);
     expect(await right('100,00 €')).toBe(await right('7,00 €'));
   });
-  for (const entry of ['payment', 'reversal'] as const)
-    test(`the issued ${entry} dialog keeps keyboard focus and axe at ${width}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await openContractFixture(page, 'invoice-record-partial', {
-        heading: 'RE-2037',
-        stylesheet: true,
-        extraCss: appFonts(),
-      });
-      const menu = page
-        .getByRole('region', { name: 'Zahlungen', exact: true })
-        .getByRole('button', { name: 'Aktionen öffnen' });
-      const opener = entry === 'payment' ? paymentButton(page) : menu;
-      await opener.press('Enter');
-      if (entry === 'reversal') await page.getByRole('menuitem', { name: 'Zurücknehmen' }).press('Enter');
-      const dialog = page.getByRole('dialog');
-      await expect(dialog).toBeVisible();
-      for (const scheme of ['light', 'dark'] as const) {
-        await switchScheme(page, scheme);
-        await expectNoAxeViolations(page, 'invoice entry', { include: '[role="dialog"]' });
-        await page.keyboard.press('Tab');
-        await expect(dialog.locator(':focus')).toHaveCount(1);
-      }
-      await page.keyboard.press('Escape');
-      await expect(opener).toBeFocused();
-    });
 }
 
 test('after reversal only unused Skonto is proposed, and a larger deduction stays explicit', async ({

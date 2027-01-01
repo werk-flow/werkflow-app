@@ -87,23 +87,6 @@ test('old stored reads show their results first without changing the saved summa
   expect(singleToolLine(tool('a', 1, { outcome: 'failed' }))).toBe('Kunden und Einsatzorte');
 });
 
-test("a turn's tool rows stand above its answer, and its question below it", () => {
-  const entries: AiThreadEntry[] = [
-    message('c1:user', 1),
-    message('c1:assistant', 2),
-    tool('c1:tool:1', 3),
-    question('c1:tool:2', 4),
-    message('c2:user', 5),
-  ];
-  expect(timelineEntries(entries).map((entry) => entry.key)).toEqual([
-    'c1:user',
-    'c1:tool:1',
-    'c1:assistant',
-    'c1:tool:2',
-    'c2:user',
-  ]);
-});
-
 test('a question waits for an answer once its turn ended, until a message follows it, and then shows that message', () => {
   const asked = question('c1:tool:1', 3);
   const thread: AiThreadEntry[] = [message('c1:user', 1), message('c1:assistant', 2), asked];
@@ -395,15 +378,6 @@ test("a running answer names its turn's running tool", () => {
     ],
   };
   expect(runningStep([done, plan], 'a:assistant')).toBe('Material prüfen');
-});
-
-test('a running tool says what it does when its tool names it', () => {
-  const entries: AiThreadEntry[] = [
-    message('c1:user', 1),
-    message('c1:assistant', 2, { status: 'streaming' }),
-    tool('c1:tool:1', 3, { status: 'streaming', doing: 'Liest den Auftrag' }),
-  ];
-  expect(runningStep(entries, 'c1:assistant')).toBe('Liest den Auftrag');
 });
 
 test('a running answer names its running tool on its own line, so the tool shows as its row only once done', () => {

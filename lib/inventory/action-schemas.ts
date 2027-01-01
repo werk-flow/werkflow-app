@@ -155,13 +155,23 @@ const materialLineFields = {
 export const createJobMaterialLineSchema = z.object({ ...materialLineFields, jobId: uuidSchema });
 export const createProjectMaterialLineSchema = z.object({ ...materialLineFields, projectId: uuidSchema });
 
-export const updateJobMaterialLineSchema = z.object({
-  lineId: uuidSchema,
-  itemId: uuidSchema.optional(),
-  preferredLocationId: optionalId,
-  plannedQuantity: amount.optional(),
-  notes: nullableBoundedText(2000),
-});
+const materialEditFields = z.strictObject(materialLineFields).partial();
+
+export const updateJobMaterialLineSchema = z
+  .strictObject({
+    lineId: uuidSchema,
+    ...materialEditFields.shape,
+    expected: materialEditFields,
+  })
+  .refine(({ expected, ...input }) => {
+    const keys = Object.keys(input).filter((key) => key !== 'lineId');
+    return (
+      keys.length === Object.keys(expected).length &&
+      keys.every((key) => Object.hasOwn(expected, key)) &&
+      !Object.values(input).includes(undefined) &&
+      !Object.values(expected).includes(undefined)
+    );
+  });
 
 // One booking's operation id: the dialog creates it per position when it opens
 // and sends it with every press, so a retry books once.

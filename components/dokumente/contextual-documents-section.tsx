@@ -1,7 +1,7 @@
 'use client';
 
 import { PlainButton } from '@/components/ui/plain-button';
-import { documentFacts, documentFocus, isPhoto, jobDocumentFiles } from './contextual-document-files';
+import { documentFacts, documentFocus, isPhoto, filesWithPhotoGroup } from './contextual-document-files';
 export { documentFacts, documentFocus, isPhoto } from './contextual-document-files';
 import { useCallback, type ReactElement } from 'react';
 import { ChevronRight, FileText, ImageIcon } from 'lucide-react';
@@ -88,6 +88,8 @@ type ContextualDocumentsSectionProps = {
   emphasizeUpload?: boolean;
   keepUploadedDocumentsVisible?: boolean;
   showCount?: boolean;
+  /** Puts a project's photos together, its own and each job's. A job's own files always do. */
+  groupPhotos?: boolean;
   /** A failed parent read temporarily locks changes without revoking file permissions. */
   retryStale?: (() => Promise<void>) | undefined;
 };
@@ -127,27 +129,29 @@ export function ContextualDocumentList({
   isBusy,
   rowProps,
   groupJobId,
+  groupPhotos = !groupJobId && !!rowProps.context.jobId,
 }: {
   groupJobId?: string;
+  groupPhotos?: boolean;
   documents: OrganizationDocument[];
   isBusy: (documentId: string) => boolean;
   rowProps: SharedDocumentRowProps;
 }): ReactElement {
-  const rows = (files: OrganizationDocument[]) => (
+  const rows = (files: OrganizationDocument[], grouped = false) => (
     <div className={CONTEXTUAL_DOCUMENT_LIST_CLASS}>
       {files.map((document, index) => (
         <DocumentRow
           key={document.id}
           document={document}
           isBusy={isBusy(document.id)}
-          indented={!!groupJobId}
+          indented={!!groupJobId && !grouped}
           {...documentFocus(files, index, groupJobId)}
           {...rowProps}
         />
       ))}
     </div>
   );
-  return !groupJobId && rowProps.context.jobId ? jobDocumentFiles(documents, rows) : rows(documents);
+  return groupPhotos ? filesWithPhotoGroup(documents, rows, !!groupJobId) : rows(documents);
 }
 
 /** A project's own documents, followed by its jobs as expandable groups. */
@@ -158,6 +162,7 @@ function ContextualProjectDocumentGroups({
   onToggleJobGroup,
   isBusy,
   rowProps,
+  groupPhotos,
 }: {
   documents: OrganizationDocument[];
   jobDocumentGroups: ProjectJobDocumentGroup[];
@@ -165,6 +170,7 @@ function ContextualProjectDocumentGroups({
   onToggleJobGroup: (jobId: string) => void;
   isBusy: (documentId: string) => boolean;
   rowProps: SharedDocumentRowProps;
+  groupPhotos: boolean;
 }): ReactElement {
   return (
     <div className="space-y-3">
@@ -173,7 +179,7 @@ function ContextualProjectDocumentGroups({
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Projektdateien
           </p>
-          <ContextualDocumentList documents={documents} isBusy={isBusy} rowProps={rowProps} />
+          <ContextualDocumentList {...{ documents, isBusy, rowProps, groupPhotos }} />
         </div>
       )}
 
@@ -195,7 +201,7 @@ function ContextualProjectDocumentGroups({
                 )}
               />
               <span className="min-w-0 flex-1">
-                <span className="block wrap-anywhere text-sm font-medium">{jobLabel}</span>
+                <span className="block wrap-anywhere text-sm font-medium">{jobLabel}</span>{' '}
                 <span className="block text-xs text-muted-foreground">
                   {group.documents.length} {group.documents.length === 1 ? 'Datei' : 'Dateien'}
                 </span>
@@ -206,6 +212,7 @@ function ContextualProjectDocumentGroups({
                 <ContextualDocumentList
                   documents={group.documents}
                   groupJobId={group.jobId}
+                  groupPhotos={groupPhotos}
                   isBusy={isBusy}
                   rowProps={{ ...rowProps, context: { jobId: group.jobId } }}
                 />
@@ -262,6 +269,7 @@ type ContextualDocumentsListingProps = {
   jobDocumentGroups: ProjectJobDocumentGroup[];
   canUpload: boolean;
   contextLabel: string | undefined;
+  groupPhotos: boolean;
 };
 
 function ContextualDocumentsListing({
@@ -269,6 +277,7 @@ function ContextualDocumentsListing({
   jobDocumentGroups,
   canUpload,
   contextLabel,
+  groupPhotos,
 }: ContextualDocumentsListingProps): ReactElement {
   const { context, displayedDocuments, rowProps } = section;
   const { isRowBusy: isBusy } = useDocumentDialogWaits(section);
@@ -291,6 +300,7 @@ function ContextualDocumentsListing({
         onToggleJobGroup={section.toggleJobGroup}
         isBusy={isBusy}
         rowProps={rowProps}
+        groupPhotos={groupPhotos}
       />
     );
   }
@@ -423,6 +433,7 @@ export function ContextualDocumentsSection({
   emphasizeUpload = CONTEXTUAL_DOCUMENTS_EMPHASIZE_UPLOAD,
   keepUploadedDocumentsVisible = false,
   showCount = false,
+  groupPhotos = false,
 }: ContextualDocumentsSectionProps): ReactElement {
   const canUpload = uploadAllowed && !retryStale;
   const section = useContextualDocumentsSectionState({
@@ -458,6 +469,7 @@ export function ContextualDocumentsSection({
         jobDocumentGroups={jobDocumentGroups}
         canUpload={canUpload}
         contextLabel={contextLabel}
+        groupPhotos={groupPhotos}
       />
 
       <DocumentReadDialogs section={section} documentTarget={documentTarget} />

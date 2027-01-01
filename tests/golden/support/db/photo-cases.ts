@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { TestWorld } from '../world';
 import { expectDefined } from '../../../../lib/testing/spec-support/expect-defined';
+import { BARE_JPEG } from '../../../../lib/testing/fixtures/synthetic-jpeg';
 import { PHOTO_MOTIFS } from '../../../../lib/photo-cases/customer-motifs';
 import type { PhotoReadability } from '../../../../lib/photo-cases/photo-check';
 import { seedStoredImageDocument } from './documents';
@@ -126,6 +127,8 @@ export async function seedSentPhotoCase(
     customer: string;
     requestNumber: string;
     details?: string;
+    /** What the lines of `details` came from. */
+    answers?: Record<string, string>;
     photos: readonly SeededPhoto[];
     request?: Pick<Parameters<typeof seedRequest>[0], 'clientId' | 'outcome'>;
   },
@@ -155,6 +158,7 @@ export async function seedSentPhotoCase(
       received_at: now,
       request_id: requestId,
       topic: 'heizung',
+      ...(input.answers && { answers: input.answers }),
     })
     .select('id')
     .single()
@@ -168,6 +172,8 @@ export async function seedSentPhotoCase(
       orgId: world.orgId,
       actorId: world.users.buero.id,
       displayName: `${title} zu ${input.requestNumber}.jpg`,
+      // The PDF takes only the clean JPEG that the upload stores.
+      jpeg: BARE_JPEG,
     });
     await admin
       .from('document_links')

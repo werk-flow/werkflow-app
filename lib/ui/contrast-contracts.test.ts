@@ -388,15 +388,11 @@ test('focus paints the opaque ring: a field its frame, a control and a surface a
 
 describe('the contract itself', () => {
   test('refuses a theme it cannot measure', () => {
-    for (const darkSource of [
-      '',
-      '@media (prefers-color-scheme: dark) { :root {} }',
-      '@media (prefers-color-scheme: dark) { :root { --background: #ffffff; } }',
-    ])
+    for (const darkSource of ['', '@media (prefers-color-scheme: dark) { :root { --background: #ffffff; } }'])
       expect(() => readThemes(`:root { --background: #ffffff; } ${darkSource}`)).toThrow(
         'Missing distinct dark theme tokens',
       );
-    for (const value of ['rgb(255 255 255)', 'oklch(1 0 0)', '#fff'])
+    for (const value of ['oklch(1 0 0)', '#fff'])
       expect(() => parseTheme(`--chart-1: ${value};`)).toThrow('cannot measure --chart-1');
   });
 

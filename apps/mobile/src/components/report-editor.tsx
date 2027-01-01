@@ -59,6 +59,7 @@ import type { OpenReport, PhotosTaken } from '@/reports/reports';
 import {
   addReportPhotos,
   canRecoverPictures,
+  reportPicker,
   deleteReport,
   discardReportPhotos,
   reportImport,
@@ -104,9 +105,11 @@ function Photos({
     const current = bindQuestion();
     setBusy(true);
     setProblem(null);
-    const prepare = () =>
-      pick ? writeReport({ ...report, form: { ...form(), picking: true } }) : canRecoverPictures(report);
-    const picked = await pickForReport(pick, prepare, current, phonePhotoFiles.removeSource);
+    const prepare = (folder: boolean) =>
+      pick
+        ? writeReport({ ...report, form: { ...form(), picking: folder || undefined } })
+        : canRecoverPictures(report, folder);
+    const picked = await pickForReport(pick, prepare, current, phonePhotoFiles.removeSource, reportPicker);
     if (picked === null) {
       setProblem('not_saved');
       setBusy(false);

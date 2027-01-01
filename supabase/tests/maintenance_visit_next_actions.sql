@@ -175,6 +175,31 @@ begin
   end if;
 end $$;
 
+-- A suspended Büro member keeps the role but gets no next step.
+savepoint suspended_owner;
+reset role;
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select organization_id, id, 'suspended', now() from public.employee_records
+where organization_id = '47050000-0000-4000-8000-000000000010' and user_id = '47050000-0000-4000-8000-000000000004';
+set local role service_role;
+do $$ declare
+  v_org constant uuid := '47050000-0000-4000-8000-000000000010';
+begin
+  perform pg_temp.expect_refusal('a suspended Büro member as owner',
+    pg_temp.complete_statement(format('%L::uuid', v_org), '''47050000-0000-4000-8000-000000000072''::uuid', 'unresolved',
+      'array[''Brenner zündet verzögert'']', '''warranty_check''', '''47050000-0000-4000-8000-000000000004''::uuid',
+      'date ''2026-04-01''', 'null', '''47050000-0000-4000-8000-000000000001''::uuid'),
+    'maintenance_next_action_owner_invalid');
+  if (select due_work.status from public.maintenance_due_work due_work
+      where due_work.organization_id = v_org and due_work.id = '47050000-0000-4000-8000-000000000072')
+      is distinct from 'visit_created'
+     or exists (select 1 from public.maintenance_visit_findings finding where finding.organization_id = v_org)
+     or exists (select 1 from public.client_follow_ups follow_up where follow_up.organization_id = v_org) then
+    raise exception 'a next step for a suspended owner changed the due item or wrote a finding or a follow-up';
+  end if;
+end $$;
+rollback to savepoint suspended_owner;
+
 -- A Rückkehr opens a return item on the same revision, keeps the regular next
 -- due date and gives the owner a follow-up on the visit job.
 do $$ declare
@@ -252,7 +277,7 @@ begin
   perform pg_temp.expect_refusal('changed replay', format(
     'select public.complete_maintenance_visit(%L, %L, 1, %L, %L, array[%L]::uuid[], %L, array[%L], %L, %L, %L, null, %L, %L)',
     v_org, v_due, 'partial', '2026-01-12', '47050000-0000-4000-8000-000000000046', 'Teilweise erledigt',
-    'Brenner zündet verzögert', 'return_visit', v_buero, '2026-02-16', v_admin, v_key), 'maintenance_idempotency_conflict');
+    'Brenner zündet verzögert', 'return_visit', v_buero, '2026-02-16', v_admin, v_key), 'attempt_changed');
 
 end $$;
 
