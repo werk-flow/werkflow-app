@@ -15060,7 +15060,6 @@ export type Database = {
           id: string;
           last_name: string | null;
           login_deleted_at: string | null;
-          organization_id: string | null;
           updated_at: string | null;
         };
         ComputedFields: never;
@@ -15072,7 +15071,6 @@ export type Database = {
           id: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
-          organization_id?: string | null;
           updated_at?: string | null;
         };
         Update: {
@@ -15083,7 +15081,6 @@ export type Database = {
           id?: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
-          organization_id?: string | null;
           updated_at?: string | null;
         };
         Relationships: [];
@@ -23783,6 +23780,54 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      copy_document_file: {
+        Args: {
+          p_actor_id: string;
+          p_display_name: string;
+          p_document_id: string;
+          p_folder_id: string;
+          p_organization_id: string;
+          p_source_document_id: string;
+          p_source_storage_path: string;
+          p_storage_path: string;
+        };
+        Returns: {
+          category: string;
+          copied_from_document_id: string | null;
+          created_at: string;
+          current_version_number: number;
+          delete_reason: string | null;
+          deleted_at: string | null;
+          deleted_by: string | null;
+          display_name: string;
+          document_date: string;
+          filed_at: string | null;
+          filed_by: string | null;
+          folder_id: string | null;
+          id: string;
+          metadata: NonNullable<Json>;
+          mime_type: string | null;
+          organization_id: string;
+          original_file_name: string;
+          retention_class:
+            | Database["public"]["Enums"]["document_retention_class"]
+            | null;
+          retention_ends_on: string | null;
+          size_bytes: number;
+          source_reference: string | null;
+          source_system: string | null;
+          storage_bucket: string;
+          storage_path: string;
+          updated_at: string;
+          uploaded_by: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "documents";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       copy_document_folder: {
         Args: {
           p_actor_id: string;
@@ -24043,6 +24088,30 @@ export type Database = {
         SetofOptions: {
           from: "*";
           to: "client_requests";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      create_document_folder: {
+        Args: {
+          p_actor_id: string;
+          p_name: string;
+          p_organization_id: string;
+          p_parent_folder_id: string;
+        };
+        Returns: {
+          created_at: string;
+          created_by: string;
+          deleted_at: string | null;
+          id: string;
+          name: string;
+          organization_id: string;
+          parent_folder_id: string | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "document_folders";
           isOneToOne: true;
           isSetofReturn: false;
         };

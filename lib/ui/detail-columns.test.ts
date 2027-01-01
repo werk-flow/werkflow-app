@@ -48,8 +48,8 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   },
   {
     route: '/auftraege/projekt/[projectNumber]',
-    pages: ['components/auftraege/project-detail/project-detail-content.tsx'],
-    skeleton: 'app/(app)/auftraege/projekt/[projectNumber]/(page)/loading.tsx',
+    pages: ['components/auftraege/project-detail/project-record.tsx'],
+    skeleton: 'components/auftraege/project-detail/project-record-loading.tsx',
   },
   {
     route: '/auftraege/abrechnung/[targetType]/[targetId]',
@@ -156,6 +156,11 @@ const ALL_DETAIL_PAGES = [
   {
     pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
     skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',
+  },
+  // The assigned employee's project page. The office record above has its own loading view.
+  {
+    pages: ['components/auftraege/project-detail/project-detail-content.tsx'],
+    skeleton: 'app/(app)/auftraege/projekt/[projectNumber]/(page)/loading.tsx',
   },
   {
     pages: [FIELD_RECORD],

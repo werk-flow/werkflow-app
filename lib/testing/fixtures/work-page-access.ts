@@ -408,12 +408,18 @@ assert.ok(
 // were missing or forbidden, never decides that they lead it, and never opens work to a caller without it.
 const { RegionLoadError } = await import('@/components/shared/region-load-error');
 const { OfficeJobPage } = await import('@/components/auftraege/job-detail/job-detail-content-loader');
+const { OfficeProjectDownload, OfficeProjectPage } = await import(
+  '@/components/auftraege/project-detail/office-project-loader'
+);
+const { ProjectDetailContent } = await import('@/components/auftraege/project-detail/project-detail-content');
+const { PageShell } = await import('@/components/shared/page-shell');
 const { RouteRedirect } = await import('@/components/shared/route-redirect');
 const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-overview');
 type Shown = 'work' | 'lead page' | 'sent away' | 'failed';
 let readCount = 0;
 let failingRead = 0;
 let viewedFrom = ORGANIZATION_A;
+let viewedBy: 'buero' | 'employee' = 'buero';
 const EVERY_READ = -1;
 const failsNow = () => ++readCount === failingRead || failingRead === EVERY_READ;
 world.failingTables = new (class extends Set<string> {
@@ -429,25 +435,36 @@ world.rpc = (request) => {
     : workingRpc(request);
 };
 
+/** Whether this is the page a field worker gets at that address. Their job pages have no component of their own. */
+function isFieldPage(page: Render, root: ReactElement): boolean {
+  if (page === projectPage) return root.type === ProjectDetailContent;
+  if (page === jobPage) return field(root.props, 'data-testid') === 'field-work-pack';
+  return root.type === PageShell;
+}
+
 /** What the page shows while its read number `failing` fails; 0 fails none, EVERY_READ all of them. */
 async function shownWhile(page: Render, failing: number): Promise<Shown> {
   readCount = 0;
   failingRead = failing;
   let root: ReactElement;
   try {
-    root = await shownElement(page);
+    root = await shownElement(page, OfficeProjectDownload);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('redirect:')) return 'sent away';
     throw error;
   }
   if (root.type === RegionLoadError) return 'failed';
-  if (root.type === OfficeJobPage) {
-    // The page keeps its last job under this key while a read fails, so the key names who may see it.
+  if (root.type === OfficeJobPage || root.type === OfficeProjectPage) {
+    // The page keeps its last job or project under this key while a read fails, so the key names who may see it.
     assert.deepEqual(String(field(root.props, 'readKey')).split('/').slice(0, 2), [viewedFrom, CALLER_ID]);
     return field(root.props, 'failure') ? 'failed' : 'work';
   }
   if (root.type === LedProjectPage) return 'lead page';
-  return root.type === RouteRedirect ? 'sent away' : 'work';
+  if (root.type === RouteRedirect) return 'sent away';
+  // A page that is none of these is no proof that the work shows. Nothing may stand before the office's page,
+  // because a sibling on its successful path alone would restart it after a failed refresh.
+  assert.ok(viewedBy === 'employee' && isFieldPage(page, root), 'the page shows an unknown element first');
+  return 'work';
 }
 
 const jobPage = pages['/auftraege/[jobNumber]'];
@@ -502,6 +519,7 @@ const wrongPages: string[] = [];
 for (const { role, assigned = false, leading = false, organizationId, pages: viewed } of viewers) {
   signInAsMember(role, organizationId);
   viewedFrom = organizationId ?? ORGANIZATION_A;
+  viewedBy = role;
   world.tables.job_assignments = assigned ? assignments : [];
   leads = leading;
   for (const [name, page, expected] of viewed) {
@@ -528,6 +546,7 @@ assert.deepEqual(wrongPages, []);
 // the failed state would keep the last page of that job on screen.
 signInAsMember('buero');
 viewedFrom = ORGANIZATION_A;
+viewedBy = 'buero';
 leads = false;
 for (const [missing, failing] of [
   ['jobs', 'projects'],

@@ -13,7 +13,7 @@ const probe = (() => {
   return liveTableProbe({
     files,
     host: repositorySources,
-    // Keep checking profile reads even after profiles leaves the publication.
+    // profiles is not published, but a view that reads it must listen to profile_signals.
     published: [...REALTIME_TABLES, 'profiles'],
     functions: latestDatabaseFunctions(committedMigrations()),
   });
