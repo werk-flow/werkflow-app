@@ -1,7 +1,7 @@
 import { Fragment, Suspense, use, type ReactNode } from 'react';
 import { ExternalLink, Link2 } from 'lucide-react';
 import { ListResultRow } from '@/components/shared/list-rows';
-import { Section } from '@/components/shared/section';
+import { RegionContent, Section, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Marker } from '@/components/ui/marker';
 import { ColumnsTableHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
@@ -22,9 +22,22 @@ import { incomingRecordHref } from '@/lib/incoming-invoices/list';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { tradeUnitOf } from '@/lib/inventory/trade-unit-codes';
 import { ComparisonSkeleton } from './comparison-skeleton';
+import {
+  OrderLinks,
+  reversalsFailed,
+  reversalsFailure,
+  type EntryMenu,
+  type ReversalRead,
+} from './reversal-row';
 
 export type ComparisonRead = Promise<SupplierInvoiceComparison | null>;
-type Props = { record: InvoiceRecord; read: ComparisonRead | null; linkOrder: (() => void) | null };
+type Props = {
+  record: InvoiceRecord;
+  read: ComparisonRead | null;
+  history: ReversalRead;
+  linkOrder: (() => void) | null;
+  menu: EntryMenu;
+};
 const columns: SkeletonColumn[] = [
   { id: 'line', header: 'Position' },
   { id: 'ordered', header: 'Bestellt', numeric: true },
@@ -186,18 +199,42 @@ function orderLabels(shown: SupplierInvoiceComparison) {
   return orders;
 }
 
-function ComparisonSection({ record, read, linkOrder }: Props) {
+/** A failed comparison says nothing about the orders linked by hand, so they stay above it. */
+function uncompared(links: ReactNode, retry: () => Promise<void>): RegionState {
+  const failed: RegionState = {
+    kind: 'failed',
+    message: 'Der Vergleich konnte nicht geladen werden',
+    retry,
+  };
+  if (!links) return failed;
+  const content = (
+    <>
+      {links}
+      <RegionContent state={failed} />
+    </>
+  );
+  return { kind: 'ready', content };
+}
+
+function ComparisonSection({ record, read, history, linkOrder, menu }: Props) {
   const answer = read ? use(read) : null;
   const { shown, stale } = useGroupRead(
     currentComparison(answer, record.version),
     record.id + record.version,
   );
+  const current = history ? use(history) : null;
+  const entries = useGroupRead(current, record.id);
   const wide = useMediaQuery('(min-width: 48rem)');
+  const manual = entries.shown ? (
+    <OrderLinks links={entries.shown.order_links} record={record} compared={!!shown} menu={current && menu} />
+  ) : (
+    shown && <RegionContent state={reversalsFailure(entries.stale.onRetry)} />
+  );
   if (!shown)
     return (
       <Section
         title={title}
-        state={{ kind: 'failed', message: 'Der Vergleich konnte nicht geladen werden', retry: stale.onRetry }}
+        state={uncompared(entries.shown?.order_links.length ? manual : null, stale.onRetry)}
       />
     );
   const { rows, agreement, agreementLinks, noOrder, heading } = describeComparison(
@@ -225,6 +262,7 @@ function ComparisonSection({ record, read, linkOrder }: Props) {
   ));
   const content = (
     <div className="flex flex-col gap-2.5">
+      {manual}
       {noOrder && (
         <p className="text-action text-muted-foreground">
           {supplier ? noOrder : 'Ordne zuerst den Lieferanten zu. Danach kannst du eine Bestellung zuordnen.'}
@@ -245,7 +283,7 @@ function ComparisonSection({ record, read, linkOrder }: Props) {
     </div>
   );
   return (
-    <StaleRegion {...stale}>
+    <StaleRegion {...(stale.stale ? stale : { ...entries.stale, notice: reversalsFailed })}>
       <Section
         title={title}
         {...(heading && (wide ? { count: heading } : { note: heading }))}

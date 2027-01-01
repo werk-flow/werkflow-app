@@ -209,14 +209,8 @@ assert.deepEqual(
   ['Kim Muster', null],
 );
 
-// guard_supplier_invoice_credits refuses to reopen a document whose credit is open, received or assigned.
-const reopens = (kind: 'invoice' | 'credit_note', gross?: number) =>
-  creditReads(ORGANIZATION_A, invoiceId, kind, 'approved', gross).canReopen;
-for (const [open_cents, received_cents, allowed] of [
-  [90, 0, false],
-  [0, 90, false],
-  [0, 0, true],
-] as const) {
+// A received credit leaves nothing to decide. An approved note has no open decision, so nothing is read for it.
+for (const open_cents of [90, 0]) {
   world.rpc = ({ name }) => {
     assert.equal(name, 'list_expected_supplier_credits');
     return {
@@ -228,40 +222,16 @@ for (const [open_cents, received_cents, allowed] of [
           reason: 'Preis',
           recorded_at: '2026-12-28T10:00:00Z',
           open_cents,
-          received_cents,
+          received_cents: 90 - open_cents,
         },
       ],
       error: null,
     };
   };
-  assert.equal(await reopens('invoice'), allowed);
-  // A credit note below zero is an amount owed, so it can expect a credit itself.
-  assert.equal(await reopens('credit_note', -100), allowed);
   const shown = await creditReads(ORGANIZATION_A, invoiceId, 'invoice', 'approved').credits;
   assert.equal(Array.isArray(shown) && shown.length, open_cents ? 1 : 0);
 }
-for (const [unassigned_cents, allowed] of [
-  [100, true],
-  [40, false],
-  [0, false],
-] as const) {
-  world.rpc = ({ name }) => {
-    assert.equal(name, 'get_expected_credits_for_note');
-    return { data: { credit_cents: 0, unassigned_cents, expected_credits: [] }, error: null };
-  };
-  assert.equal(await reopens('credit_note'), allowed);
-  assert.equal(await reopens('invoice', -100), allowed);
-  assert.deepEqual(await creditReads(ORGANIZATION_A, invoiceId, 'credit_note', 'approved').credits, []);
-}
-world.rpc = () => ({
-  data: { credit_cents: null, unassigned_cents: null, expected_credits: [] },
-  error: null,
-});
-assert.equal(await reopens('credit_note', 0), true);
-assert.equal(await reopens('credit_note'), false);
+assert.deepEqual(creditReads(ORGANIZATION_A, invoiceId, 'credit_note', 'approved'), {});
+assert.deepEqual(creditReads(ORGANIZATION_A, invoiceId, 'invoice', 'approved', -100), {});
 world.rpc = () => refused('unavailable');
-assert.equal(await reopens('invoice'), false);
-for (const gross of [0, 100]) {
-  assert.equal(await reopens('credit_note', gross), false);
-  assert.equal(await creditReads(ORGANIZATION_A, invoiceId, 'credit_note', 'approved', gross).credits, null);
-}
+assert.equal(await creditReads(ORGANIZATION_A, invoiceId, 'invoice', 'approved').credits, null);

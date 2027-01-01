@@ -32,6 +32,7 @@ export function InvoiceDecisionDialog({
   initialReason,
   pending,
   error,
+  step,
   close,
   review,
   submit,
@@ -40,6 +41,8 @@ export function InvoiceDecisionDialog({
   initialReason: string;
   pending: boolean;
   error: string | null;
+  /** Names what to do first, where the refusal alone only states a fact. */
+  step: string | null;
   close: () => void;
   review: (reason: string) => void;
   submit: (reason: string) => void;
@@ -74,7 +77,7 @@ export function InvoiceDecisionDialog({
           kind: 'ready',
           onSubmit: confirm,
           submit: { label: stale ? 'Rechnung prüfen' : copy.label, pending },
-          error: error && invoiceRefusalText(error),
+          error: error && (step ?? invoiceRefusalText(error)),
           sections: [
             {
               fields: (

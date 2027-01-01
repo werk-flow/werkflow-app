@@ -41,10 +41,9 @@ const item = {
 };
 export function creditSnapshot(invoice: InvoiceRecord): {
   credits?: CreditRead;
-  canReopen?: Promise<boolean>;
 } {
   const mode = window.creditMode;
-  if (!mode) return invoice.state === 'approved' ? { canReopen: Promise.resolve(true) } : {};
+  if (!mode) return {};
   if (mode === 'loading') return { credits: new Promise(() => {}) };
   if (mode === 'failed') return { credits: Promise.resolve(null) };
   if (mode === 'owed') {
@@ -55,10 +54,7 @@ export function creditSnapshot(invoice: InvoiceRecord): {
     invoice.state = 'approved';
     invoice.approval_refusal = 'decision_not_allowed';
     if (invoice.values) invoice.values = { ...invoice.values, kind: 'credit_note' };
-    return {
-      canReopen: Promise.resolve(mode === 'released'),
-      credits: Promise.resolve(mode === 'assigned_failed' ? null : []),
-    };
+    return {};
   }
   if (
     mode === 'one' ||
@@ -74,7 +70,6 @@ export function creditSnapshot(invoice: InvoiceRecord): {
     const received_cents = mode === 'part_received' ? 11900 : 0;
     const open_cents = window.changedCredit ? 11900 : item.open_cents - received_cents;
     return {
-      canReopen: Promise.resolve(mode === 'closed'),
       credits: Promise.resolve(
         rows.map((expected_credit_id) => ({
           ...item,

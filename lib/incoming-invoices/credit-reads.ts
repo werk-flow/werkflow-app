@@ -44,30 +44,21 @@ export type CreditRead = Promise<NoteMatches | OpenCredit[] | null>;
 type CreditSubject = Pick<InvoiceRecord, 'id' | 'state' | 'approval_refusal'> & {
   values: Pick<NonNullable<InvoiceRecord['values']>, 'kind' | 'gross_cents'> | null;
 };
-/** What the record's page asks about credits, and whether an approved document may leave its approval. */
+/** The open credit decisions on a record's page. An approved credit note has none left. */
 export function invoiceCreditReads(
   organizationId: string,
   { id, state, approval_refusal, values }: CreditSubject,
-): { credits?: CreditRead; canReopen?: Promise<boolean> } {
+): { credits?: CreditRead } {
   if (!values) return {};
-  const gross = values.gross_cents ?? 0;
   // A total below zero turns an invoice into a credit, and a credit note into an amount owed.
-  const note = values.kind === (gross < 0 ? 'invoice' : 'credit_note');
+  const note = values.kind === ((values.gross_cents ?? 0) < 0 ? 'invoice' : 'credit_note');
   if (state === 'to_check' && note && !approval_refusal)
     return { credits: readInvoiceCredits(organizationId, id, true) };
-  if (state !== 'approved') return {};
-  const read = readInvoiceCredits(organizationId, id, note);
-  // The rule of guard_supplier_invoice_credits. An unanswered read offers nothing the database could refuse.
-  const canReopen = read.then((answer) => {
-    if (Array.isArray(answer)) return answer.every((row) => row.open_cents + row.received_cents === 0);
-    // The amount is null for a total of zero, which leaves nothing to assign.
-    return !!answer && (answer.unassigned_cents ?? 0) === Math.abs(gross);
-  });
-  // An approved credit note expects no credit itself. Its failed read still has to offer a retry.
-  const credits = read.then(
-    (answer) => answer && (Array.isArray(answer) ? answer.filter((row) => row.open_cents > 0) : []),
+  if (state !== 'approved' || note) return {};
+  const credits = readInvoiceCredits(organizationId, id, false).then((answer) =>
+    Array.isArray(answer) ? answer.filter((row) => row.open_cents > 0) : answer,
   );
-  return { canReopen, credits };
+  return { credits };
 }
 
 async function readInvoiceCredits(organizationId: string, invoiceId: string, note: boolean): CreditRead {

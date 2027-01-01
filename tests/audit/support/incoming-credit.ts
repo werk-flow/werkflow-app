@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { rpcArgs } from '../../../lib/supabase/rpc-args';
 import { createAdminClient } from '../../golden/support/db/shared';
 import { dismissDialog } from '../../golden/support/steps/interaction';
-import { openMenuItem } from '../../golden/support/steps/shared';
+import { confirmed, openMenuItem } from '../../golden/support/steps/shared';
 import type { TestWorld } from '../../golden/support/world';
 import { nextSupplierRegistration, uploadInvoices, uploadLayer } from './invoice-steps';
 import type { DialogOpener } from './dialog-opener';
@@ -12,6 +12,7 @@ import { surfaceFixture } from './surface-fixtures';
 const review = 'Mit Gutschrift freigeben';
 const giveUp = 'Nicht mehr erwarten';
 const choose = 'Gutschrift zuordnen';
+const takeBack = 'Zuordnung der Gutschrift zurücknehmen';
 const route = (id: string) => '/rechnungen/eingang/' + id;
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
@@ -149,11 +150,31 @@ export async function purchasingCredit(page: Page, world: TestWorld): Promise<vo
   await page.goto(route(id));
   await expect(main).toContainText('Freigegeben');
   await expect(button(page, choose)).toHaveCount(0);
+  // The set-off goes back alone: the whole amount is open again, and the credit stays assigned.
+  const setOff = confirmed(
+    page.getByRole('region', { name: 'Zahlungen', exact: true }).getByRole('listitem'),
+  );
+  await openMenuItem(
+    setOff.getByRole('button', { name: 'Aktionen öffnen' }),
+    page.getByRole('menuitem', { name: 'Zurücknehmen' }),
+  );
+  const reversal = page.getByRole('dialog');
+  await reversal.getByLabel('Grund').fill('Falsche Rechnung');
+  await reversal.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
+  await expect(setOff).toContainText('Falsche Rechnung');
+  await expect
+    .poll(balance)
+    .toMatchObject({ total: 1, rows: [{ id, open_cents: 714, expected_credit_cents: 0 }] });
 }
 
-export function creditOpener(kind: 'expect' | 'assign' | 'giveUp'): DialogOpener {
-  const name = kind === 'expect' ? review : kind === 'assign' ? choose : giveUp;
-  const menu = (page: Page) => button(page, 'Aktionen öffnen');
+const names = { expect: review, assign: choose, giveUp, takeBack };
+export function creditOpener(kind: keyof typeof names): DialogOpener {
+  const name = names[kind];
+  const item = kind === 'takeBack' ? 'Zurücknehmen' : kind === 'giveUp' ? name : null;
+  const menu = (page: Page) =>
+    page
+      .getByRole('region', { name: 'Erwartete Gutschrift', exact: true })
+      .getByRole('button', { name: 'Aktionen öffnen', exact: true });
   return {
     trigger: async ({ page, world }) => {
       const invoice = await surfaceFixture(world, `commercial.credit-${kind}`, async () => {
@@ -161,7 +182,7 @@ export function creditOpener(kind: 'expect' | 'assign' | 'giveUp'): DialogOpener
         const id = await documentFor(page, order);
         if (kind !== 'expect') {
           const db = createAdminClient();
-          await db
+          const { data: expectation } = await db
             .rpc('expect_supplier_credit', {
               ...order.actor,
               p_attempt_key: randomUUID(),
@@ -182,15 +203,27 @@ export function creditOpener(kind: 'expect' | 'assign' | 'giveUp'): DialogOpener
               p_decision: 'approve',
             })
             .throwOnError();
+          if (kind === 'takeBack')
+            await db
+              .rpc('assign_supplier_credit_note', {
+                ...order.actor,
+                p_attempt_key: randomUUID(),
+                p_expected_credit_id: expectation,
+                p_expected_open_cents: 476,
+                p_credit_note_id: note,
+                p_credit_note_version: 3,
+                p_expected_covered_cents: 476,
+                p_expected_set_off_cents: 476,
+                p_approve: false,
+              })
+              .throwOnError();
         }
         return id;
       });
       await page.goto(route(invoice));
-      return kind === 'giveUp'
-        ? openMenuItem(menu(page), page.getByRole('menuitem', { name }))
-        : button(page, name);
+      return item ? openMenuItem(menu(page), page.getByRole('menuitem', { name: item })) : button(page, name);
     },
-    ...(kind === 'giveUp' && { returnFocus: ({ page }) => menu(page) }),
+    ...(item && { returnFocus: ({ page }) => menu(page) }),
     layer: (page) => page.getByRole('dialog', { name, exact: true }),
   };
 }
