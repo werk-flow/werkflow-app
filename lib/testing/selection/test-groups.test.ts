@@ -158,7 +158,14 @@ describe('independent group registry', () => {
     const reports = qualified.filter((entry) =>
       entry.sharedFixtures.includes('tests/golden/support/db/problem-reports.ts'),
     );
+    // Every part of the loading view sweep shares the helper that seeds a report for „Meine Meldungen“.
+    const sweep = groups
+      .map((entry) => entry.id)
+      .filter((id) => id.startsWith('audit:layout:skeletons:'))
+      .sort();
+    expect(sweep).toContain('audit:layout:skeletons:settings-4');
     expect(reports.map((entry) => entry.id).sort()).toEqual([
+      ...sweep,
       'audit:layout:standalone',
       'audit:problem-reports:report',
       'audit:problem-reports:support',
