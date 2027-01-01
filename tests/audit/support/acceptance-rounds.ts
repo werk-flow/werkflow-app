@@ -153,22 +153,19 @@ function uiRoundCaptures(): AcceptanceSet {
   };
 }
 
-/** Package D2 of 2026-10-22: the field worker's 44 px targets on the phone, the contact role field, the job form. */
-function fieldTargetCaptures(): AcceptanceSet {
-  const changedDialogs: ReadonlySet<string> = new Set(['customers.contact', 'work.edit-job']);
+/** The main round opens tabs on the laptop, then narrows. A hidden phone trigger would escape it. */
+function workerPhoneTabs(): AcceptanceSet {
   return {
-    id: 'd2-2026-10-22',
-    captures: inventoryCaptures().flatMap((capture): CaptureSpec[] => {
-      if (capture.role === 'employee') return [{ ...capture, widths: [375] }];
-      if (capture.view.kind === 'dialog' && changedDialogs.has(capture.view.opener)) return [capture];
-      return [];
-    }),
+    id: 'worker-phone-tabs',
+    captures: inventoryCaptures()
+      .filter((capture) => capture.role === 'employee' && capture.view.kind === 'tab')
+      .map((capture) => ({ ...capture, widths: [375] })),
     standalone: [],
   };
 }
 
-/** The sets built from the whole inventory. A round stays while its record or owner review is open. */
-export const INVENTORY_ROUNDS: readonly AcceptanceSet[] = [uiRoundCaptures(), fieldTargetCaptures()];
+/** A round stays while its record or owner review is open. */
+export const INVENTORY_ROUNDS: readonly AcceptanceSet[] = [uiRoundCaptures(), workerPhoneTabs()];
 
 type OpenerPrefix = DialogOpenerId extends `${infer Prefix}.${string}` ? Prefix : never;
 
