@@ -229,4 +229,64 @@ do $$ begin
 exception when insufficient_privilege then null;
 end $$;
 reset role;
+
+-- The same caller in B holds record 91. Their old record 92 now belongs
+-- to the colleague, 93 has lost its login, and 94 belongs to a former
+-- member. The saved login and the record must both match, in this company.
+create function pg_temp.history_id(n integer) returns uuid language sql immutable as $$
+  select ('77000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid
+$$;
+set local session_replication_role = replica;
+insert into public.organization_members(organization_id,user_id,role)
+select pg_temp.history_id(11),pg_temp.history_id(n),'employee' from (values (3),(4)) member(n);
+insert into public.employee_records(id,organization_id,user_id,first_name,last_name)
+select pg_temp.history_id(record_id),pg_temp.history_id(11),pg_temp.history_id(login),'History','Subject'
+from (values (92,4),(93,null),(94,5)) records(record_id,login);
+-- Same filing time as 90. The caller is the subject of 70 and 71 and
+-- filed 72..74 for others. 72 qualifies both ways and 73 only by delegation
+-- before the return. The colleague filed 76 on that same record.
+insert into public.time_correction_requests(id,organization_id,subject_employee_record_id,subject_user_id,requested_by,kind,status,source_scope_key)
+select pg_temp.history_id(n),pg_temp.history_id(11),coalesce(pg_temp.history_id(record_id),admin_record.id),
+  pg_temp.history_id(subject),pg_temp.history_id(filer),'add','withdrawn',repeat(md5('history-'||n),2)
+from (values (70,91,3,1),(71,92,3,3),(72,92,4,3),(73,93,4,3),(74,94,5,3),(75,null,1,1),(76,92,4,4))
+  requests(n,record_id,subject,filer)
+cross join public.employee_records admin_record
+where admin_record.organization_id=pg_temp.history_id(11) and admin_record.user_id=pg_temp.history_id(1);
+set local session_replication_role = origin;
+
+create function pg_temp.check_history_pages(returned boolean) returns void language plpgsql as $$
+declare
+  visibility text;
+  ids int[];
+  page_number int;
+  expected jsonb;
+  actual jsonb;
+begin
+  for visibility, ids in values
+    ('own',case when returned then array[70,72,74,90] else array[70,72,90] end),
+    ('own_and_employee_subjects',case when returned then array[70,72,73,74,76,90] else array[70,72,73,76,90] end),
+    ('own_and_member_subjects',case when returned then array[70,72,73,74,75,76,90] else array[70,72,73,75,76,90] end),
+    ('all',array[70,72,73,74,75,76,90]),
+    ('unknown',array[]::int[])
+  loop
+    for page_number in 1..(cardinality(ids)+1) loop
+      expected := jsonb_build_object('total',cardinality(ids),'ids',
+        case when page_number > cardinality(ids) then '[]'::jsonb else jsonb_build_array(pg_temp.history_id(ids[page_number])) end);
+      actual := public.list_time_correction_history_page(pg_temp.history_id(11),pg_temp.history_id(3),visibility,page_number,1);
+      if actual is distinct from expected then
+        raise exception 'history % page % after record handoff (returned %): expected %, got %',visibility,page_number,returned,expected,actual;
+      end if;
+    end loop;
+  end loop;
+end $$;
+grant execute on function pg_temp.history_id(integer), pg_temp.check_history_pages(boolean) to service_role;
+set local role service_role;
+select pg_temp.check_history_pages(false);
+reset role;
+set local session_replication_role = replica;
+insert into public.organization_members(organization_id,user_id,role) values (pg_temp.history_id(11),pg_temp.history_id(5),'employee');
+set local session_replication_role = origin;
+set local role service_role;
+select pg_temp.check_history_pages(true);
+reset role;
 rollback;

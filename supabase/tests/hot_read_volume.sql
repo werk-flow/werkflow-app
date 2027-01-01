@@ -792,6 +792,33 @@ begin
 end $$;
 reset role;
 set local plan_cache_mode = auto;
+-- The worker's year of corrections has one record and login. Counting all
+-- 260 requests must check that pair once, even when the plan is reused.
+set local role service_role;
+do $$ declare
+  actor constant regprocedure := 'app_private.is_p1_23_employee_record_actor(uuid,uuid,uuid)'::regprocedure;
+  plan_mode text;
+  visibility text;
+  result jsonb;
+  calls bigint;
+begin
+  foreach plan_mode in array array['force_custom_plan','force_generic_plan'] loop
+    perform set_config('plan_cache_mode',plan_mode,true);
+    foreach visibility in array array['own','own_and_employee_subjects','own_and_member_subjects'] loop
+      calls := coalesce(pg_stat_get_xact_function_calls(actor),0);
+      result := public.list_time_correction_history_page(pg_temp.org(1),pg_temp.worker(1),visibility,1,50);
+      calls := pg_stat_get_xact_function_calls(actor) - calls;
+      if (result->>'total')::int is distinct from 260 or jsonb_array_length(result->'ids') is distinct from 50 then
+        raise exception 'correction history % with % did not return a full page of the year', visibility, plan_mode;
+      end if;
+      if calls is distinct from 1 then
+        raise exception 'correction history % with % checked one record and login % times', visibility, plan_mode, calls;
+      end if;
+    end loop;
+  end loop;
+end $$;
+reset role;
+set local plan_cache_mode = auto;
 -- The clock's day, a week of recorded time and a job by its number (werk-flow/werkflow-planning#1300). Their
 -- statistics know both companies, unlike those of the reads above: the planner multiplies the share of a company
 -- by the share of a person, so among 500 young companies it expects no row and any index looks as good. The
