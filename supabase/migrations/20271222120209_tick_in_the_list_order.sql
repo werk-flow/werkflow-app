@@ -8,7 +8,8 @@
 -- `for update`. Share is the weakest lock that waits for a list change. Two ticks hold it together,
 -- so ticks of different steps do not wait for each other there, and nothing later in the function
 -- or its triggers needs a stronger one. On a project with an active lead both ticks still update
--- the lead's row at the end, as before, so the second one waits for that. Admin and Büro take it too: their tick locked only the step.
+-- the lead's row at the end, as before, so the second one waits for that. Admin and Büro take the
+-- share lock too: their tick locked only the step.
 -- A step that was deleted or moved before its lock answers as a missing one.
 --
 -- Same signature, grants, refusals and written values.
