@@ -29,7 +29,8 @@ function dialog(patch: Partial<MaterialDialogState>): MaterialDialogState {
 }
 
 describe('the material dialog catalog', () => {
-  test('„Weiteres Material“ opens the catalog beside the line', () => {
+  test('a take opened on a planned line offers „Weiteres Material“, which opens the catalog beside it', () => {
+    expect(materialDialogCatalog(dialog({ rows: [dialogRow()] }))).toBe('collapsed');
     expect(materialDialogCatalog(dialog({ rows: [dialogRow()], catalogOpen: true }))).toBe('catalog');
   });
 

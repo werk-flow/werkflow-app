@@ -3,6 +3,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { HoursDisplay } from '@/components/mitarbeiter/hours-display';
+import { InvitationsTable } from '@/components/mitarbeiter/invitations-table';
 import {
   memberStatusVisibility,
   type StatusVisibility,
@@ -162,6 +163,33 @@ describe('the employment state in a member row', () => {
     expect(left.split(`>${EMPLOYMENT_STATE_LABELS.ausgeschieden}<`)).toHaveLength(3);
     expect(left.split('aria-label="Tagesfortschritt: Ausgeschieden"')).toHaveLength(3);
   });
+});
+
+test('an invitation shows the whole address it went to, in the table and on the phone', () => {
+  const markup = renderToStaticMarkup(
+    <AppRouterContext.Provider value={inertRouter}>
+      <BannerProvider>
+        <InvitationsTable
+          rows={[
+            {
+              item: {
+                id: 'invite',
+                email: 'info@alpha.test',
+                status: 'pending',
+                invited_role: 'employee',
+                created_at: '2020-01-01T00:00:00Z',
+                expires_at: '2999-01-01T00:00:00Z',
+                accepted_at: null,
+              },
+              isOptimistic: false,
+              tempId: null,
+            },
+          ]}
+        />
+      </BannerProvider>
+    </AppRouterContext.Provider>,
+  );
+  expect(markup.replaceAll('<wbr/>', '').split('>info@alpha.test<')).toHaveLength(3);
 });
 
 describe('the status badge and hours display', () => {
