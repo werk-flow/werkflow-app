@@ -19,12 +19,6 @@ const SAVE_FAILED = INVOICE_FAILURE_MESSAGES.save_failed ?? '';
 
 type SkontoInvoice = Pick<InvoiceDetail, 'id' | 'kind' | 'cancels' | 'prepaymentSkonto' | 'allowances'>;
 
-/** Whether the Schlussrechnung's work agreed Skonto tiers, so its draft has something to say about them. */
-export function hasPrepaymentSkonto(invoice: Pick<SkontoInvoice, 'kind' | 'prepaymentSkonto'>): boolean {
-  const skonto = invoice.prepaymentSkonto;
-  return invoice.kind === 'schlussrechnung' && !!skonto && (skonto.tiers.length > 0 || skonto.conflict);
-}
-
 /**
  * Before the issue the work's tiers, the share its Anzahlungsrechnungen prepaid, the tier reached and what
  * comes off per VAT rate, on an editable draft with the office's choice to remove it.

@@ -1,6 +1,6 @@
-// check:changed scans {components,lib}/**/*.{ts,tsx}
+// check:changed scans {app,components,lib}/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import ts from 'typescript';
 import { repositoryRoot } from './product-sources';
@@ -38,14 +38,14 @@ function isClientModule(text: string, file: string): boolean {
   return false;
 }
 
-/** Repository-relative target of a product import, or null for a package. */
+/** Repository-relative target of a product import, or null for a package or a stylesheet. */
 function resolveImport(importer: string, specifier: string, reader: SourceReader): string | null {
   const base = specifier.startsWith('@/')
     ? specifier.slice(2)
     : specifier.startsWith('.')
       ? posix.join(posix.dirname(importer), specifier)
       : null;
-  if (base === null) return null;
+  if (base === null || base.endsWith('.css')) return null;
   return (
     EXTENSIONS.map((extension) => `${base}${extension}`).find((path) => reader.read(path) !== null) ?? null
   );
@@ -130,4 +130,72 @@ test('probe: a client module reached from a server primitive fails', () => {
   expect(clientReferencesOf('components/shared/page-header.tsx', transitive)).toEqual([
     'components/shared/page-header.tsx -> components/widget.tsx',
   ]);
+});
+
+// Rule test: a module the server renders gets a client module's exports as references. It may render one or
+// pass it on; calling one throws while the page renders. Types, lint and the component contracts, which run
+// in the browser only, all accept the call.
+
+/** Calls of a client module's export in `entries` and the server modules they reach, as `file: name`. */
+function clientCallsFrom(entries: readonly string[], reader: SourceReader): string[] {
+  const findings: string[] = [];
+  const visited = new Set<string>();
+  const visit = (file: string): void => {
+    if (visited.has(file)) return;
+    visited.add(file);
+    const text = reader.read(file);
+    if (text === null || isClientModule(text, file)) return;
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    const references = new Set<string>();
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const clause = statement.importClause;
+      const target = resolveImport(file, statement.moduleSpecifier.text, reader);
+      if (!clause || clause.isTypeOnly || target === null) continue;
+      if (!isClientModule(reader.read(target) ?? '', target)) continue;
+      if (clause.name) references.add(clause.name.text);
+      if (clause.namedBindings && ts.isNamedImports(clause.namedBindings))
+        for (const element of clause.namedBindings.elements) references.add(element.name.text);
+    }
+    const scan = (node: ts.Node): void => {
+      if (
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        references.has(node.expression.text)
+      )
+        findings.push(`${file}: ${node.expression.text}`);
+      ts.forEachChild(node, scan);
+    };
+    if (references.size > 0) scan(source);
+    for (const specifier of valueImports(file, text)) {
+      const target = resolveImport(file, specifier, reader);
+      if (target !== null) visit(target);
+    }
+  };
+  for (const entry of entries) visit(entry);
+  return findings;
+}
+
+test('no module the server renders calls a function of a client module', () => {
+  const entries = readdirSync(resolve(repositoryRoot, 'app'), { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.tsx'))
+    .map((file) => `app/${file.replaceAll('\\', '/')}`);
+  expect(entries.length).toBeGreaterThan(50);
+  expect(
+    clientCallsFrom(entries, repositoryReader),
+    'The server holds only a reference to it, so the page throws. Move the function to a module without "use client".',
+  ).toEqual([]);
+});
+
+test('probe: a server module may render a client export and may not call one', () => {
+  const planted = memoryReader({
+    'app/page.tsx': "import { Draft } from '@/components/draft';\nexport default () => <Draft />;",
+    'components/draft.tsx':
+      "import { Skonto, hasSkonto } from './skonto';\nexport const Draft = () => (hasSkonto() ? <Skonto /> : null);",
+    'components/skonto.tsx':
+      "'use client';\nexport const hasSkonto = () => true;\nexport function Skonto() {}",
+  });
+  expect(clientCallsFrom(['app/page.tsx'], planted)).toEqual(['components/draft.tsx: hasSkonto']);
+  // The same call inside a client module runs in the browser.
+  expect(clientCallsFrom(['components/skonto.tsx'], planted)).toEqual([]);
 });

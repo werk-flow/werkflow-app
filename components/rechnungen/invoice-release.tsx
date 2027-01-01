@@ -9,6 +9,7 @@ import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
@@ -85,9 +86,11 @@ export function SubmitInvoiceButton({
 /** „Zurückgeben“: the Admin turns a waiting invoice back into a draft, with an optional note for Büro. */
 export function ReturnInvoiceButton({ invoice }: { invoice: { id: string; version: number } }) {
   const [open, setOpen] = useState(false);
+  // The server's HTML shows the button before its handler is there.
+  const disabled = !useHydrated();
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
         <Undo2 className="size-4" />
         Zurückgeben
       </Button>

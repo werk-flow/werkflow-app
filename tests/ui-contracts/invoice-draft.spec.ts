@@ -115,6 +115,11 @@ test('a returned draft says why, and Büro submits it only once it is saved', as
   await expect(formFeedback(page)).toHaveCount(0);
   await submit.click();
   await expectHeldWrite(page, 'saveInvoiceDraft', 'submitInvoiceForRelease');
+  // It submits the version it just saved, with what was typed.
+  const [save, sent] = await writes(page);
+  expect(save?.input).toMatchObject({ expectedVersion: 3, terms: { paymentDueDays: 30 } });
+  expect(sent?.input).toMatchObject({ expectedVersion: 4 });
+  await expect(main(page).getByRole('textbox', { name: 'Zahlungsziel in Tagen' })).toHaveValue('30');
   await answerHeldWrite(page, 'submit_failed');
   await expect(formFeedback(page).getByRole('alert')).toBeVisible();
 });

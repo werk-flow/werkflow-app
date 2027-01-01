@@ -1,4 +1,5 @@
 import { RecordFormFrame } from '@/components/shared/record-form-frame';
+import { hasPrepaymentSkonto } from '@/lib/invoices/prepayment-skonto';
 import { draftActionOf, type InvoiceRelease } from '@/lib/invoices/release';
 import { INVOICES_CRUMB, isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
 import { canAdminister } from '@/lib/org/can-administer';
@@ -7,7 +8,7 @@ import { DeductionsContent } from './invoice-deductions';
 import { InvoiceEditor } from './invoice-editor-lazy';
 import { InvoiceDraftMenu, InvoiceFacts } from './invoice-header';
 import { InstalmentsContent } from './invoice-instalments';
-import { hasPrepaymentSkonto, PrepaymentSkontoContent } from './invoice-prepayment-skonto';
+import { PrepaymentSkontoContent } from './invoice-prepayment-skonto';
 import { InvoiceReleaseNotice, ReturnInvoiceButton } from './invoice-release';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 

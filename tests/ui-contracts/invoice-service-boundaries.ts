@@ -10,5 +10,7 @@ export const setPrepaymentSkonto = unexpectedWrite;
 
 export async function saveInvoiceDraft(input: SaveInvoiceDraftInput) {
   const refusal = await holdWrite('saveInvoiceDraft', input);
-  return refusal ? { success: false as const, error: refusal } : { success: true as const, version: 2 };
+  return refusal
+    ? { success: false as const, error: refusal }
+    : { success: true as const, version: input.expectedVersion + 1 };
 }
