@@ -132,7 +132,7 @@ test('a supplier row names the next deadline and the expected credit, and opens 
     'GS-30098Gutschrift',
     'Guthaben',
     '-214,20 €',
-    '',
+    'Verrechnen',
   ]);
 
   const rows = page.getByRole('row');
@@ -143,7 +143,7 @@ test('a supplier row names the next deadline and the expected credit, and opens 
     'href',
     `/rechnungen/eingang/${id}`,
   );
-  await expect(rows.getByRole('button')).toHaveCount(5);
+  await expect(rows.getByRole('button')).toHaveCount(6);
   await rowOf(page, 'NL-204377').click();
   expect(await request(page)).toBe(`/rechnungen/eingang/${id}`);
 
@@ -169,7 +169,7 @@ test('a supplier row names the next deadline and the expected credit, and opens 
     'Ohne NummerAbgelehnt',
     'Guthaben',
     '-412,93 €',
-    'Erstattung erfassen',
+    '',
   ]);
   await expectNoAxeViolations(page, 'open items of suppliers', { include: 'main' });
 });
@@ -562,7 +562,9 @@ for (const width of [768, 1280]) {
     await commit(page, '/ui-contracts?bei=lieferanten');
     const credit = rowOf(page, 'GS-30098');
     await expect(credit).toBeVisible();
-    await expect(credit.getByRole('button')).toHaveCount(0);
+    await credit.getByRole('button', { name: 'Verrechnen' }).click();
+    await expect(page.getByRole('dialog')).toHaveAccessibleName('Gutschrift verrechnen');
+    await page.keyboard.press('Escape');
     await change(page, {
       suppliers: await page.evaluate(() =>
         window.uiContractOpenItems.suppliers

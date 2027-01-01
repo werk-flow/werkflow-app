@@ -8,6 +8,7 @@ import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { automationsNavEntry } from '@/components/sidebar/automations-nav-entry';
 import { isNavItemActive, navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { withoutInnerGroups } from '@/lib/conventions/route-groups';
+import { APP_FAMILIES, currentEntryOf } from '../../tests/audit/support/visual-families';
 
 // Every authenticated page highlights exactly one sidebar entry, so the user
 // always sees which area they are in. `/service/anlagen` and `/service/wartung`
@@ -53,4 +54,13 @@ test('the profile card still owns the settings and report highlights', () => {
     'utf8',
   );
   for (const section of PROFILE_CARD_SECTIONS) expect(source).toContain(`'${section}'`);
+});
+
+test('the visual references expect on each page the entry the navigation marks there', () => {
+  // The audit world's organization is not released, so the server adds no entry to its navigation.
+  for (const { role, covers } of APP_FAMILIES)
+    for (const route of covers) {
+      const marked = navItemsFor(role).filter((item) => isNavItemActive(item, route));
+      expect([route, currentEntryOf(route)]).toEqual([route, marked[0]?.href ?? null]);
+    }
 });

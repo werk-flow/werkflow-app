@@ -77,12 +77,7 @@ export function OnCallDialogsHost(): React.JSX.Element {
 declare global {
   interface Window {
     onCallWeekFails?: boolean;
-    onCallWeekEmpty?: boolean;
     onCallWeekExtended?: boolean;
-    /** Who has the running shift, in place of Mehmet Kaya. */
-    onCallWeekContact?: { name: string; phone: string };
-    /** Nobody is on call now. */
-    onCallWeekQuiet?: boolean;
     onCallWeekLoads?: boolean;
     /** The Monday of the week the address asks for. */
     onCallWeekMonday?: string;
@@ -94,11 +89,7 @@ const requestedMonday = () => window.onCallWeekMonday ?? '2026-11-09';
 function readWeek() {
   if (window.onCallWeekFails) return null;
   const heating = runningShift('contract-mehmet', 'Mehmet Kaya', 'Heizung', 24);
-  heating.members = heating.members.map((member) => ({
-    ...member,
-    phone: '0561 1234',
-    ...window.onCallWeekContact,
-  }));
+  heating.members = heating.members.map((member) => ({ ...member, phone: '0561 1234' }));
   if (window.onCallWeekExtended) {
     heating.version += 1;
     heating.endsAt = new Date(Date.parse(heating.endsAt) + 5 * 3_600_000).toISOString();
@@ -107,8 +98,8 @@ function readWeek() {
   const closed = { ...plumbing, id: 'closed', label: 'Klima', cancelledAt: plumbing.startsAt };
   return {
     monday: requestedMonday(),
-    shifts: window.onCallWeekEmpty ? [] : window.onCallWeekQuiet ? [closed] : [heating, closed],
-    running: window.onCallWeekQuiet ? [] : [heating, plumbing],
+    shifts: [heating, closed],
+    running: [heating, plumbing],
     people: PEOPLE,
   };
 }

@@ -11,7 +11,7 @@ function LiveViewEnableFixture(): React.JSX.Element {
   const [search, setSearch] = useState('a');
   const [aborted, setAborted] = useState(0);
   const [requests, setRequests] = useState<
-    Array<{ signal: AbortSignal; search: string; complete: () => void; fail: () => void }>
+    Array<{ signal: AbortSignal; complete: () => void; fail: () => void }>
   >([]);
   const view = useLiveView<number>({
     // The contract emits job events through the fake channel (calendar-service-boundaries.tsx).
@@ -24,8 +24,6 @@ function LiveViewEnableFixture(): React.JSX.Element {
           ...previous,
           {
             signal,
-            // The search of the render whose reader runs, as the job picker reads its request.
-            search,
             complete: () => resolve({ ok: true, data: previous.length + 1 }),
             fail: () => resolve({ ok: false, error: 'Lesen fehlgeschlagen' }),
           },
@@ -34,24 +32,21 @@ function LiveViewEnableFixture(): React.JSX.Element {
     readKey: search,
   });
   // A changed search reads at once, as the job picker does.
-  const { refresh, replace } = view;
+  const { refresh } = view;
   const readSearch = useRef(search);
   useEffect(() => {
     if (readSearch.current === search) return;
     readSearch.current = search;
     void refresh();
   }, [search, refresh]);
-  // The read in flight answers, or a retry runs, in the commit of a new search, before its passive effects run.
+  // The read in flight answers in the commit of a new search, before its passive effects run.
   const answerOnSearchRef = useRef<(() => void) | null>(null);
-  const replaceOnSearchRef = useRef(false);
   useLayoutEffect(() => {
     if (answerOnSearchRef.current) {
       answerOnSearchRef.current();
     }
     answerOnSearchRef.current = null;
-    if (replaceOnSearchRef.current) void replace();
-    replaceOnSearchRef.current = false;
-  }, [search, replace]);
+  }, [search]);
   return (
     <section aria-label="Leseaktivierung">
       <button type="button" onClick={() => setEnabled((previous) => !previous)}>
@@ -59,9 +54,6 @@ function LiveViewEnableFixture(): React.JSX.Element {
       </button>
       <button type="button" onClick={() => void view.refresh()}>
         Erneut lesen
-      </button>
-      <button type="button" onClick={() => setSearch((previous) => (previous === 'a' ? 'b' : 'a'))}>
-        Suche ändern
       </button>
       <button
         type="button"
@@ -72,15 +64,6 @@ function LiveViewEnableFixture(): React.JSX.Element {
         }}
       >
         Suche ändern, während das Lesen antwortet
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          replaceOnSearchRef.current = true;
-          setSearch((previous) => (previous === 'a' ? 'b' : 'a'));
-        }}
-      >
-        Suche ändern und sofort erneut laden
       </button>
       <button type="button" onClick={() => setDialogOpen((previous) => !previous)}>
         {dialogOpen ? 'Dialog schließen' : 'Dialog öffnen'}
@@ -100,7 +83,6 @@ function LiveViewEnableFixture(): React.JSX.Element {
           <output aria-label={`Lesesignal ${index + 1}`}>
             {request.signal.aborted ? 'Abgebrochen' : 'Aktiv'}
           </output>
-          <output aria-label={`Lesesuche ${index + 1}`}>{request.search}</output>
           <button type="button" onClick={request.complete}>
             Lesen {index + 1} abschließen
           </button>

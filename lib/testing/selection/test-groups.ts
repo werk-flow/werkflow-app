@@ -120,6 +120,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['wave-3:e3-accounting', 'wave-3/e3-accounting.spec.ts', ['commercial', 'documents']],
   ['wave-3:e3-incoming', 'wave-3/e3-incoming.spec.ts', ['commercial', 'documents']],
   ['wave-3:e2c-invoice-cancel', 'wave-3/e2c-invoice-cancel.spec.ts', ['commercial', 'documents']],
+  ['wave-3:open-items', 'wave-3/open-items.spec.ts', ['commercial', 'documents']],
   ['wave-3:invoice-payments', 'wave-3/invoice-payments.spec.ts', ['commercial']],
   // Every list page at 375 px; the detail pages, aliases and wide widths in layout:viewports (about four minutes each).
   ['layout', 'layout/mobile-viewport.spec.ts', ['*']],
@@ -306,6 +307,11 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['payroll-export-recovery', sql.PAYROLL_EXPORT_SQL_FILES, ['time']],
   ['time-settings-atomic-writes', ['time_settings_atomic_writes.sql'], ['time']],
   ['work-atomic-writes', ['work_atomic_writes.sql'], ['work']],
+  [
+    'instruction-item-details',
+    ['instruction_item_details.sql', 'instruction_item_details_concurrency.sql'],
+    ['work'],
+  ],
   ['work-creation-writes', ['work_creation_writes.sql'], ['work', 'customers', 'documents', 'service']],
   ['unpark-into-schedule', ['unpark_into_schedule.sql'], ['work', 'planning']],
   ['job-plan-bridge', ['job_plan_bridge.sql', 'job_plan_projection_concurrency.sql'], ['work', 'planning']],

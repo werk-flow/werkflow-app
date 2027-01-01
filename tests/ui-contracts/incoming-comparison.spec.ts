@@ -71,7 +71,9 @@ for (const width of [375, 1280]) {
     await expect(region.getByRole('link', { name: 'Bestellung B-2026-0214 öffnen' })).toHaveText('Öffnen');
     await expect(region).toContainText('3 von 4 Positionen weichen ab');
     await expect(region).toContainText('1 weitere Position stimmt');
-    await expect(region).toContainText(width === 375 ? '284,00 € statt 271,50 €' : 'bestellt 271,50 €');
+    await expect(region).toContainText(
+      width === 375 ? 'Preis netto 284,00 € statt 271,50 €' : 'bestellt 271,50 €',
+    );
     await expect(region).toContainText('pauschal');
     await receipt(page, 'unknown');
     await expect(region).toContainText('Kein Preis zum Vergleichen');
@@ -103,6 +105,19 @@ test('checks stay visible while the comparison loads and retries independently',
   await receipt(page, 'supplier');
   await expect(region).toContainText('Lieferanten');
   await expect(region.getByRole('button', { name: 'Bestellung zuordnen' })).toHaveCount(0);
+});
+test('a comparison of newer values stays away from the values on screen', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.invoiceRevision = 1;
+  });
+  const region = await mountComparison(page, 1280, 'fits');
+  await expect(region).toContainText('Der Vergleich konnte nicht geladen werden');
+  await expect(region).not.toContainText('Die Position stimmt');
+  await page.evaluate(() => {
+    window.invoiceRevision = 2;
+  });
+  await region.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(region).toContainText('Die Position stimmt');
 });
 test('a later page is selectable and a lost assignment answer reuses the dialog key', async ({ page }) => {
   const region = await mountComparison(page, 375, 'missing');
@@ -187,7 +202,7 @@ test('unanswered decisions lock assignment', async ({ page }) => {
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Grund').fill('Falsche Menge');
   const submit = dialog.getByRole('button', { name: 'Als strittig markieren' });
-  for (const result of ['lost', 'not_authorized']) {
+  for (const result of ['lost', 'not_authorized', 'save_failed']) {
     await submit.click();
     await expect(submit).toHaveAttribute('aria-busy', 'true');
     await answerHeldWrite(page, result);
@@ -197,10 +212,15 @@ test('unanswered decisions lock assignment', async ({ page }) => {
   await expect(dialog).toBeHidden();
   await expect(link).toHaveCount(0);
   await approve.click();
-  await expectHeldWrite(page, 'approve', 'dispute', 'dispute', 'approve');
-  const [first, second, retry, last] = await page.evaluate(() => window.uiContractWrites.calls);
-  expect(retry).toEqual(second);
-  expect(last).toEqual(first);
+  await expectHeldWrite(page, 'approve', 'dispute', 'dispute', 'dispute', 'approve');
+  // The caller check refuses before the attempt key is read, so the first approval can still have saved.
+  await answerHeldWrite(page, 'not_authorized');
+  await expect(approve).toBeEnabled();
+  await expect(link).toHaveCount(0);
+  await approve.click();
+  await expectHeldWrite(page, 'approve', 'dispute', 'dispute', 'dispute', 'approve', 'approve');
+  const [first, second, ...retries] = await page.evaluate(() => window.uiContractWrites.calls);
+  expect(retries).toEqual([second, second, first, first]);
   await answerHeldWrite(page, 'save_failed');
   await expect(link).toBeEnabled();
 });

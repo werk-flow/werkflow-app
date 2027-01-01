@@ -1,3 +1,4 @@
+import type { SupplierPayments } from '@/lib/incoming-invoices/payment-read';
 import {
   comparisonFixture,
   comparedLine,
@@ -367,7 +368,12 @@ export function IncomingRecordFixture() {
   if (!invoice.values || invoice.state === 'approved' || invoice.state === 'rejected')
     invoice.approval_refusal = 'decision_not_allowed';
   const comparison = comparisonAnswer(invoice);
-  const snapshot = { record: invoice, original, ...(comparison && { comparison }) } as const;
+  const snapshot = {
+    record: invoice,
+    original,
+    ...(invoice.state === 'approved' && { payments: paymentAnswer(invoice) }),
+    ...(comparison && { comparison }),
+  } as const;
   return (
     <BannerProvider>
       <ContractPathname value={'/rechnungen/eingang/' + id}>
@@ -417,4 +423,82 @@ export async function reviewIncomingInvoice(input: unknown) {
   window.invoiceRevision = 3;
   window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return { success: true, version: 3 };
+}
+
+function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null> {
+  const mode = window.paymentMode;
+  if (mode === 'loading')
+    return new Promise((resolve) =>
+      window.addEventListener('payments-failed', () => resolve(null), { once: true }),
+    );
+  if (mode === 'failed') return Promise.resolve(null);
+  const credit = mode === 'credit' || mode === 'refund' || mode === 'refunded';
+  if (credit && invoice.values)
+    invoice.values = {
+      ...invoice.values,
+      kind: 'credit_note',
+      invoice_number: 'GS-30098',
+      gross_cents: 21420,
+      net_cents: 18000,
+      tax_cents: 3420,
+      taxes: [{ tax_category: 'S', tax_rate_basis_points: 1900, net_cents: 18000, tax_cents: 3420 }],
+      lines: [],
+      due_date: null,
+      skonto_until: null,
+    };
+  const entryId = window.entryRead === 'unrelated' ? id : other;
+  const paid = mode === 'paid' ? 148750 : mode === 'partial' ? 10000 : 0;
+  const amount = credit ? -21420 : 148750;
+  const balance: SupplierPayments = {
+    dueDate: invoice.values?.due_date ?? null,
+    daysOverdue: 0,
+    agreedSkonto: credit ? null : { until: '2027-01-01', basisPoints: null, amountCents: null },
+    openCents: credit ? 0 : amount - paid - (mode === 'offset' ? 21420 : 0),
+    creditCents: credit && mode !== 'refunded' ? 21420 : 0,
+    owedCents: amount,
+    reducibleCents: credit ? 0 : amount,
+    skontoCents: 0,
+    reductionCents: 0,
+    refundedCents: mode === 'refunded' ? 21420 : 0,
+    paidCents: paid,
+    setOffInvoiceCount: mode === 'credit' ? (window.offsetCount ?? 2) : 0,
+    entries:
+      paid || mode === 'refunded'
+        ? [
+            {
+              id: entryId,
+              kind: paid ? 'payment' : 'refund',
+              day: '2026-12-28',
+              author: 'Mara Muster',
+              note: null,
+              reversal:
+                window.entryRead === 'reversed'
+                  ? { day: '2026-12-29', author: 'Mara Muster', note: 'Falscher Betrag' }
+                  : null,
+              amountCents: paid || 21420,
+            },
+          ]
+        : [],
+    setOffCents: mode === 'offset' ? 21420 : 0,
+    offsets:
+      mode === 'offset' || mode === 'offset-undone'
+        ? [
+            {
+              id: entryId,
+              amount_cents: 21420,
+              other_document_id: other,
+              other_document_number: 'GS-30131',
+              other_document_kind: 'credit_note',
+              reason: null,
+              reverses_id: null,
+              recorded_at: registered_at,
+              recorded_by_name: 'Mara Muster',
+            },
+          ]
+        : [],
+  };
+  const original = balance.offsets[0];
+  if (mode === 'offset-undone' && original)
+    balance.offsets.unshift({ ...original, id, reverses_id: original.id, reason: 'Falsche Rechnung' });
+  return Promise.resolve(balance);
 }

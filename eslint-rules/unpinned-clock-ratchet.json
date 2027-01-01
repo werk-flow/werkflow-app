@@ -30,7 +30,7 @@
   "tests/ui-contracts/interaction.spec.ts": 2,
   "tests/ui-contracts/offline-clock.spec.ts": 3,
   "tests/ui-contracts/offline-retry.spec.ts": 1,
-  "tests/ui-contracts/streamed-content.spec.ts": 4,
+  "tests/ui-contracts/streamed-content.spec.ts": 2,
   "tests/ui-contracts/today-refresh.spec.ts": 1,
   "tests/ui-contracts/work-artifact-drafts.spec.ts": 2
 }

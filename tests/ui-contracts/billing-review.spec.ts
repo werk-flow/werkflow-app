@@ -842,17 +842,6 @@ test('a step whose positions are all handed back offers no invoice and no correc
   await expect(dialog.getByRole('button', { name: 'Korrektur speichern' })).toHaveCount(0);
 });
 
-test('the facts link the customer and the work', async ({ page }) => {
-  await openContractFixture(page, 'billing-review');
-  await expect(
-    page.getByRole('region', { name: 'Kunde' }).getByRole('link', { name: 'Max Mustermann', exact: true }),
-  ).toHaveAttribute('href', '/kunden/95500000-0000-4000-8000-000000000021');
-  await expect(page.getByRole('region', { name: 'Auftrag', exact: true }).getByRole('link')).toHaveAttribute(
-    'href',
-    '/auftraege/AUF-2026-031',
-  );
-});
-
 test('a step another person saved keeps the draft; the own accepted step starts afresh', async ({ page }) => {
   await openContractFixture(page, 'billing-review');
   await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');

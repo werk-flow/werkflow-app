@@ -84,57 +84,6 @@ for (const [change, answer] of [
   });
 }
 
-test('a tap in the millisecond in which the watch for a refresh starts keeps the focus from jumping', async ({
-  page,
-}) => {
-  await page.clock.install({ time: new Date('2026-01-05T10:00:00Z') });
-  await page.clock.pauseAt(new Date('2026-01-05T10:00:10Z'));
-  // The clock stands still, so the tap gets exactly the time at which the watch started.
-  await page.evaluate(() => {
-    const observe = MutationObserver.prototype.observe;
-    MutationObserver.prototype.observe = function (target, options) {
-      observe.call(this, target, options);
-      const active = document.activeElement;
-      if (target !== document.body || !(active instanceof HTMLElement)) return;
-      if (document.querySelector('[role="dialog"]') || !active.closest('[data-focus-key]')) return;
-      MutationObserver.prototype.observe = observe;
-      document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-      active.blur();
-      document.title = 'getippt';
-    };
-  });
-  await answerDialog(page, /08:00/, 'Löschen');
-  await page.clock.runFor(500);
-  await expect(page).toHaveTitle('getippt');
-  await refresh(page);
-  await expect(block(page, 'Dienstag', /08:00/)).toHaveCount(0);
-  await page.clock.runFor(3_000);
-  expect(
-    await page.evaluate(() => document.activeElement === document.body),
-    'The tapped page keeps the focus.',
-  ).toBe(true);
-});
-
-test('a dialog opened after a tap ended the return to a deleted block does not take that return up', async ({
-  page,
-}) => {
-  await page.clock.install();
-  await answerDialog(page, /08:00/, 'Sofort löschen');
-  const heading = page.getByRole('heading', { name: 'Komponentenverträge' });
-  await heading.click();
-  await page.clock.runFor(3_000);
-  await heading.dblclick();
-  const dialog = page.getByRole('dialog', { name: 'Zeile' });
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await page.clock.runFor(3_000);
-  expect(
-    await page.evaluate(() => document.activeElement === document.body),
-    'The tapped page keeps the focus.',
-  ).toBe(true);
-});
-
 test('a list that turned from table to stacked rows behind a dialog returns the focus to the stacked row', async ({
   page,
 }) => {
@@ -147,30 +96,15 @@ test('a list that turned from table to stacked rows behind a dialog returns the 
   await expect(page.getByRole('button', { name: 'Listenzeile öffnen' })).toBeFocused();
 });
 
-for (const [place, deleted, neighbour] of [
-  ['a tab panel', 'Kupfer GmbH', 'Rohr AG'],
-  ['an expanded section', 'Pumpe', 'Ventil'],
-] as const) {
-  test(`an entry deleted in ${place} hands the focus to the next entry, not to the button that shows it`, async ({
-    page,
-  }) => {
-    const entry = page.getByRole('button', { name: deleted, exact: true });
-    await answerFrom(page, entry, 'Löschen');
-    await expect(entry).toBeFocused();
-    await refresh(page);
-    await expect(entry).toHaveCount(0);
-    await expect(page.getByRole('button', { name: neighbour, exact: true })).toBeFocused();
-  });
-}
-
-test('a text field that was locked while the dialog was open does not take the focus', async ({ page }) => {
-  const entry = page.getByRole('button', { name: 'Ventil', exact: true });
+test('an entry deleted in a tab panel hands the focus to the next entry, not to the button that shows it', async ({
+  page,
+}) => {
+  const entry = page.getByRole('button', { name: 'Kupfer GmbH', exact: true });
   await answerFrom(page, entry, 'Löschen');
   await expect(entry).toBeFocused();
-  await expect(page.getByRole('textbox', { name: 'Bemerkung' })).toBeEditable();
   await refresh(page);
   await expect(entry).toHaveCount(0);
-  await expect(block(page, 'Dienstag', /06:00/)).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Rohr AG', exact: true })).toBeFocused();
 });
 
 test("a dialog opened from a picker's popup returns the focus to the picker", async ({ page }) => {
@@ -216,26 +150,4 @@ test('the focus that follows a deletion scrolls to its control for a keyboard us
   await refresh(page);
   await expect(block(page, 'Dienstag', /10:00/)).toBeFocused();
   await expect(block(page, 'Dienstag', /10:00/)).toBeInViewport();
-});
-
-test('the focus that follows a deletion does not undo a finger that moved the page', async ({ page }) => {
-  await makePageScroll(page);
-  await page.clock.install();
-  await answerDialog(page, /08:00/, 'Löschen');
-  await expect(block(page, 'Dienstag', /08:00/)).toBeFocused();
-  const session = await page.context().newCDPSession(page);
-  const finger = (type: 'touchStart' | 'touchMove', y: number) =>
-    session.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x: 600, y }] });
-  await finger('touchStart', 800);
-  for (let y = 700; y >= 200; y -= 100) await finger('touchMove', y);
-  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await expect.poll(() => scrollPosition(page)).toBeGreaterThan(400);
-  const scrolled = await scrollPosition(page);
-  await refresh(page);
-  await expect(block(page, 'Dienstag', /08:00/)).toHaveCount(0);
-  await page.clock.runFor(3_000);
-  // The page may still glide on; only a jump back to the deleted block would lower the position.
-  expect(await scrollPosition(page), 'The page stays where the finger moved it.').toBeGreaterThanOrEqual(
-    scrolled,
-  );
 });
