@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
-import { CI_DAG, CI_JOBS } from '../ci/dag';
+import { CI_JOBS } from '../ci/dag';
 import {
   actionJobsOf,
   CI_JOB_BODIES,
