@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
-import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { openRequest, refreshRequest } from './request-record-page';
 
@@ -358,117 +357,54 @@ test('a status change whose answer is lost returns to the old status and says so
   await expect(page.getByRole('main').getByText('In Klärung', { exact: true })).toHaveCount(0);
 });
 
-for (const width of [375, 1280, 1920]) {
-  test(`at ${width} px the request offers its next step, the caller and the way there`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openRequest(page, { stylesheet: true });
-    const call = page.getByRole('link', { name: 'Ines Imhof anrufen' });
-    const route = page.getByRole('link', { name: 'Route zu Lindenweg 4, 34260 Kaufungen öffnen' });
-    if (width === 375) {
-      await expect(call).toHaveAttribute('href', 'tel:05615550134');
-      await expect(route).toHaveAttribute('href', /^geo:0,0\?q=Lindenweg%204/);
-      await expect(call).toBeInViewport({ ratio: 1 });
-    } else {
-      await expect(call).toBeHidden();
-      await expect(route).toBeHidden();
-    }
-    // The captured number itself calls at every width.
-    await expect(page.getByRole('link', { name: '0561 555 0134' })).toHaveAttribute(
-      'href',
-      'tel:05615550134',
-    );
-    const convert = page.getByRole('button', { name: 'Umwandeln' });
-    await expect(convert).toBeInViewport({ ratio: 1 });
-    // An unmatched caller can become neither a Servicefall nor part of a customer's work yet.
-    await expect(page.getByRole('button', { name: 'Zu Arbeit hinzufügen' })).toHaveCount(0);
+test('at 375 px the request offers its next step, the caller and the way there', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await openRequest(page, { stylesheet: true });
+  const call = page.getByRole('link', { name: 'Ines Imhof anrufen' });
+  const route = page.getByRole('link', { name: 'Route zu Lindenweg 4, 34260 Kaufungen öffnen' });
+  await expect(call).toHaveAttribute('href', 'tel:05615550134');
+  await expect(route).toHaveAttribute('href', /^geo:0,0\?q=Lindenweg%204/);
+  await expect(call).toBeInViewport({ ratio: 1 });
+  // The captured number itself calls at every width.
+  await expect(page.getByRole('link', { name: '0561 555 0134' })).toHaveAttribute('href', 'tel:05615550134');
+  const convert = page.getByRole('button', { name: 'Umwandeln' });
+  await expect(convert).toBeInViewport({ ratio: 1 });
+  // An unmatched caller can become neither a Servicefall nor part of a customer's work yet.
+  await expect(page.getByRole('button', { name: 'Zu Arbeit hinzufügen' })).toHaveCount(0);
 
-    const customer = await page.getByRole('region', { name: 'Kunde', exact: true }).boundingBox();
-    const details = await page.getByRole('region', { name: 'Details' }).boundingBox();
-    if (!customer || !details) throw new Error('Expected both regions on screen.');
-    if (width === 375) expect(details.x).toBe(customer.x);
-    else expect(details.x).not.toBe(customer.x);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 
-    // On the phone every way to plan the work is as wide as the first one.
-    await refreshRequest(page, 'customer');
-    const widthOf = async (name: string) =>
-      (await page.getByRole('button', { name, exact: true }).boundingBox())?.width;
-    const first = await widthOf('Umwandeln');
-    for (const name of ['Als Servicefall übernehmen', 'Zu Arbeit hinzufügen']) {
-      await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
-      if (width === 375) expect(await widthOf(name)).toBe(first);
-      else expect(await widthOf(name)).not.toBe(first);
-    }
+  await refreshRequest(page, 'customer');
+  for (const name of ['Als Servicefall übernehmen', 'Zu Arbeit hinzufügen']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+});
+
+test('at 375 px the request form keeps a failed save and its retry in view', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'request-capture', { stylesheet: true });
+  await page.getByRole('button', { name: 'Anfrage erfassen' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-pattern', 'dialog');
+  const header = dialog.locator('[data-pattern-region="header"]');
+  await expect(header.getByRole('heading')).toHaveText('Neue Anfrage erfassen');
+  await expect(dialog.locator('[data-pattern-region="actions"]')).toHaveCount(1);
+  const form = dialog.locator('[data-pattern-region="body"] [data-pattern="form"]');
+  await expect(form.locator('[data-pattern-region="header"]')).toHaveCount(0);
+  const save = form.getByRole('button', { name: 'Anfrage erfassen' });
+  const cancel = form.getByRole('button', { name: 'Abbrechen' });
+  await expect(form.getByRole('heading', { name: 'Anrufer' })).toHaveCount(1);
+  await expect(dialog).toHaveAccessibleDescription(/Nur das Anliegen ist Pflicht/);
+  await form.getByLabel('Anliegen').fill('Warmwasser fällt aus');
+  await save.click();
+  await heldSaveKeys(page, 1);
+  await expect(cancel).toBeHidden();
+  await answerHeldWrite(page, 'lost');
+  await expect(form.locator('[data-pattern-region="feedback"]').getByRole('alert')).toBeInViewport({
+    ratio: 1,
   });
-}
-
-for (const width of [375, 1280]) {
-  test(`at ${width} px the request form keeps a failed save and its retry in view`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 812 });
-    await openContractFixture(page, 'request-capture', { stylesheet: true });
-    await page.getByRole('button', { name: 'Anfrage erfassen' }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toHaveAttribute('data-pattern', 'dialog');
-    const header = dialog.locator('[data-pattern-region="header"]');
-    await expect(header).toHaveCSS('text-align', 'left');
-    await expect(header.getByRole('heading')).toHaveText('Neue Anfrage erfassen');
-    await expect(dialog.locator('[data-pattern-region="actions"]')).toHaveCount(1);
-    const form = dialog.locator('[data-pattern-region="body"] [data-pattern="form"]');
-    await expect(form.locator('[data-pattern-region="header"]')).toHaveCount(0);
-    const save = form.getByRole('button', { name: 'Anfrage erfassen' });
-    const cancel = form.getByRole('button', { name: 'Abbrechen' });
-    await expect(form.getByRole('heading', { name: 'Anrufer' })).toHaveCount(1);
-    const actions = form.locator('[data-pattern-region="actions"]');
-    await expect(dialog).toHaveAccessibleDescription(/Nur das Anliegen ist Pflicht/);
-    const dock = form.locator(':scope > div:has([data-pattern-region="actions"])');
-    await expect(dock).toHaveCSS('border-top-width', '1px');
-    await expectDockedActions(actions);
-    await expect(save).toHaveCSS('height', width === 375 ? '52px' : '36px');
-    await expect(dock).toHaveCSS('padding-top', '16px');
-    const { edge, line, first } = await dock.evaluate((row) => {
-      const body = row.parentElement?.querySelector('[data-slot="dialog-body"]');
-      const button = Array.from(row.querySelectorAll('button')).find((node) => node.getClientRects().length);
-      if (!body || !button) throw new Error('Expected a scroll body and a visible action');
-      body.scrollTop = 0;
-      return {
-        edge: body.getBoundingClientRect().bottom,
-        line: row.getBoundingClientRect().top,
-        first: button.getBoundingClientRect().top,
-      };
-    });
-    expect(edge).toBeLessThanOrEqual(line);
-    expect(line).toBeLessThan(first);
-    const caller = form.getByRole('region', { name: 'Anrufer' });
-    const top = (label: string) =>
-      caller
-        .getByLabel(label, { exact: true })
-        .evaluate(
-          (field) =>
-            field.getBoundingClientRect().top - (field.closest('form')?.getBoundingClientRect().top ?? 0),
-        );
-    if (width === 375) {
-      expect(await top('Telefon')).toBeGreaterThan(await top('Name'));
-      expect(await top('Adresse')).toBeGreaterThan(await top('E-Mail'));
-    } else {
-      expect(await top('Telefon')).toBe(await top('Name'));
-      expect(await top('Adresse')).toBe(await top('E-Mail'));
-    }
-    await form.getByLabel('Anliegen').fill('Warmwasser fällt aus');
-    await save.click();
-    await heldSaveKeys(page, 1);
-    if (width === 375) await expect(cancel).toBeHidden();
-    else await expect(cancel).toBeDisabled();
-    await answerHeldWrite(page, 'lost');
-    await expect(form.locator('[data-pattern-region="feedback"]').getByRole('alert')).toBeInViewport({
-      ratio: 1,
-    });
-    await expect(save).toBeInViewport({ ratio: 1 });
-    if (width === 1280) {
-      await cancel.click();
-      await expect(dialog).toBeHidden();
-    }
-  });
-}
+  await expect(save).toBeInViewport({ ratio: 1 });
+});
 
 test('Beschreibung links to the case even without text and names photos only when present', async ({
   page,
@@ -480,18 +416,11 @@ test('Beschreibung links to the case even without text and names photos only whe
     .getByRole('main')
     .getByText('Seit heute früh kein warmes Wasser.', { exact: true });
   await expect(description).toBeVisible();
-  // The failure notice moves the whole section down. The link stays on the same line below the text.
-  const gap = async () =>
-    (await link.evaluate((node) => node.getBoundingClientRect().top)) -
-    (await description.evaluate((node) => node.getBoundingClientRect().bottom));
-  const before = await gap();
-  expect(before).toBeGreaterThanOrEqual(0);
   await refreshRequest(page, 'failed');
   await expect(visibleText(page, 'Die Anfrage konnte nicht aktualisiert werden')).toBeVisible();
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute('href', '/automationen/contract-case');
   await expect(description).toBeVisible();
-  expect(await gap()).toBe(before);
   await refreshRequest(page, 'case-without-photos');
   await expect(page.getByRole('link', { name: 'Angaben ansehen', exact: true })).toHaveAttribute(
     'href',

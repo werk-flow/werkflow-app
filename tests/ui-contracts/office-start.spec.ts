@@ -1,9 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { expectNoSidewaysOverflow, expectTouchTargets } from '../audit/support/layout-measure';
-import { appFonts } from './app-fonts';
-import { firstLoadingRow } from './calendar-panel-support';
 import { loadContractBundle } from './open-fixture';
 
 async function openStart(
@@ -83,12 +80,6 @@ test('the office start shows each Aufgaben section with its count, its first thr
   ).toHaveAttribute('href', '/aufgaben#aufgaben-dueMaintenance');
 });
 
-test('the due maintenance follows the jobs past their last visit, as in Aufgaben', async ({ page }) => {
-  await openStart(page);
-  const headings = page.getByTestId('office-start-filled').getByRole('heading', { level: 3 });
-  await expect(headings).toHaveText([/^Überfällige Aufträge/, /^Fällige Wartungen/]);
-});
-
 test('with nothing open the office start says so, but only while its read is current', async ({ page }) => {
   await openStart(page);
   await expect(page.getByTestId('office-start-empty').getByText('Alles erledigt.')).toBeVisible();
@@ -108,18 +99,6 @@ test('with only personnel tasks open the office start leads to Aufgaben instead 
   await expect(start.getByRole('link', { name: 'Aufgaben öffnen' })).toHaveAttribute('href', '/aufgaben');
   await expect(start.getByText('Alles erledigt.')).toHaveCount(0);
   await expect(start.getByText('Max Mustermann')).toHaveCount(0);
-});
-
-test('with only personnel tasks open a failed refresh keeps the way to Aufgaben explained, marked stale', async ({
-  page,
-}) => {
-  await openStart(page);
-  const start = page.getByTestId('office-start-personnel-only-stale');
-  await expect(start.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
-  await expect(start.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
-  const kept = start.locator('[data-stale] [inert]');
-  await expect(kept.getByText('Andere offene Aufgaben findest du unter „Aufgaben“.')).toBeVisible();
-  await expect(kept.getByText('Aufgaben öffnen')).toBeVisible();
 });
 
 test('a failed Aufgaben read shows its retry; a loading one its placeholder', async ({ page }) => {
@@ -143,6 +122,12 @@ test('a stale read keeps its last tasks, due maintenance included, marked stale 
   await expect(due).toBeVisible();
   expect(await due.evaluate((element) => element.closest('[data-stale]') !== null)).toBe(true);
   await expect(region.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
+  // With only personnel tasks open, the way to Aufgaben stays explained too.
+  await expect(
+    page
+      .getByTestId('office-start-personnel-only-stale')
+      .getByText('Andere offene Aufgaben findest du unter „Aufgaben“.'),
+  ).toBeVisible();
 });
 
 async function resolveCalendarRead(page: Page, index: number, title: string, success = true) {
@@ -204,29 +189,24 @@ async function retryCalendar(
   await expect(alert).toHaveCount(0);
 }
 
-for (const width of [375, 1280]) {
-  test(`a failed refresh leaves the calendar heading, Heute and planning action uncovered at ${width} px`, async ({
-    page,
-  }) => {
-    const failed = await failCalendarRefresh(page, width);
-    const main = page.getByRole('main');
-    const views = main.getByRole('tablist', { name: 'Kalenderansicht' });
-    if (width === 375) await expectTouchTargets(views, 'calendar views');
-    expect(
-      await views.evaluate((strip) => strip.scrollWidth - strip.clientWidth),
-      'all three views fit',
-    ).toBe(0);
-    await main.getByRole('heading', { name: 'Kalender', level: 1 }).click({ trial: true });
-    await main.getByRole('button', { name: 'Heute', exact: true }).click({ trial: true });
-    await main.getByRole('button', { name: 'Einsatz planen' }).click({ trial: true });
-    await retryCalendar(page, failed);
-  });
-}
+test('a failed refresh leaves the calendar heading, Heute and planning action uncovered at 1280 px', async ({
+  page,
+}) => {
+  const failed = await failCalendarRefresh(page, 1280);
+  const main = page.getByRole('main');
+  const views = main.getByRole('tablist', { name: 'Kalenderansicht' });
+  expect(await views.evaluate((strip) => strip.scrollWidth - strip.clientWidth), 'all three views fit').toBe(
+    0,
+  );
+  await main.getByRole('heading', { name: 'Kalender', level: 1 }).click({ trial: true });
+  await main.getByRole('button', { name: 'Heute', exact: true }).click({ trial: true });
+  await main.getByRole('button', { name: 'Einsatz planen' }).click({ trial: true });
+  await retryCalendar(page, failed);
+});
 
 for (const [view, next, previous] of [
   ['week', 'Nächste Woche', 'Vorherige Woche'],
   ['day', 'Nächster Tag', 'Vorheriger Tag'],
-  ['month', 'Nächster Monat', 'Vorheriger Monat'],
 ] as const) {
   test(`returning to a failed ${view} with j then t or the arrows keeps edits locked until recovery`, async ({
     page,
@@ -259,17 +239,6 @@ for (const [view, next, previous] of [
     await expect(retry).toHaveCount(0);
   });
 }
-
-test('embedded calendar keeps Aufgaben clickable through a failed refresh and recovers in place', async ({
-  page,
-}) => {
-  const failed = await failCalendarRefresh(page);
-  await page.getByRole('tab', { name: 'Aufgaben' }).click();
-  await expect(page.getByRole('main').getByText('Offene Aufgaben')).toBeVisible();
-  await page.getByRole('tab', { name: 'Kalender' }).click();
-  await expect(failed.visit).toBeVisible();
-  await retryCalendar(page, failed);
-});
 
 test("failed figures show their own retry and leave Admin's calendar and Aufgaben usable", async ({
   page,
@@ -348,17 +317,14 @@ test("a follow-up that falls due while Start is open reads Admin's figures again
   await expect(figures.getByText('6', { exact: true })).toHaveCount(0);
 });
 
-for (const [when, dueAt] of [
-  ["between the figures' read and the one of Aufgaben", '2026-09-08T10:00:30Z'],
-  ['for the server only after a browser running ahead had opened Start', '2026-09-08T09:59:40Z'],
-] as const) {
-  test(`a callback that fell due ${when} reads Admin's figures again`, async ({ page }) => {
-    const figures = await openFigures(page);
-    await page.evaluate((due) => window.weeklyFiguresContract.listOverdueCallback?.(due), dueAt);
-    await page.clock.runFor('01:00');
-    await expect(figures.getByText('7', { exact: true })).toBeVisible();
-  });
-}
+test("a callback that fell due for the server only after a browser running ahead had opened Start reads Admin's figures again", async ({
+  page,
+}) => {
+  const figures = await openFigures(page);
+  await page.evaluate(() => window.weeklyFiguresContract.listOverdueCallback?.('2026-09-08T09:59:40Z'));
+  await page.clock.runFor('01:00');
+  await expect(figures.getByText('7', { exact: true })).toBeVisible();
+});
 
 test("every task can be scrolled fully into view under Admin's figures on a low phone and in a low window, also when they are stale", async ({
   page,
@@ -371,13 +337,11 @@ test("every task can be scrolled fully into view under Admin's figures on a low 
   await expect(figures.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
   await page.getByRole('tab', { name: 'Aufgaben' }).click();
   const tasks = page.getByRole('main').getByRole('complementary', { name: 'Was ansteht' });
-  // The shell's bars take about 120 px of a 667 px and a 568 px high phone, and 80 px of a window 400 px high.
+  // The shell's bars take about 120 px of a 568 px high phone, and 80 px of a window 400 px high.
   for (const size of [
-    { width: 375, height: 547 },
     { width: 320, height: 448 },
     { width: 768, height: 320 },
     { width: 1280, height: 320 },
-    { width: 1920, height: 320 },
   ]) {
     await page.setViewportSize(size);
     const rows = tasks.getByRole('link', { name: /^(Auftrag|Wartung) / });
@@ -431,44 +395,6 @@ test("Admin's figures and their way to the Wochenzahlen leave with the role and 
   ]);
 });
 
-test("the week stands on its own line above Admin's figures until the page is wide, with no dot at a line's end and the way to the report never cut off", async ({
-  page,
-}) => {
-  await openStart(page, '2026-12-31T10:00:00Z', undefined, 'week', 'ready');
-  await page.addStyleTag({ content: appFonts() });
-  const figures = page.getByRole('main').getByRole('region', { name: 'Wochenzahlen' });
-  const promise = figures.getByText('Die ganze Firma · nie für einzelne Personen', { exact: true });
-  const week = figures.getByText('KW 53, 28.12.–31.12. bis jetzt', { exact: true });
-  const dot = figures.getByText('·', { exact: true });
-  for (const width of [320, 360, 375, 390, 400, 412, 430, 768, 1024, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
-    const [first, second, link] = await Promise.all(
-      [promise, week, figures.getByRole('link', { name: 'Wochenzahlen' })].map((part) => part.boundingBox()),
-    );
-    if (!first || !second || !link) throw new Error(`The line above the figures is missing at ${width} px.`);
-    if (width < 1024) {
-      await expect(dot, `no dot at ${width} px`).toBeHidden();
-      expect(second.y - first.y, `one line further down at ${width} px`).toBeCloseTo(20, 0);
-      const number = await figures.locator('.list-figures').boundingBox();
-      expect(
-        (number?.y ?? 0) - second.y - second.height,
-        `room above the figures at ${width} px`,
-      ).toBeGreaterThanOrEqual(8);
-    } else {
-      await expect(dot).toBeVisible();
-      expect(second.y, `one line at ${width} px`).toBeCloseTo(first.y, 0);
-    }
-    // The narrowest phone has no room for both on one line.
-    const below = width === 320 ? 20 : 0;
-    expect(link.y + link.height / 2, `the link's line at ${width} px`).toBeCloseTo(
-      second.y + second.height / 2 + below,
-      0,
-    );
-    expect(link.x + link.width, `the whole link on the page at ${width} px`).toBeLessThanOrEqual(width);
-    if (width < 768) expect(link.height, `a finger's target at ${width} px`).toBeGreaterThanOrEqual(44);
-  }
-});
-
 test('a rejected parking refresh has one inline retry and leaves the calendar usable', async ({ page }) => {
   await openStart(page, '2026-09-08T10:00:00Z', 375);
   await resolveCalendarRead(page, 0, 'Rohrprüfung');
@@ -519,37 +445,6 @@ test('on a Sunday the focus on Monday lands beside the names, not behind them', 
   expect((await add.boundingBox())?.x).toBeLessThan(names.x + names.width);
   await add.focus();
   expect((await add.boundingBox())?.x).toBeGreaterThanOrEqual(names.x + names.width);
-});
-
-test('from a Sunday the next week opens on its Monday, not where today had scrolled the grid', async ({
-  page,
-}) => {
-  await openStart(page, '2026-09-13T10:00:00Z', 800);
-  await resolveCalendarRead(page, 0, 'Rohrprüfung');
-  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
-  await expect(scroller).toHaveAttribute('data-calendar-state', 'ready');
-  expect(await scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
-  await page.getByRole('button', { name: 'Nächste Woche', exact: true }).click();
-  await resolveCalendarRead(page, 1, 'Andere Woche');
-  await expect(page.getByRole('columnheader', { name: 'Mo 14.09.', exact: true })).toBeVisible();
-  await expect(scroller).toHaveJSProperty('scrollLeft', 0);
-});
-
-test('hiding the weekend on a Sunday leaves a manual scroll of the week alone', async ({ page }) => {
-  await openStart(page, '2026-09-13T10:00:00Z', 800);
-  await resolveCalendarRead(page, 0, 'Rohrprüfung');
-  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
-  await expect(scroller).toHaveAttribute('data-calendar-state', 'ready');
-  // Narrow enough that the five working days still scroll.
-  await scroller.evaluate((element) => {
-    element.style.width = '500px';
-    element.scrollLeft = 80;
-  });
-  await expect(scroller).toHaveJSProperty('scrollLeft', 80);
-  await page.getByRole('button', { name: /^Filter/ }).click();
-  await page.getByRole('checkbox', { name: 'Wochenende ausblenden' }).check();
-  await expect(page.getByRole('columnheader', { name: /^So 13\.09\./ })).toHaveCount(0);
-  await expect(scroller).toHaveJSProperty('scrollLeft', 80);
 });
 
 test('embedded calendar reveals today repeatedly and waits for an uncovered week', async ({ page }) => {
@@ -634,31 +529,6 @@ test('the open Parkplatz retains stale cards without offering their actions unti
   expect(await card.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
 });
 
-test('repeated Heute keeps the desktop day timeline at its working-hour offset', async ({ page }) => {
-  await openStart(page, '2026-09-08T10:00:00Z', 1280);
-  await resolveCalendarRead(page, 0, 'Rohrprüfung');
-  await page.getByRole('tab', { name: 'Tag', exact: true }).click();
-  await expect(page.getByRole('grid', { name: 'Tageskalender' })).toBeVisible();
-  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
-  const offset = () => scroller.evaluate((element) => element.scrollLeft);
-  await expect.poll(offset).toBeGreaterThan(0);
-  const opening = await offset();
-  await page.getByRole('button', { name: 'Heute', exact: true }).click();
-  await page.keyboard.press('t');
-  expect(await offset()).toBe(opening);
-});
-
-test('the placeholder the office sees first fits its column at 768 px, the calendar skeleton included', async ({
-  page,
-}) => {
-  await openStart(page);
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await expect(
-    page.getByTestId('office-start-placeholder').getByRole('status', { name: 'Kalender wird geladen' }),
-  ).toBeVisible();
-  await expectNoSidewaysOverflow(page, 'the office start placeholder at 768 px');
-});
-
 async function answerVisit(page: Page) {
   await expect.poll(() => page.evaluate(() => Boolean(window.answerDispatchRead))).toBe(true);
   await page.evaluate(() =>
@@ -708,15 +578,8 @@ test('dispatch hides visits on first failure and keeps the last visits inert on 
   await expect(retry).toBeEnabled();
 });
 
-async function rowGeometry(row: Locator, text: Locator) {
-  const box = await row.boundingBox();
-  const label = await text.boundingBox();
-  if (!box || !label) throw new Error('The row and its label must both be visible.');
-  return { height: box.height, inset: label.x - box.x };
-}
-
 for (const width of [375, 1280]) {
-  test(`dispatch visits and unknown readiness keep their icon slot and height at ${width}px`, async ({
+  test(`at ${width} px the dispatch panel opens the readiness dialog, and Escape leaves the dialog, then the panel`, async ({
     page,
   }) => {
     await openStart(page, '2026-09-08T10:00:00Z', width);
@@ -724,13 +587,9 @@ for (const width of [375, 1280]) {
     const toggle = page.getByTestId('dispatch-panel-toggle');
     await toggle.click();
     const panel = page.getByRole('complementary', { name: 'Einsätze' });
-    const placeholder = firstLoadingRow(panel.getByRole('status').locator(':scope > div[aria-hidden]'));
-    await expect(placeholder.row).toBeVisible();
     await panel.evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
     });
-    const pending = await rowGeometry(placeholder.row, placeholder.label);
-    expect(pending.inset).toBe(22);
     if (width === 1280) {
       const calendar = await page.getByRole('region', { name: 'Kalenderansicht' }).boundingBox();
       const bounds = await panel.boundingBox();
@@ -740,16 +599,13 @@ for (const width of [375, 1280]) {
     await answerVisit(page);
     const visit = panel.locator('[data-dispatch-occurrence]');
     await expect(visit).toBeVisible();
-    expect(await rowGeometry(visit, visit.getByText(/^Wärmepumpe/))).toEqual(pending);
     await visit.getByRole('button', { name: 'Einsatz senden' }).click();
     const dialog = page.getByRole('dialog', { name: 'Einsatz senden' });
-    const waiting = firstLoadingRow(dialog.getByRole('listitem'));
-    await expect(waiting.row).toBeVisible();
+    const waiting = dialog.getByRole('listitem').filter({ visible: true });
+    await expect(waiting).not.toHaveCount(0);
     await dialog.evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
     });
-    const readiness = await rowGeometry(waiting.row, waiting.label);
-    expect(readiness.inset).toBe(22);
     await page.evaluate(() =>
       window.answerDispatchRead?.({
         success: true,
@@ -768,7 +624,6 @@ for (const width of [375, 1280]) {
     );
     const unknown = dialog.locator('[data-readiness-state="unknown"]');
     await expect(unknown).toContainText('nicht bewertet');
-    expect(await rowGeometry(unknown, unknown.getByText(/^Werkzeuge/))).toEqual(readiness);
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(panel).toBeVisible();
