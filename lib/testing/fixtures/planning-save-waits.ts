@@ -450,6 +450,13 @@ for (const change of [{ is_exception: true }, { status: 'cancelled' }]) {
   assert.ok(isJsonRecord(item) && isJsonRecord(item.expectedSource));
   assert.equal(item.expectedSource.id, seriesVisit, 'the extension skips substitutes and cancelled visits');
 }
+for (const save of [create, extend, reschedule]) {
+  const { answer } = await run(save, () => {
+    world.rpc = () => ({ data: null, error: { message: 'planning_job_parked' } });
+  });
+  assert.deepEqual(answer, { success: false, error: 'planning_job_parked' }, save.name);
+}
+
 const staleExtension = await run(extend, () => {
   world.rpc = () => ({ data: null, error: { message: 'stale_planning_occurrence' } });
 });

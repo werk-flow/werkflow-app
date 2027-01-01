@@ -373,6 +373,15 @@ assert.ok(
   ),
 );
 
+// A parked job can still have an old scheduled visit. Refreshing removes it from the device.
+const parked = world.tables.jobs?.find((row) => row.id === ownJob);
+assert.ok(parked);
+parked.status = 'geparkt';
+const afterParking = await GET(cookieRequest('', { 'if-none-match': `"${changedSnapshot.version}"` }));
+assert.equal(afterParking.status, 200, 'parking must invalidate the previous day snapshot');
+assert.deepEqual(fieldSyncTodaySchema.parse(await afterParking.json()).assignments, [projectAssignment]);
+parked.status = 'nicht_bearbeitet';
+
 // The organization hint is never a switch: another organization is refused,
 // also one the caller belongs to but is not active in; a malformed hint is invalid.
 await expectRefusal(await GET(cookieRequest(`?organizationId=${ORGANIZATION_B}`)), 403, {
