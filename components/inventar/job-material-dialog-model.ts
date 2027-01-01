@@ -57,7 +57,7 @@ export function materialDialogCatalog({
 type MaterialEdit = Parameters<typeof updateJobMaterialLine>[0];
 export type ValidatedMaterialRow = { row: MaterialDialogRow; quantity: number; edit?: MaterialEdit };
 
-export const NO_LOCATION_VALUE = '__no_location__';
+const NO_LOCATION_VALUE = '__no_location__';
 
 const MODE_FAILURE_MESSAGES: Record<MaterialDialogMode, string> = {
   plan: 'Das Material konnte nicht geplant werden.',

@@ -60,7 +60,7 @@ test('a note correction leaves the current article, Lager and quantity in the li
 
 test('the same quantity, empty note and no Lager leave nothing to book', () => {
   const row = dialog.buildDialogRow(item, [], 'edit', { ...line, preferredLocationId: null });
-  expect(edits({ ...row, quantity: '5,0', locationId: dialog.NO_LOCATION_VALUE })).toHaveLength(0);
+  expect(edits({ ...row, quantity: '5,0' })).toHaveLength(0);
 });
 
 test('preselected values compare against the original zero and null', () => {
