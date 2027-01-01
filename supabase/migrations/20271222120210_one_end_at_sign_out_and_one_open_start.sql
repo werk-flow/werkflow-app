@@ -1,5 +1,5 @@
 -- One end for a shift at sign-out, and one open start per person over all organizations
--- (werk-flow/werkflow-planning#1583, #1585).
+-- (werk-flow/werkflow-planning#1583 and werk-flow/werkflow-planning#1585).
 --
 -- Lock order of both functions: the memberships, the person's employee records, the months,
 -- the timeline revisions. A record and a revision of several organizations come in organization
@@ -115,10 +115,11 @@ begin
             from public.time_entries entry
             where entry.user_id = p_user_id and entry.organization_id <> p_organization_id
               and entry.status not in ('rejected', 'pending_delete')
-              and entry.timestamp >= v_day_start and entry.timestamp < v_day_end
+              and entry.timestamp >= v_day_start and entry.timestamp <= v_day_end
               and entry.timestamp <= v_now
-              -- An end at midnight closes the day before.
-              and not (entry.timestamp = v_day_start and entry.entry_type in ('clock_out', 'break_end'))
+              -- An end at midnight closes the day before, and only an end at the next midnight belongs to this day.
+              and case when entry.entry_type in ('clock_out', 'break_end')
+                then entry.timestamp > v_day_start else entry.timestamp < v_day_end end
             -- The day's order (compareTimeEntries, packages/domain/src/time-entries.ts): a break and the
             -- day can end in the same minute.
             order by entry.organization_id, entry.timestamp desc,

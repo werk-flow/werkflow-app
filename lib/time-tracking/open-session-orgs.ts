@@ -6,7 +6,7 @@ import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/qu
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { compareTimeEntries, TIME_ENTRY_TYPES, type TimeEntryType } from '@werkflow/domain/time-entries';
 import { constrainedValue } from '@/lib/validation/constrained-value';
-import { closesDayBefore } from './work-sessions';
+import { isInEntryWindow, windowReadEnd } from './work-sessions';
 
 type OpenSessionOrg = { organizationId: string; organizationName: string };
 
@@ -21,9 +21,12 @@ export async function getOpenSessionOrgsForUserOnDay(
   referenceDate: Date,
   scope: 'all' | 'entries-only' = 'all',
 ): Promise<OpenSessionOrg[] | null> {
-  const start = getLocalDayStart(referenceDate);
-  const end = getLocalDayEnd(referenceDate);
-  const effectiveEnd = new Date(Math.min(end.getTime(), Date.now())).toISOString();
+  const day = {
+    fromMs: getLocalDayStart(referenceDate).getTime(),
+    toMs: getLocalDayEnd(referenceDate).getTime(),
+  };
+  // An end at the next midnight closes this day.
+  const effectiveEnd = new Date(Math.min(windowReadEnd(day.toMs), Date.now())).toISOString();
 
   const { data: rows, error } = await readCompleteRows(
     (from, to) =>
@@ -32,7 +35,7 @@ export async function getOpenSessionOrgsForUserOnDay(
         .from('time_entries')
         .select('id, organization_id, entry_type, timestamp, status, created_at')
         .eq('user_id', userId)
-        .gte('timestamp', start.toISOString())
+        .gte('timestamp', new Date(day.fromMs).toISOString())
         .lte('timestamp', effectiveEnd)
         .neq('status', 'rejected')
         .neq('status', 'pending_delete')
@@ -55,7 +58,7 @@ export async function getOpenSessionOrgsForUserOnDay(
   for (const row of rows || []) {
     const entryType = constrainedValue(TIME_ENTRY_TYPES, row.entry_type, 'time_entries.entry_type');
     const entry = { id: row.id, entryType, timestamp: row.timestamp, createdAt: row.created_at };
-    if (closesDayBefore(entry)) continue;
+    if (!isInEntryWindow(entry, day)) continue;
     const latest = latestByOrg.get(row.organization_id);
     if (!latest || compareTimeEntries(entry, latest) > 0) latestByOrg.set(row.organization_id, entry);
   }
