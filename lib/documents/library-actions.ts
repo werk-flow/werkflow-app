@@ -184,8 +184,8 @@ export async function moveDocument(rawInput: MoveDocumentInput): Promise<Documen
   const existing = await getManageableDocument(auth.context, input.documentId);
   if (!existing.success) return existing;
 
-  // The function refuses a protected personnel document, the same folder and a missing target folder,
-  // and numbers a name the target folder has.
+  // Keep sending p_display_name for compatibility. The database uses the locked name
+  // and numbers it only if the target already has it.
   const { data, error } = await auth.context.admin.rpc(
     'move_document',
     rpcArgs('move_document', {

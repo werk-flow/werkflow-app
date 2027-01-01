@@ -647,6 +647,7 @@ declare
   v_admin constant uuid := '26140000-0000-0000-0000-000000000001';
   v_root constant uuid := '26140000-0000-0000-0000-000000000060';
   v_child constant uuid := '26140000-0000-0000-0000-000000000062';
+  v_grandchild constant uuid := '26140000-0000-0000-0000-000000000064';
   v_foreign constant uuid := '26140000-0000-0000-0000-000000000032';
   v_deleted constant uuid := '26140000-0000-0000-0000-000000000031';
   v_move constant text := 'select public.move_document_folder(%L, %L, %L, %L)';
@@ -661,7 +662,9 @@ begin
   end loop;
   perform pg_temp.expect_refusal('current parent', format(v_move, v_admin, v_org, v_child, v_root), 'invalid_target');
   perform pg_temp.expect_refusal('self', format(v_move, v_admin, v_org, v_root, v_root), 'invalid_target');
-  perform pg_temp.expect_refusal('descendant', format(v_move, v_admin, v_org, v_root, v_child), 'invalid_target');
+  insert into public.document_folders (id, organization_id, parent_folder_id, name, created_by)
+  values (v_grandchild, v_org, v_child, 'Fotos', v_admin);
+  perform pg_temp.expect_refusal('descendant', format(v_move, v_admin, v_org, v_root, v_grandchild), 'invalid_target');
   v_folder := public.move_document_folder(v_admin, v_org, v_child, null);
   if v_folder.id is distinct from v_child or v_folder.parent_folder_id is not null then
     raise exception 'the folder did not move to the library root';
@@ -948,6 +951,7 @@ begin
   end loop;
   foreach v_function in array array[
     'app_private.lock_active_document(uuid, uuid, uuid)',
+    'app_private.lock_document_folders(uuid)',
     'app_private.assert_work_artifact_export_allowed(uuid, uuid, uuid, uuid)'
   ] loop
     if has_function_privilege('service_role', v_function, 'execute')

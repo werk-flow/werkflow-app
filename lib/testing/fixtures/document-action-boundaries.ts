@@ -446,15 +446,14 @@ world.tables.documents?.push(
   named({ id: '19100000-0000-4000-8000-0000000000e3', display_name: 'Kopie von Plan.pdf' }),
 );
 world.rpcCalls.length = 0;
-world.rpc = ({ name }) => ({
-  data:
-    name === 'list_profile_references'
-      ? []
-      : name === 'move_document'
-        ? named({ id: namedDocumentId, folder_id: ownFolderId, display_name: 'Neuer Plan (1).pdf' })
-        : null,
-  error: null,
-});
+world.rpc = ({ name }) => {
+  if (name === 'list_profile_references') return { data: [], error: null };
+  const data =
+    name === 'move_document'
+      ? named({ id: namedDocumentId, folder_id: ownFolderId, display_name: 'Neuer Plan (1).pdf' })
+      : null;
+  return { data, error: null };
+};
 const moved = await moveDocument({ documentId: namedDocumentId, folderId: ownFolderId });
 assert.ok(moved.success);
 assert.equal(moved.document.displayName, 'Neuer Plan (1).pdf');

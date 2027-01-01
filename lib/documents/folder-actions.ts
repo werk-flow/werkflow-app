@@ -3,6 +3,7 @@
 import type { ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 import { readAllRows, readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
+import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { ensureFolder, getAuthorizedDocumentContext, getFolderById, requireManager } from './access';
 import {
@@ -18,7 +19,6 @@ import {
   type RenameFolderInput,
 } from './action-schemas';
 import { copyFolderTree, orderCopiedFolderTree } from './folder-copy';
-import { getDescendantFolderIds } from './folder-tree';
 import { hydrateFolders } from './hydration';
 import {
   toDocumentFolder,
@@ -150,51 +150,23 @@ export async function moveDocumentFolder(rawInput: MoveFolderInput): Promise<Fol
 
   const found = await getFolderById(auth.context.admin, auth.context.orgId, input.folderId);
   if (!found.success) return found;
-  const { folder } = found;
 
-  if ((folder.parent_folder_id ?? null) === (input.parentFolderId ?? null)) {
-    return { success: false, error: 'invalid_target' };
-  }
-
-  const targetCheck = await ensureFolder(auth.context.admin, auth.context.orgId, input.parentFolderId);
-  if (!targetCheck.success) return targetCheck;
-
-  const { data: allFolders, error: allFoldersError } = await readCompleteRows(
-    (from, to) =>
-      auth.context.admin
-        .from('document_folders')
-        .select('id, parent_folder_id')
-        .eq('organization_id', auth.context.orgId)
-        .is('deleted_at', null)
-        .order('id')
-        .range(from, to),
-    LIST_ROW_CAP,
+  const { data, error } = await auth.context.admin.rpc(
+    'move_document_folder',
+    rpcArgs('move_document_folder', {
+      p_actor_id: auth.context.userId,
+      p_organization_id: auth.context.orgId,
+      p_folder_id: found.folder.id,
+      p_parent_folder_id: input.parentFolderId || null,
+    }),
   );
-  if (allFoldersError) {
-    logError('Failed to load the folder tree', allFoldersError);
-    return { success: false, error: 'load_failed' };
-  }
-
-  const descendantIds = getDescendantFolderIds(
-    (allFolders ?? []).map((row) => ({ id: row.id, parentFolderId: row.parent_folder_id })),
-    new Set([input.folderId]),
-  );
-
-  if (input.parentFolderId && descendantIds.has(input.parentFolderId)) {
-    return { success: false, error: 'invalid_target' };
-  }
-
-  const { data, error } = await auth.context.admin
-    .from('document_folders')
-    .update({ parent_folder_id: input.parentFolderId || null })
-    .eq('id', input.folderId)
-    .eq('organization_id', auth.context.orgId)
-    .select('*')
-    .single();
-
   if (error || !data) {
-    logError('Failed to move document folder', error);
-    return { success: false, error: 'update_failed' };
+    return documentWriteFailure(
+      'Failed to move document folder',
+      error,
+      ['folder_not_found', 'invalid_target', 'not_authorized'],
+      'update_failed',
+    );
   }
 
   revalidateDocuments();
