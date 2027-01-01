@@ -29,7 +29,7 @@ const refusals = {
   supplier_invoice_set_off: 'Die Gutschrift wurde schon verrechnet.',
 } satisfies Record<NonNullable<InvoiceRecord['approval_refusal']>, string> & Record<string, string>;
 
-export function invoiceRefusalText(code: string, fallback = unconfirmed): string {
+export function invoiceRefusalText(code: string, fallback: string = unconfirmed): string {
   return describeFailure(code, refusals, fallback);
 }
 
