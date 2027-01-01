@@ -13,8 +13,13 @@ async function openWeek(page: Page, role: 'admin' | 'employee', width: number) {
   const visit = (title: string) => pane.getByRole('button', { name: title });
   const openAndReturn = async (job: string, title: string) => {
     const top = async () => (await visit(title).boundingBox())?.y ?? Infinity;
-    const before = await top();
-    await page.evaluate((number) => window.openCalendarJob(number), job);
+    // The person leaves right after the scroll, before the browser has reported it to the page.
+    const before = await visit(title).evaluate((element, number) => {
+      element.scrollIntoView({ block: 'nearest' });
+      const { y } = element.getBoundingClientRect();
+      window.openCalendarJob(number);
+      return y;
+    }, job);
     await expect(page.getByRole('heading', { name: 'Auftrag', exact: true })).toBeVisible();
     await page.goBack();
     await expect(pane).toBeVisible();
@@ -31,18 +36,15 @@ for (const role of ['admin', 'employee'] as const) {
       page,
     }) => {
       const { visit, openAndReturn } = await openWeek(page, role, width);
-      await visit('Wartung 10. früh').scrollIntoViewIfNeeded();
       await openAndReturn('A-1', 'Wartung 10. früh');
       // The router sorts the hidden pages anew from the second departure on.
       await openAndReturn('A-2', 'Wartung 10. früh');
-      await visit('Wartung 11. spät').scrollIntoViewIfNeeded();
       await openAndReturn('A-1', 'Wartung 11. spät');
     });
 
     test(`a date the ${role} chose at ${width} px replaces the place the week kept`, async ({ page }) => {
       const { pane, visit, openAndReturn } = await openWeek(page, role, width);
       // Near the week's end: a pane that is shorter for a moment when it shows again loses this place.
-      await visit('Wartung 11. spät').scrollIntoViewIfNeeded();
       await openAndReturn('A-1', 'Wartung 11. spät');
       await page.getByRole('button', { name: 'Heute', exact: true }).click();
       await expect(visit('Wartung 8. früh')).toBeInViewport();
