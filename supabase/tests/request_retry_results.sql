@@ -3,8 +3,9 @@
 -- the first call made and writes nothing more. Another key, another target or
 -- a closed request is refused before it writes (migration
 -- 20261130090002_answer_a_retried_request_write_with_its_first_result.sql).
--- A capture whose content changed under its key is refused (migration
--- 20271222120148_refuse_a_changed_request_capture.sql).
+-- A capture or conversion whose content changed under its key is refused
+-- (migrations 20271222120148_refuse_a_changed_request_capture.sql and
+-- 20271222120163_refuse_a_changed_request_conversion.sql).
 begin;
 
 insert into auth.users (
@@ -50,7 +51,8 @@ insert into public.client_contacts (id, organization_id, client_id, name) values
 
 -- 40: converts into a job; 41: into a project; 42: into a Servicefall;
 -- 43: an unknown caller who becomes a customer; 44: closed; 45: into an
--- offer; 46: without a customer; 47: stays open; 48: another organization's.
+-- offer; 46: without a customer; 47: stays open; 48: another organization's;
+-- 49: once into a job; 4a: once into a project.
 insert into public.client_requests (
   id, organization_id, summary, client_id, site_id, caller_name, caller_phone, status,
   closed_reason, closed_at
@@ -72,7 +74,11 @@ insert into public.client_requests (
 ('41932400-0000-0000-0000-000000000047', '41932400-0000-0000-0000-000000000010', 'Heizung tauschen',
  '41932400-0000-0000-0000-000000000020', null, null, null, 'offen', null, null),
 ('41932400-0000-0000-0000-000000000048', '41932400-0000-0000-0000-000000000011', 'Fremdes Angebot',
- null, null, 'Erika Musterfrau', null, 'offen', null, null);
+ null, null, 'Erika Musterfrau', null, 'offen', null, null),
+('41932400-0000-0000-0000-000000000049', '41932400-0000-0000-0000-000000000010', 'Heizung kalt',
+ '41932400-0000-0000-0000-000000000020', null, null, null, 'offen', null, null),
+('41932400-0000-0000-0000-00000000004a', '41932400-0000-0000-0000-000000000010', 'Bad neu',
+ '41932400-0000-0000-0000-000000000020', null, null, null, 'offen', null, null);
 
 -- A job the field worker is assigned to.
 insert into public.jobs (id, organization_id, title, job_number, created_by) values
@@ -150,7 +156,8 @@ create function pg_temp.written_rows() returns text language sql as $$
 $$;
 grant execute on function pg_temp.written_rows() to service_role;
 
--- A conversion into a job with the given number under the attempt key.
+-- A conversion into a job with the given number under the attempt key, as the
+-- build before 20271222120163 calls it: without a claim.
 create function pg_temp.convert_to_job(p_request_id uuid, p_job_number text, p_attempt_key uuid)
 returns public.jobs language sql as $$
   select public.convert_client_request_to_job('41932400-0000-0000-0000-000000000010',
@@ -171,6 +178,45 @@ returns public.projects language sql as $$
     null, p_attempt_key => p_attempt_key);
 $$;
 grant execute on function pg_temp.convert_to_project(uuid, text, uuid) to service_role;
+
+-- The conversion into a job with what the dialog sent, and the same call for a
+-- request the action read as converted, which assesses and sends no job. The
+-- fingerprint stands for the assessment, which each press makes anew.
+create function pg_temp.convert_once_to_job(
+  p_actor_id uuid, p_request_id uuid, p_sent jsonb, p_attempt_key uuid, p_fingerprint text default 'fingerprint'
+)
+returns public.jobs language sql as $$
+  select public.convert_client_request_to_job_once('41932400-0000-0000-0000-000000000010', p_actor_id,
+    p_request_id, p_attempt_key, p_sent,
+    jsonb_build_object('title', p_sent ->> 'title', 'job_number', p_sent ->> 'jobNumber',
+      'client_id', '41932400-0000-0000-0000-000000000020'),
+    '{}', current_date, '{}', '[]', '{}', p_fingerprint, null, null, false, null, false);
+$$;
+grant execute on function pg_temp.convert_once_to_job(uuid, uuid, jsonb, uuid, text) to service_role;
+create function pg_temp.job_answer(p_actor_id uuid, p_request_id uuid, p_sent jsonb, p_attempt_key uuid)
+returns public.jobs language sql as $$
+  select public.convert_client_request_to_job_once('41932400-0000-0000-0000-000000000010', p_actor_id,
+    p_request_id, p_attempt_key, p_sent);
+$$;
+grant execute on function pg_temp.job_answer(uuid, uuid, jsonb, uuid) to service_role;
+
+-- The same two calls for a project.
+create function pg_temp.convert_once_to_project(
+  p_actor_id uuid, p_request_id uuid, p_sent jsonb, p_attempt_key uuid
+)
+returns public.projects language sql as $$
+  select public.convert_client_request_to_project_once('41932400-0000-0000-0000-000000000010', p_actor_id,
+    p_request_id, p_attempt_key, p_sent,
+    jsonb_build_object('name', p_sent ->> 'name', 'project_number', p_sent ->> 'projectNumber',
+      'client_id', '41932400-0000-0000-0000-000000000020'));
+$$;
+grant execute on function pg_temp.convert_once_to_project(uuid, uuid, jsonb, uuid) to service_role;
+create function pg_temp.project_answer(p_actor_id uuid, p_request_id uuid, p_sent jsonb, p_attempt_key uuid)
+returns public.projects language sql as $$
+  select public.convert_client_request_to_project_once('41932400-0000-0000-0000-000000000010', p_actor_id,
+    p_request_id, p_attempt_key, p_sent);
+$$;
+grant execute on function pg_temp.project_answer(uuid, uuid, jsonb, uuid) to service_role;
 
 -- A conversion into an offer by the actor at the Objekt and Ansprechpartner
 -- under the attempt key, from a dialog that showed Hausverwaltung Lindenhof.
@@ -357,8 +403,8 @@ select pg_temp.expect_refusal('a field worker''s capture under a used key', $sql
     null, null, null, null, null, null, null, p_attempt_key => '41932400-0000-0000-0000-0000000000a1')
 $sql$, 'not_authorized');
 
--- A repeated conversion into a job or a project under its key returns the
--- same work and writes no second history row.
+-- The build before 20271222120163: a repeated conversion into a job or a
+-- project under its key returns the same work and writes no second history row.
 do $$
 declare
   v_job_key constant uuid := '41932400-0000-0000-0000-0000000000b1';
@@ -381,7 +427,7 @@ begin
       to_jsonb(v_job_retry), to_jsonb(v_project_retry);
   end if;
 
-  -- The job conversion the action calls answers the same way, without
+  -- The job conversion that build calls answers the same way, without
   -- assessing a visit again.
   v_job_retry := public.convert_client_request_to_job_with_visit_assessment(
     '41932400-0000-0000-0000-000000000010', '41932400-0000-0000-0000-000000000002',
@@ -401,6 +447,154 @@ begin
         and event_type = 'converted') <> 2
   then
     raise exception 'a repeated conversion wrote a second history row';
+  end if;
+end;
+$$;
+
+-- A conversion that claims its key: the same content returns the first work on
+-- both paths, the call that carries new work and the one that only asks for
+-- the answer, also when the assessment came out differently. Changed content
+-- is refused on both paths. Neither writes.
+do $$
+declare
+  v_admin constant uuid := '41932400-0000-0000-0000-000000000001';
+  v_buero constant uuid := '41932400-0000-0000-0000-000000000002';
+  v_job_request constant uuid := '41932400-0000-0000-0000-000000000049';
+  v_project_request constant uuid := '41932400-0000-0000-0000-00000000004a';
+  v_job_key constant uuid := '41932400-0000-0000-0000-0000000000b4';
+  v_project_key constant uuid := '41932400-0000-0000-0000-0000000000b5';
+  v_job_sent constant jsonb := '{"title": "Heizung kalt", "jobNumber": "RT-J-20"}';
+  v_project_sent constant jsonb := '{"name": "Bad neu", "projectNumber": "RT-P-20"}';
+  v_job public.jobs;
+  v_project public.projects;
+  v_before text := pg_temp.written_rows();
+  v_path text;
+begin
+  -- A refused press keeps no claim: the corrected one goes through under the same key.
+  perform pg_temp.expect_refusal('a project conversion with a taken number',
+    format('select pg_temp.convert_once_to_project(%L, %L, %L, %L)', v_buero, v_project_request,
+      '{"name": "Bad neu", "projectNumber": "RT-P-1"}', v_project_key), 'project_number_taken');
+  foreach v_path in array array['job_answer', 'project_answer'] loop
+    perform pg_temp.expect_refusal('an open request asked for its answer by ' || v_path,
+      format('select pg_temp.%I(%L, %L, %L, %L)', v_path, v_buero, v_project_request, '{}', v_project_key),
+      'already_converted');
+  end loop;
+  if pg_temp.written_rows() is distinct from v_before then
+    raise exception 'a refused first conversion wrote: % then %', v_before, pg_temp.written_rows();
+  end if;
+
+  v_job := pg_temp.convert_once_to_job(v_buero, v_job_request, v_job_sent, v_job_key);
+  v_project := pg_temp.convert_once_to_project(v_buero, v_project_request, v_project_sent, v_project_key);
+  if v_job.job_number is distinct from 'RT-J-20' or v_project.project_number is distinct from 'RT-P-20' then
+    raise exception 'a conversion did not create its work: % %', to_jsonb(v_job), to_jsonb(v_project);
+  end if;
+  v_before := pg_temp.written_rows();
+
+  if (pg_temp.convert_once_to_job(v_buero, v_job_request, v_job_sent, v_job_key)).id is distinct from v_job.id
+    or (pg_temp.convert_once_to_job(v_buero, v_job_request, v_job_sent, v_job_key, 'assessed again')).id
+      is distinct from v_job.id
+    or (pg_temp.job_answer(v_buero, v_job_request, v_job_sent, v_job_key)).id is distinct from v_job.id
+    or (pg_temp.convert_once_to_project(v_buero, v_project_request, v_project_sent, v_project_key)).id
+      is distinct from v_project.id
+    or (pg_temp.project_answer(v_buero, v_project_request, v_project_sent, v_project_key)).id
+      is distinct from v_project.id
+  then
+    raise exception 'an unchanged repeat did not return the first work';
+  end if;
+
+  foreach v_path in array array['convert_once_to_job', 'job_answer'] loop
+    perform pg_temp.expect_refusal('a changed job conversion by ' || v_path,
+      format('select pg_temp.%I(%L, %L, %L, %L)', v_path, v_buero, v_job_request,
+        v_job_sent || '{"jobNumber": "RT-J-21"}', v_job_key), 'attempt_changed');
+    perform pg_temp.expect_refusal('another person''s repeat by ' || v_path,
+      format('select pg_temp.%I(%L, %L, %L, %L)', v_path, v_admin, v_job_request, v_job_sent, v_job_key),
+      'attempt_changed');
+    perform pg_temp.expect_refusal('a job conversion under another key by ' || v_path,
+      format('select pg_temp.%I(%L, %L, %L, %L)', v_path, v_buero, v_job_request, v_job_sent,
+        '41932400-0000-0000-0000-0000000000b9'), 'already_converted');
+    perform pg_temp.expect_refusal('a job conversion without a key by ' || v_path,
+      format('select pg_temp.%I(%L, %L, %L, null)', v_path, v_buero, v_job_request, v_job_sent),
+      'already_converted');
+    perform pg_temp.expect_refusal('a project conversion repeated as a job by ' || v_path,
+      format('select pg_temp.%I(%L, %L, %L, %L)', v_path, v_buero, v_project_request, v_project_sent, v_project_key),
+      'already_converted');
+  end loop;
+  foreach v_path in array array['convert_once_to_project', 'project_answer'] loop
+    perform pg_temp.expect_refusal('a changed project conversion by ' || v_path,
+      format('select pg_temp.%I(%L, %L, %L, %L)', v_path, v_buero, v_project_request,
+        v_project_sent || '{"projectNumber": null}', v_project_key), 'attempt_changed');
+    perform pg_temp.expect_refusal('a job conversion repeated as a project by ' || v_path,
+      format('select pg_temp.%I(%L, %L, %L, %L)', v_path, v_buero, v_job_request, v_job_sent, v_job_key),
+      'already_converted');
+  end loop;
+  if pg_temp.written_rows() is distinct from v_before then
+    raise exception 'a repeated conversion that claims its key wrote: % then %', v_before, pg_temp.written_rows();
+  end if;
+end;
+$$;
+
+-- Work the build before 20271222120163 converted has no claim: its first
+-- repeat answers as before, whatever it sends, and claims the key.
+do $$
+declare
+  v_buero constant uuid := '41932400-0000-0000-0000-000000000002';
+  v_job_request constant uuid := '41932400-0000-0000-0000-000000000040';
+  v_project_request constant uuid := '41932400-0000-0000-0000-000000000041';
+  v_job_key constant uuid := '41932400-0000-0000-0000-0000000000b1';
+  v_project_key constant uuid := '41932400-0000-0000-0000-0000000000b2';
+  v_before text := pg_temp.written_rows();
+begin
+  if (pg_temp.job_answer(v_buero, v_job_request, '{"title": "Heizung kalt"}', v_job_key)).job_number
+      is distinct from 'RT-J-1'
+    or (pg_temp.project_answer(v_buero, v_project_request, '{"name": "Bad neu"}', v_project_key)).project_number
+      is distinct from 'RT-P-1'
+  then
+    raise exception 'a conversion without a claim did not answer with its work';
+  end if;
+  perform pg_temp.expect_refusal('a changed second repeat of an older job conversion',
+    format('select pg_temp.job_answer(%L, %L, %L, %L)', v_buero, v_job_request, '{"title": "Anders"}', v_job_key),
+    'attempt_changed');
+  perform pg_temp.expect_refusal('a changed second repeat of an older project conversion',
+    format('select pg_temp.project_answer(%L, %L, %L, %L)', v_buero, v_project_request, '{"name": "Anders"}',
+      v_project_key), 'attempt_changed');
+  if pg_temp.written_rows() is distinct from v_before then
+    raise exception 'a repeat of an older conversion wrote: % then %', v_before, pg_temp.written_rows();
+  end if;
+end;
+$$;
+
+-- The boundary of both conversions, on both paths: a field worker and another
+-- organization's member are refused before they read anything, and another
+-- organization's request is not found. No client role may call either.
+do $$
+declare
+  v_path text;
+  v_function text;
+  v_before text := pg_temp.written_rows();
+begin
+  foreach v_path in array array['convert_once_to_job', 'job_answer', 'convert_once_to_project', 'project_answer'] loop
+    perform pg_temp.expect_refusal('a field worker''s conversion by ' || v_path,
+      format('select pg_temp.%I(%L, %L, %L, %L)', v_path, '41932400-0000-0000-0000-000000000003',
+        '41932400-0000-0000-0000-000000000049', '{}', '41932400-0000-0000-0000-0000000000b4'), 'not_authorized');
+    perform pg_temp.expect_refusal('another organization''s member converting by ' || v_path,
+      format('select pg_temp.%I(%L, %L, %L, %L)', v_path, '41932400-0000-0000-0000-000000000004',
+        '41932400-0000-0000-0000-000000000049', '{}', '41932400-0000-0000-0000-0000000000b4'), 'not_authorized');
+    perform pg_temp.expect_refusal('another organization''s request converted by ' || v_path,
+      format('select pg_temp.%I(%L, %L, %L, %L)', v_path, '41932400-0000-0000-0000-000000000002',
+        '41932400-0000-0000-0000-000000000048', '{}', '41932400-0000-0000-0000-0000000000b6'), 'request_not_found');
+  end loop;
+  foreach v_function in array array[
+    'public.convert_client_request_to_job_once(uuid,uuid,uuid,uuid,jsonb,jsonb,uuid[],date,uuid[],jsonb,jsonb,text,text,uuid,boolean,uuid,boolean,jsonb)',
+    'public.convert_client_request_to_project_once(uuid,uuid,uuid,uuid,jsonb,jsonb,uuid)']
+  loop
+    if has_function_privilege('authenticated', v_function, 'EXECUTE')
+      or has_function_privilege('anon', v_function, 'EXECUTE')
+    then
+      raise exception 'a client role may call %', v_function;
+    end if;
+  end loop;
+  if pg_temp.written_rows() is distinct from v_before then
+    raise exception 'a conversion past its boundary wrote: % then %', v_before, pg_temp.written_rows();
   end if;
 end;
 $$;
@@ -508,8 +702,8 @@ $sql$, 'not_authorized');
 -- the chosen Objekt and Ansprechpartner, carries the recipient the office
 -- chose on the request, marks the request converted with the offer, links each
 -- of its documents outside the trash to the offer and nothing else, and
--- records the history with its key. A retry under that key returns the first
--- offer and writes nothing.
+-- records the history with its key. An unchanged retry under that key returns
+-- the first offer, a changed one is refused, and neither writes.
 do $$
 declare
   v_buero constant uuid := '41932400-0000-0000-0000-000000000002';
@@ -571,12 +765,18 @@ begin
     raise exception 'the conversion into an offer wrote no history row with its key';
   end if;
 
-  -- The retry may carry another title: the first conversion stands.
-  v_retry := pg_temp.convert_to_offer(v_buero, v_request_id, 'Badsanierung, zweiter Versuch',
-    null, null, v_key);
-  if v_retry.id is distinct from v_offer.id or v_retry.title is distinct from 'Badsanierung Lindenhof' then
+  v_retry := pg_temp.convert_to_offer(v_buero, v_request_id, 'Badsanierung Lindenhof',
+    '41932400-0000-0000-0000-000000000030', '41932400-0000-0000-0000-000000000035', v_key);
+  if v_retry.id is distinct from v_offer.id then
     raise exception 'a repeated conversion did not return the first offer: %', to_jsonb(v_retry);
   end if;
+  perform pg_temp.expect_refusal('an offer conversion repeated with another title',
+    format('select pg_temp.convert_to_offer(%L, %L, %L, %L, %L, %L)', v_buero, v_request_id,
+      'Badsanierung, zweiter Versuch', '41932400-0000-0000-0000-000000000030',
+      '41932400-0000-0000-0000-000000000035', v_key), 'attempt_changed');
+  perform pg_temp.expect_refusal('an offer conversion repeated without its Objekt',
+    format('select pg_temp.convert_to_offer(%L, %L, %L, null, %L, %L)', v_buero, v_request_id,
+      'Badsanierung Lindenhof', '41932400-0000-0000-0000-000000000035', v_key), 'attempt_changed');
   if pg_temp.written_rows() is distinct from v_after_first then
     raise exception 'a repeated conversion into an offer wrote again: % then %',
       v_after_first, pg_temp.written_rows();

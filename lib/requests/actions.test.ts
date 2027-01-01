@@ -17,7 +17,7 @@ async function expectFixturePasses(name: string): Promise<void> {
   expect(code, `${stdout}\n${stderr}`).toBe(0);
 }
 
-test('Anfragen actions admit only managers, never reach another organization, reject bad input without writing, and convert once', async () => {
+test('Anfragen actions admit only managers, never reach another organization, and reject bad input without writing', async () => {
   await expectFixturePasses('request-action-boundaries.ts');
 });
 
@@ -27,4 +27,8 @@ test('a caller confirmed despite matches is promoted only while they are the sav
 
 test('an edit pairs only changed fields with raw opening values and reports a conflict under lock', async () => {
   await expectFixturePasses('request-edit-boundaries.ts');
+});
+
+test('a conversion repeated with the same content answers with its first work, and a changed one is refused', async () => {
+  await expectFixturePasses('request-conversion-boundaries.ts');
 });

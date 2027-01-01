@@ -25,11 +25,10 @@ test('a pack of 0 is refused at its field, and a valid pack saves as the sentenc
   await dialog.getByRole('tab', { name: 'Lieferanten', exact: true }).click();
   await expect(dialog.getByText('Art.-Nr. NR-1601 · 1 Bund = 25 Meter')).toBeVisible();
   await expect(dialog.getByText('Art.-Nr. SR-77-16 · 1 Rolle = 50 Meter')).toBeVisible();
-  await dialog
-    .getByRole('listitem')
-    .filter({ hasText: 'Großhandel Nordrohr' })
-    .getByRole('button', { name: 'Bearbeiten', exact: true })
-    .click();
+  await expect(dialog.getByText('Bevorzugt', { exact: true })).toHaveCount(1);
+  const preferred = dialog.getByRole('listitem').filter({ hasText: 'Großhandel Nordrohr' });
+  await expect(preferred.getByText('Bevorzugt', { exact: true })).toBeVisible();
+  await preferred.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
   const supplier = page.getByRole('dialog', { name: 'Lieferant bearbeiten' });
   await expect(supplier.getByText('Umrechnung: 1 Bund = 25 Meter.')).toBeVisible();
   const base = supplier.locator('#article-supplier-base-quantity');
@@ -51,6 +50,7 @@ test('a pack of 0 is refused at its field, and a valid pack saves as the sentenc
         unit: 'meter',
         referenceId: 'ref-nord',
         shownReferences: [
+          expect.objectContaining({ id: 'ref-sued' }),
           {
             id: 'ref-nord',
             supplierId: 'nordrohr',
@@ -60,7 +60,6 @@ test('a pack of 0 is refused at its field, and a valid pack saves as the sentenc
             baseQuantity: 25,
             isPreferred: true,
           },
-          expect.objectContaining({ id: 'ref-sued' }),
         ],
         supplierId: 'nordrohr',
         supplierName: null,
