@@ -1,106 +1,233 @@
 import ts from 'typescript';
+import { isUuid } from '../validation/uuid';
 import { symbolOf } from './bindings';
 
-// Which actions a boundary file drives into a refusal. A refusal code somewhere
-// in the file proves nothing about an action that another line drives only with
-// invalid input, so the code has to stand at the action's own call. Three forms do:
+// Which actions a boundary file drives into a refusal. Each proof pairs one
+// call of the action with the refusal code that its own answer is compared to:
 //
 //   assert.deepEqual(await action(id), { success: false, error: 'not_authorized' });
 //   await assertRefused(world, [['action', () => action(id)]], notAuthorized, 'none');
-//   for (const call of [() => action(id)]) assert.deepEqual(await call(), notAuthorized);
+//   for (const [call, error] of cases) assert.deepEqual(await call(), { success: false, error });
 //
-// A name stands for what it was declared with: a constant, a result, a loop
-// variable, or a helper function that holds the code or the call.
+// The scan runs through the file as the test would: a loop over a written list
+// row by row, and a helper of the file with the arguments of each call. What it
+// cannot pair counts as nothing, so it may miss a proof and never invents one:
+// a group of answers, a destructured answer, an object's property, an indexed
+// row, an `if` branch, a `try` with a `catch`, a word where an id belongs, and
+// every comparison other than equality.
 
-/** The codes that refuse a caller or a row, never an input. An area's general failure code is none. */
-const REFUSAL = /^(?:no_active_org|not_a_member|forbidden|(?:\w+_)?not_authorized|\w+_not_found)$/;
+/** The codes that refuse a caller or a row. An area's general failure code is none. */
+export const REFUSAL_CODE =
+  /^(?:no_active_org|not_a_member|forbidden|(?:\w+_)?not_authorized|\w+_not_found)$/;
+/** A parameter or property that carries a row, member or organization id. */
+export const ID_NAME = /(?:^ids?|Ids?)(?:[A-Z_]|$)|_ids?(?:_|$)/;
+const ASSERT_EQUAL = new Set(['equal', 'strictEqual', 'deepEqual', 'deepStrictEqual']);
+const EXPECT_EQUAL = new Set(['toBe', 'toEqual', 'toStrictEqual']);
+const TEST_BLOCKS = new Set(['test', 'describe']);
+/** How many calls of the file's own functions the scan follows into each other. */
+const MAX_DEPTH = 8;
 
-/** The actions an expression names, and whether it holds a refusal code. */
-type Carried = { readonly actions: readonly string[]; readonly refuses: boolean };
+/** Each action with the positions of its arguments that carry no id, where any word is valid input. */
+export type ActionArguments = ReadonlyMap<string, ReadonlySet<number>>;
 
-const NOTHING: Carried = { actions: [], refuses: false };
+/** An expression with what the names around it stand for at this point of the run. */
+type Value = { readonly node: ts.Node; readonly scope: Scope };
+type Scope = ReadonlyMap<ts.Symbol, Value>;
 
-const isProof = ({ actions, refuses }: Carried): boolean => refuses && actions.length > 0;
+const isFunction = (node: ts.Node): node is ts.ArrowFunction | ts.FunctionDeclaration =>
+  ts.isArrowFunction(node) || ts.isFunctionDeclaration(node);
 
-const allCarried = (parts: readonly Carried[]): Carried => ({
-  actions: parts.flatMap((part) => part.actions),
-  refuses: parts.some((part) => part.refuses),
-});
-
-/** What a declared name stands for: its initializer, the list its loop runs over, or its function's body. */
-function declaredWith(declaration: ts.Node | undefined): ts.Node | undefined {
-  let node = declaration;
-  while (node && ts.isBindingElement(node)) node = node.parent.parent;
-  if (!node) return undefined;
-  if (ts.isFunctionDeclaration(node)) return node.body;
-  if (!ts.isVariableDeclaration(node)) return undefined;
-  const loop = node.parent.parent;
-  return node.initializer ?? (ts.isForOfStatement(loop) ? loop.expression : undefined);
+/** The scope with a parameter or loop variable set; a pattern takes the cells of a written row. */
+function withName(scope: Scope, name: ts.BindingName, value: Value | undefined): Scope {
+  if (!value || ts.isObjectBindingPattern(name)) return scope;
+  if (ts.isIdentifier(name)) {
+    const symbol = symbolOf(name);
+    return symbol ? new Map([...scope, [symbol, value]]) : scope;
+  }
+  const row = valueOf(value);
+  if (!ts.isArrayLiteralExpression(row.node) || row.node.elements.some(ts.isSpreadElement)) return scope;
+  const cells = row.node.elements.map((node) => ({ node, scope: row.scope }));
+  return name.elements.reduce(
+    (inner, element, index) =>
+      ts.isBindingElement(element) ? withName(inner, element.name, cells[index]) : inner,
+    scope,
+  );
 }
 
-/** `save` for `save(id)` and `actions.save(id)`; empty for a call of anything else. */
-function calledName({ expression }: ts.CallExpression): string {
-  if (ts.isIdentifier(expression)) return expression.text;
-  return ts.isPropertyAccessExpression(expression) ? expression.name.text : '';
+const argumentValues = (call: ts.CallExpression, scope: Scope): Value[] =>
+  call.arguments.map((node) => ({ node, scope }));
+
+const entered = ({ node, scope }: Value, values: readonly Value[]): Scope =>
+  isFunction(node)
+    ? node.parameters.reduce((inner, { name }, index) => withName(inner, name, values[index]), scope)
+    : scope;
+
+/** What a call of one of the file's own functions returns, when that is one expression. */
+function returned(called: Value, values: readonly Value[]): Value | undefined {
+  const body = ts.isArrowFunction(called.node) ? called.node.body : undefined;
+  return body && !ts.isBlock(body) ? { node: body, scope: entered(called, values) } : undefined;
 }
 
-/** The expression a statement is judged by; the statements of a nested block are judged by themselves. */
-function judgedExpression(node: ts.Node): ts.Expression | undefined {
-  if (ts.isExpressionStatement(node)) return node.expression;
-  return ts.isVariableDeclaration(node) ? node.initializer : undefined;
+/** What an expression stands for: a name's constant, argument or row, and a local function's result. */
+function valueOf({ node, scope }: Value, depth = 0): Value {
+  if (depth > MAX_DEPTH * 2) return { node, scope };
+  if (ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node) || ts.isAsExpression(node))
+    return valueOf({ node: node.expression, scope }, depth + 1);
+  if (ts.isCallExpression(node)) {
+    const result = returned(
+      valueOf({ node: node.expression, scope }, depth + 1),
+      argumentValues(node, scope),
+    );
+    return result ? valueOf(result, depth + 1) : { node, scope };
+  }
+  const symbol = ts.isIdentifier(node) ? symbolOf(node) : undefined;
+  const known = symbol && scope.get(symbol);
+  if (known) return valueOf(known, depth + 1);
+  const declaration = symbol?.valueDeclaration;
+  if (declaration && ts.isFunctionDeclaration(declaration)) return { node: declaration, scope };
+  const constant =
+    declaration &&
+    ts.isVariableDeclaration(declaration) &&
+    ts.isIdentifier(declaration.name) &&
+    declaration.parent.flags & ts.NodeFlags.Const
+      ? declaration.initializer
+      : undefined;
+  return constant ? valueOf({ node: constant, scope }, depth + 1) : { node, scope };
 }
 
-/** The actions of `names` whose own call in this file is expected to end in a refusal code. */
-export function refusedActions(source: ts.SourceFile, names: ReadonlySet<string>): ReadonlySet<string> {
+/** The rows of a written list, of `list.map(row => …)` and of `Promise.all(list)`; undefined for any other. */
+function writtenRows(list: Value): Value[] | undefined {
+  const { node, scope } = valueOf(list);
+  if (ts.isArrayLiteralExpression(node))
+    return node.elements.flatMap((element) =>
+      ts.isSpreadElement(element)
+        ? (writtenRows({ node: element.expression, scope }) ?? [])
+        : [{ node: element, scope }],
+    );
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return undefined;
+  const [argument] = argumentValues(node, scope);
+  if (!argument) return undefined;
+  if (node.expression.getText() === 'Promise.all') return writtenRows(argument);
+  if (node.expression.name.text !== 'map') return undefined;
+  const mapped = valueOf(argument);
+  return writtenRows({ node: node.expression.expression, scope })?.flatMap(
+    (row) => returned(mapped, [row]) ?? [],
+  );
+}
+
+/** A refusal code, or a failure whose `error` is one. */
+function isRefusalAnswer(value: Value | undefined): boolean {
+  if (!value) return false;
+  const { node, scope } = valueOf(value);
+  if (ts.isStringLiteralLike(node)) return REFUSAL_CODE.test(node.text);
+  if (!ts.isObjectLiteralExpression(node)) return false;
+  return node.properties.some((property) => {
+    if (property.name?.getText() !== 'error') return false;
+    if (ts.isPropertyAssignment(property)) return isRefusalAnswer({ node: property.initializer, scope });
+    return ts.isShorthandPropertyAssignment(property) && isRefusalAnswer({ node: property.name, scope });
+  });
+}
+
+/** Whether an argument holds a word where an id belongs: its answer may come from validation alone. */
+function hasMalformedId(argument: Value, isId: boolean): boolean {
+  const { node, scope } = valueOf(argument);
+  if (ts.isStringLiteralLike(node)) return isId && !isUuid(node.text);
+  if (ts.isArrayLiteralExpression(node))
+    return node.elements.some((element) => hasMalformedId({ node: element, scope }, isId));
+  if (!ts.isObjectLiteralExpression(node)) return false;
+  return node.properties.some((property) => {
+    if (ts.isSpreadAssignment(property)) return hasMalformedId({ node: property.expression, scope }, false);
+    if (ts.isShorthandPropertyAssignment(property))
+      return hasMalformedId({ node: property.name, scope }, ID_NAME.test(property.name.text));
+    return (
+      ts.isPropertyAssignment(property) &&
+      hasMalformedId({ node: property.initializer, scope }, ID_NAME.test(property.name.getText()))
+    );
+  });
+}
+
+/** The actions whose own answer this file compares to a refusal code. */
+export function refusedActions(source: ts.SourceFile, actions: ActionArguments): ReadonlySet<string> {
   const refused = new Set<string>();
-  const byOrigin = new Map<ts.Node, Carried>();
 
-  /** Records what an expression proves; its refusal is then spent and reaches no other action. */
-  function settled(value: Carried): Carried {
-    if (!isProof(value)) return value;
-    for (const action of value.actions) refused.add(action);
-    return { actions: value.actions, refuses: false };
+  /** The action that a call of this function or action answers for. */
+  function calledAction(called: Value, values: readonly Value[]): string | undefined {
+    const result = returned(called, values);
+    if (result) return answeringAction(result);
+    const name = ts.isPropertyAccessExpression(called.node) ? called.node.name : called.node;
+    const words = ts.isIdentifier(name) ? actions.get(name.text) : undefined;
+    if (!words || values.some((value, index) => hasMalformedId(value, !words.has(index)))) return undefined;
+    return name.getText();
   }
 
-  function declaredValue(name: ts.Identifier): Carried {
-    const origin = declaredWith(symbolOf(name)?.valueDeclaration);
-    if (!origin) return NOTHING;
-    const known = byOrigin.get(origin);
-    if (known) return known;
-    byOrigin.set(origin, NOTHING); // a declaration that leads back to itself
-    const value = carriedBy(origin, true);
-    // A declaration that holds both is judged where it stands: what it refuses says nothing about its user.
-    const own = { actions: value.actions, refuses: value.refuses && value.actions.length === 0 };
-    byOrigin.set(origin, own);
-    return own;
+  /** The one action whose answer, or whose answer's `error`, this is. */
+  function answeringAction(answer: Value): string | undefined {
+    const { node, scope } = valueOf(answer);
+    if (ts.isPropertyAccessExpression(node) && node.name.text === 'error')
+      return answeringAction({ node: node.expression, scope });
+    if (!ts.isCallExpression(node)) return undefined;
+    return calledAction(valueOf({ node: node.expression, scope }), argumentValues(node, scope));
   }
 
-  function carriedBy(node: ts.Node, intoBlocks: boolean): Carried {
-    if (ts.isTypeNode(node) || (ts.isBlock(node) && !intoBlocks)) return NOTHING;
-    if (ts.isStringLiteralLike(node)) return { actions: [], refuses: REFUSAL.test(node.text) };
-    // An index picks one row of a table, and this scan does not read which.
-    if (ts.isElementAccessExpression(node)) return NOTHING;
-    if (ts.isIdentifier(node))
-      return names.has(node.text) ? { actions: [node.text], refuses: false } : declaredValue(node);
-    if (ts.isPropertyAccessExpression(node))
-      return carriedBy(names.has(node.name.text) ? node.name : node.expression, intoBlocks);
-    // An argument of the action is input: what another action returned is not refused by being passed on.
-    if (ts.isCallExpression(node) && names.has(calledName(node)))
-      return carriedBy(node.expression, intoBlocks);
-    return partsOf(node, intoBlocks);
+  function record(action: string | undefined): void {
+    if (action) refused.add(action);
   }
 
-  function partsOf(node: ts.Node, intoBlocks: boolean): Carried {
-    const parts: Carried[] = [];
-    ts.forEachChild(node, (child) => void parts.push(carriedBy(child, intoBlocks)));
-    // Rows that name their own answer: a refusal in one row proves nothing about its neighbor.
-    return allCarried(ts.isArrayLiteralExpression(node) && parts.some(isProof) ? parts.map(settled) : parts);
+  function runCall(call: ts.CallExpression, scope: Scope, depth: number): void {
+    const values = argumentValues(call, scope);
+    const [first, second, third] = values;
+    if (ts.isPropertyAccessExpression(call.expression)) {
+      const { expression: target, name } = call.expression;
+      if (target.getText() === 'assert' && ASSERT_EQUAL.has(name.text) && first && isRefusalAnswer(second))
+        record(answeringAction(first));
+      if (!ts.isCallExpression(target) || target.expression.getText() !== 'expect') return;
+      const [answer] = argumentValues(target, scope);
+      if (EXPECT_EQUAL.has(name.text) && answer && isRefusalAnswer(first)) record(answeringAction(answer));
+      return;
+    }
+    const called = valueOf({ node: call.expression, scope });
+    if (isFunction(called.node)) {
+      if (called.node.body && depth < MAX_DEPTH) run(called.node.body, entered(called, values), depth + 1);
+    } else if (TEST_BLOCKS.has(call.expression.getText())) {
+      if (second && isFunction(second.node) && second.node.body) run(second.node.body, scope, depth);
+    } else if (call.expression.getText() === 'assertRefused' && second && isRefusalAnswer(third)) {
+      // lib/testing/fixtures/operations-boundary-refusals.ts calls each row's function and compares its answer.
+      for (const row of writtenRows(second) ?? []) {
+        const { node, scope: rowScope } = valueOf(row);
+        const cell = ts.isArrayLiteralExpression(node) ? node.elements[1] : undefined;
+        if (cell) record(calledAction(valueOf({ node: cell, scope: rowScope }), []));
+      }
+    }
   }
 
+  function run(node: ts.Node, scope: Scope, depth: number): void {
+    if (ts.isSourceFile(node) || ts.isBlock(node)) {
+      for (const statement of node.statements) run(statement, scope, depth);
+    } else if (ts.isExpressionStatement(node) || ts.isAwaitExpression(node)) {
+      run(node.expression, scope, depth);
+    } else if (ts.isTryStatement(node) && !node.catchClause) {
+      run(node.tryBlock, scope, depth);
+    } else if (ts.isCallExpression(node)) {
+      runCall(node, scope, depth);
+    } else if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) {
+      const name = node.initializer.declarations[0]?.name;
+      for (const row of writtenRows({ node: node.expression, scope }) ?? [undefined])
+        run(node.statement, name ? withName(scope, name, row) : scope, depth);
+    }
+  }
+
+  run(source, new Map(), 0);
+  return refused;
+}
+
+/** The actions a file names in its code beyond imports: a comment or a destructured import drives nothing. */
+export function namedActions(source: ts.SourceFile, actions: ActionArguments): ReadonlySet<string> {
+  const named = new Set<string>();
   ts.forEachChild(source, function visit(node) {
-    const expression = judgedExpression(node);
-    if (expression) settled(carriedBy(expression, false));
+    if (ts.isImportDeclaration(node)) return;
+    if (ts.isIdentifier(node) && actions.has(node.text) && !ts.isBindingElement(node.parent))
+      named.add(node.text);
     ts.forEachChild(node, visit);
   });
-  return refused;
+  return named;
 }

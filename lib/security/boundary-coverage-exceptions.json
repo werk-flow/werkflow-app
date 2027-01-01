@@ -17,7 +17,9 @@
     "lib/settings/email-change-actions.ts#requestCurrentEmailChangeOtp": "Sends a code to the session user's own current address.",
     "lib/settings/email-change-actions.ts#resetEmailChangeWizard": "Clears the session user's own email change wizard state.",
     "lib/settings/email-change-actions.ts#savePendingNewEmailVerification": "Stores the session user's own pending new address in the email change wizard.",
+    "lib/settings/email-change-actions.ts#touchPendingNewEmailVerification": "Sends a new code to the session user's own pending new address.",
     "lib/settings/email-change-actions.ts#verifyCurrentEmailChangeOtp": "Checks the code of the session user's own email change; the challenge is found by the user id.",
+    "lib/settings/email-change-actions.ts#verifyNewEmailChangeOtp": "Checks the code of the session user's own email change; the challenge is found by the user id.",
     "lib/sickness/actions.ts#getOwnSicknessReports": "Reads the caller's own sickness reports in the active organization.",
     "lib/sickness/actions.ts#reportOwnSickness": "Records a sickness report for the caller's own employee record.",
     "lib/subscription/actions.ts#startOrganizationCheckout": "Starts the Checkout of the session user's own first organization; it runs before any membership exists.",
@@ -36,9 +38,13 @@
       "reason": "A batch link answers link_failed with the number of documents that were not linked, a foreign one included.",
       "actions": ["linkDocumentsToTarget"]
     },
+    "lib/installed-equipment/actions.ts": {
+      "reason": "Its validation answers a refusal code too, so the scan cannot tell a refused number from a malformed one; the boundary file drives well-formed numbers as a field worker and as the office.",
+      "actions": ["getInstalledEquipmentDetailByNumber"]
+    },
     "lib/jobs/actions.ts": {
-      "reason": "The parked list takes no id and leaves out another organization's job and, for an employee, each unassigned one.",
-      "actions": ["getParkedJobs"]
+      "reason": "The parked list takes no id and leaves out another organization's job and, for an employee, each unassigned one. The lookup by number answers a refusal code for a malformed number too, so the scan cannot tell the two apart; the boundary file drives another organization's number.",
+      "actions": ["getJobByNumber", "getParkedJobs"]
     },
     "lib/members/actions.ts": {
       "reason": "The name lookup leaves out each person who shares no organization with the caller.",
@@ -47,6 +53,10 @@
     "lib/org/join-request-actions.ts": {
       "reason": "Another person's join request answers request_not_pending, like one that is already decided.",
       "actions": ["withdrawOrganizationJoinRequest"]
+    },
+    "lib/projects/actions.ts": {
+      "reason": "Its validation answers a refusal code too, so the scan cannot tell a refused number from a malformed one; the boundary file drives the number of an unassigned project as a field worker.",
+      "actions": ["getProjectByNumber"]
     },
     "lib/time-tracking/review-actions.ts": {
       "reason": "A foreign entry has no change request to list, and its details answer stale_version, like an entry that is gone.",

@@ -28,7 +28,8 @@ import { MINIMUM_REASON_LENGTH } from '@/lib/conventions/register-reasons';
 // entry that no longer applies fails. `selfScoped` are actions that act only on
 // the session user's own rows, and this test proves each takes no id argument.
 // `otherAnswer` are actions whose boundary file expects another answer than a
-// refusal code: an empty list, or a code that also stands for other failures.
+// refusal code: an empty list, or a code that also stands for other failures,
+// a malformed argument included.
 // `missing` lists, per module, the actions without a fixture yet and why; it
 // only shrinks.
 
@@ -78,7 +79,7 @@ test('every exported action has a boundary fixture, is proven self-scoped, or ha
   const runnerText = tests.map((path) => read(path).text).join('\n');
   const { driven, refused } = boundaryCoverage(modules, candidates, runnerText);
   const actions = modules.flatMap((actionModule) =>
-    actionModule.actions.map((action) => `${actionModule.path}#${action}`),
+    [...actionModule.actions.keys()].map((action) => `${actionModule.path}#${action}`),
   );
   const uncovered = actions.filter((key) => !refused.has(key) && !(key in SELF_SCOPED));
   const otherAnswer = listedKeys(OTHER_ANSWER);
@@ -129,11 +130,8 @@ test('planted coverage cases: an action without a fixture, and one with', () => 
     { path: 'lib/widgets/helpers.ts', text: 'export function helper() {}\n' },
   ]);
   // Every value export form is an action; a type export is not.
-  expect(modules).toEqual([
-    {
-      path: 'lib/widgets/actions.ts',
-      actions: ['saveWidget', 'listWidgets', 'archiveWidget', 'restoreWidget'],
-    },
+  expect(modules.map(({ path, actions }) => [path, ...actions.keys()])).toEqual([
+    ['lib/widgets/actions.ts', 'saveWidget', 'listWidgets', 'archiveWidget', 'restoreWidget'],
   ]);
   const fixture = (text: string, path = 'lib/testing/fixtures/widget-boundaries.ts'): SourceFile => ({
     path,
@@ -160,6 +158,47 @@ test('planted coverage cases: an action without a fixture, and one with', () => 
     driven: [],
     refused: [],
   });
+  // A commented-out assertion drives nothing, although the import stays.
+  expect(coverage([fixture(drives.replace('assert.', '// assert.'))])).toEqual({ driven: [], refused: [] });
+});
+
+test('planted validation: a malformed argument proves no access check where validation may answer the same code', () => {
+  const modules = actionModules([
+    {
+      path: 'lib/subscription/actions.ts',
+      text: [
+        "'use server';",
+        'export async function startFurtherOrganizationCheckout(organizationId: string) {',
+        '  const parsedOrganizationId = uuidSchema.safeParse(organizationId);',
+        "  if (!parsedOrganizationId.success) return { success: false, error: 'not_a_member' };",
+        '}',
+        'export async function getWidgetByNumber(rawNumber: string) {',
+        '  const parsedNumber = numberSchema.safeParse(rawNumber);',
+        "  if (!parsedNumber.success) return { success: false, error: 'widget_not_found' };",
+        '}',
+        'export async function renameWidget(widgetId: string, name: string) {}',
+      ].join('\n'),
+    },
+  ]);
+  const refused = (call: string, error: string): string[] => {
+    const text = [
+      "import { installActionWorld, ORGANIZATION_B } from './action-boundary-world';",
+      "const { startFurtherOrganizationCheckout, getWidgetByNumber, renameWidget } = await import('@/lib/subscription/actions');",
+      `assert.deepEqual(await ${call}, { success: false, error: '${error}' });`,
+    ].join('\n');
+    const file = { path: 'lib/testing/fixtures/checkout-boundaries.ts', text };
+    return [...boundaryCoverage(modules, [file], 'checkout-boundaries').refused];
+  };
+  expect(refused("startFurtherOrganizationCheckout('not-an-id')", 'not_a_member')).toEqual([]);
+  expect(refused('startFurtherOrganizationCheckout(ORGANIZATION_B)', 'not_a_member')).toEqual([
+    'lib/subscription/actions.ts#startFurtherOrganizationCheckout',
+  ]);
+  expect(refused("getWidgetByNumber('x')", 'widget_not_found')).toEqual([]);
+  // A word is a valid name, and never a valid id.
+  expect(refused("renameWidget(foreignId, 'Neu')", 'widget_not_found')).toEqual([
+    'lib/subscription/actions.ts#renameWidget',
+  ]);
+  expect(refused("renameWidget('x', 'Neu')", 'widget_not_found')).toEqual([]);
 });
 
 test('planted refusals: a refusal code counts only at the action’s own call', () => {
@@ -171,7 +210,12 @@ test('planted refusals: a refusal code counts only at the action’s own call', 
       ...lines,
     ].join('\n');
     const source = ts.createSourceFile('widget-boundaries.ts', text, ts.ScriptTarget.Latest, true);
-    return [...refusedActions(source, new Set(['saveWidget', 'listWidgets']))].toSorted();
+    const noWords: ReadonlySet<number> = new Set();
+    const actions = new Map([
+      ['saveWidget', noWords],
+      ['listWidgets', noWords],
+    ]);
+    return [...refusedActions(source, actions)].toSorted();
   };
   // Invalid input only, although the file refuses another action.
   expect(
@@ -208,8 +252,52 @@ test('planted refusals: a refusal code counts only at the action’s own call', 
       'assert.deepEqual(await calls[1](), denied);',
     ),
   ).toEqual([]);
+  // A group of answers, compared at once or destructured first, names no single answer.
+  expect(
+    refused(
+      'assert.deepEqual(await Promise.all([saveWidget(foreignId), listWidgets()]), [invalid, denied]);',
+      'const [saved, listed] = await Promise.all([saveWidget(foreignId), listWidgets()]);',
+      'assert.deepEqual(saved, invalid);',
+      'assert.deepEqual(listed, denied);',
+    ),
+  ).toEqual([]);
+  // A table whose refusal column is never compared, and one whose calls never run.
+  const rows = "const rows = [[() => saveWidget(foreignId), 'not_authorized']];";
+  expect(refused(rows, 'for (const [call] of rows) assert.equal((await call()).success, false);')).toEqual(
+    [],
+  );
+  expect(refused(rows)).toEqual([]);
+  // A property of an object of failures, and a comparison that expects anything but the refusal.
+  expect(
+    refused(
+      'const errors = { invalid, denied };',
+      'assert.deepEqual(await saveWidget(foreignId), errors.invalid);',
+      'assert.deepEqual(await listWidgets(), errors.denied);',
+    ),
+  ).toEqual([]);
+  expect(
+    refused(
+      'assert.notDeepEqual(await saveWidget(foreignId), denied);',
+      'expect(await listWidgets()).not.toEqual(denied);',
+    ),
+  ).toEqual([]);
+  // An assertion that may not run, or whose failure is caught.
+  expect(
+    refused(
+      'if (slow) assert.deepEqual(await saveWidget(foreignId), denied);',
+      'try { assert.deepEqual(await listWidgets(), denied); } catch {}',
+    ),
+  ).toEqual([]);
 
   const both = ['listWidgets', 'saveWidget'];
+  // Each answer compared on its own, by its code or as a whole.
+  expect(
+    refused(
+      'const saved = await saveWidget(foreignId);',
+      "assert.equal(saved.error, 'not_authorized');",
+      'try { expect(await listWidgets()).toEqual(denied); } finally { stop(); }',
+    ),
+  ).toEqual(both);
   // A table of cases in a loop, and the same table with an own answer per row.
   expect(
     refused(

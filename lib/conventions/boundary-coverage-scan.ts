@@ -1,19 +1,17 @@
 import { posix } from 'node:path';
 import ts from 'typescript';
-import { refusedActions } from './action-refusals';
+import { ID_NAME, namedActions, REFUSAL_CODE, refusedActions, type ActionArguments } from './action-refusals';
 import { resolveSpecifier } from './module-specifier';
 
 // The pure scanner behind lib/security/boundary-coverage.test.ts. It reads
 // source texts only, so the test can plant a defect without touching the tree.
 
 export type SourceFile = { readonly path: string; readonly text: string };
-export type ActionModule = { readonly path: string; readonly actions: readonly string[] };
+export type ActionModule = { readonly path: string; readonly actions: ActionArguments };
 /** Reads a repository file by its path, or `null` when it does not exist. */
 export type ReadSource = (path: string) => string | null;
 
 const BOUNDARY_NAME = /boundar|authorization|access/;
-/** A parameter or property that carries a row, member or organization id. */
-const ID_NAME = /(?:^ids?|Ids?)(?:[A-Z_]|$)|_ids?(?:_|$)/;
 /** Keywords that admit any value, so a type that contains one cannot be proven free of ids. */
 const OPEN_KEYWORDS = new Set([
   ts.SyntaxKind.AnyKeyword,
@@ -63,10 +61,27 @@ function isExportedFunction(node: ts.FunctionDeclaration): boolean {
 export function actionModules(files: readonly SourceFile[]): ActionModule[] {
   return files
     .filter((file) => !/\.(test|spec)\.tsx?$/.test(file.path) && hasModuleDirective(file.text))
-    .map((file) => ({
-      path: file.path,
-      actions: exportedNames(parse(file)),
-    }));
+    .map((file) => {
+      const source = parse(file);
+      return {
+        path: file.path,
+        actions: new Map(exportedNames(source).map((name) => [name, wordArguments(source, name)])),
+      };
+    });
+}
+
+/**
+ * The arguments of an action that carry no id. None for an action that answers
+ * a failed parse with a refusal code: there every word may be refused unread.
+ */
+function wordArguments(source: ts.SourceFile, action: string): ReadonlySet<number> {
+  const declaration = localDeclaration(source, action);
+  if (!declaration || !ts.isFunctionDeclaration(declaration)) return new Set();
+  const parseRefusals = declaration.getText().matchAll(/\.success\)\s*\{?\s*return \{[^}]*error: '(\w+)'/g);
+  if ([...parseRefusals].some(([, code = '']) => REFUSAL_CODE.test(code))) return new Set();
+  return new Set(
+    declaration.parameters.flatMap(({ name }, index) => (ID_NAME.test(name.getText()) ? [] : [index])),
+  );
 }
 
 /**
@@ -134,15 +149,12 @@ export function boundaryCoverage(
   const refused = new Set<string>();
   for (const file of candidates.filter((candidate) => isBoundaryFile(candidate, runnerText))) {
     const imported = importedModules(file);
-    const named = modules
-      .filter(({ path }) => imported.has(path.replace(/\.tsx?$/, '')))
-      .flatMap(({ path, actions }) => actions.map((action) => ({ action, key: `${path}#${action}` })))
-      .filter(({ action }) => (file.text.match(new RegExp(`\\b${action}\\b`, 'g')) ?? []).length >= 2);
-    if (named.length === 0) continue;
-    const refusedHere = refusedActions(parse(file), new Set(named.map(({ action }) => action)));
-    for (const { action, key } of named) {
-      driven.add(key);
-      if (refusedHere.has(action)) refused.add(key);
+    const importing = modules.filter(({ path }) => imported.has(path.replace(/\.tsx?$/, '')));
+    if (importing.length === 0) continue;
+    const source = parse(file);
+    for (const { path, actions } of importing) {
+      for (const action of namedActions(source, actions)) driven.add(`${path}#${action}`);
+      for (const action of refusedActions(source, actions)) refused.add(`${path}#${action}`);
     }
   }
   return { driven, refused };
