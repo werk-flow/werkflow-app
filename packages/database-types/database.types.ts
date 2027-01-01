@@ -25930,6 +25930,42 @@ export type Database = {
         };
         Returns: string;
       };
+      insert_manual_time_entries: {
+        Args: {
+          p_actor_id: string;
+          p_actor_role: Database["public"]["Enums"]["org_role"];
+          p_entries: Json;
+          p_organization_id: string;
+          p_status: Database["public"]["Enums"]["time_entry_status"];
+          p_timeline_revision: number;
+          p_user_id: string;
+        };
+        Returns: {
+          capture_source:
+            | Database["public"]["Enums"]["time_capture_source"]
+            | null;
+          created_at: string;
+          entry_type: string;
+          id: string;
+          is_manual: boolean;
+          job_id: string | null;
+          operation_id: string | null;
+          organization_id: string;
+          recovery_reason: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          status: Database["public"]["Enums"]["time_entry_status"];
+          timestamp: string;
+          updated_at: string;
+          user_id: string;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "time_entries";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       issue_final_invoice: {
         Args: {
           p_actor_id: string;
