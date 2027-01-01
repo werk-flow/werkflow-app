@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent, type ReactElement } from 'react';
 
-import { SectionTitle } from '@/components/shared/section-title';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -67,16 +66,7 @@ export function WorkLeadSection({
   const [dialogOpen, setDialogOpen] = useState(false);
   const target = { targetType, targetId };
   return (
-    <section
-      aria-labelledby={targetType === 'project' ? 'work-lead-title' : undefined}
-      className="space-y-3 wrap-anywhere"
-      data-testid="work-lead-section"
-    >
-      {targetType === 'project' && (
-        <SectionTitle id="work-lead-title" as="h2" fact>
-          Projektleitung
-        </SectionTitle>
-      )}
+    <section className="space-y-3 wrap-anywhere" data-testid="work-lead-section">
       {panel ? (
         <WorkLeadSummary
           panel={panel}
@@ -120,10 +110,10 @@ function WorkLeadSummary({
       ) : (
         <EmptyState
           size="compact"
-          title="Noch keine Projektleitung."
+          title={targetType === 'project' ? 'Keine Projektleitung.' : 'Noch keine Projektleitung.'}
           reason={
             targetType === 'project'
-              ? 'Sie sieht alle Aufträge des Projekts und prüft ihre Regie- und Änderungsnachweise.'
+              ? 'Für dieses Projekt ist gerade niemand benannt.'
               : 'Sie prüft die Regie- und Änderungsnachweise dieses Auftrags.'
           }
           nextStep="Benenne sie, damit Nachweise nicht liegen bleiben."

@@ -186,7 +186,7 @@ function neighbourTarget({ neighbours, pathname }: ReturnPath): HTMLElement | nu
  */
 function retryFor(control: HTMLElement): HTMLElement | null {
   if (!control.closest('[data-stale] [inert]')) return null;
-  const retries = [...document.querySelectorAll<HTMLElement>('[data-stale] > [role="status"] button')].filter(
+  const retries = [...document.querySelectorAll<HTMLElement>('[data-slot="stale-notice"] button')].filter(
     (retry) => isShown(retry) && !retry.closest('[inert]'),
   );
   const before = retries.filter(

@@ -7,7 +7,9 @@ import { downloadWorkBillingPartiesSection } from './work-billing-parties-downlo
 import type { WorkBillingPartiesSectionProps } from './work-billing-parties-section';
 import { WorkBillingPartiesSkeleton } from './work-billing-parties-skeleton';
 
-/** The billing parties as one group of a record (work-billing-parties-loaders.tsx): no card, loading or loaded. */
+// Keep billing code off the field worker's cold start. Server rendering waits on this chunk
+// before hydration and loses early presses, so the office list preloads it on intent instead.
+// Memo keeps the section's own live read independent of the page (lab.office.job-open).
 export const BareWorkBillingPartiesSection = memo(
   dynamic<WorkBillingPartiesSectionProps & { bare: true }>(downloadWorkBillingPartiesSection, {
     ssr: false,

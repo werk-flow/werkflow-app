@@ -63,6 +63,7 @@ function zeitkontoMinutes(time: RecordedTime): number {
     employeeRecordId: 'person-record',
     periodStart: '2019-12-01',
     periodEnd: '2026-01-31',
+    accountOpenedOn: '2019-12-01',
     previousBalanceMinutes: 0,
     policy,
     standbyRules: [],

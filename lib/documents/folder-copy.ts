@@ -51,6 +51,7 @@ type PlannedDocument = {
   planned: {
     id: string;
     sourceDocumentId: string;
+    sourceStoragePath: string;
     folderId: string;
     storagePath: string;
     displayName: string;
@@ -110,6 +111,7 @@ function planDocumentCopies(
       planned: {
         id: documentId,
         sourceDocumentId: sourceDocument.id,
+        sourceStoragePath: sourceDocument.storage_path,
         folderId,
         storagePath: buildDocumentStoragePath({
           organizationId,
@@ -151,8 +153,9 @@ async function copyPlannedObjects(
  * Copies the source folder, its subtree and their documents below the target
  * parent. The copy is planned here: ids, names and storage paths. Every
  * object is copied first; then copy_document_folder writes the folders, the
- * documents and their audit events in one transaction. A refused copy writes
- * no row and discards the copied objects. After an unknown outcome they stay,
+ * documents and their audit events in one transaction. It refuses a source
+ * that has another file by then. A refused copy writes no row and discards
+ * the copied objects. After an unknown outcome they stay,
  * and a copy that was saved is the result.
  */
 export async function copyFolderTree({
@@ -224,7 +227,7 @@ export async function copyFolderTree({
     const failure = documentWriteFailure(
       'Failed to copy document folder',
       error,
-      ['folder_not_found'],
+      ['folder_not_found', 'invalid_target', 'version_conflict'],
       'copy_failed',
     );
     if (isConfirmedWriteRefusal(error)) {

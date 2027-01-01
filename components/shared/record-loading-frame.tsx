@@ -2,13 +2,31 @@ import { DetailColumns } from './detail-columns';
 import { PageBody, PageShell } from './page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 
+const JOB = {
+  main: ['h-262.5 md:h-203.5 @4xl/detail:h-174.5 @6xl/detail:h-164.5'],
+  side: ['h-187 md:h-168 @4xl/detail:h-96'],
+};
+// Some columns are several blocks, because their heights are then ones the stylesheet has anyway.
+const BLOCKS = {
+  job: { ...JOB, facts: ['h-187', 'h-48', 'h-20', 'h-11 md:hidden', 'h-10 md:hidden'] },
+  'project-job': { ...JOB, facts: ['h-187', 'h-57', 'h-20 md:hidden'] },
+  project: {
+    main: ['h-57 md:hidden', 'h-24 @4xl/detail:hidden', 'h-80', 'h-48'],
+    side: ['h-80', 'h-14', 'h-64 @4xl/detail:hidden', 'h-11 md:hidden'],
+    facts: ['h-187', 'h-24', 'h-12', 'h-9 md:hidden'],
+  },
+};
+const blocks = (heights: string[]) => heights.map((height) => <Skeleton key={height} className={height} />);
+
 /**
- * The office's job page while its code is under way: the tracks of the standard record, drawn
- * without `RecordPageFrame`, because every field worker carries this file. The classes are the ones
- * `StandardRecordHeader` and `RecordStacks` set, and each block is as high as the sections it stands
- * for, so the full view takes over in place. `lifecycle-job-record.spec.ts` holds both to the same boxes.
+ * The office's page of a job or a project while its code is under way: the tracks of the standard record,
+ * drawn without `RecordPageFrame`, because every field worker carries this file. The classes are the ones
+ * `StandardRecordHeader` and `RecordStacks` set, and the blocks of a column are together as high as the
+ * sections they stand for, so the full view takes over in place. `lifecycle-job-record.spec.ts` holds both
+ * to the same boxes.
  */
-export function RecordLoadingFrame({ nested = false }: { nested?: boolean }) {
+export function RecordLoadingFrame({ record = 'job' }: { record?: keyof typeof BLOCKS }) {
+  const { main, side, facts } = BLOCKS[record];
   return (
     <PageShell pattern="record-page">
       <PageBody className="p-0 sm:p-0">
@@ -28,15 +46,15 @@ export function RecordLoadingFrame({ nested = false }: { nested?: boolean }) {
           </div>
           <DetailColumns layout="standard">
             <div data-pattern-region="main" className="record-stack record-split relative">
-              <Skeleton className="h-262.5 md:h-203.5 @4xl/detail:h-174.5 @6xl/detail:h-164.5" />
+              {blocks(main)}
             </div>
             <div className="record-sides record-stack contents self-stretch">
               <div data-pattern-region="side" className="record-fold record-stack contents">
-                <Skeleton className="h-187 md:h-168 @4xl/detail:h-96" />
+                <div className="record-stack">{blocks(side)}</div>
               </div>
               <div className="record-track record-stack contents">
                 <div data-pattern-region="facts" className="record-facts record-stack self-start">
-                  <Skeleton className={nested ? 'h-278 md:h-250' : 'h-302 md:h-268.5'} />
+                  {blocks(facts)}
                 </div>
               </div>
             </div>
