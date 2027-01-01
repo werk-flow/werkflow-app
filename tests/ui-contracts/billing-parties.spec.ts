@@ -225,7 +225,9 @@ test('at 375 px the dialog says what saving copies', async ({ page }) => {
   await openContractFixture(page, 'billing-parties', { stylesheet: true });
   await page.getByRole('button', { name: 'Rechnung ändern', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Auftraggeber und Rechnungsempfänger' });
-  await expect(dialog.getByText(/werden beim Speichern übernommen/)).toBeInViewport({ ratio: 1 });
+  await expect(
+    dialog.getByText(/Name und Anschrift des Rechnungsempfängers werden beim Speichern übernommen/),
+  ).toBeInViewport({ ratio: 1 });
 });
 
 test('the Einsatzort’s Rechnungsempfänger is one click away, keeps the focus in the form, and the save sends it', async ({

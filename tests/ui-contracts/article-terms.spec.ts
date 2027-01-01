@@ -50,6 +50,7 @@ test('a pack of 0 is refused at its field, and a valid pack saves as the sentenc
         unit: 'meter',
         referenceId: 'ref-nord',
         shownReferences: [
+          expect.objectContaining({ id: 'ref-sued' }),
           {
             id: 'ref-nord',
             supplierId: 'nordrohr',
@@ -59,7 +60,6 @@ test('a pack of 0 is refused at its field, and a valid pack saves as the sentenc
             baseQuantity: 25,
             isPreferred: true,
           },
-          expect.objectContaining({ id: 'ref-sued' }),
         ],
         supplierId: 'nordrohr',
         supplierName: null,

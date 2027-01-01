@@ -11,6 +11,7 @@ type Read =
   | 'due'
   | 'expired'
   | 'sent'
+  | 'sent-without-address'
   | 'checked'
   | 'asked'
   | 'asked-due'
@@ -178,8 +179,13 @@ test('a case that became work names it, says why it stays, and links no number n
 });
 
 test('the phone offers no route for a case without an address', async ({ page }) => {
+  const route = page.getByRole('link', { name: /^Route zu / });
   await open(page, 'open', 375);
-  await expect(page.getByRole('link', { name: /^Route zu / })).toHaveCount(0);
+  await expect(route).toHaveCount(0);
+  await show(page, 'sent');
+  await expect(route).toHaveCount(1);
+  await show(page, 'sent-without-address');
+  await expect(route).toHaveCount(0);
 });
 
 test('a case that was sent while the office confirms stays, and the page then shows what came', async ({
