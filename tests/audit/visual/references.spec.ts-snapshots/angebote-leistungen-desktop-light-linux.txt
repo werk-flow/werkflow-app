@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Leistungen
 0 Leistungen
 Leistung anlegen
@@ -41,4 +11,3 @@ Aktive Leistungen
 Noch keine Leistungen
 Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten.
 Erste Leistung anlegen
-Nicht eingestempelt

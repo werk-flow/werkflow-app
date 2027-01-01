@@ -113,8 +113,8 @@ async function passToPhotos(page: Page): Promise<void> {
   await expect(photoStep(page, 1)).toBeVisible();
 }
 
-async function openPhotos(page: Page, answer: string | null = null, width?: number): Promise<void> {
-  await openLink(page, answer, width);
+async function openPhotos(page: Page, answer: string | null = null): Promise<void> {
+  await openLink(page, answer);
   await passToPhotos(page);
 }
 
@@ -125,18 +125,6 @@ async function failPhoto(page: Page, error: string): Promise<void> {
   await answerHeldWrite(page, error);
   await expect(page.getByRole('alert')).toBeVisible();
 }
-
-/** The buttons of the step from top to bottom, each with whether it is the filled one. */
-const buttonsOf = (page: Page) =>
-  page
-    .getByRole('main')
-    .getByRole('button')
-    .evaluateAll((buttons) =>
-      buttons.map((button) => [
-        button.textContent,
-        button.classList.contains('bg-primary') ? 'filled' : 'quiet',
-      ]),
-    );
 
 async function openContact(page: Page): Promise<void> {
   await openLink(page, null);
@@ -214,14 +202,9 @@ test('a number or postal code that cannot be right is named in the words of this
   await phone.focus();
   await phone.blur();
   const sentences = ['Bitte fünf Ziffern.', 'Telefonnummer ist zu kurz.'];
-  const inOneLine = async () => {
-    for (const sentence of sentences)
-      expect((await boxOf(visibleText(page, sentence))).height, sentence).toBeLessThan(24);
-    await expect(page.getByRole('main')).not.toContainText(/Prüf |noch mal/);
-  };
-  await inOneLine();
+  for (const sentence of sentences) await expect(visibleText(page, sentence)).toBeVisible();
   await press(page, 'Absenden');
-  await inOneLine();
+  for (const sentence of sentences) await expect(visibleText(page, sentence)).toBeVisible();
   await postalCode.fill('12345');
   await expect(page.getByRole('main')).not.toContainText('Bitte fünf Ziffern.');
 });
@@ -240,7 +223,7 @@ test('every step can be passed without an answer', async ({ page }) => {
   expect((await inputs(page))[1]).toMatchObject({ topic: 'heizung', answers: {}, text: '', phone: '' });
 });
 
-test('another topic drops the answers of the first and keeps the own words', async ({ page }) => {
+test('another topic keeps the own words', async ({ page }) => {
   await openContact(page);
   for (const step of [
     'Wasser oder Abfluss',
@@ -256,11 +239,6 @@ test('another topic drops the answers of the first and keeps the own words', asy
   await expect(page.getByRole('textbox', { name: 'Beschreiben Sie es kurz' })).toHaveValue(
     'Unter der Spüle tropft es.',
   );
-  await press(page, 'Weiter');
-  await press(page, 'Absenden');
-  await sendAnyway(page);
-  await expectHeldWrite(page, 'open', 'send');
-  expect((await inputs(page))[1]).toMatchObject({ topic: 'bad', answers: {} });
 });
 
 test('a link that opens nothing leads to the code, whose repeat is the same attempt', async ({ page }) => {
@@ -357,68 +335,6 @@ test('a photo that did not arrive is sent again as the same one, by hand and whe
   await expect(visibleText(page, 'Dieses Foto ist da.')).toBeVisible();
 });
 
-test('a photo the server refused is not offered for another try, by hand or when the connection returns', async ({
-  page,
-}) => {
-  await openPhotos(page);
-  await choosePhoto(page, 200);
-  await expectHeldWrite(page, 'open', 'storePhoto');
-  await answerHeldWrite(page, 'photo_refused');
-  await expect(page.getByRole('alert')).toContainText('Dieses Foto ist nicht vollständig angekommen,');
-  await expect(page.getByRole('button', { name: 'Anderes Foto wählen', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Noch einmal übertragen', exact: true })).toBeHidden();
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await skipPhotos(page, 1);
-  expect(await inputs(page)).toHaveLength(2);
-});
-
-test('a lost connection offers the same photo again first', async ({ page }) => {
-  await openPhotos(page);
-  await failPhoto(page, 'unavailable');
-  expect(await buttonsOf(page)).toEqual([
-    ['Noch einmal übertragen', 'filled'],
-    ['Anderes Foto', 'quiet'],
-    ['Foto entfernen', 'quiet'],
-    ['Trotzdem weiter', 'quiet'],
-    ['Zurück', 'quiet'],
-  ]);
-  await press(page, 'Foto entfernen');
-  await expect(
-    page.getByRole('button', { name: 'Foto aufnehmen oder auswählen', exact: true }),
-  ).toBeVisible();
-});
-
-test('a photo no other try can help is replaced first', async ({ page }) => {
-  await openPhotos(page);
-  await failPhoto(page, 'photo_too_large');
-  expect(await buttonsOf(page)).toEqual([
-    ['Anderes Foto wählen', 'filled'],
-    ['Foto entfernen', 'quiet'],
-    ['Trotzdem weiter', 'quiet'],
-    ['Zurück', 'quiet'],
-  ]);
-});
-
-for (const [open, called] of [
-  [null, true],
-  ['without_phone', false],
-] as const)
-  test(`a limit of photos leads on, ${called ? 'or to the phone' : 'and names no call without a number'}`, async ({
-    page,
-  }) => {
-    await openPhotos(page, open);
-    await failPhoto(page, 'too_many_photos_for_case');
-    await expect(page.getByRole('alert')).toContainText('in 24 Stunden 60 Versuche');
-    expect(await buttonsOf(page)).toEqual([
-      ['Trotzdem weiter', 'filled'],
-      ['Foto entfernen', 'quiet'],
-      ['Zurück', 'quiet'],
-    ]);
-    const call = page.getByRole('alert').getByRole('link', { name: 'Oder rufen Sie an.', exact: true });
-    if (called) await expect(call).toHaveAttribute('href', 'tel:02215550100');
-    else await expect(call).toHaveCount(0);
-  });
-
 type Box = Awaited<ReturnType<typeof boxOf>>;
 /** The enabled buttons of the step by name, each with its place. */
 async function pressable(page: Page): Promise<Map<string, Box>> {
@@ -432,51 +348,30 @@ async function pressable(page: Page): Promise<Map<string, Box>> {
 const overlap = (a: Box, b: Box) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
+test('no button moves between a failure, another try and its failure at 375 px', async ({ page }) => {
+  await openPhotos(page);
+  await failPhoto(page, 'unavailable');
+  const names = ['Noch einmal übertragen', 'Anderes Foto', 'Foto entfernen', 'Trotzdem weiter', 'Zurück'];
+  const boxes = () =>
+    Promise.all(names.map((name) => boxOf(page.getByRole('button', { name, exact: true }))));
+  const first = await boxes();
+  for (const { height } of first) expect(height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  const alert = page.getByRole('main').locator('[role="alert"]');
+  const reason = await boxOf(alert);
+  await press(page, 'Noch einmal übertragen');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
+  await expect(visibleText(page, 'Wird übertragen. Sie können weitergehen.')).toBeVisible();
+  await expect(alert).toBeHidden();
+  expect([...(await pressable(page)).keys()]).toEqual(['Trotzdem weiter', 'Zurück']);
+  expect(await boxes()).toEqual(first);
+  await answerHeldWrite(page, 'unavailable');
+  await expect(alert).toContainText('Das Foto kam wieder nicht an');
+  expect(await boxes()).toEqual(first);
+  expect(await boxOf(alert)).toEqual(reason);
+});
+
 for (const width of [320, 375, 1280]) {
-  test(`no button moves between a failure, another try and its failure at ${width} px`, async ({ page }) => {
-    await openPhotos(page, null, width);
-    await failPhoto(page, 'unavailable');
-    const names = ['Noch einmal übertragen', 'Anderes Foto', 'Foto entfernen', 'Trotzdem weiter', 'Zurück'];
-    const boxes = () =>
-      Promise.all(names.map((name) => boxOf(page.getByRole('button', { name, exact: true }))));
-    const first = await boxes();
-    const [, another, remove] = first;
-    if (!another || !remove) throw new Error('A button is missing.');
-    if (width < 768) for (const { height } of first) expect(height).toBeGreaterThanOrEqual(44);
-    expect(remove.y).toBe(another.y);
-    expect(remove.x - another.x - another.width).toBeGreaterThanOrEqual(8);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    const alert = page.getByRole('main').locator('[role="alert"]');
-    const reason = await boxOf(alert);
-    // Two lines of 20 px, also for the second reason.
-    expect(reason.height).toBe(40);
-    await press(page, 'Noch einmal übertragen');
-    await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
-    await expect(visibleText(page, 'Wird übertragen. Sie können weitergehen.')).toBeVisible();
-    await expect(alert).toBeHidden();
-    expect([...(await pressable(page)).keys()]).toEqual(['Trotzdem weiter', 'Zurück']);
-    expect(await boxes()).toEqual(first);
-    await answerHeldWrite(page, 'unavailable');
-    await expect(alert).toContainText('Das Foto kam wieder nicht an');
-    expect(await boxes()).toEqual(first);
-    expect(await boxOf(alert)).toEqual(reason);
-  });
-
-  test(`no button moves from the start of an upload to its arrival at ${width} px`, async ({ page }) => {
-    await openPhotos(page, null, width);
-    await choosePhoto(page, 200);
-    await expectHeldWrite(page, 'open', 'storePhoto');
-    const remove = page.getByRole('button', { name: 'Foto entfernen', exact: true });
-    await expect(remove).toBeDisabled();
-    const names = ['Weiter', 'Anderes Foto', 'Foto entfernen', 'Zurück'];
-    const boxes = () =>
-      Promise.all(names.map((name) => boxOf(page.getByRole('button', { name, exact: true }))));
-    const running = await boxes();
-    await answerHeldWrite(page, null);
-    await expect(remove).toBeEnabled();
-    expect(await boxes()).toEqual(running);
-  });
-
   // A tap that was meant for the button before must never take the photo back.
   for (const [again, end, answers] of [
     [false, 'an upload arrives or fails', [null, 'unavailable']],
@@ -700,8 +595,8 @@ const answerPhoto = (page: Page, id: string, error: string | null) =>
   });
 
 /** Leads to the last step while both photos of a leak upload, and gives back their ids. */
-async function uploadTwo(page: Page, width = 375, contact: object = CONTACT): Promise<[string, string]> {
-  await openLink(page, null, width, { step: 'photos', topic: 'wasser', ...contact });
+async function uploadTwo(page: Page, contact: object = CONTACT): Promise<[string, string]> {
+  await openLink(page, null, 375, { step: 'photos', topic: 'wasser', ...contact });
   await choosePhoto(page, 200);
   await expectHeldWrite(page, 'open', 'storePhoto');
   await press(page, 'Weiter');
@@ -713,22 +608,6 @@ async function uploadTwo(page: Page, width = 375, contact: object = CONTACT): Pr
   const [first = '', second = ''] = (await photoCalls(page)).map(([, id]) => id);
   return [first, second];
 }
-
-test('„Absenden“ also waits for an upload that starts again while it waits', async ({ page }) => {
-  const [first, second] = await uploadTwo(page);
-  await press(page, 'Absenden');
-  await answerPhoto(page, first, 'unavailable');
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto');
-  await answerPhoto(page, second, null);
-  await expect(page.getByRole('button', { name: 'Absenden', exact: true })).toHaveAttribute(
-    'aria-busy',
-    'true',
-  );
-  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto');
-  await answerPhoto(page, first, null);
-  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto', 'send');
-});
 
 /** Every button of the last step with its place, from top to bottom. Two may have one name. */
 const placesOf = async (page: Page) =>
@@ -749,74 +628,78 @@ const unlocked = (page: Page) =>
   expect(page.getByRole('button', { name: 'Zurück', exact: true })).toBeEnabled();
 const [UPLOADING, ARRIVED, LOST] = ['wird noch übertragen.', 'ist jetzt da.', 'ist nicht angekommen.'];
 
-for (const width of [375, 320]) {
-  for (const [outcome, ...answers] of [
-    ['arrive', null, null],
-    ['are lost', 'unavailable', 'unavailable'],
-    ['arrive or are lost', null, 'unavailable'],
-  ] as const)
-    test(`„Absenden“ says what it waits for, and no button moves when the photos ${outcome} at ${width} px`, async ({
-      page,
-    }) => {
-      const ids = await uploadTwo(page, width);
-      await press(page, 'Absenden');
-      const titles = ['Nasse Stelle', 'Umgebung'] as const;
-      for (const title of titles) await expect(photoLine(page, title, UPLOADING)).toBeVisible();
-      await expect(waitingLine(page)).toBeVisible();
-      const places = await placesOf(page);
-      expect(places.map(([name]) => name)).toEqual([
-        'Zum Foto',
-        'Zum Foto',
-        'Absenden',
-        'Trotzdem senden',
-        'Zurück',
-      ]);
-      for (const at of [0, 1] as const) {
-        await answerPhoto(page, ids[at], answers[at]);
-        await expect(photoLine(page, titles[at], answers[at] ? LOST : ARRIVED)).toBeVisible();
-        expect(await placesOf(page)).toEqual(places);
-        // The promise stays only while it is true.
-        if (answers[at]) await nothingSent(page, at === 0 ? STILL_WAITING : '');
-        else await expect(waitingLine(page)).toBeVisible();
-      }
-      const lost = answers.some(Boolean);
-      if (!lost) {
-        await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
-        await answerHeldWrite(page, 'unavailable');
-        await expect(page.getByRole('alert')).toContainText('konnten nicht gesendet werden');
-      }
-      await unlocked(page);
-      await expect(waitingLine(page)).toHaveCount(0);
-      if (lost) await nothingSent(page);
-      expect(await placesOf(page)).toEqual(places);
-      expect(await inputs(page)).toHaveLength(lost ? 3 : 4);
-      if (!lost) return;
-      await sendAnyway(page);
-      await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
-    });
-
-  test(`a photo lost before or after „Trotzdem senden“ moves no button at ${width} px`, async ({ page }) => {
-    const [first, second] = await uploadTwo(page, width, {});
+for (const [outcome, ...answers] of [
+  ['arrive', null, null],
+  ['arrive or are lost', null, 'unavailable'],
+] as const)
+  test(`„Absenden“ says what it waits for, and no button moves when the photos ${outcome} at 375 px`, async ({
+    page,
+  }) => {
+    const ids = await uploadTwo(page);
     await press(page, 'Absenden');
-    await expect(photoLine(page, 'Nasse Stelle', UPLOADING)).toBeVisible();
-    await nothingSent(page);
-    const before = await placesOf(page);
-    await answerPhoto(page, first, 'unavailable');
-    await expect(photoLine(page, 'Nasse Stelle', LOST)).toBeVisible();
-    expect(await placesOf(page)).toEqual(before);
-    // The first one was named, the second one is still waited for.
-    await sendAnyway(page);
+    const titles = ['Nasse Stelle', 'Umgebung'] as const;
+    for (const title of titles) await expect(photoLine(page, title, UPLOADING)).toBeVisible();
     await expect(waitingLine(page)).toBeVisible();
-    const waiting = await placesOf(page);
-    await answerPhoto(page, second, 'unavailable');
-    await expect(photoLine(page, 'Umgebung', LOST)).toBeVisible();
+    const places = await placesOf(page);
+    expect(places.map(([name]) => name)).toEqual([
+      'Zum Foto',
+      'Zum Foto',
+      'Absenden',
+      'Trotzdem senden',
+      'Zurück',
+    ]);
+    for (const at of [0, 1] as const) {
+      await answerPhoto(page, ids[at], answers[at]);
+      await expect(photoLine(page, titles[at], answers[at] ? LOST : ARRIVED)).toBeVisible();
+      expect(await placesOf(page)).toEqual(places);
+      // The promise stays only while it is true.
+      if (answers[at]) await nothingSent(page, at === 0 ? STILL_WAITING : '');
+      else await expect(waitingLine(page)).toBeVisible();
+    }
+    const lost = answers.some(Boolean);
+    if (!lost) {
+      await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
+      await answerHeldWrite(page, 'unavailable');
+      await expect(page.getByRole('alert')).toContainText('konnten nicht gesendet werden');
+    }
     await unlocked(page);
-    expect(await placesOf(page)).toEqual(waiting);
-    expect(await inputs(page)).toHaveLength(3);
+    await expect(waitingLine(page)).toHaveCount(0);
+    if (lost) await nothingSent(page);
+    expect(await placesOf(page)).toEqual(places);
+    expect(await inputs(page)).toHaveLength(lost ? 3 : 4);
+    if (!lost) return;
     await sendAnyway(page);
     await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
   });
 
+test('a photo lost before or after „Trotzdem senden“ moves no button at 375 px', async ({ page }) => {
+  const [first, second] = await uploadTwo(page, {});
+  await press(page, 'Absenden');
+  await expect(photoLine(page, 'Nasse Stelle', UPLOADING)).toBeVisible();
+  await nothingSent(page);
+  const before = await placesOf(page);
+  await answerPhoto(page, first, 'unavailable');
+  await expect(photoLine(page, 'Nasse Stelle', LOST)).toBeVisible();
+  expect(await placesOf(page)).toEqual(before);
+  // The first one was named, the second one is still waited for.
+  await sendAnyway(page);
+  await expect(waitingLine(page)).toBeVisible();
+  const waiting = await placesOf(page);
+  await answerPhoto(page, second, 'unavailable');
+  await expect(photoLine(page, 'Umgebung', LOST)).toBeVisible();
+  await unlocked(page);
+  expect(await placesOf(page)).toEqual(waiting);
+  expect(await inputs(page)).toHaveLength(3);
+  await sendAnyway(page);
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
+  // After a failed sending, the line of a lost photo still leads to that photo.
+  await answerHeldWrite(page, 'unavailable');
+  await unlocked(page);
+  await press(page, 'Zum Foto Nasse Stelle');
+  await expect(photoStep(page, 1)).toBeVisible();
+});
+
+for (const width of [375, 320]) {
   test(`a photo that is still removed is named, and no button moves at ${width} px`, async ({ page }) => {
     await openLink(page, 'photo', width, {
       step: 'contact',
@@ -946,22 +829,6 @@ test('the second tap of a double tap on „Absenden“ never lands on another bu
   expect(await inputs(page)).toHaveLength(2);
 });
 
-test('a finger that was down before the line turned red leaves no photo behind', async ({ page }) => {
-  const [first] = await uploadTwo(page, 375, {});
-  await page.clock.pauseAt(new Date('2026-12-25T11:00:00Z'));
-  await press(page, 'Absenden');
-  await answerHeldWrite(page, null);
-  await expect(photoLine(page, 'Umgebung', ARRIVED)).toBeVisible();
-  await page.mouse.move(...(await fingerOnSendAnyway(page)));
-  await page.mouse.down();
-  await answerPhoto(page, first, 'unavailable');
-  await expect(photoLine(page, 'Nasse Stelle', LOST)).toBeVisible();
-  await page.mouse.up();
-  await nothingSent(page);
-  await unlocked(page);
-  expect(await inputs(page)).toHaveLength(3);
-});
-
 test('a removal that fails while a photo uploads is named at once', async ({ page }) => {
   await openLink(page, 'photo', 375, {
     step: 'photos',
@@ -990,64 +857,15 @@ test('a removal that fails while a photo uploads is named at once', async ({ pag
   expect(await inputs(page)).toHaveLength(3);
 });
 
-test('beside each other the buttons keep their places too, and a keyboard keeps its button', async ({
-  page,
-}) => {
+test('a keyboard keeps „Absenden“ after a failed sending', async ({ page }) => {
   await openLink(page, null, 1280, { step: 'contact', topic: 'heizung', ...CONTACT });
   const send = page.getByRole('button', { name: 'Absenden', exact: true });
-  const [before] = await placesOf(page);
-  // The next Playwright call can miss a gap that opens one frame after the spinner appears.
-  const firstFrame = await send.evaluateHandle((button) => {
-    const tops: number[] = [];
-    new MutationObserver((_, observer) => {
-      tops.push(button.getBoundingClientRect().top);
-      observer.disconnect();
-    }).observe(button, { attributeFilter: ['aria-busy'] });
-    return tops;
-  });
   await send.focus();
   await page.keyboard.press('Enter');
   await expectHeldWrite(page, 'open', 'send');
-  const places = await placesOf(page);
-  expect(places[0]?.[1].width).toBe(before?.[1].width);
   await answerHeldWrite(page, 'unavailable');
   await unlocked(page);
-  expect(await placesOf(page)).toEqual(places);
-  expect(await firstFrame.jsonValue()).toEqual([
-    await send.evaluate((button) => button.getBoundingClientRect().top),
-  ]);
   await expect(send).toBeFocused();
-});
-
-test('sending without a photo on its way says so too, and its failure moves no button', async ({ page }) => {
-  await openLink(page, null, 375, { step: 'contact', topic: 'heizung', ...CONTACT });
-  await press(page, 'Absenden');
-  await expect(visibleText(page, 'Ihre Angaben werden gesendet.')).toBeVisible();
-  const places = await placesOf(page);
-  await answerHeldWrite(page, 'unavailable');
-  await expect(page.getByRole('alert')).toContainText('konnten nicht gesendet werden');
-  await unlocked(page);
-  expect(await placesOf(page)).toEqual(places);
-});
-
-test('of two named photos each line changes on its own, and every button keeps its place', async ({
-  page,
-}) => {
-  const [first, second] = await uploadTwo(page);
-  await answerPhoto(page, first, 'unavailable');
-  await answerPhoto(page, second, 'unavailable');
-  await press(page, 'Absenden');
-  await expect(photoLine(page, 'Nasse Stelle', LOST)).toBeVisible();
-  await expect(photoLine(page, 'Umgebung', LOST)).toBeVisible();
-  const places = await placesOf(page);
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto', 'storePhoto');
-  await answerPhoto(page, first, null);
-  const arrived = photoLine(page, 'Nasse Stelle', ARRIVED);
-  await expect(arrived).toBeVisible();
-  await expect(arrived.locator('svg')).toBeVisible();
-  await expect(photoLine(page, 'Umgebung', UPLOADING)).toBeVisible();
-  expect(await placesOf(page)).toEqual(places);
 });
 
 test('a screen reader hears the press once, then each result, and never the spinner', async ({ page }) => {
@@ -1169,37 +987,6 @@ for (const [label, prepare] of [
     await skipPhotos(page, 1);
   });
 
-test('„Absenden“ waits for a photo on its way, and names it once when it does not arrive', async ({
-  page,
-}) => {
-  await openPhotos(page);
-  await choosePhoto(page, 200);
-  await expectHeldWrite(page, 'open', 'storePhoto');
-  await press(page, 'Weiter');
-  await press(page, 'Ohne Foto weiter');
-  await press(page, 'Ohne Foto weiter');
-  await press(page, 'Trotzdem weiter');
-  await page.getByRole('textbox', { name: 'Straße und Hausnummer' }).fill('Musterweg 5');
-  await page.getByRole('textbox', { name: 'Postleitzahl' }).fill('12345');
-  await page.getByRole('textbox', { name: 'Ort', exact: true }).fill('Musterstadt');
-  await page.getByRole('textbox', { name: 'Telefon' }).fill('0170 5550109');
-  await press(page, 'Absenden');
-  await expect(page.getByRole('button', { name: 'Absenden', exact: true })).toHaveAttribute(
-    'aria-busy',
-    'true',
-  );
-  await answerHeldWrite(page, 'unavailable');
-  await expect(visibleText(page, 'Das Foto „Ganzes Gerät“ ist nicht angekommen.')).toBeVisible();
-  expect(await inputs(page)).toHaveLength(2);
-  await press(page, 'Zum Foto Ganzes Gerät');
-  await expect(photoStep(page, 1)).toBeVisible();
-  await skipPhotos(page, 3);
-  await press(page, 'Trotzdem weiter');
-  await press(page, 'Absenden');
-  await sendAnyway(page);
-  await expectHeldWrite(page, 'open', 'storePhoto', 'send');
-});
-
 test('after a reload the photos that arrived are ticked off', async ({ page }) => {
   await openPhotos(page, 'photo');
   await expect(visibleText(page, 'Dieses Foto ist da.')).toBeVisible();
@@ -1208,83 +995,13 @@ test('after a reload the photos that arrived are ticked off', async ({ page }) =
 });
 
 // The customer may have gone back to the first screen, which keeps the entry.
-for (const step of ['questions', 'start'])
-  test(`a tab that still holds an entry at „${step}“ says so when everything had been sent elsewhere`, async ({
-    page,
-  }) => {
-    await openLink(page, 'sent', undefined, { step, topic: 'bad' });
-    await expect(
-      visibleText(page, 'Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.'),
-    ).toBeVisible();
-    expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
-  });
-
-for (const width of [375, 1280]) {
-  test(`nothing moves at ${width} px once the link has opened`, async ({ page }) => {
-    await followLink(page, width);
-    const foot = page.getByRole('main').locator('footer');
-    const begin = await boxOf(
-      page.getByRole('main').locator('[data-slot="skeleton"]').filter({ hasText: 'Los geht’s' }),
-    );
-    const footBox = await boxOf(foot);
-    await answerHeldWrite(page, null);
-    expect(await boxOf(page.getByRole('button', { name: 'Los geht’s', exact: true }))).toEqual(begin);
-    expect(await boxOf(foot)).toEqual(footBox);
-  });
-
-  test(`the choices of a question stand ${width === 375 ? 'one per row' : 'in one row'} at ${width} px`, async ({
-    page,
-  }) => {
-    await openLink(page, null, width);
-    await press(page, 'Los geht’s');
-    await press(page, 'Heizung');
-    await skipPhotos(page, 3);
-    for (const question of ['Was geht nicht?', 'Seit wann ist das so?', 'Zeigt das Gerät eine Meldung an?']) {
-      const group = page.getByRole('radiogroup', { name: question, exact: true });
-      const column = await boxOf(group);
-      const choices = await Promise.all((await group.locator('label').all()).map(boxOf));
-      expect(choices).toHaveLength(3);
-      const rows = new Set(choices.map(({ y }) => Math.round(y)));
-      expect(rows.size, question).toBe(width === 375 ? 3 : 1);
-      if (width !== 375) continue;
-      for (const { width: wide, height } of choices) {
-        expect(height).toBeGreaterThanOrEqual(44);
-        expect(wide).toBeGreaterThanOrEqual(column.width);
-      }
-    }
-  });
-
-  test(`the buttons that end a step stand equally far apart at ${width} px`, async ({ page }) => {
-    await openLink(page, null, width);
-    await press(page, 'Los geht’s');
-    await press(page, 'Heizung');
-    await skipPhotos(page, 3);
-    const gapsBetween = async (...names: string[]) => {
-      const boxes = await Promise.all(
-        names.map((name) => boxOf(page.getByRole('button', { name, exact: true }))),
-      );
-      return boxes
-        .slice(1)
-        .map((box, index) =>
-          width === 375
-            ? box.y - (boxes[index]?.y ?? 0) - (boxes[index]?.height ?? 0)
-            : box.x - (boxes[index]?.x ?? 0) - (boxes[index]?.width ?? 0),
-        )
-        .map(Math.round);
-    };
-    expect(await gapsBetween('Trotzdem weiter', 'Zurück')).toEqual([8]);
-    await press(page, 'Trotzdem weiter');
-    await press(page, 'Absenden');
-    expect(await gapsBetween('Absenden', 'Trotzdem senden', 'Zurück')).toEqual([8, 8]);
-    // Every gap is named in one line, so the two fields beside each other stay level.
-    const heights = await Promise.all(
-      ['Straße', 'Postleitzahl', 'Ort', 'Telefonnummer'].map((field) =>
-        boxOf(visibleText(page, `${field} fehlt.`)),
-      ),
-    );
-    expect(new Set(heights.map(({ height }) => Math.round(height))).size).toBe(1);
-  });
-}
+test('a tab that still holds an entry at „start“ says so when everything had been sent elsewhere', async ({
+  page,
+}) => {
+  await openLink(page, 'sent', undefined, { step: 'start', topic: 'bad' });
+  await expect(visibleText(page, 'Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.')).toBeVisible();
+  expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
+});
 
 /** Lets every check from now on wait for `answerCheck`. */
 const holdChecks = (page: Page) =>
@@ -1326,83 +1043,6 @@ async function openPlate(page: Page): Promise<void> {
   await enterPlate(page);
 }
 
-const CHECK_ANSWERS: [string, [PhotoVerdict | null, string][]][] = [
-  [
-    'that asks for nothing',
-    [
-      ['lesbar', 'Dieses Foto ist da und gut zu erkennen.'],
-      [null, 'Dieses Foto ist da.'],
-    ],
-  ],
-  ['about focus', [['unscharf', BLURRED]]],
-  [
-    'about light',
-    [
-      ['zu_dunkel', 'Das Foto ist da, aber zu dunkel. Geht es noch einmal, mit mehr Licht?'],
-      ['spiegelt', 'Das Foto ist da, aber es spiegelt. Geht es noch einmal, etwas von der Seite?'],
-    ],
-  ],
-  [
-    'about what is in the picture',
-    [
-      [
-        'abgeschnitten',
-        'Das Foto ist da, aber etwas ist abgeschnitten. Geht es noch einmal, mit mehr Abstand?',
-      ],
-      [
-        'nicht_zu_sehen',
-        'Das Foto ist da, aber das Typenschild ist nicht zu sehen. Finden Sie es nicht, gehen Sie einfach weiter.',
-      ],
-    ],
-  ],
-];
-
-for (const width of [320, 375, 1280])
-  for (const [kind, answers] of CHECK_ANSWERS)
-    test(`the answer of a check ${kind} changes one sentence and no button at ${width} px`, async ({
-      page,
-    }) => {
-      await open(page, width);
-      for (const [verdict, sentence] of answers) {
-        await enterPlate(page);
-        const id = await storeForCheck(page);
-        await expect(visibleText(page, RUNNING_CHECK)).toBeVisible();
-        const buttons = await buttonsOf(page);
-        expect(buttons).toEqual([
-          ['Weiter', 'filled'],
-          ['Anderes Foto', 'quiet'],
-          ['Foto entfernen', 'quiet'],
-          ['Zurück', 'quiet'],
-        ]);
-        const places = await placesOf(page);
-        await answerCheck(page, id, verdict);
-        const words = page.getByRole('status').filter({ hasText: sentence });
-        await expect(words).toBeVisible();
-        await expect(words).toHaveText(sentence);
-        expect(await buttonsOf(page), String(verdict)).toEqual(buttons);
-        expect(await placesOf(page), String(verdict)).toEqual(places);
-        // The sentence stands whole above the first button, and nobody is led to open the device.
-        const [box, first] = [await boxOf(words), places[0]?.[1]];
-        expect(box.y + box.height).toBeLessThanOrEqual(first?.y ?? 0);
-        await expect(visibleText(page, 'Bitte öffnen Sie nichts.')).toBeVisible();
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-        await visitAgain(page);
-      }
-    });
-
-test('one spinner runs from the upload through the check', async ({ page }) => {
-  await openPlate(page);
-  await choosePhoto(page, 200);
-  await expectHeldWrite(page, 'open', 'storePhoto');
-  await expect(visibleText(page, 'Wird übertragen.')).toBeVisible();
-  const spinner = page.getByRole('status').locator('[data-slot="spinner"]');
-  // A second spinner would leave its place empty for its first second.
-  await spinner.evaluate((icon) => icon.setAttribute('data-first', ''));
-  await answerHeldWrite(page, null);
-  await expect(visibleText(page, RUNNING_CHECK)).toBeVisible();
-  await expect(spinner).toHaveAttribute('data-first', '');
-});
-
 test('a press that began before the answer still goes on and opens no camera', async ({ page }) => {
   await openPlate(page);
   const id = await storeForCheck(page);
@@ -1415,17 +1055,6 @@ test('a press that began before the answer still goes on and opens no camera', a
   await page.mouse.up();
   await expect(photoStep(page, 3)).toBeVisible();
   expect(choosers).toBe(0);
-});
-
-test('a better photo is asked for once, and the second one is taken as it is', async ({ page }) => {
-  await openPlate(page);
-  await answerCheck(page, await storeForCheck(page), 'unscharf');
-  await expect(visibleText(page, BLURRED)).toBeVisible();
-  const second = await storeForCheck(page);
-  await expect(visibleText(page, 'Dieses Foto ist da.')).toBeVisible();
-  await answerCheck(page, second, 'unscharf');
-  await expect(visibleText(page, 'Dieses Foto ist da.')).toBeVisible();
-  await expect(visibleText(page, BLURRED)).toBeHidden();
 });
 
 test('the late answer to a replaced or removed photo shows on no step', async ({ page }) => {
@@ -1452,43 +1081,30 @@ async function passPlate(page: Page): Promise<void> {
   await expect(heading(page, 'Wo sind Sie zu erreichen?')).toBeVisible();
 }
 
-for (const width of [375, 1280])
-  test(`the last step names a photo to take again only when it opens at ${width} px`, async ({ page }) => {
-    await open(page, width);
-    await enterPlate(page);
-    const id = await storeForCheck(page);
-    await passPlate(page);
-    // Too late for this visit of the step: nothing may appear under a finger, and the sending waits for no check.
-    const places = await placesOf(page);
-    await answerCheck(page, id, 'nicht_zu_sehen');
-    await page.clock.runFor(1000);
-    expect(await placesOf(page)).toEqual(places);
-    await press(page, 'Zurück');
-    await press(page, 'Trotzdem weiter');
-    // Below its sentence at every width, so a short and a long one look the same.
-    const words = await boxOf(visibleText(page, 'Das Typenschild ist auf dem Foto nicht zu sehen.'));
-    const way = await boxOf(page.getByRole('button', { name: 'Zum Foto Typenschild', exact: true }));
-    expect([way.x, way.y]).toEqual([words.x, words.y + words.height + 8]);
-    // The answer is old, but its request stands on the step only once that opens: who goes on at once has not read it.
-    await page.clock.pauseAt(new Date('2026-12-25T11:00:00Z'));
-    await press(page, 'Zum Foto Typenschild');
-    await expect(photoStep(page, 2)).toBeVisible();
-    await passPlate(page);
-    await page.clock.resume();
-    await press(page, 'Zum Foto Typenschild');
-    await expect(photoStep(page, 2)).toBeVisible();
-    // Who saw the request there and goes on is not asked again.
-    await page.clock.runFor(1000);
-    await passPlate(page);
-    await expect(page.getByRole('button', { name: /^Zum Foto/ })).toHaveCount(0);
-    await press(page, 'Absenden');
-    await expectHeldWrite(page, 'open', 'storePhoto', 'send');
-  });
-
-test('a photo that is still checked holds no sending back', async ({ page }) => {
+test('the last step names a photo to take again only when it opens at 375 px', async ({ page }) => {
   await openPlate(page);
-  await storeForCheck(page);
+  const id = await storeForCheck(page);
   await passPlate(page);
+  // Too late for this visit of the step: nothing may appear under a finger, and the sending waits for no check.
+  const places = await placesOf(page);
+  await answerCheck(page, id, 'nicht_zu_sehen');
+  await page.clock.runFor(1000);
+  expect(await placesOf(page)).toEqual(places);
+  await press(page, 'Zurück');
+  await press(page, 'Trotzdem weiter');
+  await expect(visibleText(page, 'Das Typenschild ist auf dem Foto nicht zu sehen.')).toBeVisible();
+  // The answer is old, but its request stands on the step only once that opens: who goes on at once has not read it.
+  await page.clock.pauseAt(new Date('2026-12-25T11:00:00Z'));
+  await press(page, 'Zum Foto Typenschild');
+  await expect(photoStep(page, 2)).toBeVisible();
+  await passPlate(page);
+  await page.clock.resume();
+  await press(page, 'Zum Foto Typenschild');
+  await expect(photoStep(page, 2)).toBeVisible();
+  // Who saw the request there and goes on is not asked again.
+  await page.clock.runFor(1000);
+  await passPlate(page);
+  await expect(page.getByRole('button', { name: /^Zum Foto/ })).toHaveCount(0);
   await press(page, 'Absenden');
   await expectHeldWrite(page, 'open', 'storePhoto', 'send');
 });

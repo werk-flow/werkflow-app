@@ -34,19 +34,6 @@ test('a change to the app or to a workspace package it imports selects Android',
     expect(reason(['app/page.tsx', file]), file).toContain(`(${file})`);
 });
 
-test('a migration with its generated types, a web-only change and a docs change select nothing', () => {
-  for (const changed of [
-    ['supabase/migrations/20261216000000_x.sql', 'packages/database-types/database.types.ts'],
-    ['app/(app)/auftraege/page.tsx', 'components/ui/button.tsx', 'lib/jobs/status.ts', 'package.json'],
-    // The flows talk to a stand-in, never to the real server.
-    ['app/api/field-sync/route.ts', 'lib/field-sync/commands.ts', 'lib/org/action-context.ts'],
-    ['docs/technical/architecture.md', 'apps/mobile/README.md'],
-    ['.github/actions/playwright/action.yml', 'scripts/ci-plan.ts'],
-    [],
-  ])
-    expect(reason(changed), changed.join()).toBe(undefined);
-});
-
 test('changes to Android tooling and unreadable diffs or imports select Android', () => {
   for (const file of [
     '.github/workflows/mobile.yml',

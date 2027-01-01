@@ -111,6 +111,9 @@ function ReturnInvoiceDialog({
   const [attemptKey] = useState(() => crypto.randomUUID());
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // An earlier press returned the invoice with another note. The refresh waits for the dialog to close:
+  // the returned draft offers no „Zurückgeben“, so it would take the dialog and its message away.
+  const [returnedOtherwise, setReturnedOtherwise] = useState(false);
   const { run, isPending } = usePendingTask();
   const submit = () => {
     setError(null);
@@ -125,6 +128,7 @@ function ReturnInvoiceDialog({
         setError(
           result ? describeFailure(result.error, INVOICE_FAILURE_MESSAGES, RETURN_FAILED) : RETURN_FAILED,
         );
+        if (result?.error === 'attempt_changed') setReturnedOtherwise(true);
         return;
       }
       showBanner({ variant: 'success', message: 'Die Rechnung ist wieder ein Entwurf.' });
@@ -132,11 +136,15 @@ function ReturnInvoiceDialog({
       router.refresh();
     });
   };
+  const dismiss = () => {
+    onClose();
+    if (returnedOtherwise) router.refresh();
+  };
   return (
     <DialogLayout
       open
       size="form"
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && dismiss()}
       title="Rechnung zurückgeben?"
       description="Die Rechnung wird wieder ein Entwurf. Das Büro bearbeitet sie und legt sie erneut vor."
       state={{

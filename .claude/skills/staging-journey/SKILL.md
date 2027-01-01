@@ -19,10 +19,10 @@ After a PR merges, run a journey if it changed a provider, the deployed configur
 ## Commands
 
 ```bash
-bun run staging:smoke                       # actor, sign-in, sandbox payment, dashboard, cleanup
-bun run staging:invoice                     # E13's sandbox invoice for SEPA and card, members refused
-bun run staging:photo-link                  # customer photos, live chart, AI costs, Auftrag, cleanup
-bun run staging:photo-business              # a lasting business with a case in every stage, for the owner's test
+bun run staging:smoke                       # actor, sign-in, sandbox payment, dashboard, cleanup; 2 mails
+bun run staging:invoice                     # E13's sandbox invoice for SEPA and card, members refused; 6 mails
+bun run staging:photo-link                  # customer photos, live chart, AI costs, Auftrag, cleanup; 2 mails
+bun run staging:photo-business              # a lasting business with a case in every stage, for the owner's test; 6 mails
 bun run staging:cleanup                     # removes every run older than a day
 bun run staging:cleanup -- --run <run id>   # removes one run now
 ```
@@ -38,6 +38,12 @@ Start a journey that can outlast one tool call notified ([wait for a long run](.
 ```bash
 bun scripts/run-notified.ts --began "[staging] run" -- bun run staging:smoke
 ```
+
+## Test mails
+
+Staging and production share one Resend limit of 100 mails a day, which resets at 00:00 UTC. Mail to `resend.dev` counts. Past the limit, Resend refuses production's mail too, such as a sign-up code. Journeys therefore stop at 40 test mails a day (`lib/testing/staging/mail-share.ts`). Before `startJourney` hands out the kit that creates actors, it counts the day's mails in staging's request logs, which cover every machine. It refuses a run whose mails would pass the share, and any run while the count cannot be read. A log line can arrive some minutes late, so runs that start within minutes of each other can pass it by a run's mails.
+
+After a refusal, tell your lead and run the journey after 00:00 UTC. Never raise the share to pass. The cloud canary sends 2 mails, which count, but the share never stops it.
 
 ## What the kit does
 
@@ -60,11 +66,12 @@ Use the claude.ai Vercel connector, never the Vercel CLI: `get_runtime_logs` wit
 ## Write a new journey
 
 1. Add `scripts/staging/<journey>.ts` and its package script `staging:<journey>`, and name the file in `knip.ts` beside the others.
-2. Copy `smoke.ts`'s frame: load the kit, make a run id, run the journey in `withStagingBrowser`, and call `cleanUp` in `finally`. For a run with one Admin and no invitees, follow `photo-link.ts` to limit cleanup to that actor and organization.
-3. Act through the page as a user does: labels and roles, `hydrated(page)` before typing into a fresh page, a wait on the exact changed fact. Never sleep. Wrap a step whose wait shares its action with another, such as two `toHaveURL`, in `namedStep`, so its failure names the step.
-4. Check outcomes with the readers on the run's organization (`runOrganization`). Print each through `kit.log`.
-5. Put pure rules in `lib/testing/staging/` with a unit test; the network parts stay in `scripts/staging/`.
-6. Run it on staging and report the outcome in the PR. Omit ids and secrets.
+2. Add its mails to `MAILS_PER_RUN` and to its command above: two per payment and one per invited member.
+3. Copy `smoke.ts`'s frame: start the journey with `startJourney`, make a run id, run the journey in `withStagingBrowser`, and call `cleanUp` in `finally`. For a run with one Admin and no invitees, follow `photo-link.ts` to limit cleanup to that actor and organization.
+4. Act through the page as a user does: labels and roles, `hydrated(page)` before typing into a fresh page, a wait on the exact changed fact. Never sleep. Wrap a step whose wait shares its action with another, such as two `toHaveURL`, in `namedStep`, so its failure names the step.
+5. Check outcomes with the readers on the run's organization (`runOrganization`). Print each through `kit.log`.
+6. Put pure rules in `lib/testing/staging/` with a unit test; the network parts stay in `scripts/staging/`.
+7. Run it on staging and report the outcome in the PR. Omit ids and secrets.
 
 A step that needs more of the app, such as an invoice the webhook issues, waits for the row with `waitFor`, a bounded poll on the reader, never a fixed delay.
 

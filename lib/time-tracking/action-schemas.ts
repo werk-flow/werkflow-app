@@ -50,8 +50,11 @@ export const addManualEntryInputSchema = z.object({
   jobId: uuidSchema.optional(),
 });
 
+/** A recorded entry with the `updated_at` the person saw, kept as the text the database wrote. */
+const seenEntrySchema = z.object({ id: uuidSchema, version: instantSchema });
+
 export const reviewEntriesInputSchema = z.object({
-  entryIds: z.array(uuidSchema).max(ID_LIST_LIMIT),
+  entries: z.array(seenEntrySchema).max(ID_LIST_LIMIT),
   decision: z.enum(['approved', 'rejected']),
 });
 
@@ -62,10 +65,7 @@ const BLOCK_LIMIT = 200;
 export const saveEntryBlockInputSchema = z.object({
   organizationId: uuidSchema,
   userId: uuidSchema,
-  entries: z
-    .array(z.object({ id: uuidSchema, version: instantSchema }))
-    .min(1)
-    .max(BLOCK_LIMIT),
+  entries: z.array(seenEntrySchema).min(1).max(BLOCK_LIMIT),
   changes: z
     .array(
       z.object({

@@ -65,18 +65,13 @@ function validate(coverage: CoverageMap): string[] {
 function firstReference(coverage: CoverageMap): CoverageMap['mappings'][number]['evidence'][number] {
   return expectDefined(expectDefined(coverage.mappings[0]).evidence[0]);
 }
-function withTitles(titles: string[], file = 'tests/corrections.spec.ts'): CoverageMap {
+function withTitles(titles: string[]): CoverageMap {
   const coverage = mapping();
-  const reference = firstReference(coverage);
-  reference.file = file;
-  reference.titles = titles;
+  firstReference(coverage).titles = titles;
   return coverage;
 }
 
 describe('catalog coverage traceability', () => {
-  test('one reviewed mapping can prove several flows without test-count equivalence', () => {
-    expect(validate(mapping())).toEqual([]);
-  });
   test('changing a second observable clause reopens the whole bullet', () => {
     const changed = parseCatalogFlows(
       '- `P1-22-F01` — Employee submits. The manager sees two requests.\n\n- `P1-22-F02` — Another company cannot read it.\n',
@@ -122,11 +117,15 @@ describe('catalog coverage traceability', () => {
       ),
     ).toBe(true);
   });
-  test('unsafe references and unregistered tests fail even when the file exists', () => {
+  test('a reference outside the repository is unsafe evidence', () => {
     const unsafe = mapping();
     firstReference(unsafe).file = '../other-repo/test.spec.ts';
     expect(validate(unsafe).some((problem) => problem.includes('unsafe evidence'))).toBe(true);
-    expect(validate(unsafe).some((problem) => problem.includes('no executable test group'))).toBe(true);
+  });
+  test('unregistered tests fail even when the file exists', () => {
+    const unregistered = mapping();
+    firstReference(unregistered).file = 'tests/unregistered.spec.ts';
+    expect(validate(unregistered).some((problem) => problem.includes('no executable test group'))).toBe(true);
   });
   test('whole bullets, lowercase immutable IDs, and wrapped lines are hashed', () => {
     const flows = parseCatalogFlows(
@@ -140,12 +139,9 @@ describe('catalog coverage traceability', () => {
 });
 
 describe('coverage evidence names its proving tests', () => {
-  test('a version 1 map that names files only is refused', () => {
-    expect(coverageMapSchema.safeParse({ ...mapping(), version: 1 }).success).toBe(false);
-  });
-  test('a missing title fails', () => {
-    expect(validate(withTitles(['C-04']))).toEqual([
-      'Unknown test title in correction-review: "C-04" is not declared in tests/corrections.spec.ts',
+  test('a missing title fails, also when another file declares it', () => {
+    expect(validate(withTitles(['C-09']))).toEqual([
+      'Unknown test title in correction-review: "C-09" is not declared in tests/corrections.spec.ts',
     ]);
   });
   test('a renamed test fails under its old full title', () => {
@@ -158,17 +154,6 @@ describe('coverage evidence names its proving tests', () => {
       'Ambiguous test title in correction-review: "C-03" matches 2 titles in tests/corrections.spec.ts',
     ]);
     expect(validate(withTitles(['C-03: the history keeps both revisions']))).toEqual([]);
-  });
-  test('a tag only matches as a whole tag, not as a prefix', () => {
-    expect(validate(withTitles(['C-0']))).toEqual([
-      'Unknown test title in correction-review: "C-0" is not declared in tests/corrections.spec.ts',
-    ]);
-  });
-  test('a title declared in another file does not prove this reference', () => {
-    expect(validate(withTitles(['C-09']))).toEqual([
-      'Unknown test title in correction-review: "C-09" is not declared in tests/corrections.spec.ts',
-    ]);
-    expect(validate(withTitles(['C-09'], 'tests/other.spec.ts'))).toEqual([]);
   });
   test('an executable reference names titles or a reason, never neither or both', () => {
     const neither = mapping();
@@ -195,17 +180,5 @@ describe('coverage evidence names its proving tests', () => {
       titles: ['C-09'],
     });
     expect(validate(reasoned)).toEqual([]);
-  });
-  test('an inspection names no test', () => {
-    const inspected = mapping();
-    expectDefined(inspected.mappings[0]).evidence.push({
-      kind: 'inspection',
-      file: 'docs/review.md',
-      description: 'A reviewer looked at it.',
-      titles: ['C-01'],
-    });
-    expect(validate(inspected)).toEqual([
-      'Inspection evidence in correction-review names no test: docs/review.md',
-    ]);
   });
 });

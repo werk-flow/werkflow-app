@@ -7,6 +7,7 @@ import type {
   ChangeRequestWithDetails,
   PendingSession,
   ReviewEntryResult,
+  SeenEntry,
   TimeEntry,
 } from '@/lib/time-tracking/types';
 import { calculateCalendarWorkBlocks, type CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
@@ -310,13 +311,22 @@ async function pendingDetailsContract(input: unknown): ReturnType<typeof getPend
   return { success: true, blocks: blocks.map((block) => ({ ...block, jobTitle: block.jobId })) };
 }
 
+/** The decision on entries as the person saw them: refused as the server does when one has a later version. */
 export async function reviewEntriesContract(
-  entryIds: string[],
+  seen: SeenEntry[],
   decision: 'approved' | 'rejected',
 ): Promise<ReviewEntryResult> {
-  const refusal = await holdWrite('review-entries', { entryIds, decision });
+  const refusal = await holdWrite('review-entries', { entries: seen, decision });
   if (refusal) return { success: false, error: refusal };
   const state = window.uiContractTimeApprovals;
+  const blockVersion = window.uiContractWorkBlock?.version ?? createdAt;
+  const current = new Map([
+    ...[...WORK_BLOCK_TYPES.keys()].map((id) => [id, blockVersion] as const),
+    ...state.sessions.flatMap(submittedEntries).map(({ id, updatedAt }) => [id, updatedAt] as const),
+  ]);
+  if (seen.some(({ id, version }) => current.get(id) !== version))
+    return { success: false, error: 'stale_version' };
+  const entryIds = seen.map(({ id }) => id);
   state.sessions = state.sessions.filter((session) => !session.entryIds.some((id) => entryIds.includes(id)));
   const [entryId = ''] = entryIds;
   return { success: true, reviewed: entryIds.length, stamp: { entryId, updatedAt: REVIEW_STAMP } };

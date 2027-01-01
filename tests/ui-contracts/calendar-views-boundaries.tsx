@@ -16,7 +16,6 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { BoardAbsencesContext, useIndexedBoardAbsences } from '@/components/kalender/board-absences-context';
 import type { CalendarBoardContext, CalendarBoardRow } from '@/lib/calendar/board';
-import { boardColumns } from '@/lib/calendar/board-layout';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { CalendarColumn, CalendarPage } from '@/components/shared/calendar-page';
 import { usePhoneQuery } from '@/components/kalender/use-calendar-layout';
@@ -279,20 +278,10 @@ function ViewHarness({
 
 function CalendarFixtureNavigation({ children }: { children: React.ReactNode }): React.JSX.Element {
   const [visible, setVisible] = useState(true);
-  const { showBanner } = useBanner();
   return (
     <>
       <button type="button" onClick={() => setVisible(false)}>
         Kalender verlassen
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          showBanner({ variant: 'info', message: 'Neuer Bereich', autoDismissMs: null });
-          setVisible(false);
-        }}
-      >
-        Mit neuem Hinweis wechseln
       </button>
       {visible ? children : <p>Anderer Bereich</p>}
     </>
@@ -520,7 +509,6 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
   const [absent, setAbsent] = useState(false);
   const [date, setDate] = useState('2026-09-07');
   const [phone, setPhone] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [horizonWeeks, setHorizonWeeks] = useState<1 | 4>(1);
   const entries: TimeEntry[] = [0, 1].map((index) => {
     const timestamp = `2026-09-08T0${5 + index}:00:00.000Z`;
@@ -553,9 +541,6 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       </button>
       <button type="button" onClick={() => setPhone(!phone)}>
         Telefonansicht
-      </button>
-      <button type="button" onClick={() => setLoading(!loading)}>
-        Ladeansicht
       </button>
       <button type="button" onClick={() => setHorizonWeeks(horizonWeeks === 1 ? 4 : 1)}>
         {horizonWeeks === 1 ? 'Vier Wochen' : 'Eine Woche'}
@@ -599,19 +584,6 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       >
         {({ jobs, board, mutations, actions, scroller }) => (
           <WithBoardAbsences board={board}>
-            {loading && (
-              <KalenderContentSkeleton
-                view="week"
-                isAdminOrManager
-                density={compact ? 'compact' : 'comfortable'}
-                columns={boardColumns({
-                  anchorIso: '2026-09-08',
-                  horizonWeeks: 1,
-                  hideWeekends: false,
-                  todayIso: '2026-09-08',
-                })}
-              />
-            )}
             <Plantafel
               phoneSelection={{ date, select: setDate }}
               anchorIso="2026-09-08"
@@ -882,14 +854,10 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
             <ViewHarness
               cardsOpen={phone}
               jobs={[
-                ...monthJobs.map((job) => (job.id === 'm-0' ? { ...job, jobNumber: 'A-125' } : job)),
+                ...monthJobs,
                 {
                   ...visit('Solarthermie', 'locked', '2026-06-03', '09:00', ['r1'], ['worker']),
                   jobNumber: 'A-126',
-                },
-                {
-                  ...visit('Heizkreis', 'numbered', '2026-06-04', '09:00', ['r1'], ['worker']),
-                  jobNumber: 'AUF-2026-001',
                 },
                 {
                   ...visit('Badsanierung', 'span', '2026-06-09', null, ['r1'], ['worker']),

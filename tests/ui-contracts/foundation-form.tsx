@@ -39,7 +39,7 @@ import { Group, Stage } from './foundation-parts';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { holdWrite } from './held-write-boundary';
 
-export function FoundationForm() {
+function FoundationForm() {
   const [note, setNote] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);

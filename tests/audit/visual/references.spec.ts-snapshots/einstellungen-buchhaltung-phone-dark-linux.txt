@@ -34,10 +34,3 @@ Rechnungen übergeben ab
 *
 Pflichtfeld
 Datum wählen
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Aufträge
-Kalender
-Mehr
-Nicht eingestempelt

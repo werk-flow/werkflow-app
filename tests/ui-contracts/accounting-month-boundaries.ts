@@ -68,7 +68,6 @@ export async function closeAccountingMonth(input: { month: string }) {
   const error = await holdWrite('close', input);
   if (error && error !== 'update_failed') window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   if (error) return { success: false, error };
-  window.closedMonthId = 'new-export';
-  window.monthView = 'list';
+  window.closedMonthId = '40110000-0000-4000-8000-000000000003';
   return { success: true, month: input.month, export_id: window.closedMonthId };
 }

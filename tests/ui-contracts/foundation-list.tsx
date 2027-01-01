@@ -5,7 +5,6 @@ import { AreaNav } from '@/components/shared/area-nav';
 import { useListPreview } from '@/components/shared/list-preview';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { FigureMarker } from '@/components/ui/figure-marker';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Section, type RegionState } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { ListFigures } from '@/components/shared/list-figures';
@@ -215,12 +214,9 @@ function figures(total: number, count: number, onOpen: () => void) {
   ] as const;
 }
 
-type SplitState = 'ready' | 'loading' | 'empty' | 'failed' | 'long';
-type AreaState = 'area' | 'area-loading' | 'area-without-sheet';
 declare global {
   interface Window {
-    uiContractListState?: SplitState | AreaState;
-    showListResults?: () => void;
+    uiContractListState?: 'ready' | 'area';
     showListTasks?: (kinds: readonly string[]) => void;
   }
 }
@@ -257,34 +253,20 @@ const arrival = {
   href: '/anfragen/neu',
 } as const;
 
-function Notice({ loading }: { loading: boolean }) {
+function Notice() {
   const row = (
     <div className="flex min-h-13 items-center gap-3 py-2 text-action">
-      {loading ? (
-        <Skeleton className="h-8 w-2/3" />
-      ) : (
-        <>
-          <KindIcon kind="vacation" />
-          <span className="min-w-0 flex-1">Urlaubsantrag · Kim Koch</span>
-          <span className="text-xs text-muted-foreground">gestern</span>
-        </>
-      )}
+      <KindIcon kind="vacation" />
+      <span className="min-w-0 flex-1">Urlaubsantrag · Kim Koch</span>
+      <span className="text-xs text-muted-foreground">gestern</span>
     </div>
   );
   return <Section title="Benachrichtigungen" count={1} state={{ kind: 'ready', content: row }} />;
 }
 
-function TaskPreview({
-  task,
-  loading,
-}: {
-  task: Omit<(typeof inbox)[number] | typeof arrival, 'title'> & { title: string };
-  loading: boolean;
-}) {
-  const label = task.icon === 'vacation' ? 'Zur Zeiterfassung' : 'Öffnen';
+function TaskPreview({ task }: { task: (typeof inbox)[number] | typeof arrival }) {
   return (
     <ListPreview
-      loading={loading}
       heading={
         <>
           <KindIcon kind={task.icon} />
@@ -293,52 +275,35 @@ function TaskPreview({
       }
       title={task.title}
       meta={
-        loading ? (
-          <div className="flex size-6.5 w-1/2 items-center">
-            <Skeleton className="h-3 w-full" />
-          </div>
-        ) : (
-          <>
-            <InitialsStack people={people.slice(0, 1)} names />
-            {task.icon === 'vacation' && (
-              <StatusPill domain="vacation" state="pending">
-                Zur Prüfung
-              </StatusPill>
-            )}
-          </>
-        )
+        <>
+          <InitialsStack people={people.slice(0, 1)} names />
+          {task.icon === 'vacation' && (
+            <StatusPill domain="vacation" state="pending">
+              Zur Prüfung
+            </StatusPill>
+          )}
+        </>
       }
-      facts={
-        task.icon === 'vacation' &&
-        (loading ? <Skeleton className="h-5 w-2/3" /> : 'Zeitraum · 14.12. bis 16.12.')
-      }
+      facts={task.icon === 'vacation' && 'Zeitraum · 14.12. bis 16.12.'}
     >
-      {loading ? (
-        <ButtonSkeleton>{label}</ButtonSkeleton>
-      ) : (
-        <Button asChild>
-          <Link href={task.href}>{label}</Link>
-        </Button>
-      )}
+      <Button asChild>
+        <Link href={task.href}>{task.icon === 'vacation' ? 'Zur Zeiterfassung' : 'Öffnen'}</Link>
+      </Button>
     </ListPreview>
   );
 }
 
-function SplitExample({ initial }: { initial: SplitState }) {
-  const [mode, setMode] = useState(initial);
+function SplitExample() {
   const [kinds, setKinds] = useState<readonly string[]>(inbox.map((task) => task.kind));
   useLayoutEffect(() => {
-    window.showListResults = () => setMode('ready');
     window.showListTasks = setKinds;
     return () => {
-      delete window.showListResults;
       delete window.showListTasks;
     };
   }, []);
   const [tab, setTab] = useState('tasks');
   const [area, setArea] = useState('Alle');
-  const loading = mode === 'loading';
-  const tasks = mode === 'empty' ? [] : [arrival, ...inbox].filter((task) => kinds.includes(task.kind));
+  const tasks = [arrival, ...inbox].filter((task) => kinds.includes(task.kind));
   const rows = tasks.filter((task) => area === 'Alle' || task.area === area);
   const { selected, desktop, rowProps } = useListPreview(rows, (task) => task.href, `${tab} ${area}`);
   const items = [
@@ -347,36 +312,26 @@ function SplitExample({ initial }: { initial: SplitState }) {
     { value: 'own', label: 'Meine Anträge', count: 0 },
   ];
   const value = !desktop && tab === 'own' ? 'tasks' : tab;
-  const filter = (
-    <div inert={loading}>
-      <PageTabs label="Bereich" viewSwitch items={areas} value={area} onChange={setArea} />
-    </div>
-  );
-  const notes = <Notice loading={loading} />;
-  const title = (text: string) => (mode === 'long' ? text.repeat(10) : text);
+  const filter = <PageTabs label="Bereich" viewSwitch items={areas} value={area} onChange={setArea} />;
+  const notes = <Notice />;
   const list = (
     <div className="space-y-0.5">
-      {rows.map((task) =>
-        loading ? (
-          <ListPreviewRow key={task.href} loading />
-        ) : (
-          <ListPreviewRow
-            key={task.href}
-            {...rowProps(task)}
-            icon={<KindIcon kind={task.icon} />}
-            title={title(task.title)}
-            link={{ href: task.href }}
-            kind={task.kind}
-            age="gestern"
-            description={title('Kim Koch')}
-          />
-        ),
-      )}
+      {rows.map((task) => (
+        <ListPreviewRow
+          key={task.href}
+          {...rowProps(task)}
+          icon={<KindIcon kind={task.icon} />}
+          title={task.title}
+          link={{ href: task.href }}
+          kind={task.kind}
+          age="gestern"
+          description="Kim Koch"
+        />
+      ))}
     </div>
   );
-  const results: RegionState = loading
-    ? { kind: 'loading', skeleton: list }
-    : value === 'notes'
+  const results: RegionState =
+    value === 'notes'
       ? { kind: 'ready', content: notes }
       : value === 'own'
         ? {
@@ -389,48 +344,24 @@ function SplitExample({ initial }: { initial: SplitState }) {
           }
         : rows.length
           ? { kind: 'ready', content: list }
-          : tasks.length
-            ? {
-                kind: 'empty',
-                empty: {
-                  title: 'Keine Aufgaben',
-                  reason: 'Keine Aufgabe passt zu deiner Auswahl.',
-                  onReset: () => setArea('Alle'),
-                },
-              }
-            : {
-                kind: 'empty',
-                empty: {
-                  title: 'Alles erledigt.',
-                  reason: 'Keine Aufgabe wartet auf dich; neue erscheinen hier sofort.',
-                  done: true,
-                },
-              };
-  const preview = loading ? inbox[0] : selected;
+          : {
+              kind: 'empty',
+              empty: {
+                title: 'Keine Aufgaben',
+                reason: 'Keine Aufgabe passt zu deiner Auswahl.',
+                onReset: () => setArea('Alle'),
+              },
+            };
   const areaFilter = { label: 'Bereich', value: area, icon: Layers };
-  if (mode === 'failed')
-    return (
-      <ListPage title="Aufgaben">
-        <Section
-          state={{
-            kind: 'failed',
-            message: 'Die Aufgaben konnten nicht geladen werden.',
-            retry: () => setMode('ready'),
-          }}
-        />
-      </ListPage>
-    );
   return (
     <ListPage
       title="Aufgaben"
-      summary={loading ? null : <>{tasks.length} offen · 1 neue Benachrichtigung</>}
+      summary={<>{tasks.length} offen · 1 neue Benachrichtigung</>}
       phoneSummary={
-        loading ? null : (
-          <span className="flex items-center gap-1.5">
-            <FigureMarker family="waiting" />
-            {tasks.length} offen
-          </span>
-        )
+        <span className="flex items-center gap-1.5">
+          <FigureMarker family="waiting" />
+          {tasks.length} offen
+        </span>
       }
     >
       <ListPageSplit
@@ -439,23 +370,14 @@ function SplitExample({ initial }: { initial: SplitState }) {
             label="Aufgaben"
             items={items}
             {...(!desktop && { omit: 'own' })}
-            {...(loading ? { loading: true } : { value, onChange: setTab })}
+            value={value}
+            onChange={setTab}
           />
         }
         filters={value === 'tasks' && filter}
-        phoneFilter={
-          value === 'tasks' &&
-          (loading ? (
-            <ListFiltersSkeleton filters={[areaFilter]} />
-          ) : (
-            <ListFilters filters={[{ ...areaFilter, fields: () => filter }]} />
-          ))
-        }
+        phoneFilter={value === 'tasks' && <ListFilters filters={[{ ...areaFilter, fields: () => filter }]} />}
         results={results}
-        detail={
-          value === 'tasks' &&
-          preview && <TaskPreview task={{ ...preview, title: title(preview.title) }} loading={loading} />
-        }
+        detail={value === 'tasks' && selected && <TaskPreview task={selected} />}
         notes={value === 'tasks' && notes}
       />
     </ListPage>
@@ -464,9 +386,8 @@ function SplitExample({ initial }: { initial: SplitState }) {
 
 export function ListExample(props: { initial?: 'ready' | 'loading' | 'failed' | 'empty' }) {
   const state = window.uiContractListState;
-  if (state === 'area' || state === 'area-loading' || state === 'area-without-sheet')
-    return <AreaExample loading={state === 'area-loading'} sheet={state !== 'area-without-sheet'} />;
-  return state ? <SplitExample initial={state} /> : <TableExample {...props} />;
+  if (state === 'area') return <AreaExample />;
+  return state ? <SplitExample /> : <TableExample {...props} />;
 }
 
 /** One list for every page of the example's area. */
@@ -492,7 +413,7 @@ const invoiceColumns = [
 ] as const;
 
 /** A list of an area: links above it, no tabs, its filter beside the search. It opens on what is left to do. */
-function AreaExample({ loading = false, sheet = true }: { loading?: boolean; sheet?: boolean }) {
+function AreaExample() {
   const [state, setState] = useState('open');
   const [search, setSearch] = useState('');
   const filters = [
@@ -524,81 +445,66 @@ function AreaExample({ loading = false, sheet = true }: { loading?: boolean; she
   const results = (
     <>
       <ListPageRows composed>
-        {rows.map(({ supplier, number, open, ...row }) =>
-          loading ? (
-            <ListResultSkeleton key={number} status={status(open)} meta={number} />
-          ) : (
-            <ListResultRow
-              key={number}
-              title={supplier}
-              link={{ href: '/rechnungen' }}
-              status={status(open)}
-              meta={
-                <>
-                  {number} {twin(row.twin)}
-                </>
-              }
-            />
-          ),
-        )}
+        {rows.map(({ supplier, number, open, ...row }) => (
+          <ListResultRow
+            key={number}
+            title={supplier}
+            link={{ href: '/rechnungen' }}
+            status={status(open)}
+            meta={
+              <>
+                {number} {twin(row.twin)}
+              </>
+            }
+          />
+        ))}
       </ListPageRows>
       <div className="hidden md:block">
         <Table list>
           <ColumnsTableHeader columns={invoiceColumns} />
           <TableBody>
-            {loading ? (
-              <SkeletonRows columns={invoiceColumns} rows={rows.length} />
-            ) : (
-              rows.map(({ supplier, number, open, ...row }) => (
-                <TableRow key={number}>
-                  <TableCell identity>
-                    <div className="font-semibold">{supplier}</div>
-                    {twin(row.twin)}
-                  </TableCell>
-                  <TableCell>{number}</TableCell>
-                  <TableCell>{status(open)}</TableCell>
-                </TableRow>
-              ))
-            )}
+            {rows.map(({ supplier, number, open, ...row }) => (
+              <TableRow key={number}>
+                <TableCell identity>
+                  <div className="font-semibold">{supplier}</div>
+                  {twin(row.twin)}
+                </TableCell>
+                <TableCell>{number}</TableCell>
+                <TableCell>{status(open)}</TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
       </div>
     </>
   );
-  const primary = { label: 'Rechnung hochladen', docked: true };
-  const page = {
-    title: 'Rechnungen',
-    nav: <AreaNav items={AREA_LINKS} ariaLabel="Rechnungsbereiche" />,
-    summary: loading ? null : '2 zu prüfen, 1 strittig',
-    phoneRefresh: { label: 'Rechnungen aktualisieren' },
-  };
-  const content = (
-    <ListPageContent
-      search={{
-        label: 'Rechnungen durchsuchen',
-        placeholder: 'Nummer, Lieferant…',
-        refresh: 'Rechnungen aktualisieren',
-        ...(loading ? { loading: true } : { value: search, onChange: setSearch }),
-      }}
-      {...(sheet && {
-        phoneFilter: loading ? <ListFilterSheetSkeleton count={1} /> : <ListFilterSheet filters={filters} />,
-      })}
-      filters={loading ? <ListFiltersSkeleton filters={filters} /> : <ListFilters filters={filters} />}
-      chips={<ListFilterChips filters={filters} />}
-      results={loading ? { kind: 'loading', skeleton: results } : { kind: 'ready', content: results }}
-    />
-  );
-  return loading ? (
-    <ListPageSkeleton {...page} primary={primary}>
-      {content}
-    </ListPageSkeleton>
-  ) : (
+  return (
     <ListPage
-      {...page}
+      title="Rechnungen"
+      nav={<AreaNav items={AREA_LINKS} ariaLabel="Rechnungsbereiche" />}
+      summary="2 zu prüfen, 1 strittig"
+      phoneRefresh={{ label: 'Rechnungen aktualisieren' }}
       icon="upload"
-      primary={{ ...primary, kind: 'action', onClick: () => setState('open') }}
+      primary={{
+        kind: 'action',
+        label: 'Rechnung hochladen',
+        docked: true,
+        onClick: () => setState('open'),
+      }}
     >
-      {content}
+      <ListPageContent
+        search={{
+          label: 'Rechnungen durchsuchen',
+          placeholder: 'Nummer, Lieferant…',
+          refresh: 'Rechnungen aktualisieren',
+          value: search,
+          onChange: setSearch,
+        }}
+        phoneFilter={<ListFilterSheet filters={filters} />}
+        filters={<ListFilters filters={filters} />}
+        chips={<ListFilterChips filters={filters} />}
+        results={{ kind: 'ready', content: results }}
+      />
     </ListPage>
   );
 }

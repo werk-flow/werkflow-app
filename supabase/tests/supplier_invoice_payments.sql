@@ -66,7 +66,7 @@ create function pg_temp.undo(payment uuid) returns uuid language sql as $$
 $$;
 -- The invoice's balance long after its due day, without the entries.
 create function pg_temp.balance(invoice uuid) returns jsonb language sql as $$
-  select app_private.get_supplier_invoice_payments('10650000-0000-4000-8000-000000000002',
+  select public.get_supplier_invoice_payments('10650000-0000-4000-8000-000000000002',
     '10650000-0000-4000-8000-000000000010', invoice, '2037-03-10') - 'facts';
 $$;
 -- Fails unless the invoice's balance holds every `expected` value.
@@ -128,7 +128,7 @@ begin
   perform pg_temp.refused('retry with other cents', format($q$select public.record_supplier_invoice_payment(
     %L, %L, %L, %L, 'payment', 5001, '2037-01-20', 'Bank')$q$, office, org, invoice, key), 'attempt_changed');
   perform pg_temp.expect('a part payment leaves the rest open', invoice, '{"paid_cents":5000,"open_cents":6900}');
-  detail := app_private.get_supplier_invoice_payments(office, org, invoice) -> 'facts';
+  detail := public.get_supplier_invoice_payments(office, org, invoice) -> 'facts';
   if jsonb_array_length(detail) is distinct from 1 or detail -> 0 @> jsonb_build_object('id', entry, 'kind', 'payment',
       'amount_cents', 5000, 'payment_date', '2037-01-20', 'note', 'Bank', 'recorded_by', office,
       'supplier_invoice_id', invoice, 'invoice_id', null) is not true then
@@ -376,14 +376,14 @@ begin
     perform pg_temp.refused('payment', format(record_one, actor, org, invoice), 'not_authorized');
     perform pg_temp.refused('direct entry', format(direct, org, invoice, actor), 'not_authorized');
     perform pg_temp.refused('reversal', format(reverse_one, actor, org, entry), 'not_authorized');
-    perform pg_temp.refused('detail', format('select app_private.get_supplier_invoice_payments(%L, %L, %L)', actor, org, invoice), 'not_authorized');
+    perform pg_temp.refused('detail', format('select public.get_supplier_invoice_payments(%L, %L, %L)', actor, org, invoice), 'not_authorized');
     perform pg_temp.refused('list', format('select app_private.list_open_payables(%L, %L)', actor, org), 'not_authorized');
     perform pg_temp.refused('balances', format('select app_private.list_supplier_balances(%L, %L)', actor, org), 'not_authorized');
   end loop;
   perform pg_temp.refused('foreign payment', format(record_one, other_admin, other_org, invoice), 'supplier_invoice_not_found');
   perform pg_temp.refused('foreign direct entry', format(direct, other_org, invoice, other_admin), 'supplier_invoice_not_found');
   perform pg_temp.refused('foreign reversal', format(reverse_one, other_admin, other_org, entry), 'payment_not_reversible');
-  perform pg_temp.refused('foreign detail', format('select app_private.get_supplier_invoice_payments(%L, %L, %L)', other_admin,
+  perform pg_temp.refused('foreign detail', format('select public.get_supplier_invoice_payments(%L, %L, %L)', other_admin,
     other_org, invoice), 'supplier_invoice_not_found');
   if exists (select 1 from app_private.list_open_payables(other_admin, other_org))
     or exists (select 1 from app_private.list_supplier_balances(other_admin, other_org)) then

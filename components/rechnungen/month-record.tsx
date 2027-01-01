@@ -82,7 +82,7 @@ const monthFailed: StandardRecord['state'] = {
   message: 'Der Monat konnte nicht geladen werden',
   detail: describeFailure('load_failed', {}, 'Bitte versuche es erneut.'),
 };
-function monthState(
+export function monthState(
   title: string,
   { shown, step, replay }: ReturnType<typeof useMonthClose>,
   stale: Retained['stale'],
