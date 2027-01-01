@@ -615,7 +615,7 @@ test('a group that failed to refresh blocks only itself and keeps its draft for 
   await expect(group.getByRole('textbox', { name: 'Bundesland' })).toHaveValue('Hessen');
 });
 
-test('one failed refresh behind two groups shows one notice, holds both with their drafts and leaves the rest', async ({
+test('one failed refresh behind two groups shows one notice, holds both, keeps the draft and leaves the rest usable', async ({
   page,
 }) => {
   await openGroups(page, 1280);
@@ -626,14 +626,18 @@ test('one failed refresh behind two groups shows one notice, holds both with the
   await answerHeldWrite(page, 'unread');
   const retry = main.getByRole('button', { name: 'Erneut versuchen' });
   await expect(retry).toHaveCount(1);
-  await expect(main.locator('#pausenregel [inert], #feiertagskalender [inert]')).toHaveCount(2);
+  const held = main.locator('#pausenregel [inert], #feiertagskalender [inert]');
+  await expect(held).toHaveCount(2);
   await expect(main.locator('[inert]')).toHaveCount(2);
   await main.locator('#feiertagskalender form').dispatchEvent('submit');
   expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ kind }) => kind))).toEqual([
     'saveRule',
   ]);
+  await page.getByLabel('Bezeichnung (optional)').press('Enter');
+  await expectHeldWrite(page, 'saveRule', 'addDay');
+  await answerHeldWrite(page, null);
   await retry.click();
-  await expect(main.locator('[inert]')).toHaveCount(0);
+  await expect(held).toHaveCount(0);
   await expect(minutes).toHaveValue('360');
 });
 
@@ -664,6 +668,13 @@ test('an empty submit shows the whole first invalid field, its error included, a
   await save.click();
   await expect(name).toBeFocused();
   expect(await body.evaluate((node) => node.scrollTop)).toBe(position);
+});
+
+test('a part shown only while rows are selected does not show without a selection', async ({ page }) => {
+  await show(page, 1280, { page: 'list', selected: true });
+  expect(await problems(page, 1280, { page: 'list' }, false)).toContain(
+    'bulk-bar shows nested in results, where the layout names no bulk-bar',
+  );
 });
 
 test('a part shown only while rows are selected shows with a selection', async ({ page }) => {

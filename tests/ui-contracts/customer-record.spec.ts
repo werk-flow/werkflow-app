@@ -29,3 +29,14 @@ test('a failed refresh of an empty request list offers a retry until the next su
   await toggle.click();
   await expect(retry).toHaveCount(0);
 });
+
+test('a visit change still refreshes a job retained after a failed work read', async ({ page }) => {
+  await page.clock.install();
+  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  await page.getByRole('button', { name: 'Arbeitsdaten umschalten' }).click();
+  await page.evaluate(() =>
+    window.calendarContract.emit('planning_occurrences', { id: 'visit', job_id: '1' }),
+  );
+  await page.clock.runFor(250);
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
+});

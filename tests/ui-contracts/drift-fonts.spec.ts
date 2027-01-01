@@ -6,14 +6,14 @@ import { SCOPE_ROOT, inScope } from '../../lib/testing/drift/patterns';
 
 // Planted-defect proofs of the font check (lib/testing/drift/fonts.ts, #848 "No drift"): a page set in the
 // app's own font files passes, also with a text font button inside a heading and with form fields, and each
-// planted fault fails: a family of its own, a weight the file does not hold, a file that never arrives and a
-// character the file lacks.
+// planted fault fails: a family of its own, a weight the file does not hold, a file that never arrives, a
+// character the file lacks and a placeholder in a family of its own.
 
 const ORIGIN = 'http://localhost/drift-fonts';
 const FAMILIES = ['textFont', 'headingFont', 'figureFont'] as const;
 const FILES = { textFont: 'text.woff2', headingFont: 'heading.woff2', figureFont: 'heading.woff2' } as const;
 
-type Fault = 'foreign-family' | 'weight' | 'missing-file' | 'missing-glyph';
+type Fault = 'foreign-family' | 'weight' | 'missing-file' | 'missing-glyph' | 'field-placeholder';
 
 /** The faces as app/layout.tsx wires them, waiting for their files so the proof does not race them. */
 function faces(fault: Fault | undefined): string {
@@ -38,6 +38,11 @@ function body(fault: Fault | undefined): string {
   </main>`;
 }
 
+/** The placeholder's own style, which a field draws apart from its value. */
+function placeholder(fault: Fault | undefined): string {
+  return fault === 'field-placeholder' ? 'textarea::placeholder { font-family: monospace; }' : '';
+}
+
 async function show(page: Page, fault?: Fault): Promise<void> {
   assertWorkspaceTestLock();
   await page.route(`${ORIGIN}**`, (route) => {
@@ -47,7 +52,7 @@ async function show(page: Page, fault?: Fault): Promise<void> {
     if (file.endsWith('.woff2')) return route.fulfill({ status: 404 });
     return route.fulfill({
       contentType: 'text/html; charset=utf-8',
-      body: `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>${faces(fault)}</style></head><body>${body(fault)}</body></html>`,
+      body: `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>${faces(fault)}${placeholder(fault)}</style></head><body>${body(fault)}</body></html>`,
     });
   });
   await page.goto(ORIGIN);
@@ -88,6 +93,11 @@ const FAULTS: readonly { fault: Fault; problem: string | RegExp }[] = [
   {
     fault: 'missing-file',
     problem: /^a p in the scope in textFont is drawn with (?!WerkFlow Text).+, not with WerkFlow Text alone$/,
+  },
+  {
+    fault: 'field-placeholder',
+    problem:
+      'a textarea placeholder in the scope is set in monospace, not in textFont, headingFont, figureFont',
   },
   {
     fault: 'missing-glyph',

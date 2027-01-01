@@ -223,6 +223,24 @@ test('every step can be passed without an answer', async ({ page }) => {
   expect((await inputs(page))[1]).toMatchObject({ topic: 'heizung', answers: {}, text: '', phone: '' });
 });
 
+test('another topic keeps the own words', async ({ page }) => {
+  await openContact(page);
+  for (const step of [
+    'Wasser oder Abfluss',
+    'Foto 2 von 2: Umgebung',
+    'Foto 1 von 2: Nasse Stelle',
+    'Worum geht es?',
+  ]) {
+    await press(page, 'Zurück');
+    await expect(heading(page, step)).toBeVisible();
+  }
+  await press(page, 'Bad');
+  await skipPhotos(page, 2);
+  await expect(page.getByRole('textbox', { name: 'Beschreiben Sie es kurz' })).toHaveValue(
+    'Unter der Spüle tropft es.',
+  );
+});
+
 test('a link that opens nothing leads to the code, whose repeat is the same attempt', async ({ page }) => {
   await openLink(page, 'photo_link_invalid');
   await expect(heading(page, 'Dieser Link gilt nicht mehr')).toBeVisible();
@@ -577,8 +595,8 @@ const answerPhoto = (page: Page, id: string, error: string | null) =>
   });
 
 /** Leads to the last step while both photos of a leak upload, and gives back their ids. */
-async function uploadTwo(page: Page, width = 375, contact: object = CONTACT): Promise<[string, string]> {
-  await openLink(page, null, width, { step: 'photos', topic: 'wasser', ...contact });
+async function uploadTwo(page: Page): Promise<[string, string]> {
+  await openLink(page, null, 375, { step: 'photos', topic: 'wasser', ...CONTACT });
   await choosePhoto(page, 200);
   await expectHeldWrite(page, 'open', 'storePhoto');
   await press(page, 'Weiter');

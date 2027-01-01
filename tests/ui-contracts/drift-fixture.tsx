@@ -6,9 +6,25 @@ import { KindIcon } from '@/components/ui/kind-icon';
 import { Input } from '@/components/ui/input';
 import { Marker } from '@/components/ui/marker';
 
+/** Text inside an open shadow root, where a query of the page does not reach. */
+function ShadowText(): ReactNode {
+  return (
+    <div
+      ref={(host) => {
+        if (!host || host.shadowRoot) return;
+        const text = document.createElement('p');
+        text.textContent = 'Schatten';
+        text.style.fontSize = '19px';
+        host.attachShadow({ mode: 'open' }).append(text);
+      }}
+    />
+  );
+}
+
 // Paint on generated parts, which only a stylesheet sets.
 const GENERATED = [
   '.drift-generated::after { content: "neu"; font-size: 19px }',
+  '.drift-placeholder::placeholder { color: #7a2be2 }',
   '.drift-hidden::after { content: "versteckt"; display: none; color: #7a2be2; font-size: 19px }',
 ].join('\n');
 
@@ -26,12 +42,18 @@ const DRIFT_FAULTS = {
   'stray-text-colour': <p style={{ color: '#7a2be2' }}>Lila</p>,
   // A text token at 70 %, as an opacity modifier writes it (the stylesheet holds only the classes the app uses).
   'faded-text': <p style={{ color: 'color-mix(in oklab, var(--foreground) 70%, transparent)' }}>Blass</p>,
+  // Painted on the main region itself, below.
+  'root-fill': null,
   'hairline-fill': <div style={{ background: '#e4ff00', height: 1 }} />,
+  'boxless-text': <span style={{ display: 'contents', fontSize: 19 }}>Zwischenstand</span>,
   'opacity-faded-text': <p style={{ opacity: 0.7 }}>Blass</p>,
   'generated-text': <p className="drift-generated">Stand</p>,
+  'placeholder-colour': <Input className="drift-placeholder" placeholder="Suchen" aria-label="Suchen" />,
   'stray-shadow': <div style={{ boxShadow: '0 4px 8px #7a2be2' }}>Schatten</div>,
+  'shadow-root-text': <ShadowText />,
   'unlisted-icon': <Anchor />,
   'status-coloured-icon': <Wrench className="text-destructive" />,
+  'status-stroked-icon': <Wrench stroke="var(--destructive)" />,
   'own-disc': (
     // Its own geometry: a class that no app file uses any more would leave the stylesheet, and the fault with it.
     <span
@@ -96,7 +118,10 @@ export function DriftFixture(): ReactNode {
   );
   // As a converted page renders it: a page part as its root, sections inside (#998's marks).
   return (
-    <main className="bg-background p-8 text-foreground">
+    <main
+      className="bg-background p-8 text-foreground"
+      style={fault === 'root-fill' ? { background: '#e4ff00' } : undefined}
+    >
       {window.uiContractDriftConverted ? (
         <div data-pattern="list-page">
           <section data-pattern="section">{content}</section>

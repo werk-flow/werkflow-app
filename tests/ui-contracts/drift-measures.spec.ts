@@ -54,12 +54,17 @@ const FAULTS: Readonly<Record<DriftFault, DriftRule>> = {
   'off-scale-text': 'type',
   'stray-text-colour': 'colour',
   'faded-text': 'colour',
+  'root-fill': 'colour',
   'hairline-fill': 'colour',
+  'boxless-text': 'type',
   'opacity-faded-text': 'colour',
   'generated-text': 'type',
+  'placeholder-colour': 'colour',
   'stray-shadow': 'colour',
+  'shadow-root-text': 'type',
   'unlisted-icon': 'glyph',
   'status-coloured-icon': 'glyph',
+  'status-stroked-icon': 'glyph',
   'own-disc': 'glyph',
   'second-primary': 'primary',
 };
@@ -80,4 +85,25 @@ test('a hand-built page has no page part as its root, a converted one has its ow
   await show(page, 1280, undefined, true);
   expect(await inScope(page, 'main', () => outermostPatterns(page))).toEqual(['list-page']);
   expect(await measure(page)).toEqual([]);
+});
+
+test('the field record counts a filled clock action below the fold', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() => {
+    window.uiContractDriftLayout = { page: 'field' };
+  });
+  await openContractFixture(page, 'drift-layouts', {
+    stylesheet: true,
+    heading: 'Einsatz',
+    extraCss: '[data-pattern-region="main"] button {background-color:var(--primary)}',
+  });
+  await placeGrundlagenProbes(page);
+  await expect(page.getByRole('button', { name: 'Arbeitszeit beenden' })).not.toBeInViewport();
+  expect(await measure(page)).toEqual([
+    {
+      rule: 'primary',
+      found: '2 filled actions in the page',
+      where: 'Arbeitszeit beenden, Einsatz abschließen',
+    },
+  ]);
 });
