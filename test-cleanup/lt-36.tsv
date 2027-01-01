@@ -1,0 +1,122 @@
+tests/ui-contracts/accounting-month.spec.ts#1	67	70	1	`@ACCEPT accounting month ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-month.spec.ts#2	137	11	1	`@ACCEPT accounting month reversal with an earlier number never edits today's customer account ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-month.spec.ts#3	160	41	1	`@ACCEPT accounting month repairs numbers ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-month.spec.ts#4	201	37	1	`@ACCEPT accounting month repairs name ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-month.spec.ts#5	238	45	1	`@ACCEPT accounting month repairs address ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-month.spec.ts#6	283	46	1	`@ACCEPT accounting month close ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-month.spec.ts#7	329	19	1	`@ACCEPT first close opens handover ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-months.spec.ts#1	34	16	1	at 375 the tabs stay in place with one outstanding month or none
+tests/ui-contracts/accounting-months.spec.ts#2	56	58	1	`at ${width} the office sees each handover, its predecessor and what is missing without opening a row`
+tests/ui-contracts/accounting-months.spec.ts#3	115	39	1	`at ${width} a late document and a rejected or unsent handover stay distinct after a signal`
+tests/ui-contracts/accounting-months.spec.ts#4	155	16	1	`at ${width} only missing accounts offer setup and an ended month has a date`
+tests/ui-contracts/accounting-months.spec.ts#5	172	20	1	`at ${width} a failed refresh keeps the months and summary until retry succeeds`
+tests/ui-contracts/accounting-months.spec.ts#6	193	31	1	`at ${width} the note below half a year of months keeps its place after loading`
+tests/ui-contracts/accounting-months.spec.ts#7	225	28	1	`at ${width} loading keeps the area and a failed read retries the list`
+tests/ui-contracts/accounting-months.spec.ts#8	255	7	1	the list switches to a table at 768 pixels
+tests/ui-contracts/calendar.spec.ts#1	33	12	1	one organization binding ignores changes to tables outside the view
+tests/ui-contracts/calendar.spec.ts#2	76	10	1	a clock change cannot replace a running full refresh with a window alone
+tests/ui-contracts/calendar.spec.ts#3	87	21	1	a failed board must recover before a clock change can skip it
+tests/ui-contracts/calendar.spec.ts#4	109	7	1	time rows alone refresh the window and keep the planning answers
+tests/ui-contracts/calendar.spec.ts#5	117	9	1	a moved visit in the same batch refreshes the board and both lists
+tests/ui-contracts/calendar.spec.ts#6	127	11	1	reconnecting with a time event still covers the entire gap
+tests/ui-contracts/calendar.spec.ts#7	139	10	1	a time event held while typing catches up with every planning answer
+tests/ui-contracts/calendar.spec.ts#8	150	9	1	a manual refresh cannot reuse a running window-only read as a full answer
+tests/ui-contracts/calendar.spec.ts#9	160	19	1	a clock change repairs the undated list even when the parked list succeeded
+tests/ui-contracts/calendar.spec.ts#10	192	6	1	a clock change lets the first running queue read land
+tests/ui-contracts/calendar.spec.ts#11	199	16	1	a moved visit after a save never waits for the obsolete queue request
+tests/ui-contracts/calendar.spec.ts#12	216	17	1	a queue failure after a clock change is repaired by the next clock change
+tests/ui-contracts/calendar.spec.ts#13	234	13	1	a time-only result held while typing requires a full catch-up
+tests/ui-contracts/calendar.spec.ts#14	249	17	1	ordinary events share one feature debounce across tables
+tests/ui-contracts/calendar.spec.ts#15	269	15	1	a colleague’s change waits while the user types and is read once the field loses focus
+tests/ui-contracts/calendar.spec.ts#16	285	19	1	a colleague’s change read before the user typed lands only once the field loses focus
+tests/ui-contracts/calendar.spec.ts#17	305	29	1	a colleague’s parked job read before the user typed lands only once the field loses focus
+tests/ui-contracts/calendar.spec.ts#18	335	25	1	a colleague’s Parkplatz note read before the user typed lands only once the field loses focus
+tests/ui-contracts/calendar.spec.ts#19	361	7	1	a focused field nobody typed in holds no live change
+tests/ui-contracts/calendar.spec.ts#20	369	13	1	a search typed into a list’s search field holds no live change while it keeps the focus
+tests/ui-contracts/calendar.spec.ts#21	383	18	1	reconnect recovers a write made after an earlier read inside the disconnected gap
+tests/ui-contracts/calendar.spec.ts#22	402	15	1	reconnect does not treat a failed read as coverage of missed updates
+tests/ui-contracts/calendar.spec.ts#23	418	10	1	a reconnect supersedes a held read that started before the channel recovered
+tests/ui-contracts/calendar.spec.ts#24	445	36	1	a short absence triggers no catch-up, a long one exactly one, and a reconnect still catches up at once
+tests/ui-contracts/calendar.spec.ts#25	482	40	1	database readiness recovers changes after channel join for route and calendar readers
+tests/ui-contracts/calendar.spec.ts#26	523	15	1	removed organization channel cannot deliver queued row, deletion or readiness callbacks
+tests/ui-contracts/calendar.spec.ts#27	539	18	1	held mutation queues range navigation and manual refresh until settlement
+tests/ui-contracts/calendar.spec.ts#28	558	29	1	a day mutation refreshes the retained week and returning to it needs no read
+tests/ui-contracts/calendar.spec.ts#29	588	10	1	partial initial week coverage cannot widen the authoritative day read
+tests/ui-contracts/calendar.spec.ts#30	599	16	1	scope switch cancels old mutation timer and rejects the old response
+tests/ui-contracts/calendar.spec.ts#31	616	21	1	rapid range changes reject a held obsolete response instead of replacing the latest window
+tests/ui-contracts/calendar.spec.ts#32	638	19	1	returning to a covered window before another window lands cancels that read and reads nothing again
+tests/ui-contracts/calendar.spec.ts#33	658	26	1	a Realtime catch-up cancelled by returning to a covered window still reads that window once
+tests/ui-contracts/calendar.spec.ts#34	685	14	1	old-organization held read cannot replace the new organization's completed read
+tests/ui-contracts/calendar.spec.ts#35	700	13	1	an obsolete abort stays quiet while a current read failure remains visible
+tests/ui-contracts/calendar.spec.ts#36	714	15	1	starting a mutation cancels its obsolete read without losing the optimistic or confirmed result
+tests/ui-contracts/calendar.spec.ts#37	730	22	1	an operation releases only its own lease, including transport failure and duplicate completion
+tests/ui-contracts/calendar.spec.ts#38	753	25	1	calendar visibility filters support keyboard and label activation without double toggles
+tests/ui-contracts/calendar.spec.ts#39	779	17	1	closure invalidation uses the range owner, keeps failed coverage stale and commits a recovered removal
+tests/ui-contracts/calendar.spec.ts#40	799	33	1	a visit move’s own echo arriving during its settlement read starts no second read
+tests/ui-contracts/calendar.spec.ts#41	833	17	1	a visit move’s echo arriving before the save answered is read as before
+tests/ui-contracts/calendar.spec.ts#42	851	16	1	a colleague’s earlier transaction arriving after the echo is still read
+tests/ui-contracts/calendar.spec.ts#43	868	16	1	a colleague’s move of another visit in the same millisecond is still read
+tests/ui-contracts/client-relations.spec.ts#1	31	24	1	a refused contact archive returns the contact with the reason
+tests/ui-contracts/client-relations.spec.ts#2	56	45	1	the work of a customer filters by its state, and no filter asks for the customer again
+tests/ui-contracts/client-relations.spec.ts#3	102	41	1	the customer's work keeps its heading, tabs, tools and first row in place
+tests/ui-contracts/client-relations.spec.ts#4	144	25	1	a failed customer work refresh keeps the list, the filter and an open creation dialog
+tests/ui-contracts/client-relations.spec.ts#5	170	15	1	the heading over a person's work is as high while it loads as with its count
+tests/ui-contracts/client-relations.spec.ts#6	186	15	1	an accepted site archive stays archived after the route refresh
+tests/ui-contracts/client-relations.spec.ts#7	206	18	1	`an open ${entity} that leaves the list saves itself and never a second one`
+tests/ui-contracts/client-relations.spec.ts#8	229	44	1	an Einsatzort edit sends its own change with the opened values and keeps a new door code
+tests/ui-contracts/client-relations.spec.ts#9	274	50	1	an Ansprechpartner edit sends only its own change and leaves the main contact alone
+tests/ui-contracts/client-relations.spec.ts#10	354	30	1	`a refused ${entity} archive ${order} a failed refresh shows its reason`
+tests/ui-contracts/client-relations.spec.ts#11	386	27	1	`an open ${entity} editor keeps the typed text through a failed refresh and the next read`
+tests/ui-contracts/client-relations.spec.ts#12	415	24	1	a contact email that is not one address marks the field, focuses it and sends nothing
+tests/ui-contracts/client-relations.spec.ts#13	441	27	1	`contact and site fields pair on desktop and stack on phones at ${width}px`
+tests/ui-contracts/client-relations.spec.ts#14	484	15	1	`closing the ${entity} dialog restores focus to its opener`
+tests/ui-contracts/client-relations.spec.ts#15	502	28	1	`changing a missing contact site to ${choice} clears its refusal`
+tests/ui-contracts/client-relations.spec.ts#16	532	18	1	a taken site number stays marked until the number changes
+tests/ui-contracts/client-relations.spec.ts#17	551	13	1	the role list closes with an outlined action and has no form to submit
+tests/ui-contracts/client-relations.spec.ts#18	565	19	1	the role editor focuses its first field and returns to the chosen role on cancel
+tests/ui-contracts/client-relations.spec.ts#19	585	26	1	a refused holder still gets focus when the required change date is cleared
+tests/ui-contracts/client-relations.spec.ts#20	612	26	1	the role dialog stays open while a role ends and shows the refusal in place
+tests/ui-contracts/client-relations.spec.ts#21	639	19	1	after a scheduled owner handover each action changes the role it sits on
+tests/ui-contracts/client-relations.spec.ts#22	659	4	1	a work site shows a role that only begins later with its first day
+tests/ui-contracts/client-relations.spec.ts#23	664	18	1	a confirmed role end returns focus to the next action and announces the save
+tests/ui-contracts/client-relations.spec.ts#24	683	22	1	a saved role whose refresh does not arrive keeps the warning and the open edit
+tests/ui-contracts/client-relations.spec.ts#25	706	43	1	roles that could not be read show the failure with a retry and offer no entry
+tests/ui-contracts/entry-details.spec.ts#1	12	19	1	a deletion closes the dialog with its banner once the server has confirmed it
+tests/ui-contracts/entry-details.spec.ts#2	32	17	1	a refused deletion names the reason in the confirmation and says that nothing changed
+tests/ui-contracts/entry-details.spec.ts#3	65	36	1	`the edit form on ${device} keeps the digits of every date and time on one line`
+tests/ui-contracts/entry-details.spec.ts#4	113	25	1	`a break ${state} says „${end}“ and counts in its card as in the working time`
+tests/ui-contracts/entry-details.spec.ts#5	171	35	1	the person and the job are links that show their whole name and close the dialog
+tests/ui-contracts/entry-details.spec.ts#6	207	5	1	an employee reads their own name without a link to the office page
+tests/ui-contracts/entry-details.spec.ts#7	213	16	1	while a decision waits for its answer, nothing leaves the dialog or starts another change
+tests/ui-contracts/entry-details.spec.ts#8	236	28	1	`„${action}“ in the details never covers a block that changed since they opened`
+tests/ui-contracts/entry-details.spec.ts#9	266	16	1	the focus goes on to the next control when the pressed button leaves the dialog
+tests/ui-contracts/entry-details.spec.ts#10	283	15	1	a refused save keeps the typed times, and the next change takes the reason back
+tests/ui-contracts/entry-details.spec.ts#11	299	20	1	two breaks add up under „Pausenzeit gesamt“, one break needs no total
+tests/ui-contracts/entry-details.spec.ts#12	320	27	1	one line stands between two breaks, also while they are edited
+tests/ui-contracts/entry-details.spec.ts#13	349	22	1	`a submitted block at ${width} px offers its decisions beside „Bearbeiten“ without clipping`
+tests/ui-contracts/entry-details.spec.ts#14	372	9	1	a block of a closed month says why it stands and offers no change
+tests/ui-contracts/request-edit.spec.ts#1	16	19	1	saving only the summary omits hidden caller fields and both untouched Berlin times
+tests/ui-contracts/request-edit.spec.ts#2	36	22	1	reverting an edit closes without a write or success, removing the callback clears it explicitly
+tests/ui-contracts/request-edit.spec.ts#3	59	12	1	a responsible person who lost access meanwhile is named as the reason
+tests/ui-contracts/request-edit.spec.ts#4	73	38	1	`at ${width} px a conflict keeps the draft until reopening with the latest caller`
+tests/ui-contracts/time-approvals.spec.ts#1	11	14	1	a time-entry card leaves at once and confirms only after the server accepted it
+tests/ui-contracts/time-approvals.spec.ts#2	26	24	1	the details opened from a time-entry card name one working time, also with a break added there
+tests/ui-contracts/time-approvals.spec.ts#3	51	14	1	a refused time-entry review comes back and says that nothing changed
+tests/ui-contracts/time-approvals.spec.ts#4	66	23	1	a review refused because the responsibility ended says so and never confirms
+tests/ui-contracts/time-approvals.spec.ts#5	90	19	1	after a responsibility refusal the view refreshes by itself and drops the session
+tests/ui-contracts/time-approvals.spec.ts#6	110	13	1	a refused change request comes back with the reason and never confirms
+tests/ui-contracts/time-approvals.spec.ts#7	124	14	1	a refused correction comes back with the reason and never confirms
+tests/ui-contracts/time-approvals.spec.ts#8	179	27	1	„Alle genehmigen“ never approves times that changed since it opened, and shows them before the next try
+tests/ui-contracts/time-approvals.spec.ts#9	211	20	1	`a card's ${name} never covers a time that changed since, and the card comes back with it`
+tests/ui-contracts/time-approvals.spec.ts#10	233	22	1	a refused „Alle genehmigen“ keeps its confirmation open with the reason, even when the read leaves one session
+tests/ui-contracts/time-approvals.spec.ts#11	256	43	1	a retried „Alle genehmigen“ sends the entries the person confirmed, never a session the read added since
+tests/ui-contracts/time-approvals.spec.ts#12	347	22	1	the form of a card shows the break of its block and moves it along to another day
+tests/ui-contracts/time-approvals.spec.ts#13	370	38	1	a pending clock-out alone stays on the day it closes when typed at midnight and moved one day
+tests/ui-contracts/time-approvals.spec.ts#14	410	22	1	`two jobs open separately while the submitted entries are ${decision} together`
+tests/ui-contracts/time-approvals.spec.ts#15	434	12	1	a failed detail read can be retried on its card
+tests/ui-contracts/time-approvals.spec.ts#16	468	17	1	open approval details follow a changed clock-out and a break outside the submission
+tests/ui-contracts/time-approvals.spec.ts#17	509	9	1	open approval edits keep the typed time and the versions from opening across a refresh
+tests/ui-contracts/time-approvals.spec.ts#18	519	16	1	an edit survives a split into two jobs and sends the opening versions
+tests/ui-contracts/time-approvals.spec.ts#19	536	14	1	losing the clock-out during an edit never confirms an unsent end
+tests/ui-contracts/time-approvals.spec.ts#20	551	18	1	an empty queue keeps only the edit until cancellation
+tests/ui-contracts/time-approvals.spec.ts#21	570	21	1	another session stays actionable after a removed submission finishes saving
