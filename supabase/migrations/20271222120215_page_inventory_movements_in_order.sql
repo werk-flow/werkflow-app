@@ -5,6 +5,8 @@ create index job_material_use_events_page_idx on public.job_material_use_events 
 
 -- Count repeated bookings together before checking the article's organization.
 create index inventory_movements_item_actor_idx on public.inventory_movements (organization_id, item_id, actor_id);
+-- @destructive: after release d27943a04: no caller names this index and the page index keeps its organization and timestamp order.
+drop index public.inventory_movements_org_created_idx;
 
 create or replace function public.list_inventory_movement_page(p_organization_id uuid, p_query jsonb default '{}'::jsonb)
 returns jsonb language plpgsql stable security invoker set search_path = ''
