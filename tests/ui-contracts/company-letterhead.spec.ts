@@ -52,7 +52,7 @@ test('a refused removal answered after a switch shows no error on the other orga
   await answerHeldWrite(page, 'file_changed');
   await showLaterRender(page);
   // The whole page: a banner stands outside `main`.
-  await expect(page.locator('body').getByText(/Jemand hat die Datei inzwischen geändert/)).toHaveCount(0);
+  await expect(page.getByText(/Jemand hat die Datei inzwischen geändert/)).toHaveCount(0);
 });
 
 test('a removal accepted after a switch shows no success on the other organization', async ({ page }) => {
