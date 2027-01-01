@@ -55,7 +55,7 @@ const initialBlocks = () => [dayBlock('first', 6), dayBlock('second', 8), dayBlo
 const SUPPLIERS = ['Kupfer GmbH', 'Rohr AG'];
 const PARTS = ['Pumpe', 'Ventil'];
 
-/** A record whose header leaves the retry to the region below it. */
+/** A record whose header leaves the retry to the region below it, and two regions with a retry each. */
 function StaleRecord({ onOpen }: { onOpen: () => void }): React.JSX.Element {
   const [stale, setStale] = useState(false);
   useEffect(() => {
@@ -67,9 +67,14 @@ function StaleRecord({ onOpen }: { onOpen: () => void }): React.JSX.Element {
       <StaleRegion {...read} notice={null}>
         <Button onClick={onOpen}>Im Kopf öffnen</Button>
       </StaleRegion>
-      <StaleRegion {...read}>
-        <Button onClick={onOpen}>In der Akte öffnen</Button>
-      </StaleRegion>
+      <section aria-label="Arbeitsschritte">
+        <StaleRegion {...read}>Noch kein Schritt</StaleRegion>
+      </section>
+      <section aria-label="Nachweis">
+        <StaleRegion {...read}>
+          <Button onClick={onOpen}>Im Nachweis öffnen</Button>
+        </StaleRegion>
+      </section>
     </section>
   );
 }
