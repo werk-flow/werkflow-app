@@ -155,27 +155,29 @@ if (hasFlock()) {
   });
 }
 
-test('a spawn error keeps the workspace locked until sibling commands finish', async () => {
-  const repositoryRoot = temporaryDirectory('changed-check-spawn-');
-  const sibling = `
+// The unit tests run beside the other steps, in a batch of their own.
+for (const sibling of ['static:docs', 'unit'])
+  test(`a spawn error keeps the workspace locked until ${sibling} finishes`, async () => {
+    const repositoryRoot = temporaryDirectory('changed-check-spawn-');
+    const program = `
     import { assertWorkspaceTestLock } from ${JSON.stringify(lockPath)};
     assertWorkspaceTestLock(process.cwd());
     console.log('sibling held the lock');
   `;
-  const result = await launchChangedCheck(
-    repositoryRoot,
-    `
+    const result = await launchChangedCheck(
+      repositoryRoot,
+      `
     process.exitCode = await runChangedCheck([
       { name: 'missing', command: ['./missing-command'] },
-      { name: 'sibling', command: [process.execPath, '-e', ${JSON.stringify(sibling)}] },
+      { name: ${JSON.stringify(sibling)}, command: [process.execPath, '-e', ${JSON.stringify(program)}] },
     ], repositoryRoot);
   `,
-  );
-  expect(result.code, result.output).toBe(1);
-  expect(result.output).toContain('FAIL missing');
-  expect(result.output).toContain('pass sibling');
-  await withWorkspaceTestLock({ operation: 'after spawn error', repositoryRoot }, async () => {});
-});
+    );
+    expect(result.code, result.output).toBe(1);
+    expect(result.output).toContain('FAIL missing');
+    expect(result.output).toContain(`pass ${sibling}`);
+    await withWorkspaceTestLock({ operation: 'after spawn error', repositoryRoot }, async () => {});
+  });
 
 test('Ctrl-C in check:changed lets the verification step delete its Boat machine', async () => {
   const root = temporaryDirectory('changed-check-boat-');

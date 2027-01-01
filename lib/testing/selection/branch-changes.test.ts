@@ -51,12 +51,16 @@ test('without origin/main it says so and selects from the changes since HEAD', (
   commit('branch');
   writeFileSync(join(repository, 'lib', 'new.ts'), 'export {};\n');
   git('add', 'lib/new.ts');
+  writeFileSync(join(repository, 'lib', 'main.ts'), 'export const main = 1;\n');
   const warned: unknown[] = [];
   const warn = spyOn(console, 'warn').mockImplementation((line: unknown) => {
     warned.push(line);
   });
   try {
-    expect(branchInputChanges(repository, inputs, branchBase(repository))).toEqual(['lib/new.ts']);
+    expect(branchInputChanges(repository, inputs, branchBase(repository)).sort()).toEqual([
+      'lib/main.ts',
+      'lib/new.ts',
+    ]);
   } finally {
     warn.mockRestore();
   }
