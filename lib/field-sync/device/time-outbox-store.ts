@@ -11,7 +11,7 @@ import {
   type TimeOutbox,
 } from '@werkflow/domain/time-outbox-record';
 import { z } from '@/lib/zod';
-import { readTimeStops, stopVerdict } from './time-stop';
+import { readTimeStops } from './time-stop';
 
 // For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
 export type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
@@ -131,10 +131,37 @@ async function transact<Result>(
   }
 }
 
+const stopSchema = storedTimeEventSchema.shape.verdict.unwrap().extend({
+  userId: storedTimeEventSchema.shape.userId,
+  organizationId: storedTimeEventSchema.shape.organizationId,
+});
+
+function verdictFor(holder: OutboxHolder, value: string): StoredTimeEvent['verdict'] {
+  try {
+    const { userId, organizationId, outcome, code } = stopSchema.parse(JSON.parse(value));
+    return userId === holder.userId && organizationId === holder.organizationId ? { outcome, code } : null;
+  } catch {
+    // The operation has a stop we cannot read. Nothing may use its time.
+    return { outcome: 'conflict', code: DEVICE_CLOCK_WRONG };
+  }
+}
+
+/** Whether a stop outside IndexedDB already names a wrong clock. No later answer may replace it. */
+export function stoppedForWrongClock(holder: OutboxHolder, operationId: string): boolean {
+  try {
+    return readTimeStops(operationId).some(
+      ({ value }) => verdictFor(holder, value)?.code === DEVICE_CLOCK_WRONG,
+    );
+  } catch {
+    // No stop can be read, so the answer at hand is the only one to keep.
+    return false;
+  }
+}
+
 function withTimeStops(stored: StoredTimeEvent[], afterCommit?: (() => void)[]): StoredTimeEvent[] {
   return stored.map((event) => {
     const verdicts = readTimeStops(event.operationId).flatMap(({ value, clear }) => {
-      const verdict = stopVerdict(event, value);
+      const verdict = verdictFor(event, value);
       if (verdict) afterCommit?.push(clear);
       return verdict ?? [];
     });

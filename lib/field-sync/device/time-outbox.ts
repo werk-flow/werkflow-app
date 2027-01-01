@@ -11,7 +11,7 @@ import {
   type TimeEventCapture,
 } from '@werkflow/domain/time-outbox';
 import type { OutboxHolder, TimeOutbox } from '@werkflow/domain/time-outbox-record';
-import { changeTimeOutbox, readTimeOutboxState } from './time-outbox-store';
+import { changeTimeOutbox, readTimeOutboxState, stoppedForWrongClock } from './time-outbox-store';
 import { keepTimeStop } from './time-stop';
 import { mayKeepUnder } from './today-wipe';
 
@@ -77,7 +77,7 @@ export async function settleFirstTimeEvent(
     );
   } catch (error) {
     if (answer.kind === 'recorded') throw error;
-    keepTimeStop(holder, operationId, answer.verdict);
+    if (!stoppedForWrongClock(holder, operationId)) keepTimeStop(holder, operationId, answer.verdict);
     return readTimeOutboxState(holder);
   }
 }
