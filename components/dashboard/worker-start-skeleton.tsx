@@ -1,5 +1,5 @@
 import { Calendar } from 'lucide-react';
-import type { ReactElement, ReactNode } from 'react';
+import { useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 
 import {
   ListDayBody,
@@ -9,7 +9,7 @@ import {
   listDaySummarySkeleton,
 } from '@/components/shared/list-day';
 import { Section } from '@/components/shared/section';
-import { useMountedWallClockTick } from '@/hooks/use-wall-clock-tick';
+import { startWallClockInterval } from '@/hooks/use-wall-clock-tick';
 import { greeting } from '@/lib/ui/greeting';
 import { formatBerlin } from '@/lib/utils';
 
@@ -29,22 +29,29 @@ export function EinsaetzeSkeleton(): ReactElement {
 /** A morning, whose greeting is the longest of the day. */
 const MORNING = new Date('2026-01-01T08:00:00Z');
 
+function subscribeToHour(onTick: () => void) {
+  return startWallClockInterval(onTick, 60 * 60 * 1000);
+}
+
+// One string lets React skip hours when neither line changes. The date comes first so the name can contain any text.
+function greetingText(now: Date | null, firstName: string | null) {
+  const date = now
+    ? `${formatBerlin(now, 'longWeekdayDate').split(',')[0]}, ${formatBerlin(now, 'longDate').replace(/\s+\d{4}$/, '')}`
+    : '';
+  // Heute is a title. Drop just the sentence ending added by the shared greeting.
+  return `${date}\n${greeting(now ?? MORNING, firstName).replace(/\.$/, '')}`;
+}
+
 /** The shell already knows the employee while the day is still loading. */
 export function WorkerStartBody({ children, firstName }: { children: ReactNode; firstName: string | null }) {
-  // Only the greeting follows the hour. The recorded time and saved day have their own refresh rules.
-  const instant = useMountedWallClockTick(60 * 60 * 1000);
-  const now = instant === null ? null : new Date(instant);
-  // Heute is a title. Drop just the sentence ending added by the shared greeting.
-  const words = greeting(now ?? MORNING, firstName).replace(/\.$/, '');
+  const text = useSyncExternalStore(
+    subscribeToHour,
+    () => greetingText(new Date(), firstName),
+    () => greetingText(null, firstName),
+  );
+  const separator = text.indexOf('\n');
   return (
-    <ListDayBody
-      greeting={{
-        words,
-        date:
-          now &&
-          `${formatBerlin(now, 'longWeekdayDate').split(',')[0]}, ${formatBerlin(now, 'longDate').replace(/\s+\d{4}$/, '')}`,
-      }}
-    >
+    <ListDayBody greeting={{ words: text.slice(separator + 1), date: text.slice(0, separator) || null }}>
       {children}
     </ListDayBody>
   );
