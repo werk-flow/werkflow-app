@@ -1,3 +1,4 @@
+// check:changed scans .github/scripts/deploy-edge-functions.sh
 // Rule test: the edge function deploy (.github/scripts/deploy-edge-functions.sh) repeats a deploy
 // that Supabase's API dropped or could not serve, a bounded number of times, and never one it refused.
 import { expect, test } from 'bun:test';
@@ -39,13 +40,14 @@ function deploy(failures: string[]) {
 
 const dropped = 'failed to deploy function: TransportError';
 const badGateway = 'unexpected deploy status 502: {"title":"Error 502: Bad gateway","status":502}';
+const rateLimited = 'unexpected deploy status 429: {"message":"Too many requests"}';
 
-test('a deploy whose connection dropped or that met a 5xx goes out again unchanged', () => {
-  const result = deploy([dropped, badGateway]);
+test('a deploy that was dropped, met a 5xx or was rate-limited goes out again unchanged', () => {
+  const result = deploy([dropped, badGateway, rateLimited]);
   expect(result.status, result.output).toBe(0);
-  expect(result.sleeps).toEqual(['10', '30']);
+  expect(result.sleeps).toEqual(['10', '30', '60']);
   expect(result.deploys).toEqual(
-    Array(3).fill('functions deploy health --project-ref project-ref --use-api --no-verify-jwt'),
+    Array(4).fill('functions deploy health --project-ref project-ref --use-api --no-verify-jwt'),
   );
 });
 
