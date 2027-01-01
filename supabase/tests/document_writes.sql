@@ -728,8 +728,18 @@ begin
     perform pg_temp.expect_refusal('folder copy into an unavailable folder', format(v_copy_folder, v_admin, v_org,
       v_source_folder, v_target, '[]', '[]'), 'folder_not_found');
   end loop;
+  perform pg_temp.expect_refusal('folder copy into its own folder', format(v_copy_folder, v_admin, v_org,
+    v_source_folder, v_folder.id, '[]', '[]'), 'invalid_target');
+  perform pg_temp.expect_refusal('folder copy with one document twice', format(v_copy_folder, v_admin, v_org,
+    v_source_folder, null,
+    jsonb_build_array(jsonb_build_object('id', v_copied_folder, 'parentFolderId', null, 'name', 'Kopie')),
+    (select jsonb_agg(jsonb_build_object('id', planned.id, 'sourceDocumentId', v_source,
+      'sourceStoragePath', v_new_path, 'folderId', v_copied_folder, 'storagePath', v_org || '/' || planned.id,
+      'displayName', planned.id))
+    from unnest(array[v_copy, '26140000-0000-0000-0000-0000000000b6']) as planned(id))), 'document_not_found');
   if exists (select 1 from public.documents where id = v_copy)
-    or exists (select 1 from public.document_folders where id = v_copied_folder or name = 'Nein')
+    or exists (select 1 from public.document_folders where id = v_copied_folder
+      or (name = 'Nein' and organization_id in (v_org, v_foreign_org)))
     or exists (select 1 from public.document_audit_events where organization_id = v_org
       and event_payload ->> 'copiedFromDocumentId' = v_source::text)
   then raise exception 'a refused copy or new folder left a row behind'; end if;

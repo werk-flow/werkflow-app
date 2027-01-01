@@ -176,6 +176,9 @@ begin
   )) then
     raise exception 'folder_not_found';
   end if;
+  if p_target_parent_folder_id = any (v_source_folder_ids) then
+    raise exception 'invalid_target';
+  end if;
   if jsonb_typeof(p_folders) is distinct from 'array' or jsonb_array_length(p_folders) = 0
     or jsonb_typeof(coalesce(p_documents, '[]')) <> 'array'
   then
@@ -188,8 +191,10 @@ begin
   )
   order by source.id
   for share;
+  -- A document that moved while the app read the tree can be planned twice.
   if (
-    select count(*) from jsonb_to_recordset(coalesce(p_documents, '[]')) planned("sourceDocumentId" uuid)
+    select count(distinct source.id)
+    from jsonb_to_recordset(coalesce(p_documents, '[]')) planned("sourceDocumentId" uuid)
     join public.documents source on source.id = planned."sourceDocumentId"
     where source.organization_id = p_organization_id and source.deleted_at is null
       and source.folder_id = any (v_source_folder_ids)

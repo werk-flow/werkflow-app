@@ -227,7 +227,7 @@ export async function copyFolderTree({
     const failure = documentWriteFailure(
       'Failed to copy document folder',
       error,
-      ['folder_not_found', 'version_conflict'],
+      ['folder_not_found', 'invalid_target', 'version_conflict'],
       'copy_failed',
     );
     if (isConfirmedWriteRefusal(error)) {
