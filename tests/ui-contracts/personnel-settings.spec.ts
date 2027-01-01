@@ -184,7 +184,7 @@ test('a change in office membership invalidates the role preview even with the s
   await expect(mode).toContainText('Standardrollen: Admin und Büro');
 });
 
-test('a holder refused as no longer active leaves the reason, takes the old effect away and reads again', async ({
+test('a holder refused as no longer active leaves the reason, drops the old effect, reads again and keeps the other people', async ({
   page,
 }) => {
   await openPage(page);
@@ -199,6 +199,9 @@ test('a holder refused as no longer active leaves the reason, takes the old effe
   await expect(confirm).toHaveCount(0);
   await expect(dialog.getByTestId('effective-access-preview')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
+  await show(page, { data: { people: WITHOUT_EMIL } });
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  expect((await inputs(page)).at(-1)).toMatchObject({ employeeRecordIds: [ADA, BERTA] });
 });
 
 test('a late refusal of a substitute stays off the person chosen meanwhile and leaves the focus', async ({

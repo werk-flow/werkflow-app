@@ -21,10 +21,17 @@ test.beforeEach(async ({ page }) => {
   await page.addStyleTag({ path: css });
 });
 
-test("a colleague's overdue callback and blocker name who is responsible", async ({ page }) => {
+test("a colleague's overdue callback and blocker name who is responsible, and Aufgaben opens without a promised number", async ({
+  page,
+}) => {
   const filled = page.getByTestId('owner-start-filled');
   for (const name of ['Rückruf zur Anfrage AN-2026-101 öffnen', /^Wiedervorlage für A-2026-401/])
     await expect(filled.getByRole('link', { name })).toContainText('Zuständig: Erika Musterfrau');
+  // Aufgaben also lists the overdue callbacks that are not the owner's yet, so the link names no total.
+  await expect(filled.getByRole('link', { name: 'Rückruf überfällig: in Aufgaben öffnen' })).toHaveAttribute(
+    'href',
+    '/aufgaben#aufgaben-callback',
+  );
 });
 
 test('approvals show only how many wait for Admin, never a name or a date', async ({ page }) => {
