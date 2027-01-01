@@ -99,6 +99,9 @@ test('a save holds the dialog, keeps its values after a refusal and closes once 
   await expect(dialog).toHaveCount(0);
   await expect(savedBanner(page)).toBeVisible();
   await expect(visibleText(page, 'Festpreis 480,00 € netto')).toBeVisible();
+  const basis = page.getByRole('region', { name: 'Abrechnungsgrundlage', exact: true });
+  await expect(basis.getByRole('link', { name: 'Abrechnung prüfen', exact: true })).toBeVisible();
+  await expect(basis.getByRole('button', { name: 'Alles Offene abrechnen', exact: true })).toBeVisible();
   await expect(visibleText(page, 'Skonto für Anzahlung: 2 % Skonto bei 20 % Anzahlung.')).toBeVisible();
 });
 

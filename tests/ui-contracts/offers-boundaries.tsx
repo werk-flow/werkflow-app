@@ -7,7 +7,7 @@ import { OfferContentEditor } from '@/components/angebote/editor/offer-content-e
 import { KeptOffer, KeptOfferRecord } from '@/components/angebote/kept-offer';
 import { OfferDraftFrame } from '@/components/angebote/offer-draft-frame';
 import { OfferHeaderEdit } from '@/components/angebote/offer-header-dialog';
-import { OfferKi } from '@/components/angebote/offer-ki';
+import { OfferKi, OfferKiButton } from '@/components/angebote/offer-ki';
 import { OfferRevisionDelivery } from '@/components/angebote/offer-revision-delivery';
 import {
   OfferAcceptanceStep,
@@ -294,8 +294,9 @@ export function OffersContractFixture(): React.JSX.Element {
       organizationId="contract-organization"
       userId="93000000-0000-4000-8000-000000000001"
       role="buero"
-      offer={{ id: OFFER.id, contentVersion: content.contentVersion, empty: true }}
+      offer={{ id: OFFER.id, contentVersion: content.contentVersion, empty: content.sections.length === 0 }}
     >
+      <OfferKiButton />
       {editor}
     </OfferKi>
   ) : (

@@ -48,6 +48,30 @@ test('the time warning precedes the empty state and disappears when all time is 
   await expect(link).toHaveCount(0);
 });
 
+for (const label of ['Ohne Ende', 'Ohne Freigabe', 'Beides und eine Stunde']) {
+  test(`a half-billed Festpreis keeps the time section for ${label}`, async ({ page }) => {
+    await openContractFixture(page, 'billing-review');
+    await page.getByRole('button', { name: label, exact: true }).click();
+    await expect(row(page, 'Festpreis: Spülkasten tauschen')).toContainText('Offen 240,00 €');
+    await expect(page.getByRole('region', { name: 'Arbeitszeit und Fahrtzeit' })).toBeVisible();
+    await expect(page.getByRole('main').locator('[data-slot="section-error"]')).toHaveCount(0);
+  });
+}
+
+test('a first Festpreis step shows the balance and focuses an excessive amount', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Festpreis öffnen', exact: true }).click();
+  const title = 'Festpreis: Spülkasten tauschen';
+  const group = row(page, title);
+  await expect(group.getByText('Offen 480,00 €', { exact: true })).toBeVisible();
+  await decide(page, title, 'Abrechenbar');
+  const amount = group.getByRole('textbox', { name: 'Betrag netto' });
+  await amount.fill('500,00');
+  await save(page).click();
+  await expect(group.getByText('Gib einen Betrag bis 480,00 € an.')).toBeVisible();
+  await expect(amount).toBeFocused();
+});
+
 test('a project order superseding an empty job review shows where du record new steps', async ({ page }) => {
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Projektauftrag laden', exact: true }).click();
@@ -61,6 +85,8 @@ test('a pristine billing form adopts the refreshed basis version and price befor
 }) => {
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Grundlage öffnen', exact: true }).click();
+  await expect(page.getByRole('main').getByText(/^Fassung 1: nach Aufwand\./)).toBeVisible();
+  await expect(visibleText(page, 'Noch keine freigegebene Zeit.', true)).toBeVisible();
   await page.getByRole('button', { name: 'Grundlage aktualisieren', exact: true }).click();
   await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
   await save(page).click();
