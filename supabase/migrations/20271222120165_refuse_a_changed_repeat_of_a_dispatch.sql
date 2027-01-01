@@ -6,7 +6,9 @@
 
 -- As in 20260813220808_fix_p1_12_issue_dispatch_unassigned_record.sql, except that the attempt claims its
 -- key with what the person sent. The readiness picture is no part of it: the server composes it anew on
--- each press. Locks: the key, the actor's access and membership (shared), the claim, then the visit or job.
+-- each press. Only an effective Admin or Büro member may send: the role is read again here, in case it changed
+-- after the action checked it. Locks: the actor's access and membership (shared), the key, the claim, then the
+-- visit or job.
 create or replace function public.issue_planning_dispatch(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -47,6 +49,7 @@ begin
     raise exception 'dispatch_target_invalid';
   end if;
 
+  perform app_private.lock_request_manager(p_organization_id, p_actor_id);
   perform pg_advisory_xact_lock(
     hashtext(p_organization_id::text || ':dispatch:' || p_request_id::text)
   );

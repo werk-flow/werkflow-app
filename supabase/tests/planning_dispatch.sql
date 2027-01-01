@@ -324,13 +324,21 @@ exception when raise_exception then
 end;
 $$;
 
--- Everything a dispatch writes, to compare before and after.
-create function pg_temp.dispatch_rows() returns jsonb language sql as $$
+-- Everything a dispatch writes in the two organizations of this test, to compare before and after.
+create function pg_temp.dispatch_rows(
+  organizations uuid[] default array[
+    '77000000-0000-4000-8000-000000000010', '77000000-0000-4000-8000-000000000011'
+  ]::uuid[]
+) returns jsonb language sql as $$
   select jsonb_build_array(
-    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatches entry),
-    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatch_revisions entry),
-    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatch_recipients entry),
-    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatch_events entry)
+    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatches entry
+     where entry.organization_id = any (organizations)),
+    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatch_revisions entry
+     where entry.organization_id = any (organizations)),
+    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatch_recipients entry
+     where entry.organization_id = any (organizations)),
+    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatch_events entry
+     where entry.organization_id = any (organizations))
   );
 $$;
 
@@ -427,6 +435,10 @@ begin
        null, other_job, both_records, note, refused_attempt, '77000000-0000-4000-8000-000000000003'
      ) is distinct from 'not_authorized'
     then raise exception 'an actor of another organization was not refused'; end if;
+  if pg_temp.issue_answer(
+       null, other_job, both_records, note, refused_attempt, '77000000-0000-4000-8000-000000000002'
+     ) is distinct from 'not_authorized'
+    then raise exception 'an employee could issue a dispatch'; end if;
   if pg_temp.dispatch_rows() is distinct from rows_before
     then raise exception 'a refused first attempt changed rows'; end if;
   first_answer := pg_temp.issue_answer(null, other_job, both_records, note, refused_attempt);
