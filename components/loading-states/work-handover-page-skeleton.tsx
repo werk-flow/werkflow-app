@@ -60,7 +60,8 @@ export function WorkHandoverPageSkeleton({
         state={{
           kind: 'loading',
           badges: true,
-          customer: true,
+          // The state's words fill the line before it.
+          customer: 'own-line',
           address: true,
           action: { label: HANDOVER_WORK_LABELS[targetType], icon: ExternalLink },
           quick: [CALL_CUSTOMER, ROUTE_TO_CUSTOMER],
