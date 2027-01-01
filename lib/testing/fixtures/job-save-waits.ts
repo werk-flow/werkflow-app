@@ -455,7 +455,7 @@ async function conversionRefused(name: string, code: string, ...call: Parameters
 for (const [name, changes, expected] of savedJobs) {
   const { answer, rounds } = await convert(changes);
   assert.equal(answer.success, true, `a conversion with ${name}: ${JSON.stringify(answer)}`);
-  assert.deepEqual(rounds.at(-1), ['rpc/convert_client_request_to_job_with_visit_assessment']);
+  assert.deepEqual(rounds.at(-1), ['rpc/convert_client_request_to_job_once']);
   // One wait and one request more than a new job: the request itself.
   assert.deepEqual(
     { waits: rounds.length, requests: rounds.flat().length },
