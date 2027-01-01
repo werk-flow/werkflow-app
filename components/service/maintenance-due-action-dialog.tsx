@@ -212,8 +212,6 @@ function MissingEvidenceHint({ refused }: { refused: boolean }): ReactElement {
   );
 }
 
-// Stays in this file: lib/ui/contextual-documents-layout.test.ts pins both
-// evidence classes to the loading and the loaded list here.
 function DueEvidenceFieldset({ controller }: DueActionFieldsProps): ReactElement {
   const { evidence, isEvidenceLoading, evidenceFailure, evidenceRetryRef, fieldErrors } = controller;
   return (
