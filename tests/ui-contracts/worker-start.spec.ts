@@ -190,6 +190,15 @@ test('without signal the stored day stays listed under „Offline · Stand“', 
   await expect(MAIN(page).getByText(/Offline · Stand/)).toHaveCount(0);
 });
 
+test('without signal and without a stored day the page says the day is not on the phone', async ({
+  page,
+}) => {
+  await openStart(page, { stored: null });
+  await setSignal(page, false);
+  await expect(MAIN(page).getByText('Keine Einsätze auf diesem Gerät')).toBeVisible();
+  await expect(MAIN(page).getByText('Keine Einsätze heute')).toHaveCount(0);
+});
+
 test('without a stored day the page waits for the first refresh, then says the day is not on the phone', async ({
   page,
 }) => {
@@ -691,4 +700,21 @@ test('a late current visit keeps the focused Kalender in place at 375px', async 
   await expect(calendar).toBeInViewport({ ratio: 1 });
   const left = await calendar.evaluate((node) => node.getBoundingClientRect().top);
   expect(left).toBeGreaterThanOrEqual(Math.min(shown, before) - 8);
+});
+
+test('a focused „Einsatz öffnen“ keeps the focus as it moves between the dock and the panel', async ({
+  page,
+}) => {
+  await loadWorkerStyles(page);
+  await page.setViewportSize({ width: 1280, height: 550 });
+  await openStart(page, { stored: TWO_EINSAETZE }, '2026-11-17T07:15:00Z');
+  await confirmFirstVisit(page);
+  const open = MAIN(page).getByRole('link', { name: 'Einsatz öffnen', exact: true });
+  const dockTitle = MAIN(page).getByText('Jetzt: Heizung tauschen', { exact: true });
+  await open.focus();
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 550 });
+    await expect(dockTitle).toHaveCount(width === 375 ? 1 : 0);
+    await expect(open).toBeFocused();
+  }
 });

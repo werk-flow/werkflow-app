@@ -7,8 +7,6 @@ import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 
 declare global {
   interface Window {
-    /** Set by a spec's init script: the job has no content to hand over yet. */
-    uiContractHandoverWithoutSources?: boolean;
     /** Renders the review with the props a revalidating action's answer carries. */
     uiContractHandoverServerRender?: (
       patch: Partial<WorkHandoverWorkspace>,
@@ -20,7 +18,7 @@ declare global {
 const JOB_ID = '9a000000-0000-4000-8000-000000000163';
 
 /** An execution-complete job whose handover was never opened: no package, no draft. */
-function firstOpenWorkspace(withSources: boolean): WorkHandoverWorkspace {
+function firstOpenWorkspace(): WorkHandoverWorkspace {
   return {
     targetType: 'job',
     targetId: JOB_ID,
@@ -48,21 +46,19 @@ function firstOpenWorkspace(withSources: boolean): WorkHandoverWorkspace {
     commercialReadiness: null,
     selectedSourceKeys: [],
     staleSourceCount: 0,
-    availableSources: withSources
-      ? [
-          {
-            key: 'artifact:9a000000-0000-4000-8000-000000000165',
-            kind: 'work_artifact_revision',
-            label: 'Arbeitsbericht Thermostat',
-            description: 'Freigegebener Arbeitsnachweis · Version 1',
-            workArtifactRevisionId: '9a000000-0000-4000-8000-000000000165',
-            documentId: null,
-            documentVersionNumber: null,
-            documentStoragePath: null,
-            childHandoverReleaseId: null,
-          },
-        ]
-      : [],
+    availableSources: [
+      {
+        key: 'artifact:9a000000-0000-4000-8000-000000000165',
+        kind: 'work_artifact_revision',
+        label: 'Arbeitsbericht Thermostat',
+        description: 'Freigegebener Arbeitsnachweis · Version 1',
+        workArtifactRevisionId: '9a000000-0000-4000-8000-000000000165',
+        documentId: null,
+        documentVersionNumber: null,
+        documentStoragePath: null,
+        childHandoverReleaseId: null,
+      },
+    ],
     gateSnapshot: {},
     gateFingerprint: 'contract-gates',
     releases: [],
@@ -74,9 +70,7 @@ const NO_OPEN_CHECKS: WorkHandoverGates = { activeClocks: 0, overrideable: [], w
 
 /** The handover review of a job opened for the first time. */
 export function WorkHandoverContractFixture(): React.JSX.Element {
-  const [workspace, setWorkspace] = useState(() =>
-    firstOpenWorkspace(!window.uiContractHandoverWithoutSources),
-  );
+  const [workspace, setWorkspace] = useState(firstOpenWorkspace);
   const [gates, setGates] = useState(NO_OPEN_CHECKS);
   useEffect(() => {
     window.uiContractHandoverServerRender = (patch, nextGates) => {

@@ -24,6 +24,26 @@ test('a published template with a draft counts as draft and as published', async
   await expect(page.getByRole('button', { name: 'Ausbau', exact: true })).toBeVisible();
 });
 
+test('on a phone „Ziel“ filters by the pressed choice and its clear shows every template again', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await openTemplates(page);
+  await page.evaluate(() => window.showTemplateRows());
+  const trigger = page.getByRole('button', { name: /^Ziel: (Alle|Nur Projekte)$/ });
+  const job = page.getByRole('button', { name: 'Wartung', exact: true });
+  await expect(job).toBeVisible();
+  await trigger.click();
+  await page.getByRole('menuitemradio', { name: 'Nur Projekte', exact: true }).click();
+  await expect(trigger).toHaveAccessibleName('Ziel: Nur Projekte');
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Ausbau', exact: true })).toBeVisible();
+  await expect(job).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ziel: Nur Projekte entfernen' }).click();
+  await expect(trigger).toBeFocused();
+  await expect(job).toBeVisible();
+});
+
 for (const width of [375, 1280]) {
   test(`template actions stay separate and a failed refresh keeps the rows until retry at ${width} px`, async ({
     page,

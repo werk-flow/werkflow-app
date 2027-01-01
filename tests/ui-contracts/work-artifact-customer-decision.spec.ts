@@ -141,6 +141,25 @@ async function chooseSignatureImage(dialog: Locator): Promise<void> {
   await expect(dialog.getByText('unterschrift-scan.png')).toBeVisible();
 }
 
+test('a cleared „Bezug zum Kunden“ is marked and focused, and no signature is uploaded', async ({ page }) => {
+  const dialog = await openReport(page);
+  await openDecisionForm(dialog);
+  await chooseSignatureImage(dialog);
+  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Erika Beispiel');
+  const relationship = dialog.getByRole('textbox', { name: /^Bezug zum Kunden/ });
+  await relationship.fill('');
+  await chooseDecision(page, dialog, 'Bestätigt');
+
+  await saveButton(dialog).click();
+
+  await expect(relationship).toBeFocused();
+  await expect(relationship).toHaveAccessibleDescription(
+    /Bitte gib an, in welchem Bezug die Person zum Kunden steht\./,
+  );
+  expect(await page.evaluate(() => window.uiContractWorkArtifacts.signatureUploads)).toEqual([]);
+  expect(await decisions(page)).toEqual([]);
+});
+
 test('a chosen signature image survives a tap on the pad and a resize, and is saved', async ({ page }) => {
   const dialog = await openReport(page);
   await openDecisionForm(dialog);

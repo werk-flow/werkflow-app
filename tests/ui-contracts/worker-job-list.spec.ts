@@ -265,6 +265,19 @@ for (const source of ['create', 'edit'])
       expect(await page.evaluate(() => window.uiContractWarnings?.reasons)).toEqual([null]);
     });
   }
+test('stale site creation waits for the current list and keeps the draft', async ({ page }) => {
+  const edit = await editWork(page);
+  await edit.getByRole('button', { name: 'Einsatzort anlegen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Einsatzort anlegen' });
+  const field = dialog.getByRole('textbox', { name: 'Ort', exact: true });
+  await field.fill('Berlin');
+  const save = dialog.getByRole('button', { name: 'Einsatzort anlegen' });
+  await expect(save).toBeEnabled();
+  await page.evaluate(() => window.failWorkRead());
+  await expect(save).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(field).toHaveValue('Berlin');
+});
 test('stale date removal stays cancellable', async ({ page }) => {
   const edit = await editWork(page);
   await edit

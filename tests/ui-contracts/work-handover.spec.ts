@@ -8,15 +8,8 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 // shows the closing checks, the Übergabevermerk and the release at once, and
 // the first preview saves the selection as the draft by itself.
 
-async function openHandover(page: Page, withoutSources: boolean): Promise<void> {
-  await page.addInitScript((empty) => {
-    window.uiContractHandoverWithoutSources = empty;
-  }, withoutSources);
-  await openContractFixture(page, 'work-handover');
-}
-
 test('the first preview saves the selection as the draft, then previews that draft', async ({ page }) => {
-  await openHandover(page, false);
+  await openContractFixture(page, 'work-handover');
   const main = page.getByRole('main');
   await main.getByLabel('Arbeitsbericht Thermostat').check();
   const popup = page.waitForEvent('popup');
@@ -54,7 +47,7 @@ test('the first preview saves the selection as the draft, then previews that dra
 });
 
 test('the open checks follow the page data and keep a typed Übergabevermerk', async ({ page }) => {
-  await openHandover(page, false);
+  await openContractFixture(page, 'work-handover');
   const main = page.getByRole('main');
   await expect(main.getByText('Keine offene Ausnahme')).toBeVisible();
   await main.getByLabel('Übergabevermerk').fill('Heizkreis entlüftet und geprüft.');
@@ -110,7 +103,7 @@ function serverRender(page: Page, patch: HandoverPatch, gates?: Partial<WorkHand
 }
 
 test('a refused release keeps the exception, its reason and the note as typed', async ({ page }) => {
-  await openHandover(page, false);
+  await openContractFixture(page, 'work-handover');
   await serverRender(
     page,
     { packageVersion: 1, packageState: 'draft', selectedSourceKeys: [SOURCE] },
@@ -155,7 +148,7 @@ for (const [state, field, action, kind] of [
   ['reopened', 'Ausführung erneut öffnen', 'Zur Korrektur in Ausführung geben', 'correction'],
 ] as const) {
   test(`a refused ${kind} keeps its reason, beside the history of all releases`, async ({ page }) => {
-    await openHandover(page, false);
+    await openContractFixture(page, 'work-handover');
     await serverRender(page, { packageVersion: 4, packageState: state, releases: RELEASES });
     const main = page.getByRole('main');
     const reason = main.getByLabel(field);
@@ -184,7 +177,7 @@ for (const [state, field, action, kind] of [
 test('keyboard selection enables preview and a running clock or changed selection blocks release', async ({
   page,
 }) => {
-  await openHandover(page, false);
+  await openContractFixture(page, 'work-handover');
   const main = page.getByRole('main');
   const save = main.getByRole('button', { name: 'Entwurf speichern' });
   const source = main.getByRole('checkbox', { name: /Arbeitsbericht Thermostat/ });
@@ -230,7 +223,7 @@ test('keyboard selection enables preview and a running clock or changed selectio
 });
 
 test('a refused keyboard download closes the popup and leaves withdrawal usable', async ({ page }) => {
-  await openHandover(page, false);
+  await openContractFixture(page, 'work-handover');
   const documentId = '9a000000-0000-4000-8000-000000000300';
   await page.evaluate(
     (id) =>
