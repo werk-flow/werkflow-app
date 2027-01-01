@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Persönlich
 Profil
 Name und Profilbild
@@ -67,4 +37,3 @@ Gilt für Haustechnik Krämer GmbH
 Noch kein Abo
 Deine Organisation nutzt WerkFlow ohne Abo. Mit einem Abo findest du hier deine Rechnungen, die nächste Zahlung und die Kündigung.
 Abo abschließen
-Nicht eingestempelt

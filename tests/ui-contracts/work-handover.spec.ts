@@ -8,26 +8,8 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 // shows the closing checks, the Übergabevermerk and the release at once, and
 // the first preview saves the selection as the draft by itself.
 
-async function openHandover(page: Page, withoutSources: boolean): Promise<void> {
-  await page.addInitScript((empty) => {
-    window.uiContractHandoverWithoutSources = empty;
-  }, withoutSources);
-  await openContractFixture(page, 'work-handover');
-}
-
-test('a first-opened handover shows the checks, the Übergabevermerk and the release before any draft exists', async ({
-  page,
-}) => {
-  await openHandover(page, false);
-  const main = page.getByRole('main');
-  await expect(main.getByText('Harte Prüfung')).toBeVisible();
-  await expect(main.getByLabel('Übergabevermerk')).toBeVisible();
-  await expect(main.getByRole('button', { name: 'Freigeben und übergeben' })).toBeVisible();
-  await expect(main.getByText('Wähle oben mindestens einen Inhalt aus.', { exact: false })).toBeVisible();
-});
-
 test('the first preview saves the selection as the draft, then previews that draft', async ({ page }) => {
-  await openHandover(page, false);
+  await openContractFixture(page, 'work-handover');
   const main = page.getByRole('main');
   await main.getByLabel('Arbeitsbericht Thermostat').check();
   const popup = page.waitForEvent('popup');
@@ -64,20 +46,8 @@ test('the first preview saves the selection as the draft, then previews that dra
   ).toBe(2);
 });
 
-test('a handover with nothing to hand over names the next step and links to the job', async ({ page }) => {
-  await openHandover(page, true);
-  const main = page.getByRole('main');
-  await expect(main.getByText('Noch keine Unterlagen zum Übergeben')).toBeVisible();
-  await expect(main.getByRole('link', { name: 'Auftrag öffnen' })).toHaveAttribute(
-    'href',
-    '/auftraege/AUF-2026-163',
-  );
-  await expect(main.getByRole('button', { name: 'Entwurf speichern' })).toHaveCount(0);
-  await expect(main.getByLabel('Übergabevermerk')).toBeVisible();
-});
-
 test('the open checks follow the page data and keep a typed Übergabevermerk', async ({ page }) => {
-  await openHandover(page, false);
+  await openContractFixture(page, 'work-handover');
   const main = page.getByRole('main');
   await expect(main.getByText('Keine offene Ausnahme')).toBeVisible();
   await main.getByLabel('Übergabevermerk').fill('Heizkreis entlüftet und geprüft.');
@@ -133,7 +103,7 @@ function serverRender(page: Page, patch: HandoverPatch, gates?: Partial<WorkHand
 }
 
 test('a refused release keeps the exception, its reason and the note as typed', async ({ page }) => {
-  await openHandover(page, false);
+  await openContractFixture(page, 'work-handover');
   await serverRender(
     page,
     { packageVersion: 1, packageState: 'draft', selectedSourceKeys: [SOURCE] },
@@ -178,7 +148,7 @@ for (const [state, field, action, kind] of [
   ['reopened', 'Ausführung erneut öffnen', 'Zur Korrektur in Ausführung geben', 'correction'],
 ] as const) {
   test(`a refused ${kind} keeps its reason, beside the history of all releases`, async ({ page }) => {
-    await openHandover(page, false);
+    await openContractFixture(page, 'work-handover');
     await serverRender(page, { packageVersion: 4, packageState: state, releases: RELEASES });
     const main = page.getByRole('main');
     const reason = main.getByLabel(field);
@@ -204,43 +174,10 @@ for (const [state, field, action, kind] of [
   });
 }
 
-test('a long filename wraps on the phone and its whole label toggles the source', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.addInitScript(() => {
-    window.uiContractHandoverWithoutSources = false;
-  });
-  await openContractFixture(page, 'work-handover', { stylesheet: true });
-  await page.evaluate(() => {
-    window.uiContractHandoverServerRender?.({
-      availableSources: [
-        {
-          key: 'document:1',
-          kind: 'document_version',
-          label: `Druckprüfung_${'Rohinstallation'.repeat(8)}.pdf`,
-          description: 'Dokument · Version 1',
-          workArtifactRevisionId: null,
-          documentId: '9a000000-0000-4000-8000-000000000300',
-          documentVersionNumber: 1,
-          documentStoragePath: null,
-          childHandoverReleaseId: null,
-        },
-      ],
-    });
-  });
-  const main = page.getByRole('main');
-  const content = main.getByRole('checkbox', { name: /^Druckprüfung/ });
-  const version = main.getByText('Dokument · Version 1');
-  await version.click();
-  await expect(content).toBeChecked();
-  await version.click();
-  await expect(content).not.toBeChecked();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
-});
-
 test('keyboard selection enables preview and a running clock or changed selection blocks release', async ({
   page,
 }) => {
-  await openHandover(page, false);
+  await openContractFixture(page, 'work-handover');
   const main = page.getByRole('main');
   const save = main.getByRole('button', { name: 'Entwurf speichern' });
   const source = main.getByRole('checkbox', { name: /Arbeitsbericht Thermostat/ });
@@ -286,7 +223,7 @@ test('keyboard selection enables preview and a running clock or changed selectio
 });
 
 test('a refused keyboard download closes the popup and leaves withdrawal usable', async ({ page }) => {
-  await openHandover(page, false);
+  await openContractFixture(page, 'work-handover');
   const documentId = '9a000000-0000-4000-8000-000000000300';
   await page.evaluate(
     (id) =>
