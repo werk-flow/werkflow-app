@@ -19,8 +19,8 @@ export const agreedSkonto = z
 
 const fact = z.object({
   id: uuidSchema,
-  invoice_id: uuidSchema,
-  supplier_invoice_id: z.null(),
+  invoice_id: uuidSchema.nullable(),
+  supplier_invoice_id: uuidSchema.nullable(),
   kind: z.enum(['payment', 'refund', 'skonto', 'reduction']),
   amount_cents: cents.positive(),
   payment_date: z.iso.date(),
@@ -29,7 +29,8 @@ const fact = z.object({
   reverses_payment_id: uuidSchema.nullable(),
 });
 const snapshot = z.object({
-  invoice_id: uuidSchema,
+  invoice_id: uuidSchema.optional(),
+  supplier_invoice_id: uuidSchema.optional(),
   owed_cents: z.number().int(),
   paid_cents: cents,
   refunded_cents: cents,
@@ -48,11 +49,21 @@ function recorded(row: z.output<typeof fact>) {
 }
 
 /** SQL orders by recording time and id. A reversal can precede its original in a tie. */
-export function invoicePaymentsOf(value: unknown, invoiceId: string): InvoicePayments {
+export function invoicePaymentsOf(
+  value: unknown,
+  invoiceId: string,
+  side: 'customer' | 'supplier' = 'customer',
+): InvoicePayments {
   const row = snapshot.parse(value);
+  const supplier = side === 'supplier';
   if (
-    row.invoice_id !== invoiceId ||
-    row.facts.some((entry) => entry.invoice_id !== invoiceId) ||
+    (supplier ? row.supplier_invoice_id : row.invoice_id) !== invoiceId ||
+    (supplier ? row.invoice_id : row.supplier_invoice_id) !== undefined ||
+    row.facts.some(
+      (entry) =>
+        entry.invoice_id !== (supplier ? null : invoiceId) ||
+        entry.supplier_invoice_id !== (supplier ? invoiceId : null),
+    ) ||
     (row.open_cents && row.credit_cents)
   )
     throw new Error('invalid_invoice_balance');

@@ -1,6 +1,7 @@
 import { createQueue } from '@/store/queue';
 import { jpegName } from '@/photos/image-type';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
+import { isStorableText } from '@werkflow/contracts/storable-text';
 import { jobPhotoUploadTicketSchema, uploadStateSchema } from '@werkflow/contracts/uploads';
 import { isForbidden, type Answer, type createFieldSyncClient } from '@/api/field-sync-client';
 import { answerOf } from '@/operations/operations';
@@ -92,6 +93,19 @@ export function createPhotos({
     await files.removeSource(source);
     await store.discarded(source);
   }
+
+  /**
+   * Deletes originals nobody will save any more, unless a live import still holds them. A full store cannot
+   * remember them for later, so each file goes at once. What could be remembered is tried again by `clean`.
+   */
+  const dropSources = (sources: readonly string[]): Promise<void> =>
+    inTurn(async () => {
+      for (const source of sources) {
+        if (inUse?.(source)) continue;
+        await store.discard(source).catch(() => undefined);
+        await discard(source).catch(() => undefined);
+      }
+    });
 
   /**
    * Deletes the phone's copy of each photo the server has, and each file no row names, which a save that
@@ -295,7 +309,9 @@ export function createPhotos({
         if (!kept) return 'unsafe_photo';
         if (kept > DOCUMENT_MAX_FILE_SIZE_BYTES) return 'too_large';
         const contentType = 'image/jpeg';
-        const fileName = jpegName(photo.fileName);
+        const named = jpegName(photo.fileName);
+        // The length limit can cut an emoji in half, and the server refuses such a name for good.
+        const fileName = isStorableText(named) ? named : NAMELESS;
         return (await store.add(owner, { ...photo, fileName, contentType, sizeBytes: kept }, source))
           ? 'on_device'
           : 'too_many';
@@ -317,6 +333,7 @@ export function createPhotos({
     save,
     send,
     tidy,
+    dropSources,
     /** An interrupted upload still needs its local copy until the server confirms the bytes. */
     async hasFiles(photos: readonly Pick<StoredPhoto, 'documentId' | 'sizeBytes' | 'state'>[]) {
       for (const photo of photos)

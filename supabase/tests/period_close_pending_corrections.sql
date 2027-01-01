@@ -522,6 +522,67 @@ $$;
 
 rollback to savepoint older_night;
 
+-- A month with a counting vacation or sickness that was prepared before days off stopped
+-- counting minutes of it (werk-flow/werkflow-planning#1535) does not close until it is
+-- prepared again. Every other prepared month closes as before.
+do $$
+declare
+  v_org constant uuid := '11730000-0000-4000-8000-000000000010';
+  v_record uuid;
+  v_case record;
+  v_period uuid;
+  v_answers text[];
+  v_wrong text[] := '{}';
+begin
+  set local role postgres;
+  select id into strict v_record from public.employee_records
+  where organization_id = v_org and user_id = '11730000-0000-4000-8000-000000000002';
+  for v_case in select * from (values
+    ('no absence', null, null::date, null::date, null, '{closed}'::text[]),
+    ('an approved vacation', 'vacation', '2026-08-10', '2026-08-11', 'approved', '{stale_calculation,closed}'),
+    ('a vacation that ends on 1 August', 'vacation', '2026-07-28', '2026-08-01', 'approved', '{stale_calculation,closed}'),
+    ('a sickness from 31 August', 'sickness', '2026-08-31', '2026-09-02', 'reported', '{stale_calculation,closed}'),
+    ('a sickness without an end', 'sickness', '2026-07-20', null, 'reported', '{stale_calculation,closed}'),
+    ('a pending vacation', 'vacation', '2026-08-10', '2026-08-11', 'pending', '{closed}'),
+    ('a cancelled sickness', 'sickness', '2026-08-10', '2026-08-11', 'cancelled', '{closed}'),
+    ('a vacation until 31 July', 'vacation', '2026-07-28', '2026-07-31', 'approved', '{closed}'),
+    ('a sickness from 1 September', 'sickness', '2026-09-01', null, 'reported', '{closed}')
+  ) as cases(label, kind, first_day, last_day, status, expected) loop
+    begin
+      if v_case.kind = 'vacation' then
+        insert into public.vacation_requests (organization_id, employee_record_id, start_date, end_date, status)
+        values (v_org, v_record, v_case.first_day, v_case.last_day, v_case.status);
+      elsif v_case.kind = 'sickness' then
+        insert into public.sickness_reports (organization_id, employee_record_id, start_date, end_date, status)
+        values (v_org, v_record, v_case.first_day, v_case.last_day, v_case.status);
+      end if;
+      v_period := pg_temp.prepare_month('2026-08-01');
+      set local session_replication_role = replica;
+      update public.time_period_calculations
+      set source_fingerprint = pg_temp.month_fingerprint_before('2026-08-01', '2026-08-31')
+      where id = (select current_calculation_id from public.time_periods where id = v_period);
+      set local session_replication_role = origin;
+      v_answers := array[pg_temp.close_month(v_period)];
+      if v_answers is distinct from '{closed}' then
+        v_answers := v_answers || pg_temp.close_month(pg_temp.prepare_month('2026-08-01'));
+      end if;
+      raise exception 'rolled back';
+    exception when others then
+      if sqlerrm is distinct from 'rolled back' then raise; end if;
+    end;
+    if v_answers is distinct from v_case.expected then
+      v_wrong := v_wrong || format('August with %s, prepared under the old rule for days off, answered %s',
+        v_case.label, v_answers);
+    end if;
+  end loop;
+  if cardinality(v_wrong) > 0 then
+    raise exception '%', array_to_string(v_wrong, '; ');
+  end if;
+end;
+$$;
+
+rollback to savepoint older_night;
+
 -- An older approved break end in the month or on the day before it changes the
 -- month's fingerprint. A month without one keeps the fingerprint it had.
 do $$

@@ -25,15 +25,12 @@ import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { toLocalDateString } from '@/lib/utils';
 import { CalendarBody } from './calendar-body';
 import { CalendarDialogs } from './calendar-dialogs';
+import { CalendarOpenDialogs, useSetDialogs } from './calendar-open-dialogs';
 import { CalendarToolbar } from './calendar-toolbar';
 import type { CalendarMember } from './members';
 import { useCalendarData } from './use-calendar-data';
 import { useCalendarStateMarker, usePhoneQuery } from './use-calendar-layout';
-import {
-  useCalendarOverlays,
-  useCalendarSurfaceActions,
-  type CalendarOverlays,
-} from './use-calendar-overlays';
+import { useCalendarPanels, useCalendarSurfaceActions } from './use-calendar-overlays';
 import { useCalendarViewScope } from './use-calendar-view-scope';
 import { useCalendarViewState, type CalendarViewState } from './use-calendar-view-state';
 import { useManualEntryBridge } from './use-manual-entry-bridge';
@@ -64,10 +61,11 @@ export function CalendarContainer(props: CalendarContainerProps): React.JSX.Elem
   return (
     <CalendarLiveRegion>
       <CalendarDragProvider>
-        <ScopedCalendarContainer
+        <CalendarOpenDialogs
           key={`${props.organizationId}:${props.currentUserId}:${props.currentUserRole}:${props.initialDate ?? ''}`}
-          scope={props}
-        />
+        >
+          <ScopedCalendarContainer scope={props} />
+        </CalendarOpenDialogs>
       </CalendarDragProvider>
     </CalendarLiveRegion>
   );
@@ -75,7 +73,7 @@ export function CalendarContainer(props: CalendarContainerProps): React.JSX.Elem
 
 /**
  * The first half of the scoped calendar's hooks, up to the reads: scope, the
- * two warning confirmations, view state, overlays and the read owner.
+ * two warning confirmations, view state, panels and the read owner.
  */
 function useScopedCalendarReads({
   organizationId,
@@ -109,7 +107,7 @@ function useScopedCalendarReads({
     initialDate,
     todayIso,
   });
-  const overlays = useCalendarOverlays();
+  const panels = useCalendarPanels();
 
   const parkplatzButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -135,7 +133,7 @@ function useScopedCalendarReads({
     phone,
     todayIso,
     viewState,
-    overlays,
+    panels,
     parkplatzButtonRef,
     data,
   };
@@ -178,18 +176,17 @@ function useScopedCalendarMutations({
 /** The keyboard commands of the scoped calendar; `c` creates only for a caller who may. */
 function useCalendarCommandKeys(
   viewState: CalendarViewState,
-  overlays: CalendarOverlays,
   mutations: CalendarMutations,
   isAdminOrManager: boolean,
   scrollContainerRef: React.RefObject<HTMLDivElement | null>,
 ): void {
   const { actionDate, view, setView } = viewState;
-  const { setAddEntry, setHelpOpen } = overlays;
+  const setDialogs = useSetDialogs();
   const handleCreateShortcut = useMemo(
-    () => (isAdminOrManager ? () => setAddEntry({ date: toLocalDateString(actionDate) }) : null),
-    [isAdminOrManager, actionDate, setAddEntry],
+    () => (isAdminOrManager ? () => setDialogs({ addEntry: { date: toLocalDateString(actionDate) } }) : null),
+    [isAdminOrManager, actionDate, setDialogs],
   );
-  const handleHelpShortcut = useCallback(() => setHelpOpen(true), [setHelpOpen]);
+  const handleHelpShortcut = useCallback(() => setDialogs({ helpOpen: true }), [setDialogs]);
   useCalendarShortcuts({
     view,
     setView,
@@ -224,7 +221,7 @@ function useScopedCalendarFlows(
   { organizationId, currentUserId, isAdminOrManager, members }: CalendarContainerProps,
   reads: ScopedCalendarReads,
 ) {
-  const { showBanner, viewState, overlays, data } = reads;
+  const { showBanner, viewState, data } = reads;
   const { preferences, view, needed } = viewState;
   const { range, handleOperationStart } = data;
   const { readiness } = range;
@@ -248,7 +245,7 @@ function useScopedCalendarFlows(
   });
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  useCalendarCommandKeys(viewState, overlays, mutations, isAdminOrManager, scrollContainerRef);
+  useCalendarCommandKeys(viewState, mutations, isAdminOrManager, scrollContainerRef);
 
   const viewScope = useCalendarViewScope({
     view,
@@ -272,7 +269,6 @@ function useScopedCalendarFlows(
   });
 
   const { surfaceActions, handleSessionClick } = useCalendarSurfaceActions({
-    overlays,
     isAdminOrManager,
     onPark: parkFlow.handlePark,
     members,
@@ -313,7 +309,7 @@ function useScopedCalendarFlows(
 function ScopedCalendarContainer({ scope }: { scope: CalendarContainerProps }) {
   const { organizationId, currentUserId, currentUserRole, isAdminOrManager, members } = scope;
   const reads = useScopedCalendarReads(scope);
-  const { phone, todayIso, viewState, overlays, data, showBanner, announce } = reads;
+  const { phone, todayIso, viewState, panels, data, showBanner, announce } = reads;
   const flows = useScopedCalendarFlows(scope, reads);
   const { mutations, parkFlow, viewScope, handleManualEntrySuccess } = flows;
   const { handleSilentRefresh } = data;
@@ -336,7 +332,7 @@ function ScopedCalendarContainer({ scope }: { scope: CalendarContainerProps }) {
               undatedLayout={queue.layout}
               viewState={viewState}
               viewScope={viewScope}
-              overlays={overlays}
+              panels={panels}
               members={members}
               isAdminOrManager={isAdminOrManager}
               phone={phone}
@@ -347,7 +343,7 @@ function ScopedCalendarContainer({ scope }: { scope: CalendarContainerProps }) {
               onSilentRefresh={handleSilentRefresh}
             />
             <CalendarBody
-              overlays={overlays}
+              panels={panels}
               parkFlow={parkFlow}
               data={data}
               viewScope={viewScope}
@@ -370,7 +366,7 @@ function ScopedCalendarContainer({ scope }: { scope: CalendarContainerProps }) {
             />
             <CalendarDialogs
               organizationId={organizationId}
-              overlays={overlays}
+              panels={panels}
               parkFlow={parkFlow}
               data={data}
               viewScope={viewScope}

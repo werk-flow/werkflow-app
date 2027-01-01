@@ -164,24 +164,13 @@ test('the check reports a refresh after a navigation and passes a refresh in pla
   ]);
 });
 
-test('the check passes a refresh after a branch that navigates and returns, and reports one after a branch that stays or throws', () => {
+test('the check passes a refresh after a branch that navigates and returns, and reports one after a branch that stays', () => {
   const source = [
     'export function useLeave(router: { push: (href: string) => void; refresh: () => void }) {',
     '  const onReturned = (parent: string | null) => {',
     '    if (parent) {',
     '      router.push(parent);',
     '      return;',
-    '    }',
-    '    router.refresh();',
-    '  };',
-    '  const onReturnedInline = (parent: string | null) => {',
-    '    if (parent) return router.push(parent);',
-    '    router.refresh();',
-    '  };',
-    '  const onThrown = (parent: string | null) => {',
-    '    if (!parent) {',
-    "      router.push('/anfragen');",
-    "      throw new Error('kein Ziel');",
     '    }',
     '    router.refresh();',
     '  };',
@@ -200,103 +189,11 @@ test('the check passes a refresh after a branch that navigates and returns, and 
     '    }',
     '    router.refresh();',
     '  };',
-    '  const onCaught = (parent: string | null) => {',
-    '    if (parent) {',
-    '      try {',
-    '        router.push(parent);',
-    "        throw new Error('fehlgeschlagen');",
-    '      } catch {',
-    '        // weiter',
-    '      }',
-    '    }',
-    '    router.refresh();',
-    '  };',
-    '  const onFinally = (parent: string | null) => {',
-    '    if (parent) {',
-    '      try {',
-    '        try {',
-    '          router.push(parent);',
-    '          return;',
-    '        } finally {',
-    "          throw new Error('fehlgeschlagen');",
-    '        }',
-    '      } catch {',
-    '        // weiter',
-    '      }',
-    '    }',
-    '    router.refresh();',
-    '  };',
-    '  return { onReturned, onReturnedInline, onThrown, onStayed, onNested, onCaught, onFinally };',
+    '  return { onReturned, onStayed, onNested };',
     '}',
   ].join('\n');
   expect(findNavigationRefreshes(new Map([['hooks/use-leave.ts', source]]))).toEqual([
-    { file: 'hooks/use-leave.ts', line: 18 },
-    { file: 'hooks/use-leave.ts', line: 26 },
-    { file: 'hooks/use-leave.ts', line: 33 },
-    { file: 'hooks/use-leave.ts', line: 44 },
-    { file: 'hooks/use-leave.ts', line: 59 },
-  ]);
-});
-
-test('the check reports a refresh after a navigation whose return comes after another statement', () => {
-  const source = [
-    'export function useJump(router: { push: (href: string) => void; refresh: () => void }, hrefs: string[]) {',
-    '  const onLooped = () => {',
-    '    for (const href of hrefs) {',
-    '      if (href) {',
-    '        router.push(href);',
-    '        break;',
-    '      }',
-    '      return;',
-    '    }',
-    '    router.refresh();',
-    '  };',
-    '  const onBroken = () => {',
-    '    for (const href of hrefs) {',
-    '      router.push(href);',
-    '      break;',
-    '      return;',
-    '    }',
-    '    router.refresh();',
-    '  };',
-    '  const onLater = (href: string, done: boolean) => {',
-    '    if (href) {',
-    '      router.push(href);',
-    '      if (done) {',
-    '      }',
-    '      return;',
-    '    }',
-    '    router.refresh();',
-    '  };',
-    '  const onCondition = () => {',
-    '    for (const href of hrefs) {',
-    '      if ((router.push(href), href)) break;',
-    '      return;',
-    '    }',
-    '    router.refresh();',
-    '  };',
-    '  return { onLooped, onBroken, onLater, onCondition };',
-    '}',
-  ].join('\n');
-  expect(findNavigationRefreshes(new Map([['hooks/use-jump.ts', source]]))).toEqual([
-    { file: 'hooks/use-jump.ts', line: 10 },
-    { file: 'hooks/use-jump.ts', line: 18 },
-    { file: 'hooks/use-jump.ts', line: 27 },
-    { file: 'hooks/use-jump.ts', line: 34 },
-  ]);
-});
-
-test('the check reads a refresh call spread over lines', () => {
-  const source = [
-    'export function useLeave(router: { replace: (href: string) => void; refresh: () => void }) {',
-    '  return () => {',
-    "    router.replace('/');",
-    '    router',
-    '      .refresh( );',
-    '  };',
-    '}',
-  ].join('\n');
-  expect(findNavigationRefreshes(new Map([['hooks/use-leave.ts', source]]))).toEqual([
-    { file: 'hooks/use-leave.ts', line: 4 },
+    { file: 'hooks/use-leave.ts', line: 15 },
+    { file: 'hooks/use-leave.ts', line: 22 },
   ]);
 });

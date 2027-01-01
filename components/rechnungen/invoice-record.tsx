@@ -112,6 +112,9 @@ function issuedSide(invoice: InvoiceDetail, original: string | null) {
 /** „Korrigieren“ beside the title and „Stornieren“ in the menu, each as far as the caller may. */
 function useCancelTools(invoice: InvoiceDetail, modes: readonly CancelMode[]) {
   const [open, setOpen] = useState<CancelMode | null>(null);
+  // An invoice is cancelled at most once, so one key serves every opening: after a lost answer the server
+  // recognizes the first request, whatever the office changed since.
+  const [attemptKey] = useState(() => crypto.randomUUID());
   if (open && !modes.includes(open)) setOpen(null);
   const tool = (mode: CancelMode) => ({
     id: mode,
@@ -128,6 +131,7 @@ function useCancelTools(invoice: InvoiceDetail, modes: readonly CancelMode[]) {
       <CancelInvoiceDialog
         invoice={{ id: invoice.id, invoiceNumber: invoice.invoiceNumber }}
         mode={open}
+        attemptKey={attemptKey}
         onClose={() => setOpen(null)}
       />
     ),

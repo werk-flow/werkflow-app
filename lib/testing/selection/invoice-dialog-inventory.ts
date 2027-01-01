@@ -2,6 +2,11 @@ import type { DialogInventoryEntry } from './dialog-inventory';
 const incomingReviewRoute = '/rechnungen/eingang/[supplierInvoiceId]';
 
 export const INVOICE_DIALOG_INVENTORY = {
+  'components/rechnungen/open-item-offset.tsx#OffsetDialog|Gutschrift verrechnen': {
+    audits: [
+      { route: '/rechnungen/eingang/[supplierInvoiceId]', role: 'admin', opener: 'commercial.offset' },
+    ],
+  },
   'components/rechnungen/reverse-payment-dialog.tsx#ReversePaymentDialog|{title}': {
     audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.reverse-payment' }],
   },

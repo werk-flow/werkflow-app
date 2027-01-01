@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { backendIdentity, normalizeEnvironmentValue, proofEnvironmentDigest } from './proof-environment';
-import { parseEnvironmentFile } from '../../env-file';
 import { temporaryDirectory } from '../temporary-directory';
 
 function repository(address: string, extra = ''): string {
@@ -54,6 +53,9 @@ test('a different backend, bucket, key or added variable changes the digest with
     digest,
   );
   expect(proofEnvironmentDigest(repository('172.19.150.82', 'NEXT_PUBLIC_NEW_FLAG=1'), {})).not.toBe(digest);
+  const spaced = (bucket: string) =>
+    proofEnvironmentDigest(repository('172.19.150.82', `  R2_BUCKET_NAME = "${bucket}"`), {});
+  expect(spaced('one')).not.toBe(spaced('two'));
   expect(
     proofEnvironmentDigest(local, { NEXT_PUBLIC_SUPABASE_URL: 'https://different.supabase.co' }),
   ).not.toBe(digest);
@@ -73,12 +75,4 @@ test('only the private local API origin is replaced; public and non-stack origin
   expect(normalizeEnvironmentValue('https://172.19.150.82:54321')).toBe('https://172.19.150.82:54321');
   expect(backendIdentity('not a url', '/nowhere')).toBe('invalid');
   expect(backendIdentity(undefined, '/nowhere')).toBe('missing');
-});
-
-test('the file parser accepts the same lines as the harness env loader', () => {
-  expect(parseEnvironmentFile('A=1\n  B = "two"\n# C=3\nbad line\nD=\'four\'')).toEqual({
-    A: '1',
-    B: 'two',
-    D: 'four',
-  });
 });

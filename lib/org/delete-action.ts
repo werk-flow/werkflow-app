@@ -2,7 +2,7 @@
 
 import { cookies } from 'next/headers';
 import { updateTag } from 'next/cache';
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { listStorageObjectPaths } from '@/lib/storage/r2';
@@ -16,8 +16,14 @@ import { logError } from '@/lib/logging';
 import { endOrganizationSubscriptions } from '@/lib/subscription/end';
 import { z } from '@/lib/zod';
 
-/** A success names the organization to switch to, or null when none remains. */
-export type DeleteOrgResult = ActionResult<{ nextOrgId: string | null }>;
+/**
+ * A success names the organization to switch to, or null when none remains.
+ * `subscriptionEnded`: the organization stays, and the subscription it had no
+ * longer runs, because Stripe ended it before the deletion failed.
+ */
+export type DeleteOrgResult =
+  | ActionResult<{ nextOrgId: string | null }>
+  | (ActionFailure & { subscriptionEnded: true });
 
 const confirmationNameSchema = z.string();
 
@@ -71,6 +77,31 @@ async function organizationIsGone(admin: AdminClient, organizationId: string): P
 }
 
 /**
+ * Deletes the row and queues the files in one transaction: the cascade removes
+ * the memberships, invites and every other organization row, or nothing
+ * happens. Deleting the memberships first was refused by the owner-membership
+ * guard. Null once the organization is gone.
+ */
+async function deleteOrganizationRows(
+  admin: AdminClient,
+  deletion: { organizationId: string; actorId: string; confirmationName: string; paths: string[] },
+): Promise<ActionFailure | null> {
+  try {
+    const { error } = await admin.rpc('delete_organization_with_files', {
+      p_organization_id: deletion.organizationId,
+      p_actor_id: deletion.actorId,
+      p_confirmation_name: deletion.confirmationName,
+      p_storage_paths: deletion.paths,
+    });
+    if (!error || (await organizationIsGone(admin, deletion.organizationId))) return null;
+    return deleteRefusal(error, 'delete_org_failed', 'deleteOrganization: organization delete failed');
+  } catch (error) {
+    logError('deleteOrganization: unexpected failure', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}
+
+/**
  * Delete an organization and all its associated data.
  *
  * Rules:
@@ -88,12 +119,13 @@ async function organizationIsGone(admin: AdminClient, organizationId: string): P
  *   object that landed after the first listing
  * - Right before the deletion, the organization's WerkFlow subscription is
  *   cancelled at Stripe at once, without a refund (lib/subscription/end.ts);
- *   if that fails, nothing is deleted
+ *   if that fails, nothing is deleted. If the deletion then fails, the
+ *   failure says that the organization stays without its subscription
  * - The foreign key cascade removes the memberships, invites and all other
  *   organization data in the same statement as the organization row
  * - Users who lose their only org will be redirected to onboarding on next login
  */
-// separate-writes: outside-system — Stripe ends the subscription, and its state is recorded, before delete_organization_with_files deletes the organization and queues its listed files in one call; if that call refuses, the organization stays without a subscription, which is better than Stripe charging a deleted one. queue_storage_purge then adds only a file that a second storage listing finds.
+// separate-writes: outside-system — Stripe ends the subscription, and its state is recorded, before delete_organization_with_files deletes the organization and queues its listed files in one call; if that call refuses, the organization stays without a subscription and the failure says so, which is better than Stripe charging a deleted one. queue_storage_purge then adds only a file that a second storage listing finds.
 export async function deleteOrganization(confirmationName: string): Promise<DeleteOrgResult> {
   const parsedConfirmation = confirmationNameSchema.safeParse(confirmationName);
   try {
@@ -139,22 +171,13 @@ export async function deleteOrganization(confirmationName: string): Promise<Dele
     const ended = await endOrganizationSubscriptions(activeOrgId);
     if (!ended.ok) return { success: false, error: ended.code };
 
-    // One transaction: the cascade removes the memberships, invites and every
-    // other organization row, and the files are queued, or nothing happens.
-    // Deleting the memberships first was refused by the owner-membership guard.
-    const { error: orgDeleteError } = await admin.rpc('delete_organization_with_files', {
-      p_organization_id: activeOrgId,
-      p_actor_id: userId,
-      p_confirmation_name: parsedConfirmation.data.trim(),
-      p_storage_paths: paths,
+    const failure = await deleteOrganizationRows(admin, {
+      organizationId: activeOrgId,
+      actorId: userId,
+      confirmationName: parsedConfirmation.data.trim(),
+      paths,
     });
-    if (orgDeleteError && !(await organizationIsGone(admin, activeOrgId))) {
-      return deleteRefusal(
-        orgDeleteError,
-        'delete_org_failed',
-        'deleteOrganization: organization delete failed',
-      );
-    }
+    if (failure) return ended.hadSubscription ? { ...failure, subscriptionEnded: true } : failure;
     await queueLateFiles(admin, activeOrgId, paths);
 
     // Get the user's remaining organizations using admin client

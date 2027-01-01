@@ -7,6 +7,7 @@ import { nextFrames } from '../audit/support/layout-measure';
 import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { interactionRoot } from '../../lib/testing/interaction-audit/measure';
 import { appFonts } from './app-fonts';
+import { recordRenders } from './render-recorder';
 
 let script: string;
 test.beforeAll(() => {
@@ -253,6 +254,22 @@ test('one planning change reads both queues once without a page reload', async (
   await expect(jobs).toHaveCount(3);
   expect(await parkedReads()).toBe(7);
   expect(errors).toEqual([]);
+});
+
+// Only the dialogs hold what is open, so a click on a visit leaves every row of the week as it is.
+test('opening a visit renders neither the toolbar nor the week', async ({ page }) => {
+  await recordRenders(page, { root: 'ScopedCalendarContainer' });
+  await openWeek(page, 1280, 'calendar&populated&busy');
+  await page.evaluate(() => window.hydrateWeek());
+  const visit = page.getByRole('button', { name: /^Wartung/ });
+  await expect(page.getByRole('button', { name: 'Nächste Woche', exact: true })).toBeEnabled();
+  await nextFrames(page);
+  await page.evaluate(() => {
+    window.uiContractRenders = [];
+  });
+  await visit.click();
+  await expect(page.getByLabel('Offener Termin')).toHaveText('Wartung');
+  expect(await page.evaluate(() => window.uiContractRenders)).toEqual(['CalendarDialogs']);
 });
 
 for (const [width, places, closed, normal] of [

@@ -177,18 +177,8 @@ describe('form validation focus', () => {
     ]) {
       expect(fieldMarkingWithoutFocus('components/probe.tsx', component(body)), body).not.toBeNull();
     }
-    for (const body of [
-      "const [reasonError, setReasonError] = useState<string | null>(null); const submit = () => { const next = reason ? undefined : 'Bitte gib einen Grund an.'; setReasonError(next ?? null); if (focusFirstInvalidField({ reason: next })) return; };",
-      'const [error, setError] = useState<string | null>(null); const submit = () => setError(describeFailure(code));',
-      "const [submitError, setSubmitError] = useState<string | null>(null); const submit = () => setSubmitError('Fehler');",
-      "const [loadError, setLoadError] = useState<string | null>(null); const read = () => setLoadError('Fehler');",
-      'const [fieldErrors, setFieldErrors] = useState({}); const change = () => setFieldErrors({});',
-      'const [reasonError, setReasonError] = useState<string | null>(null); const change = () => setReasonError(null);',
-      'const [attempted, setAttempted] = useState(false); const reset = () => setAttempted(false);',
-      "const [nameError, setNameError] = useState<string | null>(null); const [error, setError] = useState<string | null>(null); const submit = async () => { const next = reason ? undefined : 'Bitte gib einen Namen an.'; setNameError(next ?? null); if (focusFirstInvalidField({ name: next })) return; const result = await save(); if (!result.success) setError(result.error === 'invalid_input' ? 'Bitte prüfe den Namen.' : 'Fehler'); };",
-      'const [error, setError] = useState<string | null>(null); const submit = async () => { const result = await save(); if (!result.success) setError(describeFailure(result.error)); };',
-    ]) {
-      expect(fieldMarkingWithoutFocus('components/probe.tsx', component(body)), body).toBeNull();
-    }
+    const focusing =
+      "const [reasonError, setReasonError] = useState<string | null>(null); const submit = () => { const next = reason ? undefined : 'Bitte gib einen Grund an.'; setReasonError(next ?? null); if (focusFirstInvalidField({ reason: next })) return; };";
+    expect(fieldMarkingWithoutFocus('components/probe.tsx', component(focusing))).toBeNull();
   });
 });

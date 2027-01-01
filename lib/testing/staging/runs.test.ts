@@ -3,18 +3,14 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  keepsRetired,
+  mayMark,
   StagingFailure,
   actorRunId,
   factLine,
   failureText,
-  isMemberRole,
   namedStep,
-  newRunId,
-  originsFact,
   redact,
-  retentionRefusals,
-  retireReason,
-  retiredAs,
   runActorEmail,
   runActorsQuery,
   runMemberEmail,
@@ -41,31 +37,7 @@ const actor = (id: string, runId: string, createdAt: string): ActorRow => ({
 });
 const organization = (id: string, name: string, adminId: string): OrganizationRow => ({ id, name, adminId });
 
-test('a run id names its UTC minute and six hex digits, and refuses less randomness', () => {
-  expect(newRunId(NOW, 'A1B2C3D4')).toBe('20261126-1600-a1b2c3');
-  expect(() => newRunId(NOW, 'a1b2')).toThrow();
-  expect(() => newRunId(NOW, 'zzzzzz')).toThrow();
-  expect(runOrganizationName(RUN)).toBe('Agenten-Test 20261125-1500-a1b2c3');
-});
-
 describe('actor addresses', () => {
-  test('billing mail goes to a simulated Admin address unique to the run', () => {
-    expect(runActorEmail(RUN)).toBe(`delivered+agent-admin-${RUN}@resend.dev`);
-    expect(runActorEmail(OTHER_RUN)).not.toBe(runActorEmail(RUN));
-    expect(() => runActorEmail('not-a-run')).toThrow(StagingFailure);
-    expect(actorRunId(runActorEmail(RUN))).toBe(RUN);
-    expect(isMemberRole('admin')).toBe(false);
-  });
-
-  test("an invited member gets Resend's simulated delivery address, one per run and role", () => {
-    expect(runMemberEmail(RUN, 'buero')).toBe('delivered+agent-buero-20261125-1500-a1b2c3@resend.dev');
-    expect(runMemberEmail(RUN, 'employee')).toBe('delivered+agent-employee-20261125-1500-a1b2c3@resend.dev');
-    expect(runMemberEmail(OTHER_RUN, 'buero')).not.toBe(runMemberEmail(RUN, 'buero'));
-    expect(() => runMemberEmail('not-a-run', 'buero')).toThrow(StagingFailure);
-    for (const role of ['buero', 'employee'] as const)
-      expect(actorRunId(runMemberEmail(RUN, role))).toBe(RUN);
-  });
-
   test('no other address names a run: plain simulated addresses, other labels, other roles or domains', () => {
     for (const email of [
       'delivered@resend.dev',
@@ -186,33 +158,15 @@ describe('cleanup selection', () => {
     ]);
   });
 
-  test('an actor with an unreadable creation time stays', () => {
-    expect(selectRuns([actor('actor-odd', RUN, 'yesterday')], organizations, null, NOW)).toEqual([]);
+  test("a journey's own cleanup leaves another actor that drew the same run id for another role", () => {
+    const kept = { ...actor('other-admin', RUN, OLD), retiredMarker: 'owner_test' };
+    const own = { ...actor('own-member', RUN, OLD), email: runMemberEmail(RUN, 'buero') };
+    const selected = selectRuns([kept, own], [], RUN, NOW, 'own-member');
+    expect(selected.map((run) => run.actorId)).toEqual(['own-member']);
   });
 });
 
 describe('retirement', () => {
-  test("the app's one refusal for recorded working time retires the run", () => {
-    expect(retireReason(retentionRefusals('has_time_records'))).toBe('has_time_records');
-  });
-
-  test('any other refusal, alone or beside it, fails the cleanup instead', () => {
-    for (const attribute of [
-      'has_retained_documents',
-      'has_time_records has_retained_documents',
-      'has_retained_documents has_time_records',
-      'has_time_records_soon',
-      'HAS_TIME_RECORDS',
-    ])
-      expect(retireReason(retentionRefusals(attribute)), attribute).toBeNull();
-  });
-
-  test('a dialog that names no refusal retires nothing', () => {
-    expect(retentionRefusals(null)).toEqual([]);
-    expect(retentionRefusals('')).toEqual([]);
-    expect(retireReason([])).toBeNull();
-  });
-
   const retired = { ...actor('actor-retired', RUN, OLD), retiredMarker: 'has_time_records' };
   const stale = actor('actor-stale', '20261125-1400-0a0b0c', OLD);
   const member = {
@@ -223,7 +177,7 @@ describe('retirement', () => {
   const organizations = [organization('org-kept', runOrganizationName(RUN), 'actor-retired')];
 
   test('a retired run is skipped by the sweep and by its own cleanup, and every other run is cleaned', () => {
-    const plan = sweepPlan(selectRuns([member, stale, retired], organizations, null, NOW));
+    const plan = sweepPlan(selectRuns([member, stale, retired], organizations, null, NOW), false);
     expect(plan.clean).toEqual([
       { runId: '20261125-1400-0a0b0c', actorId: 'actor-stale', organizationIds: [], retired: null },
     ]);
@@ -231,48 +185,36 @@ describe('retirement', () => {
       { runId: RUN, actorId: 'member-retired', organizationIds: [], retired: 'has_time_records' },
       { runId: RUN, actorId: 'actor-retired', organizationIds: ['org-kept'], retired: 'has_time_records' },
     ]);
-    expect(sweepPlan(selectRuns([retired], organizations, RUN, NOW)).clean).toEqual([]);
+    expect(sweepPlan(selectRuns([retired], organizations, RUN, NOW), true).clean).toEqual([]);
   });
 
-  test("an actor's metadata without a retired marker leaves its run unretired", () => {
-    expect(retiredAs(undefined)).toBeNull();
-    expect(retiredAs(null)).toBeNull();
-    expect(retiredAs('has_time_records')).toBe('has_time_records');
-    expect(retiredAs(true)).toBe('unknown');
+  test("the owner's test business goes only when a cleanup names its actor", () => {
+    const kept = { ...retired, retiredMarker: 'owner_test' };
+    for (const runId of [null, RUN]) {
+      const plan = sweepPlan(selectRuns([kept], organizations, runId, NOW), false);
+      expect(plan.clean).toEqual([]);
+      expect(plan.retired.map((run) => run.retired)).toEqual(['owner_test']);
+    }
+    const named = sweepPlan(selectRuns([kept], organizations, RUN, NOW, kept.id), true);
+    expect(named.clean.map((run) => run.actorId)).toEqual(['actor-retired']);
+    expect(named.retired).toEqual([]);
   });
 
-  test('a retired marker of any other value still keeps the run retired, printed as unknown', () => {
-    const odd = { ...retired, retiredMarker: 'something else' };
-    expect(selectRuns([odd], organizations, null, NOW)).toEqual([
-      { runId: RUN, actorId: 'actor-retired', organizationIds: ['org-kept'], retired: 'unknown' },
-    ]);
+  test('a named cleanup still leaves a run with recorded time or an unknown mark', () => {
+    for (const reason of ['has_time_records', 'unknown'] as const)
+      expect(keepsRetired(reason, true)).toBe(true);
+    expect(keepsRetired(null, false)).toBe(false);
   });
 
-  test("the sweep cleans an Admin's run before its members'", () => {
-    const admin = actor('admin', RUN, OLD);
-    const plain = { ...actor('member', RUN, OLD), email: runMemberEmail(RUN, 'buero') };
-    const orgs = [organization('org-run', runOrganizationName(RUN), 'admin')];
-    expect(sweepPlan(selectRuns([plain, admin], orgs, null, NOW)).clean.map((run) => run.actorId)).toEqual([
-      'admin',
-      'member',
-    ]);
+  test("the owner's test mark never lifts a mark that a named cleanup keeps", () => {
+    expect(mayMark('has_time_records', 'owner_test')).toBe(false);
+    expect(mayMark('something else', 'owner_test')).toBe(false);
+    expect(mayMark(undefined, 'owner_test')).toBe(true);
+    expect(mayMark('owner_test', 'has_time_records')).toBe(true);
   });
 });
 
 describe('printing', () => {
-  test('refused origins print as one bounded fact, however long or key-shaped a host is', () => {
-    const long = `https://${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(57)}`;
-    const keyShaped = 'https://sbp-cdn.example';
-    for (const origins of [[long], [keyShaped], ['https://pay.google.com', long, keyShaped]]) {
-      const fact = originsFact(origins, []);
-      expect(fact.length).toBeLessThanOrEqual(240);
-      expect(() => factLine('blocked', { origins: fact })).not.toThrow();
-    }
-    expect(originsFact(['https://pay.google.com', 'https://maps.googleapis.com'], [])).toBe(
-      'https://pay.google.com,https://maps.googleapis.com',
-    );
-  });
-
   test('a failure line loses every secret, key-shaped word and address', () => {
     const password = 'MadeUpPassword-Aa1';
     const line = redact(

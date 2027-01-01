@@ -22860,6 +22860,21 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      assign_supplier_credit_note: {
+        Args: {
+          p_actor_id: string;
+          p_approve?: boolean;
+          p_attempt_key: string;
+          p_credit_note_id: string;
+          p_credit_note_version: number;
+          p_expected_covered_cents: number;
+          p_expected_credit_id: string;
+          p_expected_open_cents: number;
+          p_expected_set_off_cents: number;
+          p_organization_id: string;
+        };
+        Returns: string;
+      };
       assign_time_account_policy: {
         Args: {
           p_actor_id: string;
@@ -24978,15 +24993,6 @@ export type Database = {
         };
         Returns: undefined;
       };
-      delete_time_entries: {
-        Args: {
-          p_actor_id: string;
-          p_authorized_user_ids: string[];
-          p_entry_ids: string[];
-          p_organization_id: string;
-        };
-        Returns: number;
-      };
       delete_unlinked_client: {
         Args: {
           p_actor_id: string;
@@ -25151,6 +25157,19 @@ export type Database = {
       ensure_inventory_defaults: {
         Args: { p_actor_id: string; p_org_id: string };
         Returns: undefined;
+      };
+      expect_supplier_credit: {
+        Args: {
+          p_actor_id: string;
+          p_approve?: boolean;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_gross_cents: number;
+          p_organization_id: string;
+          p_reason: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
       };
       expire_werkflow_billing_mail: {
         Args: { p_mail_id: string; p_organization_id: string };
@@ -25589,6 +25608,22 @@ export type Database = {
         Args: { p_client_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_credit_notes_for_expected_credit: {
+        Args: {
+          p_actor_id: string;
+          p_expected_credit_id: string;
+          p_organization_id: string;
+        };
+        Returns: Json;
+      };
+      get_expected_credits_for_note: {
+        Args: {
+          p_actor_id: string;
+          p_credit_note_id: string;
+          p_organization_id: string;
+        };
+        Returns: Json;
+      };
       get_invite_by_code: {
         Args: { p_invite_code: string };
         Returns: {
@@ -25740,6 +25775,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      get_supplier_invoice_payments: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       get_time_period_source_fingerprint: {
         Args: {
           p_actor_id: string;
@@ -25885,6 +25929,42 @@ export type Database = {
           p_supplier_name: string;
         };
         Returns: string;
+      };
+      insert_manual_time_entries: {
+        Args: {
+          p_actor_id: string;
+          p_actor_role: Database["public"]["Enums"]["org_role"];
+          p_entries: Json;
+          p_organization_id: string;
+          p_status: Database["public"]["Enums"]["time_entry_status"];
+          p_timeline_revision: number;
+          p_user_id: string;
+        };
+        Returns: {
+          capture_source:
+            | Database["public"]["Enums"]["time_capture_source"]
+            | null;
+          created_at: string;
+          entry_type: string;
+          id: string;
+          is_manual: boolean;
+          job_id: string | null;
+          operation_id: string | null;
+          organization_id: string;
+          recovery_reason: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          status: Database["public"]["Enums"]["time_entry_status"];
+          timestamp: string;
+          updated_at: string;
+          user_id: string;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "time_entries";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
       };
       issue_final_invoice: {
         Args: {
@@ -26408,6 +26488,27 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_expected_supplier_credits: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id?: string;
+        };
+        Returns: {
+          credit_note_ids: string[];
+          expected_credit_id: string;
+          given_up_cents: number;
+          gross_cents: number;
+          invoice_number: string;
+          open_cents: number;
+          reason: string;
+          received_cents: number;
+          recorded_at: string;
+          recorded_by: string;
+          supplier_id: string;
+          supplier_invoice_id: string;
+        }[];
+      };
       list_handover_candidate_projects: {
         Args: { p_organization_id: string };
         Returns: {
@@ -26748,6 +26849,20 @@ export type Database = {
           p_status?: string;
         };
         Returns: Json;
+      };
+      list_set_off_invoices: {
+        Args: {
+          p_actor_id: string;
+          p_credit_note_id: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          due_date: string;
+          invoice_number: string;
+          is_linked: boolean;
+          open_cents: number;
+          supplier_invoice_id: string;
+        }[];
       };
       list_shortened_material_lines: {
         Args: { p_line_ids: string[]; p_organization_id: string };
@@ -27538,6 +27653,17 @@ export type Database = {
           p_token_hash: string;
         };
         Returns: Json;
+      };
+      record_accounting_export_state: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_export_id: string;
+          p_organization_id: string;
+          p_reason?: string;
+          p_state: string;
+        };
+        Returns: undefined;
       };
       record_ai_approval: {
         Args: {
@@ -28743,6 +28869,16 @@ export type Database = {
         };
         Returns: number;
       };
+      review_seen_time_entries: {
+        Args: {
+          p_actor_id: string;
+          p_authorized_user_ids: string[];
+          p_decision: string;
+          p_organization_id: string;
+          p_versions: Json;
+        };
+        Returns: number;
+      };
       review_supplier_invoice: {
         Args: {
           p_actor_id: string;
@@ -29185,6 +29321,24 @@ export type Database = {
           p_model: string;
           p_organization_id: string;
           p_readability: string;
+        };
+        Returns: string;
+      };
+      save_shown_inventory_item_supplier: {
+        Args: {
+          p_actor_id: string;
+          p_base_quantity: number;
+          p_is_preferred: boolean;
+          p_item_id: string;
+          p_organization_id: string;
+          p_pack_quantity: number;
+          p_purchase_unit: string;
+          p_reference_id: string;
+          p_shown_references: Json;
+          p_supplier_article_number: string;
+          p_supplier_id: string;
+          p_supplier_name: string;
+          p_unit: string;
         };
         Returns: string;
       };
@@ -29917,6 +30071,17 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      set_off_supplier_credit: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_credit_note_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       set_organization_user_preference: {
         Args: {
           p_organization_id: string;
@@ -30127,6 +30292,20 @@ export type Database = {
           p_provider_message_id?: string;
         };
         Returns: boolean;
+      };
+      settle_expected_supplier_credit: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_credit_note_id?: string;
+          p_credit_note_version?: number;
+          p_expected_credit_id: string;
+          p_expected_open_cents: number;
+          p_kind: string;
+          p_organization_id: string;
+          p_reason?: string;
+        };
+        Returns: string;
       };
       settle_field_sync_refusal: {
         Args: {
@@ -31460,6 +31639,47 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      update_shown_employment_condition: {
+        Args: {
+          p_actor_id: string;
+          p_condition_id: string;
+          p_employment_type: string;
+          p_note: string;
+          p_organization_id: string;
+          p_shown: Json;
+          p_vacation_days_per_year: number;
+          p_valid_from: string;
+          p_weekly_hours: number;
+        };
+        Returns: undefined;
+      };
+      update_shown_instruction_item_details: {
+        Args: {
+          p_actor_id: string;
+          p_evidence: Json;
+          p_group_label: string;
+          p_instruction_item_id: string;
+          p_item_kind: string;
+          p_notes: string;
+          p_organization_id: string;
+          p_predecessor_item_ids: string[];
+          p_requirement_state: string;
+          p_shown: Json;
+        };
+        Returns: undefined;
+      };
+      update_shown_work_schedule: {
+        Args: {
+          p_actor_id: string;
+          p_day_minutes: number[];
+          p_note: string;
+          p_organization_id: string;
+          p_schedule_id: string;
+          p_shown: Json;
+          p_valid_from: string;
+        };
+        Returns: undefined;
+      };
       update_team: {
         Args: {
           p_actor_id: string;
@@ -31469,39 +31689,6 @@ export type Database = {
           p_team_id: string;
         };
         Returns: undefined;
-      };
-      update_time_entry: {
-        Args: {
-          p_actor_id: string;
-          p_changes: Json;
-          p_entry_id: string;
-          p_organization_id: string;
-        };
-        Returns: {
-          capture_source:
-            | Database["public"]["Enums"]["time_capture_source"]
-            | null;
-          created_at: string;
-          entry_type: string;
-          id: string;
-          is_manual: boolean;
-          job_id: string | null;
-          operation_id: string | null;
-          organization_id: string;
-          recovery_reason: string | null;
-          reviewed_at: string | null;
-          reviewed_by: string | null;
-          status: Database["public"]["Enums"]["time_entry_status"];
-          timestamp: string;
-          updated_at: string;
-          user_id: string;
-        };
-        SetofOptions: {
-          from: "*";
-          to: "time_entries";
-          isOneToOne: true;
-          isSetofReturn: false;
-        };
       };
       update_time_tracking_settings:
         | {

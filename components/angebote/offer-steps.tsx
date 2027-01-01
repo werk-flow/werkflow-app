@@ -45,7 +45,18 @@ export function OfferSteps({
 }) {
   // The page shows the current names and addresses of customer, Einsatzort, contact and responsible person.
   useRealtimeRouterRefresh({
-    tables: ['offers', 'clients', 'client_sites', 'client_contacts', 'profile_signals'],
+    tables: [
+      'offers',
+      'clients',
+      'client_sites',
+      'client_contacts',
+      'profile_signals',
+      // Who may be responsible for the offer.
+      'employee_records',
+      'organization_members',
+      'personnel_access_lifecycles',
+      'personnel_onboarding_requirements',
+    ],
   });
   const [opened, setOpened] = useState<OpenedStep | null>(null);
   const close = () => setOpened(null);

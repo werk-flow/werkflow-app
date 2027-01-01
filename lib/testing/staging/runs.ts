@@ -116,7 +116,7 @@ export type RunRows = {
 
 // --- Retirement: a run the app keeps ---
 
-/** The app metadata key that marks a retired run's actor; nothing removes it. */
+/** The app metadata key that marks a retired run's actor. Nothing removes the mark from an account. */
 export const RETIRED_MARKER = 'werkflow_agent_retired';
 
 /**
@@ -124,7 +124,9 @@ export const RETIRED_MARKER = 'werkflow_agent_retired';
  * holds recorded working time (`lib/org/deletion-scope.ts`), and recorded time is never erased.
  */
 const RETIRE_REASON = 'has_time_records' satisfies OrganizationRetentionRefusal;
-export type RetireReason = typeof RETIRE_REASON;
+/** Marks a complete business the owner tests by hand. Only a cleanup that names its actor removes it. */
+export const OWNER_TEST = 'owner_test';
+export type RetireReason = typeof RETIRE_REASON | typeof OWNER_TEST;
 
 /** The refusal codes the organization's deletion dialog names in `data-retention-refusals`. */
 export function retentionRefusals(attribute: string | null): string[] {
@@ -135,7 +137,7 @@ export function retentionRefusals(attribute: string | null): string[] {
  * The reason to retire a run, when the app's refusals are exactly the one for recorded working time.
  * Any other refusal, alone or beside it, is none: that cleanup fails.
  */
-export function retireReason(refusals: readonly string[]): RetireReason | null {
+export function retireReason(refusals: readonly string[]): typeof RETIRE_REASON | null {
   return refusals.length === 1 && refusals[0] === RETIRE_REASON ? RETIRE_REASON : null;
 }
 
@@ -145,38 +147,57 @@ export function retireReason(refusals: readonly string[]): RetireReason | null {
  */
 export function retiredAs(marker: unknown): RetireReason | 'unknown' | null {
   if (marker === null || marker === undefined) return null;
-  return marker === RETIRE_REASON ? RETIRE_REASON : 'unknown';
+  return marker === RETIRE_REASON || marker === OWNER_TEST ? marker : 'unknown';
 }
 
 /**
- * What a cleanup does with its selected runs: it skips each retired one and cleans the rest, an Admin's
+ * Whether a cleanup leaves a run with this mark. `named`: the cleanup names the run's actor. The run id
+ * alone does not lift the owner's test mark, since two setups can draw the same one.
+ */
+export function keepsRetired(retired: RunRows['retired'], named: boolean): boolean {
+  return retired !== null && !(named && retired === OWNER_TEST);
+}
+
+/** Whether `next` may replace an actor's mark: the owner's test mark never lifts one a named cleanup keeps. */
+export function mayMark(current: unknown, next: RetireReason): boolean {
+  return next !== OWNER_TEST || !keepsRetired(retiredAs(current), true);
+}
+
+/**
+ * What a cleanup does with its selected runs: it skips each one it keeps and cleans the rest, an Admin's
  * run first, since its organization's deletion ends its members' memberships, which their account
  * deletion waits for.
  */
-export function sweepPlan(runs: readonly RunRows[]): { clean: RunRows[]; retired: RunRows[] } {
+export function sweepPlan(
+  runs: readonly RunRows[],
+  named: boolean,
+): { clean: RunRows[]; retired: RunRows[] } {
   return {
     clean: runs
-      .filter((run) => run.retired === null)
+      .filter((run) => !keepsRetired(run.retired, named))
       .sort((first, second) => second.organizationIds.length - first.organizationIds.length),
-    retired: runs.filter((run) => run.retired !== null),
+    retired: runs.filter((run) => keepsRetired(run.retired, named)),
   };
 }
 
 /**
  * The runs a cleanup removes: `runId`'s own, or with `null` every run whose actor was created more than
  * a day before `now`. An actor counts only when its address and its run marker name the same run. An organization counts only when its name carries the same run id as its admin's
- * address; any other organization, even one named like a run's, is never selected.
+ * address; any other organization, even one named like a run's, is never selected. `actorId` narrows a run
+ * to the one actor its journey made: two journeys can draw the same run id for different roles.
  */
 export function selectRuns(
   actors: readonly ActorRow[],
   organizations: readonly OrganizationRow[],
   runId: string | null,
   now: Date,
+  actorId: string | null = null,
 ): RunRows[] {
   return actors.flatMap((actor) => {
     const actorRun = actorRunId(actor.email);
     // The address alone proves nothing: the marker only the kit's secret key writes must match it.
     if (actorRun === null || actor.runMarker !== actorRun) return [];
+    if (actorId !== null && actor.id !== actorId) return [];
     const created = Date.parse(actor.createdAt);
     const selected =
       runId === null

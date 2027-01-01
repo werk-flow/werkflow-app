@@ -4,6 +4,6 @@ import { mountFixture } from '../mount-fixture';
 
 mountFixture(
   <ContractPage>
-    <TimeAccountBulkOpeningHost empty={false} />
+    <TimeAccountBulkOpeningHost />
   </ContractPage>,
 );

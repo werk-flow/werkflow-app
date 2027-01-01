@@ -332,6 +332,36 @@ create function pg_temp.header_events() returns bigint language sql as $$
   where organization_id = '38040000-0000-4000-8000-000000000010' and event_type = 'changed';
 $$;
 
+savepoint offer_owner;
+reset role;
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select organization_id, id, 'suspended', now() from public.employee_records
+where organization_id = '38040000-0000-4000-8000-000000000010' and user_id = '38040000-0000-4000-8000-000000000002';
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := '38040000-0000-4000-8000-000000000010';
+  v_admin constant uuid := '38040000-0000-4000-8000-000000000001';
+  v_office constant uuid := '38040000-0000-4000-8000-000000000002';
+  v_id uuid := (select first_offer from ids);
+begin
+  perform pg_temp.save_header(v_admin, v_id, 1, gen_random_uuid(), 'Heizung prüfen', null, null, null, v_office);
+  if not exists (select 1 from public.offers where organization_id = v_org and id = v_id
+      and title = 'Heizung prüfen' and owner_user_id = v_office and version = 2) then
+    raise exception 'an unrelated edit lost the suspended offer owner or the new title';
+  end if;
+  perform pg_temp.save_header(v_admin, v_id, 2, gen_random_uuid(), 'Heizung prüfen', null, null, null, v_admin);
+  if not exists (select 1 from public.offers where organization_id = v_org and id = v_id
+      and owner_user_id = v_admin and version = 3) then
+    raise exception 'the offer did not move to the active admin';
+  end if;
+  perform pg_temp.expect_refusal('reassigning an offer to a suspended member', format(
+    'select pg_temp.save_header(%L,%L,3,gen_random_uuid(),%L,null,null,null,%L)',
+    v_admin, v_id, 'Heizung prüfen', v_office), 'owner_not_found');
+end;
+$$;
+rollback to savepoint offer_owner;
+
 -- A save writes the header and its history row with each changed field in
 -- one call: the default recipient stays the customer at the Garage, as it was
 -- at the Haus with its Hausverwaltung, so the recipient is no changed field.

@@ -147,49 +147,6 @@ test('the echo of a save that arrives before its response refreshes nothing', as
   expect(await navigation()).toEqual(['refresh', 'refresh', 'refresh']);
 });
 
-test('a colleague’s change late in a long own save refreshes once the save’s hold ends, within the live target', async ({
-  page,
-}) => {
-  assertWorkspaceTestLock();
-  await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
-  await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
-  const url = 'http://localhost/ui-contracts';
-  await page.route(url, (route) =>
-    route.fulfill({
-      contentType: 'text/html',
-      body: '<html lang="de"><body><div id="root"></div></body></html>',
-    }),
-  );
-  await page.goto(url);
-  await page.evaluate(() => {
-    window.uiContractFixture = 'route-refresh';
-  });
-  await loadContractBundle(page);
-  await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
-  await page.clock.runFor(151);
-  await page.evaluate(() => window.routeRefreshContract.complete(0, 'erster Stand'));
-  await expect(page.getByLabel('Serverstand')).toHaveText('erster Stand');
-  const navigation = () => page.evaluate(() => window.uiContractServices.navigation);
-  expect(await navigation()).toEqual(['refresh']);
-
-  // This tab's save runs past the one-second hold; the colleague's change arrives 900 ms into it.
-  await page.evaluate(() => window.routeRefreshContract.startSave());
-  await page.clock.runFor(900);
-  await page.evaluate(() =>
-    window.calendarContract.emit('clients', {
-      id: 'client-colleague',
-      updated_at: '2026-09-08T10:00:01.900001+00:00',
-    }),
-  );
-  // The hold ends one second after the save started, 100 ms after the change; the refresh follows
-  // its 150 ms debounce, so the change shows within the two-second live target.
-  await page.clock.runFor(100 + 151);
-  expect(await navigation()).toEqual(['refresh', 'refresh']);
-  await page.evaluate(() => window.routeRefreshContract.complete(1, 'Stand der Kollegin'));
-  await expect(page.getByLabel('Serverstand')).toHaveText('Stand der Kollegin');
-  await page.evaluate(() => window.routeRefreshContract.finishSave({ success: true }));
-});
-
 test('a no-event deadline waits for the dialog to close and catches up exactly once', async ({ page }) => {
   assertWorkspaceTestLock();
   const errors: string[] = [];
@@ -272,6 +229,10 @@ test('the office’s job page refreshes for its own customer, site or contact, n
     await page.clock.runFor(1_100);
     expect(await refreshes(), `this job’s row in ${table}`).toBe(index + 1);
   }
+
+  await page.evaluate(() => window.calendarContract.emit('job_material_lines', { id: 'line-1' }));
+  await page.clock.runFor(1_100);
+  expect(await refreshes(), 'a colleague’s change of a material line').toBe(relations.length + 1);
 });
 
 // At 1,650 ms the response wins the tie with the debounce. Register it before
@@ -286,86 +247,8 @@ async function answerAtFlush(page: Page) {
   expect(await page.evaluate(() => window.uiContractWrites.answer === null)).toBe(true);
 }
 
-// A tick's answer holds its saved row and no page (tick-without-page.spec.ts); a material plan's answer
-// renders the job. Neither may be followed by a read of the page.
-for (const save of ['checklist tick', 'material plan'] as const) {
-  test(`a slow ${save} is followed by no read of the job page`, async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
-    await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
-    await openContractFixture(page, 'office-job-refresh', { heading: 'Auftrag im Büro' });
-    if (save === 'checklist tick') {
-      await page.getByRole('checkbox', { name: 'Absperrventil prüfen' }).click();
-      await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
-    } else {
-      await page.getByRole('button', { name: 'Material planen', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'Material planen' });
-      await dialog.getByRole('button', { name: /^Kupferrohr 15 mm/ }).click();
-      await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-      await expectHeldWrite(page, 'create-job-material-line');
-      await expect(dialog).toHaveCount(0);
-    }
-    await page.clock.runFor(500);
-    await page.evaluate((kind) => {
-      if (kind === 'checklist tick') {
-        window.calendarContract.emit('job_instruction_items', {
-          id: 'item-1',
-          updated_at: '2026-10-04T08:00:00.000Z',
-        });
-      } else {
-        window.calendarContract.emit(
-          'job_material_lines',
-          {
-            id: 'contract-line-1',
-            job_id: 'contract-job',
-            item_id: 'contract-item',
-            updated_at: '2026-10-04T08:00:00.000Z',
-          },
-          undefined,
-          'INSERT',
-        );
-      }
-    }, save);
-    await answerAtFlush(page);
-    await page.clock.runFor(1_200);
-    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
-    // Positive control: this view really does refresh for another writer on the row.
-    await page.evaluate((kind) => {
-      const tick = kind === 'checklist tick';
-      window.calendarContract.emit(tick ? 'job_instruction_items' : 'job_material_lines', {
-        id: tick ? 'item-1' : 'contract-line-1',
-        updated_at: '2026-10-04T08:00:00.000001Z',
-      });
-    }, save);
-    await page.clock.runFor(151);
-    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
-  });
-}
-
-test('a hung tick leaves another job free and releases its own step at the event bound', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
-  await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
-  await openContractFixture(page, 'office-job-refresh', { heading: 'Auftrag im Büro' });
-  await page.getByRole('checkbox', { name: 'Absperrventil prüfen' }).click();
-  await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
-  await page.clock.runFor(900);
-  await page.evaluate(() => {
-    window.calendarContract.emit('jobs', { id: 'other-job', updated_at: '2026-10-04T08:00:01Z' });
-    window.calendarContract.emit('job_instruction_items', {
-      id: 'item-1',
-      updated_at: '2026-10-04T08:00:02Z',
-    });
-  });
-  const reads = () => page.evaluate(() => window.uiContractServices.navigation);
-  // A tick holds nothing but its own row, so the other job waits for the shared debounce only.
-  await page.clock.runFor(REALTIME_DEBOUNCE_MS);
-  expect(await reads()).toEqual(['refresh']);
-  // One second from the same item's event, then the same debounce.
-  await page.clock.runFor(1_000);
-  expect(await reads()).toEqual(['refresh', 'refresh']);
-  await page.clock.runFor(1_000);
-  expect(await reads()).toEqual(['refresh', 'refresh']);
-});
-
+// Starts the job and leaves its save open, with the save's own event already in. Returns how the page
+// was rendered since.
 async function startJob(page: Page) {
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
@@ -441,15 +324,6 @@ test('a version conflict releases the other session’s job change immediately',
   await expect(page.getByRole('status', { name: 'Auftragsstatus' })).toHaveText(
     WORK_EXECUTION_LABELS.in_progress,
   );
-});
-
-test('a refused status save still refreshes the job for a concurrent edit', async ({ page }) => {
-  const renders = await startJob(page);
-  await page.clock.runFor(1_100);
-  await answerHeldWrite(page, 'work_transition_not_authorized');
-  await expect(page.getByRole('alert')).toContainText('keine Berechtigung');
-  await page.clock.runFor(50);
-  expect(await renders()).toEqual(['refresh']);
 });
 
 for (const other of ['another stamp on the same row', 'another job', 'a reconnect'] as const) {

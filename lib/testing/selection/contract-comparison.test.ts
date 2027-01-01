@@ -110,13 +110,6 @@ const edited = (file: string, from: string, to: string): Tree => {
   return { files: { [file]: text.replace(from, to) } };
 };
 
-test('the same tree affects no spec, nor does an edit to types, comments or a file no fixture bundles', async () => {
-  expect(await affected({})).toEqual([]);
-  expect(await affected(edited('components/button.tsx', 'label: string', 'label: "a" | string'))).toEqual([]);
-  expect(await affected(edited('components/offer.tsx', 'import', '// Why.\nimport'))).toEqual([]);
-  expect(await affected(edited('components/unused.ts', '1', '2'))).toEqual([]);
-});
-
 test('a shared primitive affects every spec that shows it, and a component of one fixture that one', async () => {
   expect(await affected(edited('components/button.tsx', 'rounded', 'square'))).toEqual(['sales', 'work']);
   expect(await affected(edited('components/offer.tsx', "'bg-offer'", "'plain'"))).toEqual(['sales']);

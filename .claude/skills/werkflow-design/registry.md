@@ -75,7 +75,7 @@ Building blocks, not for direct use: `Label`, `Calendar`, `RegisterOpenDialog`, 
 
 ## What the components already do
 
-Use them instead of re-implementing: focus return to opener or neighbour (re-rendered, moved or duplicated controls carry `data-focus-key`), search with a clear button, de-DE filtering (`filterByQuery` in `lib/ui/search`), empty states, a retry for a failed option read, `allowNone`, an `action` slot for inline create, `readOnly`, dialog-aware portals, listbox keyboard semantics.
+Use them instead of re-implementing: focus return to opener or neighbour (re-rendered, moved or duplicated controls carry `data-focus-key`), or to the retry while a `StaleRegion` holds the opener, search with a clear button, de-DE filtering (`filterByQuery` in `lib/ui/search`), empty states, a retry for a failed option read, `allowNone`, an `action` slot for inline create, `readOnly`, dialog-aware portals, listbox keyboard semantics.
 
 ## Extend the registry
 

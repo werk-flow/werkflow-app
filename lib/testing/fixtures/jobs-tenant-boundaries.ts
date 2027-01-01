@@ -139,14 +139,14 @@ const {
 
 const initialDatabase = databaseSnapshot(world);
 const notAuthorized = { success: false, error: 'not_authorized' };
+const details = {
+  itemKind: 'checklist' as const,
+  requirementState: 'required' as const,
+  evidence: [],
+  predecessorItemIds: [],
+};
 const itemDetails = (itemId: string) =>
-  updateInstructionItemDetails({
-    itemId,
-    itemKind: 'checklist',
-    requirementState: 'required',
-    evidence: [],
-    predecessorItemIds: [],
-  });
+  updateInstructionItemDetails({ itemId, shown: { ...details, fulfillmentIds: [] }, ...details });
 const relatedNothing = { success: true, jobs: [], projects: [], clientMap: {}, jobAssignmentMap: {} };
 
 // A caller without an organization gets no job number.

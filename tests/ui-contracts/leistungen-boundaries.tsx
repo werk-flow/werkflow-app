@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 
-import { LeistungenPageSkeleton } from '@/components/angebote/leistungen/leistungen-skeleton';
 import { LeistungenContent } from '@/components/angebote/leistungen/leistungen-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
@@ -80,7 +79,6 @@ function LeistungenList(): React.JSX.Element {
           entry.name.toLocaleLowerCase('de').includes(query.search.toLocaleLowerCase('de')),
       ).map((entry) => ({ ...entry })),
     });
-  if (params.laedt) return <LeistungenPageSkeleton />;
   return (
     <LeistungenContent
       page={

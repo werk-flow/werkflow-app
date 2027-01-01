@@ -58,6 +58,7 @@ const refused: StoredBooking = {
   capturedAt: '2026-12-24T12:00:00.000Z',
   state: 'refused',
   reason: 'version_conflict',
+  lost: false,
 };
 /** The line the refused booking goes onto when it is made anew; null for a new one, undefined for no form. */
 const lineOfAnew = (old: Partial<StoredBooking>, now = pack()): string | null | undefined =>
@@ -158,4 +159,16 @@ test('a booking note outside the contract never enters the queue and can be corr
   expect(await box.read(anna)).toEqual([]);
   expect(await save(' ' + note + ' ')).toBe('on_device');
   expect(material.state().bookings[0]?.note).toBe(note);
+});
+
+test('a booking note the database cannot hold is not saved, and an emoji is', async () => {
+  const { material, begin, box, held } = await offlinePhone();
+  const draft = begin('take');
+  const save = (note: string) => material.save(draft, { quantity: 1, place: LAGER, note });
+  for (const note of ['Rohr\u0000neu', 'Rohr neu \ud83d', '\udc00 Rohr neu'])
+    expect(await save(note)).toBe('invalid_note');
+  expect(held()).toEqual([]);
+  expect(await box.read(anna)).toEqual([]);
+  expect(await save('Rohr neu 😀')).toBe('on_device');
+  expect(material.state().bookings[0]?.note).toBe('Rohr neu 😀');
 });

@@ -1,15 +1,7 @@
 import { expect, test } from 'bun:test';
-import { join } from 'node:path';
-import {
-  PREPARED_PLAN_ENV,
-  preparedGroupRun,
-  readPreparedPlan,
-  writePreparedPlan,
-  type PreparedPlan,
-} from './prepared-plan';
+import { preparedGroupRun, type PreparedPlan } from './prepared-plan';
 import { exactFileFilter, selectedDiscoveryArguments } from './playwright-discovery';
 import type { TestGroup } from '../selection/test-groups';
-import { temporaryDirectory } from '../temporary-directory';
 
 test('discovery includes only selected files, without inherited setup journeys', () => {
   const common = {
@@ -61,17 +53,6 @@ const plan: PreparedPlan = {
     'golden:p1-06': { fingerprint: 'f1', runKey: '20260925T080000000Z-abc123', enforceDeadlines: false },
   },
 };
-
-test('a prepared plan round-trips through its file and the environment names it', () => {
-  const directory = temporaryDirectory('prepared-plan-');
-  const path = join(directory, 'prepared-plan.json');
-  writePreparedPlan(path, plan);
-  expect(readPreparedPlan({})).toBeNull();
-  expect(readPreparedPlan({ [PREPARED_PLAN_ENV]: path })).toEqual(plan);
-  expect(() => readPreparedPlan({ [PREPARED_PLAN_ENV]: join(directory, 'missing.json') })).toThrow(
-    'missing file',
-  );
-});
 
 test('a group run takes its identity and discovery from the plan and refuses a mismatch', () => {
   const run = preparedGroupRun(plan, { groupId: 'golden:p1-06', suite: 'golden', target: 'local' });

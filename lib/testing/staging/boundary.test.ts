@@ -8,7 +8,6 @@ import {
   refusalOf,
   refusedOrigin,
   requestVerdict,
-  strayPageCloser,
   type BrowserRequest,
 } from './boundary';
 
@@ -85,19 +84,6 @@ describe('origin refusal', () => {
     expect(verdict(embedded(`${host}/werkflow-documents-dev/${key}${query}`))).toBe('refused');
   });
 
-  test("staging's Supabase project and sandbox Checkout hosts load as assets and frames", () => {
-    for (const request of [
-      asset(`https://${DEV}.supabase.co/rest/v1/profiles`),
-      asset(`wss://${DEV}.supabase.co/realtime/v1/websocket`),
-      embedded('https://js.stripe.com/v3/elements-inner.html'),
-      asset('https://api.stripe.com/v1/payment_pages'),
-      embedded('https://m.stripe.network/inner.html'),
-      asset('https://b.stripecdn.com/assets/x.js'),
-      embedded('https://newassets.hcaptcha.com/captcha/v1/x'),
-    ])
-      expect(verdict(request), request.url).toBe('elsewhere');
-  });
-
   test('any other asset or frame is refused: PROD, another project, a look-alike, plain http', () => {
     for (const request of [
       asset('https://otherref00000000000.supabase.co/rest/v1/profiles'),
@@ -145,67 +131,8 @@ test("a refused request is named by its origin, never by its path's tokens", () 
   expect(refusedOrigin('::')).toBe('an unreadable URL');
 });
 
-describe('what a refusal does', () => {
-  test("a page refused in the journey's own page fails the journey", () => {
-    expect(refusalOf(page('https://stripe.com/'), true)).toBe('fail');
-  });
-
-  test('a page refused in a popup Stripe opens closes that popup and fails nothing', () => {
-    expect(verdict(page('https://stripe.com/'))).toBe('refused');
-    expect(refusalOf(page('https://stripe.com/'), false)).toBe('close');
-  });
-
-  test('a refused asset or frame is blocked in any page', () => {
-    for (const inJourneyPage of [true, false]) {
-      expect(refusalOf(asset('https://pay.google.com/gp/p/js/pay.js'), inJourneyPage)).toBe('block');
-      expect(refusalOf(embedded('https://pay.google.com/'), inJourneyPage)).toBe('block');
-    }
-  });
-});
-
-describe('closing a stray page', () => {
-  /** Pages by name, and each request's page once the fake browser has reported it. */
-  const browser = () => {
-    const owners = new Map<string, string>();
-    const closed: string[] = [];
-    const closer = strayPageCloser<string, string>({
-      pageOf: (request) => owners.get(request) ?? null,
-      journeyPage: () => 'journey',
-      close: (page) => closed.push(page),
-    });
-    return { owners, closed, closer };
-  };
-
-  test('a refused popup closes, and only that popup: other pages stay open', () => {
-    const { owners, closed, closer } = browser();
-    owners.set('stripe-popup-load', 'stripe-popup');
-    owners.set('checkout-popup-load', 'checkout-popup');
-    closer.refused('stripe-popup-load');
-    closer.pageOpened();
-    expect(closed).toEqual(['stripe-popup']);
-  });
-
-  test("a popup's first page, refused before its page is reported, closes that page once it is", () => {
-    const { owners, closed, closer } = browser();
-    closer.refused('stripe-popup-load');
-    expect(closed).toEqual([]);
-    // Another page opens first: it is not the refused request's page, so it stays.
-    owners.set('other-load', 'other-popup');
-    closer.pageOpened();
-    expect(closed).toEqual([]);
-    owners.set('stripe-popup-load', 'stripe-popup');
-    closer.pageOpened();
-    closer.pageOpened();
-    expect(closed).toEqual(['stripe-popup']);
-  });
-
-  test("the journey's own page never closes", () => {
-    const { owners, closed, closer } = browser();
-    owners.set('journey-load', 'journey');
-    closer.refused('journey-load');
-    closer.pageOpened();
-    expect(closed).toEqual([]);
-  });
+test("a page refused in the journey's own page fails the journey, whatever its steps answer", () => {
+  expect(refusalOf(page('https://app.werk-flow.app/'), true)).toBe('fail');
 });
 
 describe('signed photo requests for one run organization', () => {

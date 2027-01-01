@@ -33,6 +33,11 @@ export type DialogInventoryEntry =
   | { skip: DialogSkipReason; note: string };
 
 export const DIALOG_INVENTORY = {
+  'components/rechnungen/handover-answer.tsx#HandoverAnswerDialog|Als abgelehnt eintragen': {
+    audits: [
+      { route: '/rechnungen/buchhaltung/[monat]', role: 'admin', opener: 'commercial.handover-reject' },
+    ],
+  },
   'components/settings/customer-number-dialog.tsx#CustomerNumberForm|{title}': {
     audits: [{ route: '/einstellungen/buchhaltung', role: 'admin', opener: 'settings.customer-number' }],
   },
@@ -80,6 +85,17 @@ export const DIALOG_INVENTORY = {
   },
   'components/angebote/offer-conversion-dialog.tsx#OfferConversionDialog|In Arbeit übernehmen': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-conversion' }],
+  },
+  'components/rechnungen/incoming/credit-dialogs.tsx#CreditDialog|{title}': {
+    audits: [
+      { route: '/rechnungen/eingang/[supplierInvoiceId]', role: 'admin', opener: 'commercial.credit-expect' },
+      { route: '/rechnungen/eingang/[supplierInvoiceId]', role: 'admin', opener: 'commercial.credit-assign' },
+      {
+        route: '/rechnungen/eingang/[supplierInvoiceId]',
+        role: 'admin',
+        opener: 'commercial.credit-give-up',
+      },
+    ],
   },
   ...INVOICE_DIALOG_INVENTORY,
   'components/rechnungen/incoming-upload.tsx#DuplicateDialog|Rechnung trotzdem aufnehmen?': {

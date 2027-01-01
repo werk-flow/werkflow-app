@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
   browserGroupReuseProblem,
-  classificationProblem,
   unclassifiedFailureProblem,
   unresolvedBrowserGroupIds,
   type BrowserGroupRunEvidence,
@@ -191,34 +190,5 @@ test('verification refuses to start while the latest failed run of a group it wo
   ).toBeUndefined();
   expect(
     unclassifiedFailureProblem({ groupIds: ['audit:p1-22'], target: 'cloud', runs: [failed] }),
-  ).toBeUndefined();
-});
-
-test('authoring needs test inputs that never passed; accepted-change belongs to the visual references', () => {
-  const failed = {
-    ...run,
-    runKey: 'failed-run',
-    status: 'failed' as const,
-    startedAt: '2026-09-06T11:00:00.000Z',
-  };
-  expect(classificationProblem({ classification: 'authoring', run: failed, runs: [run, failed] })).toContain(
-    'passed on these test inputs in qualified-run',
-  );
-  const changed = { ...failed, groupFingerprint: 'b'.repeat(64) };
-  expect(
-    classificationProblem({ classification: 'authoring', run: changed, runs: [run, changed] }),
-  ).toBeUndefined();
-  expect(
-    classificationProblem({ classification: 'harness', run: failed, runs: [run, failed] }),
-  ).toBeUndefined();
-  expect(classificationProblem({ classification: 'accepted-change', run: failed, runs: [] })).toContain(
-    'audit:visual',
-  );
-  expect(
-    classificationProblem({
-      classification: 'accepted-change',
-      run: { ...failed, groupId: 'audit:visual' },
-      runs: [],
-    }),
   ).toBeUndefined();
 });

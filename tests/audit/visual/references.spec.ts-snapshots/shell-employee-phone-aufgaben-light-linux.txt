@@ -1,0 +1,9 @@
+Heute
+Kalender
+Aufgaben
+Mehr
+Nicht eingestempelt
+Entry: /dashboard
+Entry: /kalender
+Entry: /aufgaben
+Current entry: ground rgba(0, 0, 0, 0) 1 visible, word rgb(245, 250, 255) 1 visible 600 11px, symbol rgb(106, 223, 255) 1 visible, box 72 round 8px, symbol at 0 8 high 22 wide 22, word at 0 34 high 16.5

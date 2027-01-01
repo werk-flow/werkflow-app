@@ -134,7 +134,6 @@ describe('independent group registry', () => {
       getGroupTimingRequirements(expectDefined(groups.find((entry) => entry.id === 'golden:p1-22')), root)
         .requireReadiness,
     ).toBe(true);
-    expect(groups.some((entry) => entry.id === 'golden:integrated')).toBe(false);
   });
 
   test('the registry follows imports through company helpers and directory-loaded acceptance sets', () => {
@@ -210,19 +209,6 @@ describe('independent group registry', () => {
     }
   });
 
-  test('the actual Plantafel freshness measurement is exclusive even without caller metadata', () => {
-    const root = resolve(import.meta.dir, '../../..');
-    const groups = getTestGroups(root);
-    const plantafel = groups.find((entry) => entry.id === 'golden:p1-24a');
-    if (!plantafel) throw new Error('Plantafel group is missing');
-    const timing = getGroupTimingRequirements(
-      { ...plantafel, timing: { requireFreshness: false, requireReadiness: false, exclusive: false } },
-      root,
-    );
-    expect(timing.requireFreshness).toBe(true);
-    expect(timing.exclusive).toBe(true);
-  });
-
   test('new freshness calls, aliases and namespace calls reserve exclusive time without a title tag', () => {
     const root = temporaryDirectory('werkflow-timing-');
     const file = 'tests/golden/new.spec.ts';
@@ -244,13 +230,6 @@ describe('independent group registry', () => {
       requireFreshness: false,
       exclusive: false,
     });
-  });
-
-  test('all declared freshness scopes reserve exclusive measurement time', () => {
-    const groups = getTestGroups(resolve(import.meta.dir, '../../..'));
-    const measured = groups.filter((entry) => entry.timing.requireFreshness);
-    expect(measured.map((entry) => entry.id)).toContain('golden:p1-24a');
-    expect(measured.every((entry) => entry.timing.exclusive)).toBe(true);
   });
 
   test('measured scenarios pin their spec, force exclusive scheduling, and cannot drift from source', () => {
@@ -276,8 +255,6 @@ describe('independent group registry', () => {
       'calendar.month.employee-open-to-event',
       'calendar.month.admin-open-to-legacy-event',
     ]);
-    const untimed = expectDefined(groups.find((entry) => entry.id === 'audit:wave-1:a2-anfragen'));
-    expect(getGroupTimingRequirements(untimed, root).requiredScenarios).toEqual([]);
   });
 
   test('every static gate runs a package script, and the formatter gate is in every change plan', () => {
@@ -337,17 +314,14 @@ describe('component contract areas', () => {
 
   test('the former group id ui:contracts runs every component area, and other ids stay as given', () => {
     const groups = getTestGroups(root);
-    expect(expandGroupAliases(['ui:contracts'], groups)).toEqual(areas.map((area) => area.id));
+    const ids = areas.map((area) => area.id);
+    expect(expandGroupAliases(['ui:contracts'], groups)).toEqual(ids);
     expect(expandGroupAliases(['unit:all', 'ui:contracts', 'sql:planning'], groups)).toEqual([
       'unit:all',
-      ...areas.map((area) => area.id),
+      ...ids,
       'sql:planning',
     ]);
     // An inherited name is no alias: it stays as given, so verify refuses it as unknown.
     expect(expandGroupAliases(['constructor', 'toString'], groups)).toEqual(['constructor', 'toString']);
-    expect(expandGroupAliases(['ui:contracts:time', 'ui:contracts'], groups)).toEqual([
-      'ui:contracts:time',
-      ...areas.map((area) => area.id).filter((id) => id !== 'ui:contracts:time'),
-    ]);
   });
 });

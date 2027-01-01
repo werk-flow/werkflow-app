@@ -9,7 +9,7 @@ import { getTestGroups } from '../selection/test-groups';
  * a one-hook code repair "Tier 1" without any mechanism behind it. `bun run test:runs classify`
  * refuses such a prevention.
  */
-export type MechanismIndex = {
+type MechanismIndex = {
   fileExists: (path: string) => boolean;
   /** Lint rule ids configured in eslint.config.mjs, for example `playwright-spec/no-raw-key-press`. */
   lintRules: ReadonlySet<string>;
@@ -28,7 +28,7 @@ const SELECTOR_TOKEN = /\b[a-z]\w*Selectors\b/g;
 const GROUP_TOKEN = /\b(?:static|unit|sql|ui|audit|golden|canary):[\w:-]+\b/g;
 
 /** The mechanisms a prevention names: every path it cites, and the paths, rules, selector sets and groups that resolve. */
-export function namedMechanisms(
+function namedMechanisms(
   prevention: string,
   index: MechanismIndex,
 ): { resolved: string[]; missingPaths: string[] } {
