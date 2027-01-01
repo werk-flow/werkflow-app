@@ -734,8 +734,8 @@ begin
     if large < 1000 then raise exception 'the function counter missed the calls of a search by number: %', large; end if;
   end loop;
 end $$;
--- A duplicate check with every key supplied misses even though the entire town shares a postal code.
--- Only the caller's request and a few planner probes may be read, in either company.
+-- The town shares a postal code. Check a miss and a single customer found through all three tables.
+-- A miss alone can hide a join that walks the whole company once a candidate exists.
 analyze public.clients;
 analyze public.client_contacts;
 analyze public.client_sites;
@@ -750,6 +750,8 @@ begin
   foreach template in array array[
     $q$select * from public.find_client_duplicates(pg_temp.org(%1$s),'HK0','Niemand','030 999999',
       'neu@example.test','Markt 1, 12345 Musterstadt',6)$q$,
+    $q$select * from public.find_client_duplicates(pg_temp.org(%1$s),'HK1','Kontakt 1','030 100001',
+      'kontakt1@example.test','Ring 1, 12345 Musterstadt',6)$q$,
     $q$select * from public.find_client_request_caller_matches(pg_temp.org(%1$s),pg_temp.id('request',%1$s,1),11)$q$
   ] loop
     foreach plan_mode in array array['force_custom_plan','force_generic_plan'] loop
@@ -757,7 +759,7 @@ begin
       foreach company in array array[1,2] loop
         cost := pg_temp.measure(format(template, company));
         if exists (select 1 from jsonb_each_text(cost->'touched') where value::bigint > 10) then
-          raise exception 'an unmatched customer lookup walks stored rows with % in company %: % (%)', plan_mode, company, cost, template;
+          raise exception 'a duplicate lookup walks stored rows with % in company %: % (%)', plan_mode, company, cost, template;
         end if;
       end loop;
     end loop;

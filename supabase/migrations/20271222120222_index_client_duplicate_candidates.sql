@@ -93,7 +93,13 @@ begin
         and app_private.street_key(app_private.address_street(client.address)) = v_street)
         or sites.street_hit as address_hit
     from candidates
-    join public.clients client on client.id = candidates.id and client.organization_id = p_organization_id
+    -- LIMIT 1 keeps this a lookup per candidate instead of a hash join over the whole organization.
+    cross join lateral (
+      select c.id, c.name, c.customer_number, c.phone, c.email, c.address
+      from public.clients c
+      where c.id = candidates.id and c.organization_id = p_organization_id
+      limit 1
+    ) client
     cross join lateral (
       select
         bool_or(app_private.normalized_phone(contact.phone) = v_phone) as phone_hit,
