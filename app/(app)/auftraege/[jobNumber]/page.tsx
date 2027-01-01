@@ -219,8 +219,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
   if (!membership) redirect('/auftraege');
 
   const activeOrgId = membership.orgId;
-  const isAdminOrManager = canDoOfficeWork(membership.role);
-  if (!isAdminOrManager) {
+  if (!canDoOfficeWork(membership.role)) {
     return <FieldWorkPackPage jobNumber={jobNumber} currentUserId={user.id} />;
   }
   const readKey = `${activeOrgId}/${user.id}/${jobNumber}`;
@@ -263,25 +262,28 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
   return (
     <OfficeJobPage
       readKey={readKey}
-      job={job}
-      members={members}
-      isAdminOrManager={isAdminOrManager}
-      instructionItems={instructionItems}
-      initialArtifacts={artifactsResult?.success ? artifactsResult.artifacts : null}
-      documents={documents}
-      materialLines={materialLines}
-      inventoryItems={inventoryItems}
-      inventoryLocations={inventoryLocations}
-      currentUserId={user.id}
-      originRequest={originRequestLink(originRequest)}
-      requestEntries={requestEntriesResult?.success ? requestEntriesResult.entries : undefined}
-      billingParties={result.billingParties}
-      waitingIdsBaskets={result.waitingIdsBaskets}
-      lifecycleSnapshot={lifecycleResult?.success ? lifecycleResult.snapshot : null}
-      handoverWorkspace={handoverWorkspace}
-      ordersSection={jobOrdersSection(job.id, result, ordersResult, chargingResult, skontoResult)}
-      {...kiPanelProps(activeOrgId, user.id, membership.role, { kind: 'auftrag', id: job.id })}
-      {...(workLeadResult ? { workLeadPanel: workLeadResult.success ? workLeadResult.panel : 'failed' } : {})}
+      content={{
+        job,
+        members,
+        instructionItems,
+        initialArtifacts: artifactsResult?.success ? artifactsResult.artifacts : null,
+        documents,
+        materialLines,
+        inventoryItems,
+        inventoryLocations,
+        currentUserId: user.id,
+        originRequest: originRequestLink(originRequest),
+        requestEntries: requestEntriesResult?.success ? requestEntriesResult.entries : undefined,
+        billingParties: result.billingParties,
+        waitingIdsBaskets: result.waitingIdsBaskets,
+        lifecycleSnapshot: lifecycleResult?.success ? lifecycleResult.snapshot : null,
+        handoverWorkspace,
+        ordersSection: jobOrdersSection(job.id, result, ordersResult, chargingResult, skontoResult),
+        ...kiPanelProps(activeOrgId, user.id, membership.role, { kind: 'auftrag', id: job.id }),
+        ...(workLeadResult
+          ? { workLeadPanel: workLeadResult.success ? workLeadResult.panel : 'failed' }
+          : {}),
+      }}
     />
   );
 }

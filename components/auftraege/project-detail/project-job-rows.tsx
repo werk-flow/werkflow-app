@@ -1,9 +1,8 @@
 'use client';
 
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
-import { jobStatusPill } from '@/components/auftraege/job-status';
+import { JobStatusPill } from '@/components/auftraege/job-status-pill';
 import { RecordRow } from '@/components/shared/record-rows';
-import { StatusPill } from '@/components/ui/badge';
 import { LiveDot } from '@/components/ui/live-dot';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
 import { jobDetailHref } from '@/lib/jobs/routes';
@@ -39,7 +38,7 @@ export function ProjectJobRows({ jobs, project, names }: ProjectJobRowsProps) {
             {...(team && { meta: team })}
             status={
               <div className="flex flex-wrap items-center gap-2">
-                <StatusPill {...jobStatusPill(job)} />
+                <JobStatusPill job={job} />
                 {jobPriorityMark(job.priority)}
                 {activeJobIds.has(job.id) && <LiveDot />}
               </div>

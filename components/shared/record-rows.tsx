@@ -62,12 +62,14 @@ type DatedRow = Summary & {
   /** A job visit keeps a wider gap after its two-line date on phones. */
   visit?: boolean;
   date: string | null;
+  /** The date without its weekday, for the phone's narrow column. */
+  shortDate?: string | undefined;
   /** A formatted visit in place of the plain date, or false for a hidden date column. */
   dateContent?: ReactNode;
   /** A work row's menu stands outside its link. */
   actions?: ReactNode;
   longTitle?: boolean;
-  time?: string;
+  time?: string | undefined;
   status: ReactNode;
   /** The row's own step, beside its state. A linked row takes none. */
   action?: ReactNode;
@@ -169,7 +171,10 @@ function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
           {loading ? (
             <LoadingBar className="h-3.5 w-3/4" />
           ) : (
-            <div className={date ? undefined : 'text-muted-foreground'}>{date ?? 'Noch offen'}</div>
+            <div className={date ? undefined : 'text-muted-foreground'}>
+              {item.shortDate && <span className="sm:hidden">{item.shortDate}</span>}
+              <span className={item.shortDate && 'hidden sm:inline'}>{date ?? 'Noch offen'}</span>
+            </div>
           )}
           {item.time && (
             <div className="mt-0.5 leading-4">
