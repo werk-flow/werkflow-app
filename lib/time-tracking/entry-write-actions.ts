@@ -91,6 +91,7 @@ export async function addManualEntry(rawParams: AddManualEntryParams): Promise<A
       });
       if ('refusal' in staged) return staged.refusal;
 
+      // unpaged-read: capped — the input schema and the function accept at most two entries, and it answers with those rows.
       const { data, error } = await admin.rpc('insert_manual_time_entries', {
         p_actor_id: user.id,
         p_actor_role: callerRole,

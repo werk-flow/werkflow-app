@@ -34,8 +34,8 @@ declare
   v_person constant uuid := '15330000-0000-4000-8000-000000000032';
   v_save constant text := $save$
     select count(*) from public.insert_manual_time_entries(%L, %L, %L, %L, 0,
-      '[{"entry_type":"clock_in","timestamp":"2026-11-04T08:00:00+01:00"},
-        {"entry_type":"clock_out","timestamp":"2026-11-04T10:00:00+01:00"}]', %L)
+      '[{"entry_type":"clock_in","timestamp":"2026-10-28T08:00:00+01:00"},
+        {"entry_type":"clock_out","timestamp":"2026-10-28T10:00:00+01:00"}]', %L)
   $save$;
   v_first integer;
   v_second integer;
