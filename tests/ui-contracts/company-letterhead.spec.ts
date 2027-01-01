@@ -52,7 +52,8 @@ test('a refused removal answered after a switch shows no error on the other orga
   await removeLogoThenSwitch(page);
   await answerHeldWrite(page, 'file_changed');
   await showLaterRender(page);
-  // The whole page: a banner stands outside `main`.
+  // The whole page: a banner stands outside `main`, and may carry the general reason.
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(textInDom(page, 'Jemand hat die Datei inzwischen geändert')).toHaveCount(0);
 });
 

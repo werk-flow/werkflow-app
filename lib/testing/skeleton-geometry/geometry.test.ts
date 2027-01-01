@@ -25,7 +25,10 @@ test('only a region with varying list rows ignores height; its position and widt
   expect(frameBreaches(listFrame, rows)).toEqual([]);
   expect(frameBreaches(rows, listFrame)).toEqual([]);
   for (const edge of ['x', 'y', 'width'] as const) {
-    const moved = { ...rows, parts: { 'content:0': { ...box, [edge]: box[edge] + 40 } } };
+    const moved = {
+      ...rows,
+      parts: { 'content:0': { ...taller.parts['content:0'], [edge]: box[edge] + 40 } },
+    };
     expect(frameBreaches(listFrame, moved)).toEqual(['content:0']);
   }
 });

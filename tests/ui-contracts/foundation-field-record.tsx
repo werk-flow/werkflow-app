@@ -39,10 +39,10 @@ export function FieldRecordFixture({
         unavailable ? (
           <div id="anlagen">
             <SectionError title="Anlagendaten nicht verfügbar" onRetry={() => setUnavailable(false)} />
-            {/* A failed refresh keeps the last card, disabled. */}
-            <p id="anlage-1" aria-disabled="true">
-              Wärmepumpe
-            </p>
+            {/* A failed refresh keeps the last card inside a disabled frame, as FieldWorkPackSource does. */}
+            <div aria-disabled="true">
+              <p id="anlage-1">Wärmepumpe</p>
+            </div>
           </div>
         ) : (
           <p id="anlage-1">Wärmepumpe</p>

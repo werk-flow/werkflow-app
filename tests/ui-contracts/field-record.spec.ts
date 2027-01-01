@@ -84,5 +84,7 @@ test('a link to equipment that failed to load focuses the error and exposes its 
   await expect(page.getByRole('alert')).toBeFocused();
   await page.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('main').locator('#anlage-1:not([aria-disabled])')).toBeVisible();
+  const main = page.getByRole('main');
+  await expect(main.locator('[aria-disabled] #anlage-1')).toHaveCount(0);
+  await expect(main.locator('#anlage-1')).toBeVisible();
 });

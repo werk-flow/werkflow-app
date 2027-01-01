@@ -105,6 +105,8 @@ test(
   async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
+    // A banner slides in from opacity 0, where its controls count as hidden.
+    await expect(page.getByRole('alert')).toHaveCSS('opacity', '1');
     const targets = await interactionTargets(interactionRoot(page));
     expect(targets.filter((target) => !target.hidden && (target.small || target.smallText))).toEqual([]);
   },
