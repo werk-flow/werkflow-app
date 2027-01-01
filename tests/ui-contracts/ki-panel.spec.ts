@@ -44,15 +44,15 @@ test('a note proposed to an employee waits in the reopened panel with both its b
     [PANEL_THREAD, proposedNote] as const,
   );
   await page.getByRole('button', { name: 'Panel öffnen', exact: true }).click();
-  const card = page
-    .getByRole('dialog', { name: 'WerkFlow KI', exact: true })
-    .getByRole('region', { name: 'Vorschlag: Merken' });
+  const panel = page.getByRole('dialog', { name: 'WerkFlow KI', exact: true });
+  const card = panel.getByRole('region', { name: 'Vorschlag: Merken' });
   await expect(card.getByText('Kurze Antworten, bitte.')).toBeVisible();
   await expect(card.getByText('Entfällt', { exact: true })).toBeVisible();
   await expect(card.getByText('Ausführliche Antworten, bitte.')).toBeVisible();
   await expect(card.getByText('noch nicht gemerkt')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Merken', exact: true })).toBeEnabled();
   await expect(card.getByRole('button', { name: 'Ändern', exact: true })).toBeEnabled();
+  await expect(panel.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeEditable();
 });
 
 test('the job sheet hides its task while someone types', async ({ page }) => {
@@ -73,9 +73,19 @@ test('the job sheet hides its task while someone types', async ({ page }) => {
   const input = panel
     .locator('[data-pattern-region="composer"]')
     .getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
+  await expect(panel.getByRole('button', { name: 'Anhängen', exact: true })).toBeVisible();
   await input.fill('Wo ist die Baustelle?');
   await expect(task).toHaveCount(0);
   await input.clear();
   await expect(task).toBeVisible();
   expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toEqual([]);
+
+  // The job's first message has no saved thread yet when the employee presses Stopp.
+  await input.fill('Was ist noch offen?');
+  await panel.getByRole('button', { name: 'Senden', exact: true }).click();
+  await input.fill('Und morgen?');
+  const stop = panel.getByRole('button', { name: 'Stopp', exact: true });
+  await stop.click();
+  await expect(stop).toHaveAttribute('aria-busy', 'true');
+  await expect(input).toHaveValue('Und morgen?');
 });

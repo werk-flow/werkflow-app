@@ -164,6 +164,7 @@ test('a new Leistung without number, name and price marks them, focuses the firs
 
 for (const [fixture, title, action] of [
   ['leistungen', 'Leistungen', 'Leistung anlegen'],
+  ['leistungen-packages', 'Leistungspakete', 'Leistungspaket anlegen'],
   ['textbausteine', 'Textbausteine', 'Textbaustein anlegen'],
 ] as const) {
   test(`„${action}“ is hidden while the list failed to load and opens its dialog once the list loads`, async ({
@@ -183,6 +184,15 @@ for (const [fixture, title, action] of [
     await expect(page.getByRole('dialog', { name: action })).toBeVisible();
   });
 }
+
+test('catalog search takes input only once the list loads', async ({ page }) => {
+  await openLeistungen(page);
+  const search = page.getByRole('textbox', { name: 'Leistungen durchsuchen' });
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?laedt=1'));
+  await expect(search).toHaveCount(0);
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
+  await expect(search).toBeEditable();
+});
 
 test('the filter shows the archive, a chip leads back, and an archived Leistung takes no new price', async ({
   page,

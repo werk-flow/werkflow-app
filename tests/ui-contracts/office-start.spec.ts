@@ -344,6 +344,7 @@ test("every task can be scrolled fully into view under Admin's figures on a low 
     { width: 320, height: 448 },
     { width: 768, height: 320 },
     { width: 1280, height: 320 },
+    { width: 1920, height: 320 },
   ]) {
     await page.setViewportSize(size);
     const rows = tasks.getByRole('link', { name: /^(Auftrag|Wartung) / });

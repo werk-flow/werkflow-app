@@ -8,7 +8,7 @@ import type {
   AiToolRow,
 } from '@/lib/ai/thread-types';
 import { rowFromItem } from '@/lib/ai/thread-rows';
-import { singleToolLine, toolLabel } from '@/lib/ai/tools/tool-lines';
+import { foundLine, singleToolLine, toolLabel } from '@/lib/ai/tools/tool-lines';
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import {
   afterSaved,
@@ -85,6 +85,11 @@ test('old stored reads show their results first without changing the saved summa
   );
   expect(singleToolLine(stored('Anfrage lesen', 'Nicht gefunden'))).toBe('Anfrage nicht gefunden');
   expect(singleToolLine(tool('a', 1, { outcome: 'failed' }))).toBe('Kunden und Einsatzorte');
+});
+
+test('a single search result keeps the query beside the count', () => {
+  const result = foundLine(1, 'Kunde', 'Kunden', { suche: 'Müller' });
+  expect(singleToolLine(tool('a:tool:1', 3, result))).toBe('1 Kunde gefunden · nach „Müller“ gesucht');
 });
 
 test('a question waits for an answer once its turn ended, until a message follows it, and then shows that message', () => {

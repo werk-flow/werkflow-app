@@ -50,6 +50,10 @@ async function runFixture(): Promise<void> {
 
   const start = loadingScreen(KiPageSkeleton, ['org-1']);
   const chat = loadingScreen(() => <KiPageSkeleton start={false} />, ['org-1']);
+  assert.ok(
+    start.includes('Angebote legt sie nur als Entwurf an'),
+    'the office sees the offer draft exception',
+  );
   assert.ok(start.includes('Letzte Chats') && !chat.includes('Letzte Chats'));
   assert.ok(chat.includes('<ol') && !start.includes('<ol'));
   assert.ok(loadingScreen(() => <KiPageSkeleton start={false} />, []).includes(NOTICE));

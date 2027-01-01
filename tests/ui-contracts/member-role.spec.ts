@@ -220,3 +220,9 @@ test('an escalation from the profile role field waits for the confirmation', asy
   await settleRoleChange(page);
   await expect(confirmation).toHaveCount(0);
 });
+
+test('the record invitation names the employee in full', async ({ page }) => {
+  await openContractFixture(page, 'member-role');
+  await page.getByRole('button', { name: 'Zugang einladen', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Zugang für Rainer Großmann einladen');
+});
