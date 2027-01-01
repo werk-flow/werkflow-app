@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
+  appendFileSync,
   closeSync,
   existsSync,
   mkdirSync,
@@ -11,7 +12,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { z } from '@werkflow/contracts/zod';
 import { APP_VARIANTS } from '../src/variant.ts';
 import {
@@ -35,10 +36,10 @@ import {
   permissionProblems,
 } from './permissions.ts';
 import { backupProblems, extractionRulesFile } from './backup-rules.ts';
-import { flowPlan } from './flow-parts.ts';
+import { flowPlan, KEYBOARD_CHECK, secondStart } from './flow-parts.ts';
 import { ELSEWHERE_PORT, STAND_IN_PORT } from './stand-in.ts';
 import { androidStoredFiles, iosStoredFiles, storedFileProblems } from './stored-file.ts';
-import { MAESTRO } from './tools.ts';
+import { MAESTRO, MAESTRO_VERSION } from './tools.ts';
 
 // A device job's body (docs/technical/architecture.md, "Run the app on a device"): builds the app
 // once as a Release build with its JavaScript inside, checks its permissions and backup rules, installs it, runs the
@@ -138,8 +139,6 @@ async function startStandIn() {
   return server;
 }
 
-// The name in steps/keyboard-ready.yaml, and Maestro's line for the end of a flow.
-const KEYBOARD_CHECK = 'Keyboard ready';
 const KEYBOARD_FAILED = /^\[Failed\] Keyboard ready /m;
 
 const prebuild = (): Promise<void> =>
@@ -302,7 +301,7 @@ try {
    * call of its own. Maestro would go on after a failed check, so the job ends it there.
    */
   let checkKeyboard = device.own;
-  const maestro = async (name: string, files: readonly string[]): Promise<void> => {
+  const maestro = async (name: string, files: readonly string[], start: 1 | 2 = 1): Promise<void> => {
     const results = join(logs, name);
     rmSync(results, { recursive: true, force: true });
     const checks = checkKeyboard;
@@ -326,9 +325,13 @@ try {
         checks ? { stopAt: KEYBOARD_FAILED } : {},
       );
     } catch (error) {
-      const driver = driverErrors(
-        deviceLogs('xctest').map((file) => readFileSync(join(results, file), 'utf8')),
+      const xctest = new Map(
+        deviceLogs('xctest').map((file) => [
+          basename(dirname(dirname(file))),
+          readFileSync(join(results, file), 'utf8'),
+        ]),
       );
+      const driver = [...new Set(driverErrors([...xctest.values()]))];
       if (driver.length) console.error(`[mobile] Maestro's driver on the iPhone failed: ${driver.join(' ')}`);
       // One log at a time, because each can hold over 100 MB.
       for (const file of deviceLogs('simulator'))
@@ -336,6 +339,27 @@ try {
           console.error(
             `[mobile] The iPhone simulator lost the tap of ${time}, which is no fault of the app: ${file}`,
           );
+      if (driver.length) {
+        const next = secondStart({
+          platform,
+          start,
+          keyboard: checks,
+          output: says(),
+          xctest,
+          flows: files.map((file) => {
+            const [header] = z.array(z.unknown()).parse(Bun.YAML.parse(readFileSync(file, 'utf8')));
+            return { file, ...z.object({ name: z.string() }).parse(header) };
+          }),
+        });
+        if (next) {
+          if (next.earlierFailure) process.exitCode = 1;
+          const message = `Run ${process.env.GITHUB_RUN_ID ?? 'local'} started Maestro ${MAESTRO_VERSION} again at ${next.name}.`;
+          console.warn(`::warning title=Maestro second start::${message}`);
+          if (process.env.GITHUB_STEP_SUMMARY)
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${message}\n`);
+          return maestro('flows-second-start', next.files, 2);
+        }
+      }
       if (!checks || !KEYBOARD_FAILED.test(says())) throw error;
       throw new Error(
         'The new device is not ready, so no flow ran: its keyboard did not deliver what was typed, or the app did not start. The log above names the step.',

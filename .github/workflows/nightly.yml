@@ -178,6 +178,7 @@ jobs:
     permissions:
       contents: read
       actions: read # name the failed jobs
+      checks: read # read the iPhone jobs' warnings
       issues: write # open, update and close the alert issue
     steps:
       # Only the script is read; no step needs the job token in .git/config.
@@ -191,9 +192,31 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TITLE: "CI alert: nightly${{ inputs.alert_proof && ' (proof)' || '' }}"
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          MOBILE: ${{ needs.mobile.result }}
           SKIPPED_FULL_RUN: ${{ needs.decide.result == 'success' && needs.decide.outputs.head_has_full_run == 'true' }}
         # A night that skipped the full run reports its own failures but cannot clear a full run's alert.
         run: |
+          second_starts() {
+            local checks check messages
+            if ! checks="$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name | startswith("Phone app / iOS app ")) | .check_run_url')" || test -z "$checks"; then
+              echo "- Could not read the iPhone jobs of run $GITHUB_RUN_ID."
+              return
+            fi
+            for check in $checks; do
+              if messages="$(gh api --paginate "$check/annotations?per_page=100" \
+                --jq '.[] | select(.title == "Maestro second start") | "- " + .message')"; then
+                test -z "$messages" || echo "$messages"
+              else
+                echo "- Could not read the warnings of $check in run $GITHUB_RUN_ID."
+              fi
+            done
+          }
+          if test "$MOBILE" = success || test "$MOBILE" = failure; then
+            ALERT_DETAIL="$(second_starts)"
+            export ALERT_DETAIL
+            test -z "$ALERT_DETAIL" || echo "$ALERT_DETAIL" >> "$GITHUB_STEP_SUMMARY"
+          fi
           if test "$SKIPPED_FULL_RUN" = true && ! grep -qE 'failure|cancelled' <<< "$RESULTS"; then
             echo "The head's full run is green and this night ran none; the alert stays as it is."
             exit 0

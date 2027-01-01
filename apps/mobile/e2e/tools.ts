@@ -17,9 +17,10 @@ import { join } from 'node:path';
 // version and SHA-256: a file that differs never runs. Google's repository lists the same archives
 // by SHA-1. Raise a pin with the new archive's `sha256sum`.
 // Usage: bun apps/mobile/e2e/tools.ts <emulator|maestro>
+export const MAESTRO_VERSION = '2.14.0';
 const PINNED = {
   maestro: {
-    url: 'https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip',
+    url: `https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip`,
     sha256: '8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500',
   },
   emulator: {

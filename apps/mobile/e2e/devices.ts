@@ -62,7 +62,7 @@ export function deviceStates(): string {
 
 /** Why Maestro's driver on an iPhone ended by itself, from its logs: then no step of a flow says it. */
 export const driverErrors = (logs: readonly string[]): string[] =>
-  logs.flatMap((log) => [...log.matchAll(/: error: .*? : (.+)$/gm)].flatMap((match) => match[1] ?? []));
+  logs.flatMap((log) => log.match(/^.*: error: .*? : .+$/gm) ?? []);
 
 /**
  * When the iPhone simulator lost a tap, from its log. Each tap brings a touch device of its own. Sometimes that
