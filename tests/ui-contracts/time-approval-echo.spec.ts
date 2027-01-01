@@ -52,16 +52,19 @@ test.beforeEach(async ({ page }) => {
   await sessionReads(page, 1);
 });
 
-test('the own review’s echo before its answer starts no second read', async ({ page }) => {
-  await approve(page);
-  await emitOwnEcho(page);
-  await page.clock.runFor(400);
-  await sessionReads(page, 1);
-  await answerHeldWrite(page, null);
-  await expect(page.getByRole('alert')).toContainText('Der Zeiteintrag wurde genehmigt.');
-  await page.clock.runFor(1_000);
-  await sessionReads(page, 2);
-});
+// The answer can arrive during the hold or during the debounce that follows it.
+for (const answerAt of [400, 1_050]) {
+  test(`an early echo costs no extra read when the review answers at ${answerAt} ms`, async ({ page }) => {
+    await approve(page);
+    await emitOwnEcho(page);
+    await page.clock.runFor(answerAt);
+    await sessionReads(page, 1);
+    await answerHeldWrite(page, null);
+    await expect(page.getByRole('alert')).toContainText('Der Zeiteintrag wurde genehmigt.');
+    await page.clock.runFor(1_000);
+    await sessionReads(page, 2);
+  });
+}
 
 test('the own review’s echo after its answer starts no second read', async ({ page }) => {
   await approve(page);
@@ -107,6 +110,8 @@ test('a colleague’s change to a reviewed entry before the answer still gets it
   await approve(page);
   await emitOwnEcho(page);
   await changeReviewedEntry(page);
+  // Both events reach the debounce before the answer. Only one belongs to this save.
+  await page.clock.runFor(1_050);
   await answerHeldWrite(page, null);
   await sessionReads(page, 2);
   await page.clock.runFor(400);

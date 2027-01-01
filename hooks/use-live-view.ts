@@ -26,7 +26,7 @@ import { createLiveReads, type LiveReadRequest, type LiveReads } from '@/lib/rea
 import { createReadCauses, type ReadCauses } from '@/lib/realtime/read-cause';
 import type { SaveEchoes } from '@/lib/realtime/save-echoes';
 import { isOlderThanOwnTick } from '@/lib/realtime/tick-pages';
-import { createTrailingScheduler, type TrailingScheduler } from '@/lib/realtime/scheduler';
+import { createTrailingScheduler } from '@/lib/realtime/scheduler';
 import { useAnyDialogOpen } from '@/components/ui/open-dialog-context';
 import { liveUpdatesHeld, useLiveUpdateHoldChanges } from '@/lib/ui/interaction-hold';
 import { useHeldReadFlag, useLiveReadMarker, type LiveReadMarker } from '@/lib/ui/route-refresh-signal';
@@ -109,7 +109,7 @@ export type UseLiveViewOptions<T> = {
    * the filter by design — after a gap, the read must run.
    */
   eventFilter?: (event: RealtimeChangeEvent) => boolean;
-  /** Only this view's refresh after a save can cover its echo. */
+  /** For optimistic overlays that stay above event reads until the save's refresh covers its echo. */
   saveEchoes?: SaveEchoes;
   /**
    * Surface-specific suspension in addition to the shared dialog suspension
@@ -163,7 +163,7 @@ export type LiveViewState<T> = {
    */
   replace: () => Promise<void>;
   /**
-   * Discards the read in flight and its follow-up without starting a new one.
+   * Discards stale reads. Views tracking save echoes keep outstanding event reads.
    * Call before applying an optimistic local mutation so a stale response
    * cannot overwrite it.
    */
@@ -182,25 +182,29 @@ export type LiveViewState<T> = {
  * read, a sustained stream reads at least once a second. The marker shows the
  * queued read until it runs or a suspension or reset cancels it.
  */
-function createMarkedScheduler(run: () => void, marker: LiveReadMarker): TrailingScheduler {
+function createMarkedScheduler(run: () => void, marker: LiveReadMarker, echoes: SaveEchoes | undefined) {
+  const batch: Array<RealtimeChangeEvent | undefined> = [];
   const scheduler = createTrailingScheduler({
     delayMs: REALTIME_DEBOUNCE_MS,
     maxWaitMs: REALTIME_MAX_DEFER_MS,
     run: () => {
       marker.queued(false);
+      // A save can answer between the hold deadline and the end of the debounce.
+      if (echoes && batch.splice(0).every((event) => event && echoes.covers(event))) return;
       run();
     },
   });
   return {
-    schedule: () => {
+    schedule: (event?: RealtimeChangeEvent) => {
+      if (echoes) batch.push(event);
       marker.queued(true);
       scheduler.schedule();
     },
     cancel: () => {
+      batch.length = 0;
       marker.queued(false);
       return scheduler.cancel();
     },
-    pending: scheduler.pending,
   };
 }
 
@@ -355,7 +359,7 @@ type SchedulingRefs = {
   invalidatedAtRef: RefObject<number>;
   suspendedRef: RefObject<boolean>;
   pendingWhileSuspendedRef: RefObject<boolean>;
-  schedulerRef: RefObject<TrailingScheduler | null>;
+  schedulerRef: RefObject<ReturnType<typeof createMarkedScheduler> | null>;
   eventFilterRef: RefObject<((event: RealtimeChangeEvent) => boolean) | undefined>;
 };
 
@@ -400,21 +404,32 @@ function useEventReads(
   useEffect(() => {
     return () => {
       scope.current += 1;
+      schedulerRef.current?.cancel();
+      schedulerRef.current = null;
     };
-  }, [enabled, resetKey, saveEchoes]);
+  }, [enabled, resetKey, saveEchoes, schedulerRef]);
 
   const scheduleRead = useCallback(
-    (recordInvalidation = true) => {
+    (event?: RealtimeChangeEvent) => {
       if (!enabledRef.current) return;
-      if (recordInvalidation) invalidatedAtRef.current = performance.now();
+      if (event) invalidatedAtRef.current = performance.now();
       if (suspendedRef.current || liveUpdatesHeld()) {
         pendingWhileSuspendedRef.current = true;
         return;
       }
-      schedulerRef.current ??= createMarkedScheduler(() => void runRead('event'), liveRead);
-      schedulerRef.current.schedule();
+      schedulerRef.current ??= createMarkedScheduler(() => void runRead('event'), liveRead, saveEchoes);
+      schedulerRef.current.schedule(event);
     },
-    [runRead, pendingWhileSuspendedRef, liveRead, enabledRef, invalidatedAtRef, suspendedRef, schedulerRef],
+    [
+      runRead,
+      pendingWhileSuspendedRef,
+      liveRead,
+      enabledRef,
+      invalidatedAtRef,
+      suspendedRef,
+      schedulerRef,
+      saveEchoes,
+    ],
   );
 
   // Suspension boundary: entering drops a pending timer into the queue flag;
@@ -428,7 +443,7 @@ function useEventReads(
       if (suspendedRef.current || liveUpdatesHeld() || !pendingWhileSuspendedRef.current) return;
       pendingWhileSuspendedRef.current = false;
       causes.held();
-      scheduleRead(false);
+      scheduleRead();
     },
     [scheduleRead, causes, pendingWhileSuspendedRef, suspendedRef, schedulerRef],
   );
@@ -449,7 +464,7 @@ function useEventReads(
       const judge = () => {
         if (arrival !== scope.current || saveEchoes?.covers(event)) return;
         causes.scheduled(event);
-        scheduleRead();
+        scheduleRead(event);
       };
       if (!saveEchoes?.heldForSave(event, judge)) judge();
     },
@@ -535,7 +550,7 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
   // unnecessary): isLoading must not stay true after a failed first read.
   const [hasSettled, setHasSettled] = useState(initialData !== undefined);
 
-  const schedulerRef = useRef<TrailingScheduler | null>(null);
+  const schedulerRef = useRef<ReturnType<typeof createMarkedScheduler> | null>(null);
   const pendingWhileSuspendedRef = useHeldReadFlag();
   const liveRead = useLiveReadMarker();
   const suspendedRef = useRef(suspended);
@@ -613,7 +628,7 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
 
   return useViewState(
     { data, enabled, hasSettled, isRefreshing, isStale, error },
-    // A new save invalidates stale results, but only teardown cancels an uncovered echo's queued read.
-    { refresh, replace, invalidate: saveEchoes ? reads.discard : discard, setDataExternally },
+    // The next save must preserve queued and outstanding event reads until this view leaves.
+    { refresh, replace, invalidate: saveEchoes ? reads.invalidate : discard, setDataExternally },
   );
 }
