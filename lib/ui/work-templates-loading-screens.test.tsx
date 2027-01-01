@@ -7,7 +7,7 @@ import type { OrgRole } from '@/lib/roles';
 
 const FIXTURE_FLAG = 'WORK_TEMPLATES_LOADING_SCREENS_FIXTURE';
 const CONTROL = /<(?:a|button)[ >]/;
-const HEADING = /<h1[ >](?:(?!<\/h1>).)*Arbeitsvorlagen/s;
+const HEADING = /<h1[ >](?:(?!<\/h1>)[\s\S])*Arbeitsvorlagen/;
 const OFFICE_ONLY = /<(?:a|button|h1)[ >]|Arbeitsvorlagen/;
 
 async function runFixture(): Promise<void> {

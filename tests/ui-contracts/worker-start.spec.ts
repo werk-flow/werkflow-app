@@ -206,6 +206,7 @@ test('without a stored day the page waits for the first refresh, then says the d
   // While the start page's first refresh has its chance, the day loads; this page keeps no copy.
   await expect(MAIN(page).getByTestId('worker-start-einsaetze-loading')).toBeAttached();
   await expect(MAIN(page).getByText('Keine Einsätze heute')).toHaveCount(0);
+  await expect(MAIN(page).getByText('0 Einsätze', { exact: true })).toHaveCount(0);
   await expect(einsaetze(page)).toHaveCount(0);
 
   // A refresh that ends on a server error saves nothing and tells no one: the wait ends.
@@ -313,6 +314,7 @@ for (const arrival of ['before hydration', 'after hydration']) {
     const link = MAIN(page).getByTestId('worker-start-clock');
     const placeholders = link.locator('[data-slot="skeleton"]');
     await expect(placeholders).toHaveCount(2);
+    await expect(link).toHaveAccessibleName('Zeiterfassung öffnen');
     await page.keyboard.press('Tab');
     await expect(link).toBeFocused();
     const original = await link.elementHandle();

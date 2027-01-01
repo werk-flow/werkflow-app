@@ -21,7 +21,7 @@ test('a published template with a draft counts as draft and as published', async
   await expect(tab('Veröffentlicht 2')).toBeVisible();
   await expect(tab('Archiv 1')).toBeVisible();
   await tab('Entwürfe 1').click();
-  await expect(page.getByRole('button', { name: 'Ausbau', exact: true })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Ausbau' })).toContainText('Entwurf');
 });
 
 test('„Filter zurücksetzen“ shows every active template again, and „Öffnen“ only opens one', async ({
@@ -34,6 +34,7 @@ test('„Filter zurücksetzen“ shows every active template again, and „Öffn
   await page.getByRole('button', { name: 'Ziel: Alle', exact: true }).click();
   await page.getByRole('radio', { name: 'Nur Projekte' }).check();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('tab', { name: 'Archiv 0', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Veröffentlicht 1', exact: true }).click();
   await search.fill('fehlt');
   await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();

@@ -252,6 +252,14 @@ test('an Enter refused by a rebate is forgotten, so pricing the corrected rebate
   await expect(rebate).toBeFocused();
 });
 
+test('a submit without supplier or file marks both and focuses the supplier', async ({ page }) => {
+  const dialog = await openDialog(page);
+  await dialog.getByRole('button', { name: 'Vorschau anzeigen', exact: true }).click();
+  await expect(dialog.getByText('Wähle den Großhändler, von dem die Lieferung stammt.')).toBeVisible();
+  await expect(dialog.getByText('Wähle mindestens eine Datei der Lieferung.')).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: /Großhändler/ })).toBeFocused();
+});
+
 test('a price preview that fails drops the batch and shows no preview', async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractWholesalerImport.pricingError = 'save_failed';
