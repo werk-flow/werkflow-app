@@ -343,35 +343,56 @@ for (const [status, requestedBy, awaitsAnswer] of [
   );
 }
 Object.assign(ownRequest, { status: 'submitted', requested_by: CALLER_ID });
-// A question about another person's time never shows, not even where it names an entry of the caller.
-const otherRequest = '83000000-0000-4000-8000-000000000032';
-const addedRows = (
-  [
+/** Runs `check` beside a second request, which copies the first but for `request` and names `entryId`. */
+async function withSecondRequest(request: object, entryId: string, check: () => Promise<void>) {
+  const tables = [
     'time_correction_requests',
     'time_correction_request_revisions',
     'time_correction_request_sources',
-  ] as const
-).map((table) => {
-  const rows = tableRows(world, table);
-  const [row] = rows;
-  assert.ok(row);
-  rows.push({
-    ...row,
-    ...(table === 'time_correction_requests'
-      ? {
-          id: otherRequest,
-          subject_employee_record_id: otherRecord,
-          subject_user_id: OTHER_ID,
-          requested_by: OTHER_ID,
-          status: 'clarification_required',
-        }
-      : { request_id: otherRequest }),
-    ...(table === 'time_correction_request_sources' && { time_entry_id: pendingEntry }),
+  ] as const;
+  const added = tables.map((table) => {
+    const rows = tableRows(world, table);
+    const [row] = rows;
+    assert.ok(row);
+    rows.push({
+      ...row,
+      ...(table === 'time_correction_requests'
+        ? { id: secondRequest, ...request }
+        : { request_id: secondRequest }),
+      ...(table === 'time_correction_request_sources' && { time_entry_id: entryId }),
+    });
+    return rows;
   });
-  return rows;
-});
-assert.equal(await pendingOf(pendingEntry), null, 'a request about another person never shows');
-for (const rows of addedRows) rows.pop();
+  await check();
+  for (const rows of added) rows.pop();
+}
+const secondRequest = '83000000-0000-4000-8000-000000000032';
+// A question about another person's time never shows, not even where it names an entry of the caller.
+await withSecondRequest(
+  {
+    subject_employee_record_id: otherRecord,
+    subject_user_id: OTHER_ID,
+    requested_by: OTHER_ID,
+    status: 'clarification_required',
+  },
+  pendingEntry,
+  async () => assert.equal(await pendingOf(pendingEntry), null, 'a request about another person never shows'),
+);
+// Of two requests that name one entry, the one with the question shows, in either order.
+for (const [first, second, requestId] of [
+  ['clarification_required', 'submitted', correctionRequest],
+  ['submitted', 'clarification_required', secondRequest],
+] as const) {
+  ownRequest.status = first;
+  await withSecondRequest({ status: second }, correctedEntry, async () =>
+    assert.deepEqual(
+      await pendingOf(correctedEntry),
+      { requestId, kind: 'edit', awaitsAnswer: true },
+      `a request ${first} beside one ${second}`,
+    ),
+  );
+}
+ownRequest.status = 'submitted';
 
 // The Zeitkonto as its page reads it.
 assert.deepEqual(time.timeAccount.account, { currentBalanceMinutes: 240, openedOn: '2026-01-01' });

@@ -25,31 +25,38 @@ import { windowReadEnd } from './work-sessions';
 
 type ProvisionalSource = ProvisionalTimeCorrectionProjection['sources'][number];
 
-/** Each official entry with the pending correction that would change it, when one exists. */
+/**
+ * Each official entry with the pending correction that would change it, when one exists. Of several, it
+ * names the one that waits for the caller's answer.
+ */
 function markPendingCorrections(
   entries: readonly TimeEntry[],
   sources: readonly ProvisionalSource[],
 ): TimeEntry[] {
+  // The last request of a source wins in the maps below.
+  const ordered = sources.toSorted((left, right) => Number(left.awaitsCaller) - Number(right.awaitsCaller));
   const pendingByLegacyId = new Map(
-    sources
+    ordered
       .filter((source) => source.sourceKind === 'legacy_entry')
       .map((source) => [source.sourceId, source]),
   );
   const pendingBySegmentId = new Map(
-    sources
+    ordered
       .filter((source) => source.sourceKind === 'canonical_segment')
       .map((source) => [source.sourceId, source]),
   );
   const pendingByApplicationId = new Map(
-    sources
+    ordered
       .filter((source) => source.sourceKind === 'correction_application')
       .map((source) => [source.sourceId, source]),
   );
   return entries.map((entry) => {
-    const pending =
-      pendingByLegacyId.get(boundaryOf(entry).id) ??
-      (entry.canonicalSegmentId ? pendingBySegmentId.get(entry.canonicalSegmentId) : undefined) ??
-      (entry.correctionApplicationId ? pendingByApplicationId.get(entry.correctionApplicationId) : undefined);
+    const matches = [
+      pendingByLegacyId.get(boundaryOf(entry).id),
+      entry.canonicalSegmentId ? pendingBySegmentId.get(entry.canonicalSegmentId) : undefined,
+      entry.correctionApplicationId ? pendingByApplicationId.get(entry.correctionApplicationId) : undefined,
+    ];
+    const pending = matches.find((match) => match?.awaitsCaller) ?? matches.find(Boolean);
     return pending
       ? {
           ...entry,
