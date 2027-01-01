@@ -26,6 +26,7 @@ import {
   parkplatzCard,
   recordCommitmentForOccurrence,
   resolveDispatchChallengeInPanel,
+  scheduleParkedJobFromParkplatz,
   startBatchRescheduleInPanel,
 } from './support/steps/dispatch';
 import { expectGone, testData } from './support/steps/shared';
@@ -87,13 +88,14 @@ test.describe('P1-12 dispatch, batch rescheduling, readiness, acknowledgement, a
       await expect(taskGroup.getByText(title, { exact: true })).toBeVisible();
     });
 
-    await test.step('schedule the job: the dispatch moves onto the visit, the parking stays', async () => {
-      await createPlannedCalendarEntry(adminPage, {
-        kind: 'job_visit',
-        jobSearch: jobNumber,
+    await test.step('schedule the job: the dispatch moves onto the visit, the parking ends', async () => {
+      await scheduleParkedJobFromParkplatz(adminPage, {
+        orgId: world.orgId,
+        jobNumber,
+        jobTitle: title,
         date: berlinDateAtOffset(3),
         time: '06:00',
-        employeeNames: [employeeName],
+        employeeName,
         overrideReason: OVERRIDE_REASON,
       });
       const state = await getDispatchState(world.orgId, jobNumber);
@@ -101,7 +103,8 @@ test.describe('P1-12 dispatch, batch rescheduling, readiness, acknowledgement, a
       expect(state.dispatches[0]?.targetKind).toBe('occurrence');
       expect(state.dispatches[0]?.revisionChangeKinds).toEqual(['issued', 'target_scheduled']);
       const parking = await getParkingState(world.orgId, jobNumber);
-      expect(parking.context?.reason).toBe('warten_auf_material');
+      expect(parking.context).toBeNull();
+      expect(parking.eventTypes).toContain('unparked');
     });
   });
 
