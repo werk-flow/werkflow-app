@@ -8,7 +8,7 @@ import {
   transitionCustomerFollowUp,
   updateCustomerFollowUp,
 } from '@/lib/customer-relationships/actions';
-import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
+import { useCreateAttemptKeys } from '@/hooks/use-payload-attempt-key';
 import { ANSWER_LOST, ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
 import {
   formatBerlinDateTimeInput,
@@ -202,7 +202,7 @@ export function useFollowUpEditor({
   waitForBundle: () => Promise<void>;
 }): FollowUpEditorState {
   const router = useRouter();
-  const attempt = usePayloadAttemptKey();
+  const attempt = useCreateAttemptKeys();
   const [followUpDraft, setFollowUpDraft] = useState<FollowUpDraft | null>(null);
   const [followUpError, setFollowUpError] = useState<string | null>(null);
   const [followUpAttempted, setFollowUpAttempted] = useState(false);
@@ -235,17 +235,18 @@ export function useFollowUpEditor({
     const dueDate = parseBerlinDateTimeInput(followUpDraft.dueAt);
     if (focusFirstInvalidField(followUpErrors) || !dueDate) return;
     const input = followUpInputFromDraft(followUpDraft, dueDate);
+    const payload = JSON.stringify({ clientId, input });
     void runTask(async () => {
       const result = await (
         followUpDraft.id
           ? updateCustomerFollowUp(clientId, followUpDraft.id, input)
-          : createCustomerFollowUp(clientId, input, attempt.keyFor(JSON.stringify({ clientId, input })))
+          : createCustomerFollowUp(clientId, input, attempt.keyFor(payload))
       ).catch(() => null);
       if (!result?.success) {
         setFollowUpError(result ? followUpSaveFailure(result.error) : ANSWER_LOST);
         return;
       }
-      if (!followUpDraft.id) attempt.settle();
+      if (!followUpDraft.id) attempt.answered(payload);
       closeFollowUpDialog();
       showBanner({ variant: 'success', message: 'Nachfassaktion gespeichert.' });
       router.refresh();

@@ -14,7 +14,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
-import type { PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
+import type { CreateAttemptKeys } from '@/hooks/use-payload-attempt-key';
 import { useServerAction } from '@/hooks/use-server-action';
 import { createCustomerFollowUp } from '@/lib/customer-relationships/actions';
 import { parseBerlinDateTimeInput, tomorrowMorningInBerlin } from '@werkflow/domain/berlin';
@@ -298,7 +298,7 @@ export function ServiceCaseEvidenceDialog({
 
 type FollowUpDialogProps = {
   /** Kept by the page, so a save repeated after closing the dialog is still the same attempt. */
-  attempt: PayloadAttemptKey;
+  attempt: CreateAttemptKeys;
   workspace: ServiceCaseDetailWorkspace;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -326,7 +326,8 @@ function useServiceCaseFollowUpForm({ attempt, workspace, onOpenChange }: Omit<F
       sourceType: 'service_case',
       sourceId: workspace.serviceCase.id,
     } as const;
-    const key = attempt.keyFor(JSON.stringify({ clientId, input }));
+    const payload = JSON.stringify({ clientId, input });
+    const key = attempt.keyFor(payload);
     const result = await createCustomerFollowUp(clientId, input, key).catch(() => null);
     if (!result?.success) {
       setError(
@@ -340,7 +341,7 @@ function useServiceCaseFollowUpForm({ attempt, workspace, onOpenChange }: Omit<F
       );
       return;
     }
-    attempt.settle();
+    attempt.answered(payload);
     onOpenChange(false);
     // The follow-up lives under Aufgaben, not on this page: the banner is the
     // only confirmation the user gets here.

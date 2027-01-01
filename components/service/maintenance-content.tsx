@@ -11,7 +11,7 @@ import { TabsContent } from '@/components/ui/tabs';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
-import { usePayloadAttemptKey, type PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
+import { useCreateAttemptKeys, type CreateAttemptKeys } from '@/hooks/use-payload-attempt-key';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { MEMBER_ACCESS_TABLES } from '@/lib/realtime/tables';
@@ -66,7 +66,7 @@ function MaintenanceOfficeContent({
   const [search, setSearch] = useState(query.search);
   const [tab, setTab] = useState<MaintenanceTab>('due');
   // Above the keyed workspace, so a search after a lost answer keeps the attempt.
-  const followUpAttempt = usePayloadAttemptKey();
+  const followUpAttempt = useCreateAttemptKeys();
   const billing = useMaintenanceBilling(query.search, tab === 'billing', navigation);
   const shownSearch = navigation.busy ? search : query.search;
 
@@ -345,7 +345,7 @@ function MaintenanceWorkspaceDialogs({
   settleOn,
 }: {
   targets: MaintenanceDialogTargets;
-  followUpAttempt: PayloadAttemptKey;
+  followUpAttempt: CreateAttemptKeys;
   currentActorId: MaintenanceWorkspace['currentActorId'];
   catalogs: MaintenanceCatalogs | null;
   settleOn: (id: string) => () => void;
@@ -417,7 +417,7 @@ function MaintenanceWorkspaceView({
   catalogs,
   ...routeProps
 }: MaintenanceTabsRouteProps & {
-  followUpAttempt: PayloadAttemptKey;
+  followUpAttempt: CreateAttemptKeys;
   initial: MaintenanceWorkspace | null;
   catalogs: MaintenanceCatalogs | null;
 }): ReactElement {

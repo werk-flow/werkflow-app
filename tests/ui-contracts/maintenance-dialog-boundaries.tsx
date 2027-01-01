@@ -4,7 +4,7 @@ import { MaintenanceCreateButtons } from '@/components/service/maintenance-creat
 import { MaintenanceDueActionDialog } from '@/components/service/maintenance-due-action-dialog';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
+import { useCreateAttemptKeys } from '@/hooks/use-payload-attempt-key';
 import type {
   MaintenanceCatalogs,
   MaintenanceCoverageItem,
@@ -132,7 +132,7 @@ export const createCustomerFollowUp = (clientId: string, input: unknown, attempt
 
 export function MaintenanceDialogContractFixture() {
   const [open, setOpen] = useState(false);
-  const followUpAttempt = usePayloadAttemptKey();
+  const followUpAttempt = useCreateAttemptKeys();
   const currentOwners = useSyncExternalStore(subscribeOwners, () => owners);
   if (window.uiContractFixture === 'maintenance-create')
     return (
