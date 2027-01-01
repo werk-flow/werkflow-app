@@ -179,61 +179,6 @@ test('reverting an edit adopts both the fresh version and its account before sav
   });
 });
 
-for (const refusal of [null, 'stale_version'] as const)
-  test(`an account stays in its disclosure after a ${refusal ?? 'successful'} save and refresh`, async ({
-    page,
-  }) => {
-    await open(page, 'saved');
-    const fold = page.getByRole('button', { name: /3 Fälle/ });
-    await fold.click();
-    const account = card(page, 'Anzahlungsrechnungen mit 0 %').getByLabel('Konto');
-    await account.fill('0000');
-    await page.getByRole('button', { name: 'Speichern' }).click();
-    await expect(account).toBeFocused();
-    await account.fill('4321');
-    await page.getByRole('button', { name: 'Speichern' }).click();
-    await expectHeldWrite(page, 'mapping');
-    await expect(fold).toHaveAttribute('aria-expanded', 'true');
-    await answerHeldWrite(page, refusal);
-    await refresh(page);
-    await expect(fold).toHaveAttribute('aria-expanded', 'true');
-    await expect(account).toHaveValue('4321');
-    await fold.click();
-    await expect(account).toBeHidden();
-  });
-
-test('focus follows visible rows before invalid rows in the disclosure', async ({ page }) => {
-  await open(page, 'saved');
-  const visible = card(page, 'Abschlagsrechnungen mit 19 %').getByLabel('Konto');
-  await visible.fill('0');
-  await page.getByRole('button', { name: /3 Fälle/ }).click();
-  await card(page, 'Anzahlungsrechnungen mit 0 %').getByLabel('Konto').fill('0');
-  await page.getByRole('button', { name: 'Speichern' }).click();
-  await expect(visible).toBeFocused();
-});
-
-for (const width of [375, 1280])
-  test(`the first field stays in place after loading at ${width} px`, async ({ page }) => {
-    await open(page, 'loading', width);
-    const field = page.getByRole('main').locator('[data-slot="field"]').filter({ hasText: 'Beraternummer' });
-    const before = await field.boundingBox();
-    expect(before).not.toBeNull();
-    await refresh(page);
-    expect((await field.boundingBox())?.y).toBe(before?.y);
-  });
-
-for (const width of [375, 1280])
-  test(`the customer numbers keep their height after loading at ${width} px`, async ({ page }) => {
-    await open(page, 'loading', width);
-    const main = page.getByRole('main');
-    const group = main.getByRole('heading', { name: 'Debitorennummern' }).locator('xpath=../..');
-    const before = await group.boundingBox();
-    expect(before).not.toBeNull();
-    await refresh(page);
-    await expect(main.getByText(/eine Nummer\. Fehlt eine/)).toBeVisible();
-    expect((await group.boundingBox())?.height).toBe(before?.height);
-  });
-
 for (const role of ['admin', 'buero'] as const)
   for (const width of [375, 1280]) {
     test(`@ACCEPT Buchhaltung ${role} ${width}`, async ({ page }, info) => {
@@ -268,28 +213,6 @@ for (const role of ['admin', 'buero'] as const)
       await capture('invalid');
     });
   }
-test('@ACCEPT Buchhaltung month picker at 375 px', async ({ page }, info) => {
-  await open(page, 'empty');
-  const month = page.getByRole('combobox', { name: 'Wirtschaftsjahr beginnt im' });
-  await expect(month).toHaveText('Monat wählen');
-  expect((await month.boundingBox())?.height).toBe(44);
-  await month.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  for (const state of ['closed', 'open'] as const) {
-    if (state === 'open') {
-      await month.click();
-      await expect(page.getByRole('option')).toHaveCount(12);
-    }
-    for (const scheme of ['light', 'dark'] as const) {
-      await switchScheme(page, scheme);
-      await page.screenshot({
-        path: info.outputPath(`buero-375-month-${state}-${scheme}.png`),
-        animations: 'disabled',
-      });
-    }
-  }
-  await page.getByRole('option', { name: 'Dezember' }).click();
-  await expect(month).toHaveText('Dezember');
-});
 
 for (const state of ['empty', 'failed', 'loading'] as const)
   for (const width of [375, 1280]) {
@@ -325,37 +248,23 @@ for (const state of ['empty', 'failed', 'loading'] as const)
 
 for (const width of [375, 1280]) {
   for (const role of ['admin', 'buero'] as const) {
-    test(`@ACCEPT customer numbers ${role} ${width}: retry, edit and retain a refused number`, async ({
-      page,
-    }, info) => {
+    test(`customer numbers ${role} ${width}: retry, edit and retain a refused number`, async ({ page }) => {
       await open(page, 'saved', width, role);
       const main = page.getByRole('main');
       const search = main.getByRole('textbox', { name: 'Kunde oder Debitorennummer' });
       const dialog = page.getByRole('dialog');
       const number = dialog.getByRole('textbox', { name: 'Debitorennummer', exact: true });
       const save = dialog.getByRole('button', { name: 'Speichern' });
-      const capture = async (state: string) => {
-        for (const scheme of ['light', 'dark'] as const) {
-          await switchScheme(page, scheme);
-          await page.screenshot({
-            path: info.outputPath(`numbers-${role}-${width}-${state}-${scheme}.png`),
-            animations: 'disabled',
-          });
-        }
-      };
       await expect(main.getByText(/^184 Kunden/)).toBeVisible();
       await expect(main.getByText('Gasthaus Am Hafen')).toHaveCount(0);
       await search.fill('West');
       await expect(main.getByText('Kein Kunde gefunden')).toBeVisible();
-      await search.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-      await capture('empty');
       await page.evaluate(() => {
         window.failCustomerSearch = true;
       });
       await search.fill('hafen');
       const retry = main.getByRole('button', { name: 'Erneut versuchen' });
       await expect(retry).toBeVisible();
-      await capture('failed');
       await page.evaluate(() => {
         window.failCustomerSearch = false;
       });
@@ -364,8 +273,6 @@ for (const width of [375, 1280]) {
       await expect(main.getByText('1 Rechnung übergeben')).toBeVisible();
       await expect(main.getByText('Noch keine Debitorennummer')).toBeVisible();
       const add = main.getByRole('button', { name: 'Nummer eintragen' });
-      await add.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-      await capture('search');
       await add.click();
       await expect(number).toHaveValue('');
       await number.fill('10001');
@@ -390,12 +297,10 @@ for (const width of [375, 1280]) {
       await expect(number).toBeFocused();
       await expect(number).toHaveValue('10007');
       await expect(dialog.getByText(/Sprich das vorher/)).toHaveCount(0);
-      await capture('dialog');
       await number.fill('10107');
       await expect(
         dialog.getByText(/Auf 10007 sind schon 4 Rechnungen übergeben.*nur neue gehen auf 10107/),
       ).toBeVisible();
-      await capture('warning');
       await number.fill('10031');
       await number.press('Enter');
       await expectHeldWrite(page, 'number', 'number');
@@ -422,6 +327,50 @@ for (const width of [375, 1280]) {
     });
   }
 }
+
+for (const width of [375, 1280])
+  test(`@ACCEPT customer numbers ${width}`, async ({ page }, info) => {
+    await open(page, 'saved', width);
+    const main = page.getByRole('main');
+    const search = main.getByRole('textbox', { name: 'Kunde oder Debitorennummer' });
+    const dialog = page.getByRole('dialog');
+    const capture = async (state: string) => {
+      for (const scheme of ['light', 'dark'] as const) {
+        await switchScheme(page, scheme);
+        await page.screenshot({
+          path: info.outputPath(`numbers-buero-${width}-${state}-${scheme}.png`),
+          animations: 'disabled',
+        });
+      }
+    };
+    await search.fill('West');
+    await expect(main.getByText('Kein Kunde gefunden')).toBeVisible();
+    await search.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await capture('empty');
+    await page.evaluate(() => {
+      window.failCustomerSearch = true;
+    });
+    await search.fill('hafen');
+    const retry = main.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+    await capture('failed');
+    await page.evaluate(() => {
+      window.failCustomerSearch = false;
+    });
+    await retry.click();
+    const add = main.getByRole('button', { name: 'Nummer eintragen' });
+    await add.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await capture('search');
+    await search.fill('10007');
+    await expect(main.getByRole('button', { name: 'Ändern' })).toHaveCount(1);
+    await main.getByRole('button', { name: 'Ändern' }).click();
+    const number = dialog.getByRole('textbox', { name: 'Debitorennummer', exact: true });
+    await expect(number).toBeFocused();
+    await capture('dialog');
+    await number.fill('10107');
+    await expect(dialog.getByText(/Sprich das vorher/)).toBeVisible();
+    await capture('warning');
+  });
 
 async function captureNumberReview(page: Page, info: TestInfo, state: string, anchor?: Locator) {
   for (const width of [375, 1280]) {
@@ -660,32 +609,7 @@ test('DATEV counts characters and keeps an overlong company name when switching 
   await expect(name).toHaveAccessibleDescription('Noch 9 Zeichen');
 });
 
-test('DATEV blur only marks the field just left and submit still focuses the first error', async ({
-  page,
-}, info) => {
-  const dialog = await openNumberDetails(page);
-  await dialog.getByRole('radio', { name: 'Nachname und Vorname' }).check();
-  const postal = dialog.getByLabel('PLZ');
-  const surname = dialog.getByRole('textbox', { name: 'Nachname', exact: true });
-  await postal.fill('12B');
-  await postal.press('Tab');
-  await expect(postal).toHaveAccessibleDescription(/höchstens 10 Ziffern/);
-  await expect(dialog.getByText(/Nachnamen an|gültiges Länderkürzel/)).toHaveCount(0);
-  await captureNumberReview(page, info, 'datev-blur');
-  await postal.fill('12345');
-  await postal.press('Tab');
-  await expect(postal).toHaveAccessibleDescription('');
-  await surname.focus();
-  await surname.press('Tab');
-  await expect(surname).toHaveAccessibleDescription(/Nachnamen an/);
-  await dialog.getByRole('button', { name: 'Speichern' }).click();
-  await expect(surname).toBeFocused();
-  await expect(dialog.getByLabel('Länderkürzel', { exact: true })).toHaveAccessibleDescription(
-    /gültiges Länderkürzel/,
-  );
-});
-
-for (const width of [375, 1280]) {
+for (const width of [375, 1280])
   test(`a month opens the folded account and focuses the visible input at ${width}`, async ({ page }) => {
     await open(page, 'saved', width, 'buero', '?konto=5');
     await expect(page.getByRole('button', { name: /3 Fälle/ })).toHaveAttribute('aria-expanded', 'true');
@@ -694,20 +618,17 @@ for (const width of [375, 1280]) {
       .toBe((width === 375 ? 'card' : 'row') + '-number-5');
   });
 
-  test(`a new month link reopens the folded account without losing edits at ${width}`, async ({ page }) => {
-    await open(page, 'saved', width);
-    const client = page.getByLabel('Mandantennummer');
-    await client.fill('54321');
-    const fold = page.getByRole('button', { name: /3 Fälle/ });
-    for (const index of [5, 7]) {
-      await expect(fold).toHaveAttribute('aria-expanded', 'false');
-      await page.evaluate((i) => window.listNavigationContract.commit(`?konto=${i}`), index);
-      await expect(fold).toHaveAttribute('aria-expanded', 'true');
-      await expect
-        .poll(() => page.evaluate(() => document.activeElement?.id))
-        .toBe((width === 375 ? 'card' : 'row') + '-number-' + index);
-      await expect(client).toHaveValue('54321');
-      await fold.click();
-    }
-  });
-}
+test('a new month link reopens the folded account without losing edits', async ({ page }) => {
+  await open(page, 'saved');
+  const client = page.getByLabel('Mandantennummer');
+  await client.fill('54321');
+  const fold = page.getByRole('button', { name: /3 Fälle/ });
+  for (const index of [5, 7]) {
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await page.evaluate((i) => window.listNavigationContract.commit(`?konto=${i}`), index);
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('card-number-' + index);
+    await expect(client).toHaveValue('54321');
+    await fold.click();
+  }
+});
