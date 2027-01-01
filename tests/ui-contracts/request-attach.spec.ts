@@ -188,46 +188,28 @@ test('a changed conversion is refused with its input kept, and the unchanged one
   await expect(dialog).toBeHidden();
 });
 
-// A project needs no number, so the first press can go out before one is suggested.
-test('a project number suggested after the first press never changes the retry', async ({ page }) => {
+test('a project sent before its number is suggested asks for one, and the suggestion completes the form', async ({
+  page,
+}) => {
   await openMatchedRequest(page);
   await page.evaluate(() => {
     window.uiContractHoldProjectNumber = true;
   });
   await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  const number = dialog.getByLabel('Projektnummer');
-  const suggest = async (projectNumber: string) => {
-    await expect
-      .poll(() => page.evaluate(() => typeof window.uiContractSuggestProjectNumber))
-      .toBe('function');
-    await page.evaluate((suggested) => {
-      window.uiContractSuggestProjectNumber?.(suggested);
-      // The next opening of the target reads again and sets its own.
-      delete window.uiContractSuggestProjectNumber;
-    }, projectNumber);
-  };
   await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
   await dialog.getByLabel('Auftragsnummer').fill('');
   await dialog.getByRole('tab', { name: 'Projekt' }).click();
   const convert = dialog.getByRole('button', { name: 'In Projekt umwandeln' });
   await convert.click();
-  await expectHeldWrite(page, 'convertRequestToProject');
-  await answerHeldWrite(page, 'lost');
-  await expect(dialog.getByText(ANSWER_LOST)).toBeVisible();
-  await suggest('P-2026-0102');
-  await convert.click();
-  const [first, retry] = await heldInputs(page, 'convertRequestToProject', 'convertRequestToProject');
-  expect(first).not.toHaveProperty('projectNumber');
-  expect(retry).toEqual(first);
-  await answerHeldWrite(page, 'lost');
+  await expect(dialog.getByText('Bitte gib eine Projektnummer ein.')).toBeVisible();
 
-  // Another target starts again with its own suggestion.
-  await dialog.getByRole('tab', { name: 'Auftrag' }).click();
-  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
-  await dialog.getByRole('tab', { name: 'Projekt' }).click();
-  await suggest('P-2026-0103');
-  await expect(number).toHaveValue('P-2026-0103');
+  await expect.poll(() => page.evaluate(() => typeof window.uiContractSuggestProjectNumber)).toBe('function');
+  await page.evaluate(() => window.uiContractSuggestProjectNumber?.('P-2026-0102'));
+  await expect(dialog.getByLabel('Projektnummer')).toHaveValue('P-2026-0102');
+  await convert.click();
+  const [sent] = await heldInputs(page, 'convertRequestToProject');
+  expect(sent).toMatchObject({ projectNumber: 'P-2026-0102' });
 });
 
 // Each target opens a new customer picker, whose list is read again.

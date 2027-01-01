@@ -24,6 +24,7 @@ const ERROR_MESSAGES = {
   request_changed: 'Der Kunde der Anfrage hat sich gerade geändert. Prüfe die Angaben und wandle erneut um.',
   contact_not_found: 'Der Ansprechpartner gehört nicht mehr zu diesem Kunden.',
   job_number_required: 'Bitte gib eine Auftragsnummer ein.',
+  project_number_required: 'Bitte gib eine Projektnummer ein.',
   job_number_taken: 'Diese Auftragsnummer ist bereits vergeben.',
   project_number_taken: 'Diese Projektnummer ist bereits vergeben.',
   title_or_description_required: 'Bitte gib einen Titel ein.',
@@ -56,6 +57,7 @@ const FIELD_SERVER_MESSAGES: Record<ConversionFieldId, readonly string[]> = {
   ],
   'convert-number': [
     ERROR_MESSAGES.job_number_required,
+    ERROR_MESSAGES.project_number_required,
     ERROR_MESSAGES.job_number_taken,
     ERROR_MESSAGES.project_number_taken,
   ],
@@ -75,7 +77,12 @@ function conversionFieldErrors(
   return {
     // An offer's customer is the request's, no input of the dialog: its absence shows above the actions.
     'convert-client': clientId || target === 'offer' ? undefined : ERROR_MESSAGES.client_required,
-    'convert-number': target === 'job' && !number.trim() ? ERROR_MESSAGES.job_number_required : undefined,
+    'convert-number':
+      target === 'offer' || number.trim()
+        ? undefined
+        : target === 'job'
+          ? ERROR_MESSAGES.job_number_required
+          : ERROR_MESSAGES.project_number_required,
     'convert-title': !title.trim() ? titleMessage : titleTooLong ? OFFER_TITLE_TOO_LONG : undefined,
   };
 }
@@ -142,24 +149,13 @@ export interface ConvertRequestForm {
   handleSubmit: (event: React.FormEvent) => Promise<void>;
 }
 
-/**
- * The number field, prefilled with the next free job or project number while
- * the dialog is open. After `keepNumber` no suggestion changes it until
- * `takeSuggestions` or the next attempt: a repeated press sends what the first one sent.
- */
+/** The number field, prefilled with the next free job or project number while the dialog is open. */
 function useSuggestedConversionNumber(
   open: boolean,
   target: ConversionTarget,
-  attemptKey: string,
-): {
-  number: string;
-  setNumber: (number: string) => void;
-  keepNumber: () => void;
-  takeSuggestions: () => void;
-} {
+): { number: string; setNumber: (number: string) => void } {
   const [number, setNumber] = useState('');
   const lastSuggestedNumberRef = useRef('');
-  const keptForAttemptRef = useRef<string | null>(null);
   // Each opening starts empty, so the fresh suggestion fills the field like the
   // other fields reset; a target switch while open keeps a number the user typed.
   const [wasOpen, setWasOpen] = useState(open);
@@ -174,30 +170,17 @@ function useSuggestedConversionNumber(
   useSuggestedRecordNumber(
     target === 'job' ? 'next-job-number' : 'next-project-number',
     open && target !== 'offer',
-    (suggestion) => {
-      if (keptForAttemptRef.current === attemptKey) return;
+    (suggestion) =>
       setNumber((current) => {
         if (current && current !== lastSuggestedNumberRef.current) {
           return current;
         }
         lastSuggestedNumberRef.current = suggestion;
         return suggestion;
-      });
-    },
+      }),
   );
 
-  return {
-    number,
-    setNumber,
-    // Sets the number again as it was rendered, over a suggestion React has queued but not yet shown.
-    keepNumber: () => {
-      keptForAttemptRef.current = attemptKey;
-      setNumber(number);
-    },
-    takeSuggestions: () => {
-      keptForAttemptRef.current = null;
-    },
-  };
+  return { number, setNumber };
 }
 
 /** The editable conversion fields; the number lives in useSuggestedConversionNumber. */
@@ -385,19 +368,6 @@ function useConversionTarget(
   return { target, changeTarget };
 }
 
-/**
- * Runs `start` each time the dialog opens, during render and never in an
- * effect. Keyed on open and the request's id only: Realtime refreshes replace
- * the request object with equal content, and a refill would wipe the user's
- * in-dialog edits.
- */
-function useEachOpening(open: boolean, requestId: string, start: () => void): void {
-  const [startedFor, setStartedFor] = useState({ open: false, requestId });
-  if (open === startedFor.open && requestId === startedFor.requestId) return;
-  setStartedFor({ open, requestId });
-  if (open) start();
-}
-
 /** Form state of the conversion dialog: prefill, number suggestion, validation and submit. */
 export function useConvertRequestForm({
   request,
@@ -422,15 +392,22 @@ export function useConvertRequestForm({
   // One conversion per opening: an unchanged retry after a lost answer returns its work, a changed one is refused.
   const { attemptKey, renewAttemptKey } = useAttemptKey();
 
-  useEachOpening(open, request.id, () => {
-    prefill();
-    setError(null);
-    setAttempted(false);
-    renewAttemptKey();
-  });
+  // Prefill from the request each time the dialog opens, during render and
+  // never in an effect. Keyed on open and request.id only: Realtime refreshes
+  // replace the request object with equal content, and a refill would wipe the
+  // user's in-dialog edits.
+  const [prefilledFor, setPrefilledFor] = useState({ open: false, requestId: request.id });
+  if (open !== prefilledFor.open || request.id !== prefilledFor.requestId) {
+    setPrefilledFor({ open, requestId: request.id });
+    if (open) {
+      prefill();
+      setError(null);
+      setAttempted(false);
+      renewAttemptKey();
+    }
+  }
 
-  const numberField = useSuggestedConversionNumber(open, target, attemptKey);
-  const { number, setNumber } = numberField;
+  const { number, setNumber } = useSuggestedConversionNumber(open, target);
 
   const fieldErrors = conversionFieldErrors(target, fields.title, number, fields.clientId);
 
@@ -442,7 +419,6 @@ export function useConvertRequestForm({
 
     setAttempted(true);
     if (focusFirstInvalidField(fieldErrors)) return;
-    numberField.keepNumber();
 
     await runConvert(async () => {
       try {
@@ -474,10 +450,7 @@ export function useConvertRequestForm({
     target,
     // The message belongs to the target whose save failed.
     setTarget: (nextTarget) => {
-      if (nextTarget !== target) {
-        setError(null);
-        numberField.takeSuggestions();
-      }
+      if (nextTarget !== target) setError(null);
       changeTarget(nextTarget);
     },
     number,
