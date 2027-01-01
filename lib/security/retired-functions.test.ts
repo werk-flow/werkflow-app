@@ -94,6 +94,10 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  update_work_schedule:
+    'the deployed production build corrects a Wochenplan through it, without the values the form opened with; update_shown_work_schedule replaced it and still calls it (werk-flow/werkflow-planning#1539), so move its body in there and drop it in the first migration after the next production release',
+  update_employment_condition:
+    'the deployed production build corrects a Kondition through it, without the values the form opened with; update_shown_employment_condition replaced it and still calls it (werk-flow/werkflow-planning#1539), so move its body in there and drop it in the first migration after the next production release',
   review_time_entries:
     'the deployed production build decides pending entries through it, without the versions the approver saw; review_seen_time_entries replaced it and still calls it (werk-flow/werkflow-planning#1531), so move its body in there and drop it in the first migration after the next production release',
   save_inventory_supplier_connection:

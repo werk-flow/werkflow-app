@@ -39,7 +39,7 @@ export type PayrollExportSources = {
   correctionRequests: Pick<Tables<'time_correction_requests'>, 'id' | 'subject_employee_record_id'>[];
   correctionApplications: Pick<
     Tables<'time_correction_applications'>,
-    'id' | 'request_id' | 'revision' | 'source_fingerprint' | 'applied_snapshot'
+    'id' | 'request_id' | 'revision' | 'source_fingerprint' | 'before_snapshot' | 'applied_snapshot'
   >[];
   standbyAllowanceRules: Tables<'standby_allowance_rules'>[];
   /** The on-call shifts of the period as their history recorded them at the close. */
@@ -312,7 +312,7 @@ async function readPayrollCorrectionApplications(
       (from, to) =>
         admin
           .from('time_correction_applications')
-          .select('id, request_id, revision, source_fingerprint, applied_snapshot')
+          .select('id, request_id, revision, source_fingerprint, before_snapshot, applied_snapshot')
           .eq('organization_id', context.orgId)
           .in('request_id', [...batch])
           .order('id')

@@ -310,7 +310,10 @@ begin
   v_document := public.rename_document(v_admin, v_org, '26140000-0000-0000-0000-000000000042', 'Angebot.pdf');
   v_document := public.update_document_category(v_admin, v_org, '26140000-0000-0000-0000-000000000042', 'invoice');
   v_document := public.move_document(v_admin, v_org, '26140000-0000-0000-0000-000000000042',
-    '26140000-0000-0000-0000-000000000030', 'Angebot.pdf');
+    '26140000-0000-0000-0000-000000000030', 'alter Name.pdf');
+  if v_document.display_name is distinct from 'Angebot.pdf' then
+    raise exception 'a move undid the rename and stored %', v_document.display_name;
+  end if;
   v_document := public.copy_document(v_admin, v_org, '26140000-0000-0000-0000-000000000042',
     '26140000-0000-0000-0000-000000000053', null, v_org || '/d53/angebot.pdf', 'Kopie von Angebot.pdf');
   perform public.trash_document(v_admin, v_org, '26140000-0000-0000-0000-000000000053');
@@ -600,6 +603,75 @@ begin
 end;
 $$;
 
+-- A deleted folder refuses arrivals. A restore falls back to the library root.
+-- The live folder of a second organization is just as unavailable as a deleted one.
+reset role;
+insert into public.document_folders (id, organization_id, name, created_by) values
+('26140000-0000-0000-0000-000000000032', '26140000-0000-0000-0000-000000000011',
+ 'Fremder Ordner', '26140000-0000-0000-0000-000000000003');
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := '26140000-0000-0000-0000-000000000010';
+  v_admin constant uuid := '26140000-0000-0000-0000-000000000001';
+  v_document constant uuid := '26140000-0000-0000-0000-000000000041';
+  v_deleted constant uuid := '26140000-0000-0000-0000-000000000031';
+  v_foreign constant uuid := '26140000-0000-0000-0000-000000000032';
+  v_folder uuid;
+begin
+  perform public.restore_document(v_admin, v_org, v_document, 'foto.jpg');
+  if not exists (select 1 from public.documents where id = v_document and folder_id is null and deleted_at is null)
+    or not exists (select 1 from public.document_audit_events where document_id = v_document
+      and event_type = 'restored' and event_payload ->> 'restoredToRoot' = 'true')
+  then raise exception 'restore did not record the return to the root after folder deletion'; end if;
+  foreach v_folder in array array[v_deleted, v_foreign] loop
+    perform pg_temp.expect_refusal('move into an unavailable folder', format(
+      'select public.move_document(%L, %L, %L, %L, %L)', v_admin, v_org, v_document, v_folder, 'alt.jpg'
+    ), 'folder_not_found');
+    perform pg_temp.expect_refusal('upload into an unavailable folder', format(
+      'select public.finalize_document_upload(%L, %L, gen_random_uuid(), %L, %L, %L, %L, %L, %L, 10, null, null)',
+      v_admin, v_org, v_folder, v_org || '/new/file.pdf', 'file.pdf', 'file.pdf', 'other', 'application/pdf'
+    ), 'folder_not_found');
+  end loop;
+  perform pg_temp.expect_refusal('restore in a foreign organization', format(
+    'select public.restore_document(%L, %L, %L, %L)', '26140000-0000-0000-0000-000000000003',
+    '26140000-0000-0000-0000-000000000011', '26140000-0000-0000-0000-000000000040', 'plan.pdf'
+  ), 'document_not_found');
+end;
+$$;
+
+-- A move may change the parent, but cannot create a cycle or cross organizations.
+do $$
+declare
+  v_org constant uuid := '26140000-0000-0000-0000-000000000010';
+  v_admin constant uuid := '26140000-0000-0000-0000-000000000001';
+  v_root constant uuid := '26140000-0000-0000-0000-000000000060';
+  v_child constant uuid := '26140000-0000-0000-0000-000000000062';
+  v_grandchild constant uuid := '26140000-0000-0000-0000-000000000064';
+  v_foreign constant uuid := '26140000-0000-0000-0000-000000000032';
+  v_deleted constant uuid := '26140000-0000-0000-0000-000000000031';
+  v_move constant text := 'select public.move_document_folder(%L, %L, %L, %L)';
+  v_target uuid;
+  v_folder public.document_folders;
+begin
+  perform pg_temp.expect_refusal('field worker moving a folder', format(v_move,
+    '26140000-0000-0000-0000-000000000002', v_org, v_child, null), 'not_authorized');
+  foreach v_target in array array[v_foreign, v_deleted] loop
+    perform pg_temp.expect_refusal('unavailable source', format(v_move, v_admin, v_org, v_target, null), 'folder_not_found');
+    perform pg_temp.expect_refusal('unavailable parent', format(v_move, v_admin, v_org, v_root, v_target), 'folder_not_found');
+  end loop;
+  perform pg_temp.expect_refusal('current parent', format(v_move, v_admin, v_org, v_child, v_root), 'invalid_target');
+  perform pg_temp.expect_refusal('self', format(v_move, v_admin, v_org, v_root, v_root), 'invalid_target');
+  insert into public.document_folders (id, organization_id, parent_folder_id, name, created_by)
+  values (v_grandchild, v_org, v_child, 'Fotos', v_admin);
+  perform pg_temp.expect_refusal('descendant', format(v_move, v_admin, v_org, v_root, v_grandchild), 'invalid_target');
+  v_folder := public.move_document_folder(v_admin, v_org, v_child, null);
+  if v_folder.id is distinct from v_child or v_folder.parent_folder_id is not null then
+    raise exception 'the folder did not move to the library root';
+  end if;
+end;
+$$;
+
 -- Export: the report document, its link, the artifact relation and action and
 -- the audit event, or nothing. A field worker exports an assigned job's
 -- artifact, never a project artifact. Only a customer-facing revision is
@@ -843,6 +915,7 @@ begin
     'public.finalize_document_upload(uuid, uuid, uuid, uuid, text, text, text, text, text, bigint, text, uuid)',
     'public.finalize_document_version_upload(uuid, uuid, uuid, integer, text, text, text, bigint)',
     'public.delete_document_folder(uuid, uuid, uuid)',
+    'public.move_document_folder(uuid, uuid, uuid, uuid)',
     'public.reserve_work_artifact_signature_upload(uuid, uuid, uuid, uuid)',
     'public.discard_work_artifact_signature_upload(uuid, uuid, uuid)',
     'public.update_document_links(uuid, uuid, uuid, uuid[], uuid[], uuid[], uuid[], uuid[], uuid[], uuid[], uuid[])',
@@ -878,6 +951,7 @@ begin
   end loop;
   foreach v_function in array array[
     'app_private.lock_active_document(uuid, uuid, uuid)',
+    'app_private.lock_document_folders(uuid)',
     'app_private.assert_work_artifact_export_allowed(uuid, uuid, uuid, uuid)'
   ] loop
     if has_function_privilege('service_role', v_function, 'execute')

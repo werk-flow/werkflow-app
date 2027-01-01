@@ -13,6 +13,7 @@ import { useEditRequestForm, type EditRequestForm } from './use-edit-request-for
 
 interface EditRequestDialogProps {
   request: ClientRequest;
+  assigneeName: string | null;
   assignees: Array<{ userId: string; name: string }>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -52,6 +53,7 @@ function IntakeFields({ form }: { form: EditRequestForm }) {
 export function EditRequestDialog({
   request,
   assignees,
+  assigneeName,
   open,
   onOpenChange,
   onSaved,
@@ -104,7 +106,14 @@ export function EditRequestDialog({
               fields: (
                 <>
                   {equipment}
-                  <RequestFurtherFields idPrefix="edit-request" assignees={assignees} form={form} />
+                  <RequestFurtherFields
+                    idPrefix="edit-request"
+                    assignees={assignees}
+                    assigneeLabel={
+                      form.assignedTo === request.assignedTo ? (assigneeName ?? undefined) : undefined
+                    }
+                    form={form}
+                  />
                 </>
               ),
             },
