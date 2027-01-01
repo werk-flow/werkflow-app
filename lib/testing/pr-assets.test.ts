@@ -29,8 +29,10 @@ test('a committed raster image lives only under a root that uses it, never as a 
   expect(stray).toEqual([]);
 });
 
-// Answers like gh: `--jq` runs through real jq over the refs in $STUB/refs.json, which a failed listing lacks.
+// Answers like gh, and only the listing of the pr-assets/ branches: `--jq` runs through real jq over the
+// refs in $STUB/refs.json, which a failed listing lacks.
 const GH_STUB = `#!/usr/bin/env bash
+test "$1 $2" = 'api repos/owner/repo/git/matching-refs/heads/pr-assets/' || { echo "unexpected: gh $*" >&2; exit 1; }
 test -f "$STUB/refs.json" || { echo 'HTTP 502' >&2; exit 1; }
 jq -r "\${!#}" "$STUB/refs.json"
 `;

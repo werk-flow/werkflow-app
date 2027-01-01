@@ -71,11 +71,23 @@ function sparseCheckout() {
   for (const path of [...sparse, 'package.json', 'tsconfig.json', 'bunfig.toml'])
     cpSync(join(repositoryRoot, path), join(root, path), { recursive: true });
   const calls = join(folder, 'calls');
-  // gh answers with no open alert.
-  writeFileSync(join(folder, 'gh'), `#!/usr/bin/env bash\necho "gh $*" >> '${calls}'\n`);
+  // gh answers with no open alert, and Vercel, in one object for every call, with a healthy production:
+  // no failed build, no error, and the domain serves the head of `production`.
+  writeFileSync(
+    join(folder, 'gh'),
+    `#!/usr/bin/env bash\necho "gh $*" >> '${calls}'\ncase "$*" in *branches/production*) echo served ;; esac\n`,
+  );
   chmodSync(join(folder, 'gh'), 0o755);
-  const pass = (state: string) =>
-    spawnSync('bun', [SCRIPT, state], {
+  const healthy = {
+    deployments: [],
+    deploymentId: 'dpl_live',
+    meta: { githubCommitSha: 'served' },
+    summary: [],
+  };
+  const network = join(folder, 'network.ts');
+  writeFileSync(network, `globalThis.fetch = async () => Response.json(${JSON.stringify(healthy)});\n`);
+  const pass = (state: string, token = '') =>
+    spawnSync('bun', ['--preload', network, SCRIPT, state], {
       cwd: root,
       encoding: 'utf8',
       env: {
@@ -83,7 +95,7 @@ function sparseCheckout() {
         PATH: `${folder}:${process.env.PATH}`,
         GH_REPO: 'owner/repo',
         ALERT_RUN: 'https://github.com/owner/repo/actions/runs/1',
-        PROD_WATCH_VERCEL_TOKEN: '',
+        PROD_WATCH_VERCEL_TOKEN: token,
       },
     });
   return { folder, root, calls, pass };
@@ -122,12 +134,14 @@ test('a failed pass without a saved state opens the watcher alert at once', () =
   });
 });
 
-test('a state the pass cannot save fails the run with a fixed verdict, never a path or a stack', () => {
+test('a state a healthy pass cannot save fails the run with a fixed verdict, never a path or a stack', () => {
   const { folder, pass } = sparseCheckout();
+  const saved = pass(join(folder, 'state.json'), 'token');
+  expect(saved).toMatchObject({ status: 0, stdout: 'production: the pass is done\n' });
   writeFileSync(join(folder, 'blocked'), '');
-  const run = pass(join(folder, 'blocked', 'state.json'));
+  const run = pass(join(folder, 'blocked', 'state.json'), 'token');
   expect(run.status).toBe(1);
   expect(run.stderr).toBe('');
-  expect(run.stdout).toMatch(/\nproduction: the state was not saved: \w+\n$/);
+  expect(run.stdout).toMatch(/^production: the state was not saved: \w+\n$/);
   expect(run.stdout).not.toContain(folder);
 });

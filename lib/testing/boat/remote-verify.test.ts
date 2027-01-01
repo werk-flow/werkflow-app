@@ -60,12 +60,14 @@ test.each([1, 137])('an early install failure with exit %i keeps the original di
 
 // Linux only, as every Boat machine: the check reads /proc. It asks timeout to end it, as its limit does
 // through the same signal, so nothing here races a clock, and waits on a pipe nobody writes to. It ignores
-// TERM and asks once more, which kills it. Where no kill would follow, it ends as exit 9.
+// TERM and asks once more, which kills it. Without timeout as its parent, or where no kill would follow,
+// it ends as exit 9 instead of staying behind.
 test.skipIf(process.platform !== 'linux')(
   'the check before the checkout hangs and ignores TERM: the run goes on',
   () => {
     const home = temporaryDirectory('boat-early-');
-    const check = `trap 'grep -q kill-after /proc/$PPID/cmdline || exit 9; kill -ALRM $PPID' TERM
+    const check = `[ "$(cat /proc/$PPID/comm)" = timeout ] || exit 9
+      trap 'grep -q kill-after /proc/$PPID/cmdline || exit 9; kill -ALRM $PPID' TERM
       mkfifo never; kill -ALRM $PPID; read -r _ < never; read -r _ < never`;
     writeFileSync(join(home, 'bun'), `#!/usr/bin/env bash\n${check}\n`, { mode: 0o755 });
     const source = readFileSync(join(import.meta.dir, '../../../scripts/boat/remote-verify.sh'), 'utf8');

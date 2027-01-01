@@ -17,7 +17,6 @@ import { join } from 'node:path';
 
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
-import { transfer } from './boat-transfer';
 import { gitEnvironment } from './git-environment';
 import {
   changedSinceHead,
@@ -25,6 +24,7 @@ import {
   rebuiltTreeProblem,
   tarPackArguments,
   treeFiles,
+  uploadRun,
 } from './verify-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
 
@@ -181,14 +181,28 @@ test('a stalled upload gives way to one fresh request at its deadline, and a sec
     deadlines.set(milliseconds, deadline);
     return deadline.signal;
   });
-  const policy = { waits: [2_000], attemptMs: 100_000 };
-  /** An upload whose first `stalls` PUTs last until the attempt's deadline. */
+  spyOn(console, 'info').mockImplementation(() => undefined);
+  const folder = temporaryDirectory('boat-upload-');
+  mkdirSync(join(folder, 'scripts/boat'), { recursive: true });
+  for (const name of [
+    'evidence.tgz',
+    'deleted.txt',
+    'changed.json',
+    'proof-environment',
+    'backend-values.json',
+    'scripts/boat/remote-verify.sh',
+  ])
+    writeFileSync(join(folder, name), '');
+  // 30 s, and 1 s for each of its ten 256 kB.
+  writeFileSync(join(folder, 'tree.tgz'), new Uint8Array(2_560_000));
+  const run = { repository: folder, folder, bundle: false };
+  /** The upload of a run whose first `stalls` PUTs, all of tree.tgz, last until the attempt's deadline. */
   const upload = async (stalls: number) => {
     let puts = 0;
     const lines: string[] = [];
     const client = boatClient('boat_secret', withinBudget, async (url, init) => {
       if (url.endsWith('/files/upload-url')) return Response.json({ url: 'https://box.example/upload' });
-      if (++puts <= stalls) deadlines.get(policy.attemptMs)?.abort();
+      if (++puts <= stalls) deadlines.get(40_000)?.abort();
       init?.signal?.throwIfAborted();
       return new Response(null, { status: 200 });
     });
@@ -197,15 +211,14 @@ test('a stalled upload gives way to one fresh request at its deadline, and a sec
       log: (line: string) => lines.push(line),
       wait: async () => undefined,
     };
-    const outcome = await transfer('The upload of tree.tgz', policy, context, async (signal) => {
-      await client.upload('bx_test', '/home/user/tree.tgz', new Uint8Array([1]), signal);
-      return 'uploaded';
-    }).catch(String);
+    const machine = { id: 'bx_test', client, log: () => undefined };
+    const outcome = await uploadRun(machine, run, context).then(() => 'uploaded', String);
     return { outcome, puts, lines };
   };
-  const lines = ['The upload of tree.tgz took longer than 100 s; attempt 2 of 2 in 2 s.'];
-  expect(await upload(1)).toEqual({ outcome: 'uploaded', puts: 2, lines });
-  const outcome = 'Error: The upload of tree.tgz took longer than 100 s.';
+  const lines = ['The upload of tree.tgz took longer than 40 s; attempt 2 of 2 in 2 s.'];
+  // tree.tgz twice, then the six other files once.
+  expect(await upload(1)).toEqual({ outcome: 'uploaded', puts: 8, lines });
+  const outcome = 'Error: The upload of tree.tgz took longer than 40 s.';
   expect(await upload(2)).toEqual({ outcome, puts: 2, lines });
 });
 
