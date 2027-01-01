@@ -5,8 +5,9 @@
 -- reference stays inside the organization, and only a manager of the
 -- organization saves through the service role. An unplanned material take
 -- creates its line and books the take together
--- (migration 20261004151100_take_unplanned_material_atomically.sql). A new
--- organization starts with its default categories (migration
+-- (migration 20261004151100_take_unplanned_material_atomically.sql). An
+-- article created again under the same attempt key exists once (migration
+-- 20271222120212_create_an_article_once.sql). A new organization starts with its default categories (migration
 -- 20260706110018_inventory_v1_schema.sql).
 begin;
 
@@ -422,6 +423,272 @@ begin
   end if;
 end;
 $$;
+
+-- 6. A create sent again under its attempt key answers the article it saved
+--    first; other values under that key are refused, and a refused create
+--    leaves its key free (migration 20271222120212).
+do $$
+declare
+  v_org constant uuid := '99100000-0000-4000-8000-000000000010';
+  v_admin constant uuid := '99100000-0000-4000-8000-000000000001';
+  v_shelf constant uuid := '99100000-0000-4000-8000-000000000020';
+  v_key constant uuid := '99100000-0000-4000-8000-000000000060';
+  v_fields constant jsonb := '{"name":"Pressbogen","item_type":"material","unit":"piece","is_billable":true,
+    "global_minimum_stock":0,"track_quantity":true,"track_individual_assets":false,"purchase_price_cents":250}';
+  v_first public.inventory_items;
+  v_again public.inventory_items;
+begin
+  v_first := public.create_inventory_item_once(
+    v_org, v_admin, v_key, v_fields, 'Großhandel Ost', 'CODE-ONCE', v_shelf, 5);
+  v_again := public.create_inventory_item_once(
+    v_org, v_admin, v_key, v_fields, 'Großhandel Ost', 'CODE-ONCE', v_shelf, 5);
+  if v_first.id is null or v_first.organization_id is distinct from v_org or v_first.created_by is distinct from v_admin
+    or v_first.name is distinct from 'Pressbogen' or v_first.purchase_price_cents is distinct from 250
+  then
+    raise exception 'a create under an attempt key must save the article with its values and its creator';
+  end if;
+  if to_jsonb(v_again) is distinct from to_jsonb(v_first) then
+    raise exception 'a repeated create must answer the article of the first: % instead of %', v_again.id, v_first.id;
+  end if;
+  if (select count(*) from public.inventory_items where organization_id = v_org and name = 'Pressbogen')
+    is distinct from 1
+  then
+    raise exception 'a repeated create must not save a second article';
+  end if;
+  if (select array_agg(row(movement_type::text, quantity_delta)::text) from public.inventory_movements
+      where organization_id = v_org and item_id = v_first.id) is distinct from array['(initial_count,5.000)']
+    or (select quantity_on_hand from public.inventory_stock_levels
+      where item_id = v_first.id and location_id = v_shelf) is distinct from 5
+  then
+    raise exception 'a repeated create must leave one initial_count movement of 5 and a stock level of 5';
+  end if;
+end;
+$$;
+
+create temporary table before_changed_repeats as select * from pg_temp.org_counts;
+select pg_temp.expect_refusal('a repeat with ' || changed.label, format($sql$
+  select public.create_inventory_item_once(
+    '99100000-0000-4000-8000-000000000010', '99100000-0000-4000-8000-000000000001',
+    '99100000-0000-4000-8000-000000000060',
+    '{"item_type":"material","unit":"piece","is_billable":true,"global_minimum_stock":0,"track_quantity":true,
+      "track_individual_assets":false}'::jsonb || jsonb_build_object('name', %L::text, 'purchase_price_cents', %s),
+    %L, %L, %L, %s)
+$sql$, changed.name, changed.price, changed.supplier, changed.barcode, changed.location, changed.quantity), 'attempt_changed')
+from (values
+  ('another quantity', 'Pressbogen', 250, 'Großhandel Ost', 'CODE-ONCE', '99100000-0000-4000-8000-000000000020', 6),
+  ('another name', 'Pressbogen 90°', 250, 'Großhandel Ost', 'CODE-ONCE', '99100000-0000-4000-8000-000000000020', 5),
+  ('another price', 'Pressbogen', 275, 'Großhandel Ost', 'CODE-ONCE', '99100000-0000-4000-8000-000000000020', 5),
+  ('another supplier', 'Pressbogen', 250, 'Großhandel West', 'CODE-ONCE', '99100000-0000-4000-8000-000000000020', 5),
+  ('another barcode', 'Pressbogen', 250, 'Großhandel Ost', 'CODE-TWICE', '99100000-0000-4000-8000-000000000020', 5),
+  ('another Lager', 'Pressbogen', 250, 'Großhandel Ost', 'CODE-ONCE', '99100000-0000-4000-8000-000000000021', 5),
+  ('no Lager and no first count', 'Pressbogen', 250, 'Großhandel Ost', 'CODE-ONCE', null, 0)
+) changed(label, name, price, supplier, barcode, location, quantity);
+do $$
+begin
+  if (select row(items, barcodes, movements, categories) from pg_temp.org_counts)
+    is distinct from (select row(items, barcodes, movements, categories) from before_changed_repeats)
+  then
+    raise exception 'a repeat with other values must leave items, barcodes, movements and categories unchanged';
+  end if;
+  if (select row(name, purchase_price_cents)::text from public.inventory_items
+      where attempt_key = '99100000-0000-4000-8000-000000000060') is distinct from '(Pressbogen,250)'
+  then
+    raise exception 'a repeat with other values must leave the saved article unchanged';
+  end if;
+end;
+$$;
+
+-- The barcode belongs to the existing pipe; the corrected retry keeps the key.
+select pg_temp.expect_refusal('a create under a key with a barcode of another item', $sql$
+  select public.create_inventory_item_once(
+    '99100000-0000-4000-8000-000000000010', '99100000-0000-4000-8000-000000000001',
+    '99100000-0000-4000-8000-000000000061',
+    '{"name":"Klemmring","item_type":"material","unit":"piece","is_billable":true,"global_minimum_stock":0,
+      "track_quantity":true,"track_individual_assets":false}'::jsonb,
+    null, 'CODE-TAKEN', null, 0)
+$sql$, 'barcode_taken');
+do $$
+declare
+  v_fields constant jsonb := '{"name":"Klemmring","item_type":"material","unit":"piece","is_billable":true,
+    "global_minimum_stock":0,"track_quantity":true,"track_individual_assets":false}';
+  v_item public.inventory_items;
+  v_foreign public.inventory_items;
+begin
+  v_item := public.create_inventory_item_once(
+    '99100000-0000-4000-8000-000000000010', '99100000-0000-4000-8000-000000000001',
+    '99100000-0000-4000-8000-000000000061', v_fields, null, 'CODE-CORRECTED', null, 0);
+  if v_item.attempt_key is distinct from '99100000-0000-4000-8000-000000000061'::uuid
+    or (select count(*) from public.inventory_items
+      where organization_id = '99100000-0000-4000-8000-000000000010' and name = 'Klemmring') is distinct from 1
+  then
+    raise exception 'a refused create must leave its key free for the corrected retry';
+  end if;
+  v_foreign := public.create_inventory_item_once(
+    '99100000-0000-4000-8000-000000000011', '99100000-0000-4000-8000-000000000003',
+    '99100000-0000-4000-8000-000000000061', v_fields, null, null, null, 0);
+  if v_foreign.organization_id is distinct from '99100000-0000-4000-8000-000000000011'::uuid
+    or v_foreign.id is not distinct from v_item.id
+  then
+    raise exception 'the same key in another organization must be its own attempt';
+  end if;
+  delete from public.inventory_items where id = v_foreign.id;
+end;
+$$;
+
+select pg_temp.expect_refusal(refused.label, format($sql$
+  select public.create_inventory_item_once(
+    %L, %L, %L,
+    '{"name":"Klemmring","item_type":"material","unit":"piece","is_billable":true,"global_minimum_stock":0,
+      "track_quantity":true,"track_individual_assets":false}'::jsonb,
+    null, null, null, 0)
+$sql$, refused.organization, refused.actor, refused.key), refused.code)
+from (values
+  ('a repeat whose article no longer exists', '99100000-0000-4000-8000-000000000011',
+   '99100000-0000-4000-8000-000000000003', '99100000-0000-4000-8000-000000000061', 'item_not_found'),
+  ('a create without an attempt key', '99100000-0000-4000-8000-000000000010',
+   '99100000-0000-4000-8000-000000000001', null, 'invalid_input'),
+  ('a create under a key by an employee', '99100000-0000-4000-8000-000000000010',
+   '99100000-0000-4000-8000-000000000002', '99100000-0000-4000-8000-000000000062', 'not_authorized'),
+  ('a create under a key by a member of another organization', '99100000-0000-4000-8000-000000000010',
+   '99100000-0000-4000-8000-000000000003', '99100000-0000-4000-8000-000000000062', 'not_authorized')
+) refused(label, organization, actor, key, code);
+
+do $$
+declare
+  v_create constant regprocedure :=
+    'public.create_inventory_item_once(uuid, uuid, uuid, jsonb, text, text, uuid, numeric)'::regprocedure;
+begin
+  if has_function_privilege('anon', v_create, 'execute') or has_function_privilege('authenticated', v_create, 'execute')
+    or not has_function_privilege('service_role', v_create, 'execute')
+  then
+    raise exception 'only the service role may execute create_inventory_item_once';
+  end if;
+end;
+$$;
+
+-- Only fields changed in the article dialog participate in its save.
+do $$
+declare
+  v_org constant uuid := '99100000-0000-4000-8000-000000000010';
+  v_admin constant uuid := '99100000-0000-4000-8000-000000000001';
+  v_item public.inventory_items;
+  v_id uuid;
+  v_retry constant jsonb := '{"global_minimum_stock":12,"_expected":{"global_minimum_stock":5,"primary_barcode":null}}';
+  v_before tid;
+  v_barcode_before tid;
+begin
+  v_item := public.save_inventory_item(v_org, v_admin, null,
+    '{"name":"Pipe","item_type":"material","unit":"meter","is_billable":true,"global_minimum_stock":5,
+      "track_quantity":true,"track_individual_assets":false}', null, null, null, 0);
+  v_id := v_item.id;
+  perform public.save_inventory_item(v_org, v_admin, v_id,
+    '{"notes":"Keep dry","_expected":{"notes":""}}', null, null, null, 0);
+  v_item := public.save_inventory_item(v_org, v_admin, v_id,
+    '{"name":"Copper pipe","_expected":{"name":"Pipe"}}', null, null, null, 0);
+  if v_item.name is distinct from 'Copper pipe' or v_item.notes is distinct from 'Keep dry' then
+    raise exception 'editing the name must keep the note another person added over an empty field';
+  end if;
+
+  -- Both the opened 5 and the repeated 12 must match the column with three decimal places.
+  v_item := public.save_inventory_item(v_org, v_admin, v_id, v_retry, null, 'PIPE-B', null, 0);
+  select ctid into strict v_before from public.inventory_items where id = v_id;
+  select ctid into strict v_barcode_before from public.inventory_item_barcodes where item_id = v_id and is_primary;
+  v_item := public.save_inventory_item(v_org, v_admin, v_id, v_retry, null, 'PIPE-B', null, 0);
+  if v_item.global_minimum_stock is distinct from 12
+    or (select ctid from public.inventory_items where id = v_id) is distinct from v_before
+    or (select ctid from public.inventory_item_barcodes where item_id = v_id and is_primary)
+      is distinct from v_barcode_before then
+    raise exception 'a repeated minimum and barcode must return the saved article without another write';
+  end if;
+
+  -- An article saved before its texts were trimmed can hold outer blanks.
+  perform public.save_inventory_item(v_org, v_admin, v_id,
+    '{"manufacturer":" Sanha ","_expected":{"manufacturer":null}}', null, null, null, 0);
+  v_item := public.save_inventory_item(v_org, v_admin, v_id,
+    '{"manufacturer":"Sanha","_expected":{"manufacturer":" Sanha "}}', null, null, null, 0);
+  if v_item.manufacturer is distinct from 'Sanha' then
+    raise exception 'a save that only removes outer blanks must not count as a repeat';
+  end if;
+  select ctid into strict v_before from public.inventory_items where id = v_id;
+
+  perform pg_temp.expect_refusal('an older minimum stock', format($sql$
+    select public.save_inventory_item(%L, %L, %L,
+      '{"global_minimum_stock":8,"_expected":{"global_minimum_stock":5}}', null, null, null, 0)
+  $sql$, v_org, v_admin, v_id), 'item_changed');
+  perform pg_temp.expect_refusal('an older primary barcode', format($sql$
+    select public.save_inventory_item(%L, %L, %L,
+      '{"name":"Other","_expected":{"name":"Copper pipe","primary_barcode":null}}', null, 'PIPE-A', null, 0)
+  $sql$, v_org, v_admin, v_id), 'item_changed');
+  if (select global_minimum_stock from public.inventory_items where id = v_id) is distinct from 12
+    or (select ctid from public.inventory_items where id = v_id) is distinct from v_before
+    or (select barcode_value from public.inventory_item_barcodes where item_id = v_id and is_primary)
+      is distinct from 'PIPE-B'
+    or exists (select 1 from public.inventory_item_barcodes where item_id = v_id and barcode_value = 'PIPE-A') then
+    raise exception 'a stale edit must leave the entire article and the new primary barcode alone';
+  end if;
+
+  perform public.save_inventory_item(v_org, v_admin, v_id,
+    '{"_expected":{"primary_barcode":"PIPE-B"}}', null, 'PIPE-C', null, 0);
+  if (select barcode_value from public.inventory_item_barcodes where item_id = v_id and is_primary)
+    is distinct from 'PIPE-C' then
+    raise exception 'a barcode-only edit must replace the opened primary barcode';
+  end if;
+  perform pg_temp.expect_refusal('a foreign category on an edit', format($sql$
+    select public.save_inventory_item(%L, %L, %L,
+      '{"category_id":"99100000-0000-4000-8000-000000000022","_expected":{"category_id":null}}', null, null, null, 0)
+  $sql$, v_org, v_admin, v_id), 'category_not_found');
+
+  -- The other two tabs save immediately. Neither change invalidates a master data edit.
+  perform public.save_shown_inventory_item_supplier(v_org, v_admin, v_id, 'meter', null,
+    null, 'Pipe supplier', 'PIPE-15', 'bundle', 1, 30, true, '[]');
+  perform public.add_inventory_item_price(v_org, v_admin, v_id, 'meter', 'purchase', 520, 1,
+    (now() at time zone 'Europe/Berlin')::date);
+  v_item := public.save_inventory_item(v_org, v_admin, v_id,
+    '{"name":"Pipe 15","_expected":{"name":"Copper pipe"}}', null, null, null, 0);
+  if v_item.name is distinct from 'Pipe 15' or v_item.supplier_article_number is distinct from 'PIPE-15'
+    or v_item.purchase_price_cents is distinct from 520 then
+    raise exception 'saving the article must keep the supplier and price saved in their own tabs';
+  end if;
+  perform pg_temp.expect_refusal('a changed unit with pack sizes', format($sql$
+    select public.save_inventory_item(%L, %L, %L,
+      '{"unit":"piece","_expected":{"unit":"meter"}}', null, null, null, 0)
+  $sql$, v_org, v_admin, v_id), 'unit_has_pack_sizes');
+end;
+$$;
+
+select pg_temp.expect_refusal(refused.label, format($sql$
+  select public.save_inventory_item(
+    '99100000-0000-4000-8000-000000000010', '99100000-0000-4000-8000-000000000001',
+    %L, %L, %L, %L, null, 0)
+$sql$, case when refused.creating then null else '99100000-0000-4000-8000-000000000030' end,
+  refused.fields, refused.supplier, refused.barcode), 'invalid_input')
+from (values
+  ('null opened values', false, '{"_expected":null}', null, null),
+  ('an array of opened values', false, '{"_expected":[]}', null, null),
+  ('a missing opened field', false, '{"notes":"New","_expected":{}}', null, null),
+  ('an extra opened field', false, '{"_expected":{"notes":null}}', null, null),
+  ('a missing opened barcode', false, '{"_expected":{}}', null, 'NEW'),
+  ('an opened barcode with a blank new one', false, '{"_expected":{"primary_barcode":null}}', null, '  '),
+  ('an unknown field', false, '{"other":1,"_expected":{"other":0}}', null, null),
+  ('a price change', false, '{"purchase_price_cents":1,"_expected":{"purchase_price_cents":null}}', null, null),
+  ('a supplier change', false, '{"supplier_id":null,"_expected":{"supplier_id":null}}', null, null),
+  ('a tracking change', false, '{"track_quantity":false,"_expected":{"track_quantity":true}}', null, null),
+  ('a supplier name with opened values', false, '{"_expected":{}}', 'Another supplier', null),
+  ('a create with opened values', true, '{"_expected":{}}', null, null)
+) refused(label, creating, fields, supplier, barcode);
+
+select pg_temp.expect_refusal(refused.label, format($sql$
+  select public.save_inventory_item(%L, %L, %L,
+    jsonb_build_object('name', 'Pipe', '_expected', jsonb_build_object('name', %L)), null, null, null, 0)
+$sql$, refused.organization, refused.actor, refused.item, refused.name), refused.code)
+from (values
+  ('an employee with the right opened name', '99100000-0000-4000-8000-000000000010',
+   '99100000-0000-4000-8000-000000000002', '99100000-0000-4000-8000-000000000030', 'Existing pipe', 'not_authorized'),
+  ('a foreign organization with the right opened name', '99100000-0000-4000-8000-000000000011',
+   '99100000-0000-4000-8000-000000000001', '99100000-0000-4000-8000-000000000031', 'Foreign pipe', 'not_authorized'),
+  ('a foreign article with the right opened name', '99100000-0000-4000-8000-000000000010',
+   '99100000-0000-4000-8000-000000000001', '99100000-0000-4000-8000-000000000031', 'Foreign pipe', 'item_not_found')
+) refused(label, organization, actor, item, name, code);
 
 reset role;
 

@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import { textInDom } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { expectReadable } from './readable';
 
 const office = { heading: 'Inventar', stylesheet: true, extraCss: appFonts() };
 
@@ -71,6 +74,9 @@ test('failed orders and baskets keep the first order in place while its code loa
   const orders = main.getByRole('status').filter({ hasText: 'Bestellungen' });
   await expect(orders.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeFocused();
   expect(ready.baskets).toContain('Bestellung unklar');
+  const baskets = main.getByRole('status').filter({ hasText: 'Warenkörbe' });
+  await expectReadable(baskets.getByRole('paragraph').filter({ hasText: 'Die empfangenen Warenkörbe' }));
+  await expect(baskets.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
 });
 
 test('a failed history refresh keeps the last movements inert until a successful retry', async ({ page }) => {
@@ -138,6 +144,60 @@ test('the article shows all three decimals from the form through confirmation on
         window.uiContractAnswerInventoryRead('created');
       });
   }
+});
+
+test('a new article keeps one attempt key from its opening through a lost answer', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', office);
+  const open = page.getByRole('button', { name: 'Artikel anlegen', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Artikel anlegen' });
+  const name = dialog.getByRole('textbox', { name: /^Name/ });
+  const submit = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await open.click();
+  await name.fill('Montagerohr');
+  await submit.click();
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Die Antwort ist ausgeblieben. Versuche es erneut. Bleib dafür in diesem Fenster.',
+  );
+  await expect(name).toHaveValue('Montagerohr');
+  await name.fill('Montageschiene');
+  await submit.click();
+  await answerHeldWrite(page, 'attempt_changed');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Ein früherer Versuch hat andere Werte gespeichert. Lade die Seite neu und prüfe, was gespeichert ist.',
+  );
+
+  // While the save waits, the office edits another article. The lost answer
+  // brings back the new article's values with their own key.
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await open.click();
+  await name.fill('Rohrschelle');
+  await submit.click();
+  await expectHeldWrite(page, 'create-article', 'create-article', 'create-article');
+  await page
+    .getByRole('row', { name: /Kupferrohr/ })
+    .getByRole('button', { name: 'Aktionen', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Artikel bearbeiten' })).toBeVisible();
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(name).toHaveValue('Rohrschelle');
+  await submit.click();
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+
+  const calls = await page.evaluate(() => window.uiContractWrites.calls);
+  const create = z.object({ name: z.string(), attemptKey: uuidSchema });
+  const sent = calls.map(({ input }) => create.parse(input));
+  const first = sent[0]?.attemptKey;
+  const next = sent[2]?.attemptKey;
+  expect(sent).toEqual([
+    { name: 'Montagerohr', attemptKey: first },
+    { name: 'Montageschiene', attemptKey: first },
+    { name: 'Rohrschelle', attemptKey: next },
+    { name: 'Rohrschelle', attemptKey: next },
+  ]);
+  expect(next).not.toBe(first);
 });
 
 test('the preview follows the selected article and gives focus back to its row', async ({ page }) => {
@@ -282,4 +342,49 @@ test('a failed order or basket refresh keeps just that region inert', async ({ p
     await expect(stale).toHaveCount(0);
     await expect(open).toHaveAttribute('href', '/inventar/bestellungen/second');
   }
+});
+
+test('a refused article edit keeps the draft and sends only the same changed fields and opened values twice', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'inventory-refresh', office);
+  await page
+    .getByRole('row', { name: /Kupferrohr/ })
+    .getByRole('button', { name: 'Aktionen' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Artikel bearbeiten' });
+  const sku = dialog.locator('#inventory-item-internal-sku');
+  const minimum = dialog.locator('#inventory-item-minimum-stock');
+  const submit = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await sku.fill('ROHR-15');
+  await minimum.fill('7,125');
+  const input = {
+    id: 'listed',
+    internalSku: 'ROHR-15',
+    globalMinimumStock: 7.125,
+    expected: { internalSku: null, globalMinimumStock: 0 },
+  };
+  for (const count of [1, 2]) {
+    await submit.click();
+    await expect(submit).toBeDisabled();
+    const calls = await page.evaluate(() => window.uiContractWrites.calls);
+    expect(calls).toEqual(Array.from({ length: count }, () => ({ kind: 'update-article', input })));
+    await answerHeldWrite(page, 'item_changed');
+    await expect(dialog.getByRole('alert')).toHaveText(CHANGED_MEANWHILE);
+    await expect(textInDom(page, CHANGED_MEANWHILE)).toHaveCount(1);
+    await expect(sku).toHaveValue('ROHR-15');
+    await expect(minimum).toHaveValue('7,125');
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('booked'));
+  }
+  await sku.fill('');
+  // The opened 0, only written differently.
+  await minimum.fill('0,0');
+  await submit.click();
+  expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toEqual({
+    id: 'listed',
+    expected: {},
+  });
+  await answerHeldWrite(page, 'no_changes');
+  await expect(dialog).toHaveCount(0);
 });

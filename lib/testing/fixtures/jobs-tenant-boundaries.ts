@@ -10,6 +10,7 @@ import type { JobStatus } from '@/lib/jobs/types';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
 import { databaseSnapshot } from './workforce-boundary-support';
 
+const attemptKey = '8a000000-0000-4000-8000-000000000020';
 const ownJobId = '8a000000-0000-4000-8000-000000000001';
 const ownItemId = '8a000000-0000-4000-8000-000000000002';
 const foreignJobId = '8a000000-0000-4000-8000-000000000003';
@@ -161,7 +162,7 @@ assert.deepEqual(await getJobsForClient(foreignClientId), notAuthorized);
 assert.deepEqual(await getJobsForMember(foreignUserId), notAuthorized);
 assert.deepEqual(await getProjectInstructionItems(foreignProjectId), notAuthorized);
 assert.deepEqual(
-  await createProjectInstructionItem({ projectId: foreignProjectId, content: 'Prüfen' }),
+  await createProjectInstructionItem({ attemptKey, projectId: foreignProjectId, content: 'Prüfen' }),
   notAuthorized,
 );
 assert.equal(world.adminClientRequests, 0);
@@ -231,10 +232,21 @@ assert.deepEqual(await getProjectInstructionItems(foreignProjectId), {
   success: false,
   error: 'project_not_found',
 });
-assert.deepEqual(await createProjectInstructionItem({ projectId: foreignProjectId, content: 'Prüfen' }), {
-  success: false,
-  error: 'project_not_found',
-});
+// The key is checked before looking up the target.
+for (const key of [{}, { attemptKey: 'invalid' }]) {
+  const input = { projectId: foreignProjectId, content: 'Step', ...key };
+  assert.deepEqual(await Reflect.apply(createProjectInstructionItem, null, [input]), {
+    success: false,
+    error: 'invalid_input',
+  });
+}
+assert.deepEqual(
+  await createProjectInstructionItem({ attemptKey, projectId: foreignProjectId, content: 'Prüfen' }),
+  {
+    success: false,
+    error: 'project_not_found',
+  },
+);
 assert.deepEqual(await getJobInstructionItems(foreignJobId), { success: false, error: 'job_not_found' });
 const itemNotFound = { success: false, error: 'item_not_found' };
 assert.deepEqual(

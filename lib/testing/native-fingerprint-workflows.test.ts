@@ -106,6 +106,7 @@ test('the result step writes a result the label workflow accepts, and fails with
   expect(write('true', 'success', 'false', 'true').passed).toBe(true);
   const text = readFileSync(join(folder, RESULT_FILE), 'utf8');
   expect(parseResult(text)).toEqual({ android: false, ios: true });
+  expect(check.at('jobs', 'result', 'steps', 1, 'with', 'archive')).toBe(false);
   expect('{"android":false,"ios":false}\n'.length).toBeLessThanOrEqual(RESULT_MAX_BYTES);
 });
 

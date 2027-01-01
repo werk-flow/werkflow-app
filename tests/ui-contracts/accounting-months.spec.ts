@@ -31,6 +31,17 @@ function tabsTop(page: Page) {
     .evaluate((nav) => nav.getBoundingClientRect().top);
 }
 
+test('the first open month can be opened before any export exists', async ({ page }) => {
+  await open(page, 375);
+  const filled = await page.evaluate(() => window.accountingMonths);
+  if (!filled || filled === 'loading' || filled.kind !== 'months') throw new Error('Expected month rows');
+  await change(page, 'loading');
+  await expect(page.getByRole('status', { name: 'Übergaben werden geladen' })).toBeVisible();
+  await change(page, { kind: 'months', rows: filled.rows.filter((row) => row.state === 'open') });
+  const month = results(page).getByRole('link', { name: /November 2026/ });
+  await expect(month).toHaveAttribute('href', '/rechnungen/buchhaltung/2026-11');
+});
+
 for (const width of [375, 1280]) {
   const phone = width === 375;
   const rows = (page: Page) =>

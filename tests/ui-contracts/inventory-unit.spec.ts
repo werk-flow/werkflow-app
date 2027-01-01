@@ -83,6 +83,17 @@ test('the previous count disappears while switching from Material to Werkzeug', 
   await expect(count).toHaveCount(0);
 });
 
+test('the header names no filtered count before the filtered read answers', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+  const count = page.getByRole('status', { name: 'Eintragsanzahl' });
+  await expect(count).toHaveCount(0);
+  await page.getByRole('button', { name: /^Typ: Alle/ }).click();
+  await page.getByRole('radio', { name: 'Werkzeug', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /^Typ: Alle/ })).toHaveCount(0);
+  await expect(count).toHaveCount(0);
+});
+
 test('a Lager offers a count only while it is active', async ({ page }) => {
   await openUnitFixture(page);
   await expect(page.getByRole('button', { name: 'Hauptlager zählen' })).toBeVisible();

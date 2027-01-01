@@ -17,6 +17,9 @@ const attempt = {
 
 test('a photo without a check of its own yields no case total', () => {
   expect(() => caseUsage(['geraet', 'anzeige'], [attempt])).toThrow('one check per photo');
+  expect(() => caseUsage(['geraet', 'anzeige'], [attempt, { ...attempt, slot: 'anzeige' }])).toThrow(
+    'one check per photo',
+  );
 });
 
 test('one customer moves through all five chart positions, without skipping, repeating or going back', () => {

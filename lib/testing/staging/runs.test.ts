@@ -10,6 +10,7 @@ import {
   factLine,
   failureText,
   namedStep,
+  newRunId,
   redact,
   retentionRefusals,
   retireReason,
@@ -39,7 +40,16 @@ const actor = (id: string, runId: string, createdAt: string): ActorRow => ({
 });
 const organization = (id: string, name: string, adminId: string): OrganizationRow => ({ id, name, adminId });
 
+test('a run id names its UTC minute', () => {
+  expect(newRunId(NOW, 'A1B2C3D4')).toBe('20261126-1600-a1b2c3');
+});
+
 describe('actor addresses', () => {
+  test('invited members keep the simulated addresses used by cleanup', () => {
+    expect(runMemberEmail(RUN, 'buero')).toBe('delivered+agent-buero-20261125-1500-a1b2c3@resend.dev');
+    expect(runMemberEmail(RUN, 'employee')).toBe('delivered+agent-employee-20261125-1500-a1b2c3@resend.dev');
+  });
+
   test('no other address names a run: plain simulated addresses, other labels, other roles or domains', () => {
     for (const email of [
       'delivered@resend.dev',
@@ -173,6 +183,10 @@ describe('cleanup selection', () => {
 });
 
 describe('retirement', () => {
+  test("the app's one refusal for recorded working time retires the run", () => {
+    expect(retireReason(retentionRefusals('has_time_records'))).toBe('has_time_records');
+  });
+
   test('any other refusal, alone or beside it, fails the cleanup instead', () => {
     for (const attribute of [
       'has_retained_documents',

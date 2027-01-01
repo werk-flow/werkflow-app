@@ -70,6 +70,7 @@ test('the project job holds its header, next action, readiness and visit in plac
   await ready.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'));
   await Promise.all([openRecord(page, 'project-loading'), openRecord(ready, 'project')]);
   const visits = ready.getByRole('region', { name: 'Einsätze', exact: true });
+  await expect(visits.getByText('08:30', { exact: true })).toBeVisible();
   await expect(visits.getByText('Mehrere Termine', { exact: true })).toBeVisible();
   for (const width of [375, 768, 1280, 1920]) {
     const size = { width, height: 900 };
@@ -174,11 +175,20 @@ test('long office job details leave the next step in place on arrival', async ({
     if (width === 768) await expect(details).toHaveCount(3);
     expect(frameBreaches(pending, await officeHeader(page, width)), 'long labels at ' + width).toEqual([]);
   }
+  await officeHeader(page, 768);
+  const customer = page.getByRole('button', { name: /^Familie Beispiel/ });
+  await customer.focus();
+  await page.keyboard.press('Enter');
+  await expect(customer).toHaveAttribute('aria-expanded', 'true');
+  await customer.press('Space');
+  await expect(customer).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('one live state heads the office record and the visit keeps the dated board link', async ({ page }) => {
   await openRecord(page, 'ready');
   const main = page.getByRole('main');
+  const visits = main.getByRole('region', { name: 'Einsätze', exact: true });
+  await expect(visits.getByText('Geplanter Termin', { exact: true })).toBeVisible();
   await expect(main.getByText('Nicht begonnen', { exact: true })).toHaveCount(1);
   await expect(main.getByRole('heading', { name: 'Verlauf', exact: true })).toBeVisible();
   await expect(main.getByRole('link', { name: 'Zur Plantafel', exact: true })).toHaveAttribute(
@@ -313,4 +323,18 @@ test('a project job refreshes when the lead changes or either source of the name
     await page.evaluate((source) => window.calendarContract.emit(source), table);
     await expect.poll(refreshes, { message: table }).toBe(before + 1);
   }
+});
+
+test('a failed refresh retains the last project lead until a new read succeeds', async ({ page }) => {
+  await openRecord(page, 'project');
+  const main = page.getByRole('main');
+  const lead = main.getByText('Alex Beispiel', { exact: true });
+  await expect(lead).toBeVisible();
+  await routeRead(page, true);
+  const stale = main.locator('[data-stale]').filter({ hasText: 'Alex Beispiel' });
+  await expect(stale.locator('[inert]')).toContainText('Alex Beispiel');
+  await expect(stale.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+  await routeRead(page, false);
+  await expect(stale).toHaveCount(0);
+  await expect(lead).toBeVisible();
 });

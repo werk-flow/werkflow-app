@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import { Save } from 'lucide-react';
+import { FilePenLine } from 'lucide-react';
 
 import { Section } from '@/components/shared/section';
 import { Label } from '@/components/ui/label';
@@ -59,6 +59,17 @@ function WorkHandoverSourceList({
   );
 }
 
+/** Saved contents that no longer count. Saving drops them, so the reviewer hears of it first. */
+export function WorkHandoverStaleSources({ count }: { count: number }): ReactElement {
+  return (
+    <p className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground">
+      {count === 1
+        ? 'Eine gespeicherte Quelle ist nicht mehr aktuell und wird beim nächsten Speichern entfernt.'
+        : `${count} gespeicherte Quellen sind nicht mehr aktuell und werden beim nächsten Speichern entfernt.`}
+    </p>
+  );
+}
+
 /** What the next release contains, with the draft's own save beside the heading. */
 export function WorkHandoverSourceSelection({
   initialWorkspace,
@@ -66,7 +77,7 @@ export function WorkHandoverSourceSelection({
   review,
   actions,
 }: WorkHandoverSourceSelectionProps) {
-  const { isBusy, anyBusy, feedbackFor } = review;
+  const { selectedKeys, isBusy, anyBusy, feedbackFor } = review;
   const { availableSources, staleSourceCount } = initialWorkspace;
   const hasSources = availableSources.length > 0;
   return (
@@ -78,7 +89,7 @@ export function WorkHandoverSourceSelection({
         actions: [
           {
             label: 'Entwurf speichern',
-            icon: Save,
+            icon: FilePenLine,
             outline: true as const,
             onClick: actions.saveDraft,
             pending: isBusy('draft'),
@@ -92,6 +103,11 @@ export function WorkHandoverSourceSelection({
           <>
             <FeedbackText feedback={feedbackFor('draft')} />
             {hasSources ? <WorkHandoverSourceList sources={availableSources} review={review} /> : nextStep}
+            {hasSources && selectedKeys.length === 0 && (
+              <p className="mt-3 text-action text-muted-foreground">
+                Wähle oben mindestens einen Inhalt aus. Dann öffnest du die Vorschau und gibst frei.
+              </p>
+            )}
           </>
         ),
       }}

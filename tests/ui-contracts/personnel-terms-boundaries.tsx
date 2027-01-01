@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { EmploymentConditionsSection } from '@/components/mitarbeiter/employment-conditions-section';
 import { WorkScheduleSection } from '@/components/mitarbeiter/work-schedule-section';
+import { PersonnelRecordDetailContent } from '@/components/mitarbeiter/personnel-record-detail-content';
 import { PersonalienSection } from '@/components/mitarbeiter/personalien-section';
 import { BannerProvider } from '@/components/ui/banner';
 import type { WorkSchedule } from '@/lib/personnel/schedule';
@@ -75,6 +76,28 @@ export function PersonnelTermsContractFixture(): React.JSX.Element {
         conditions: read.conditions.map((version) => ({ ...version, ...condition })),
       }));
   }, []);
+  if (record.userId === null)
+    return (
+      <BannerProvider>
+        <PersonnelRecordDetailContent
+          detail={{
+            record,
+            schedules,
+            conditions,
+            events: [],
+            hasPendingInvite: false,
+            loginDeleted: false,
+            profileName: null,
+            profileEmail: null,
+          }}
+          actorNames={{}}
+          canEdit
+          canAdministerAccess
+          qualificationSummary={null}
+          lifecycle={null}
+        />
+      </BannerProvider>
+    );
   return (
     <BannerProvider>
       <main className="space-y-6 p-4">

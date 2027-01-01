@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
+import { foundLine } from '@/lib/ai/tools/tool-lines';
 import { KI_LIVE_PROTOCOL } from '@/lib/ai/live/events';
 import type { AiQuestionRow, AiThreadWindow, AiTodoRow, AiToolRow } from '@/lib/ai/thread-types';
 import { openContractFixture } from './open-fixture';
@@ -168,6 +169,42 @@ test("a running read waits on its answer's line, then shows as its row, collapse
   expect(await detailReads(page)).toBe(1);
   await opener.click();
   await expect(row.getByText('suche: Müller', { exact: true })).toHaveCount(0);
+  await opener.press('Enter');
+  await expect(opener).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('a single search result keeps the query beside the count', async ({ page }) => {
+  const command = await sendMessage(page, 'Welche Kunden heißen Müller?', { stylesheet: true });
+  const result = foundLine(1, 'Kunde', 'Kunden', { suche: 'Müller' });
+  await emit(page, { type: 'row', row: toolRow(command, 2, result) });
+  await emit(page, { type: 'text', delta: 'Einer.' });
+  await emit(page, { type: 'end', status: 'complete' });
+  const name = '1 Kunde gefunden · nach „Müller“ gesucht';
+  const line = timeline(page).getByRole('button', { name, exact: true }).getByText(name, { exact: true });
+  await expect(line).toBeInViewport({ ratio: 1 });
+  expect(await line.evaluate((text) => text.checkVisibility({ opacityProperty: true }))).toBe(true);
+});
+
+test('a saved read with the old verb and number names its button by the result', async ({ page }) => {
+  const summary = 'AUF-2026-122 · Küche · Abfluss';
+  const read = toolRow('stored', 2, { label: 'Auftrag lesen', summary });
+  await page.addInitScript(
+    ([id, row]) => {
+      window.uiContractKiWindows = { [id]: { messages: [row], hasOlder: false } };
+    },
+    [THREAD_A, read] as const,
+  );
+  await openContractFixture(page, 'ki-chat');
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('link', { name: 'Material für die Heizung' })
+    .click();
+  await expect(
+    timeline(page).getByRole('button', {
+      name: 'Auftrag AUF-2026-122 gelesen · Küche · Abfluss',
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
 test("two reads of a turn share one open card of checks with each one's line, and its sources open their records", async ({
@@ -483,7 +520,9 @@ test('a saved thread says why a read was refused or broke off, and offers no sec
     .getByRole('complementary', { name: 'Chats' })
     .getByRole('link', { name: 'Material für die Heizung' })
     .click();
-  await expect(workRow(page, TOOL).getByText('Nicht erlaubt', { exact: true })).toBeVisible();
+  const refused = workRow(page, TOOL);
+  await expect(refused.getByText('Nicht erlaubt', { exact: true })).toBeVisible();
+  await expect(refused.getByRole('button')).toHaveCount(0);
 
   const stalled = workRow(page, 'Aufträge');
   await expect(stalled.getByText('Abgebrochen', { exact: true })).toBeVisible();

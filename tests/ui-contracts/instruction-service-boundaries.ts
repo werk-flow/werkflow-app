@@ -70,6 +70,7 @@ async function saveStep(
   input: { itemId: string } & Partial<Pick<JobInstructionItemWithDetails, 'isCompleted' | 'content'>>,
 ) {
   const error = await holdWrite(kind, input);
+  if (error === 'transport') throw new TypeError('Failed to fetch');
   if (error !== null) return { success: false, error };
   const { itemId, ...change } = input;
   const step = instructionSteps.find(({ id }) => id === itemId);
@@ -89,10 +90,17 @@ function unexpectedCall(name: string): never {
 
 export const getJobInstructionItems = (): never => unexpectedCall('getJobInstructionItems');
 export const getProjectInstructionItems = (): never => unexpectedCall('getProjectInstructionItems');
-export async function createJobInstructionItem(input: { jobId: string; content: string }) {
+export async function createJobInstructionItem(input: {
+  jobId: string;
+  content: string;
+  attemptKey: string;
+}) {
   const error = await holdWrite('createJobInstructionItem', input);
   if (error !== null) return { success: false, error };
-  return { success: true, item: { ...firstStep, id: 'item-new', content: input.content, sortOrder: 2 } };
+  return {
+    success: true,
+    item: { ...firstStep, id: input.attemptKey, content: input.content.trim(), sortOrder: 2 },
+  };
 }
 export const createProjectInstructionItem = (): never => unexpectedCall('createProjectInstructionItem');
 export const updateJobInstructionItemContent = (input: { itemId: string; content: string }) =>

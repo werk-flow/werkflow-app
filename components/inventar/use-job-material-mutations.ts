@@ -18,19 +18,17 @@ import {
   updateJobMaterialLine,
 } from '@/lib/inventory/actions';
 import { recordJobMaterialUse } from '@/lib/inventory/material-use-actions';
-import {
-  applyMaterialLinePlan,
-  buildPlannedMaterialLineDraft,
-  type MaterialLinePlan,
-} from '@/lib/inventory/material-line-echo';
+import { buildPlannedMaterialLineDraft, type MaterialLinePlan } from '@/lib/inventory/material-line-echo';
 import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
 import {
   getActionErrorMessage,
-  NO_LOCATION_VALUE,
+  materialEditEcho,
+  preferredMaterialLocation,
   validateDialogRows,
   type MaterialDialogMode,
   type MaterialDialogRow,
   type MaterialDialogState,
+  type ValidatedMaterialRow,
 } from './job-material-dialog-model';
 
 type MaterialBookingResult = ActionResult<{ lineId?: string }>;
@@ -47,15 +45,16 @@ type SavedLines = { lineIds: string[]; since: number };
 /** Books one dialog row with the action its mode and context call for. */
 async function bookMaterialRow(
   mode: MaterialDialogMode,
-  row: MaterialDialogRow,
-  quantity: number,
+  { row, quantity, edit }: ValidatedMaterialRow,
   { jobId, projectId }: MaterialContext,
 ): Promise<MaterialBookingResult> {
-  const preferredLocationId = row.locationId && row.locationId !== NO_LOCATION_VALUE ? row.locationId : null;
+  if (edit) return updateJobMaterialLine(edit);
+  const preferredLocationId = preferredMaterialLocation(row);
 
   return mode === 'plan' && jobId
     ? await ownWrites.track(
         createJobMaterialLine({
+          operationId: row.operationId,
           jobId,
           itemId: row.itemId,
           preferredLocationId,
@@ -66,6 +65,7 @@ async function bookMaterialRow(
       )
     : mode === 'plan' && projectId
       ? await createProjectMaterialLine({
+          operationId: row.operationId,
           projectId,
           itemId: row.itemId,
           preferredLocationId,
@@ -107,20 +107,12 @@ async function bookMaterialRow(
                   quantity,
                   reason: row.notes,
                 })
-              : await updateJobMaterialLine({
-                  lineId: row.lineId ?? '',
-                  itemId: row.itemId,
-                  preferredLocationId,
-                  plannedQuantity: quantity,
-                  notes: row.notes,
-                });
+              : { success: false, error: 'invalid_input' };
 }
 
 /** Shows a planned or edited row in the list before its write resolves. */
 function showPlanEcho(
-  mode: 'plan' | 'edit',
-  row: MaterialDialogRow,
-  plannedQuantity: number,
+  { row, quantity: plannedQuantity, edit }: ValidatedMaterialRow,
   {
     lines,
     pickerItems,
@@ -133,10 +125,16 @@ function showPlanEcho(
     pickerLocations: InventoryLocation[];
   },
 ): JobMaterialLine | null {
+  if (edit) {
+    const line = lines.items.find((entry) => entry.item.id === edit.lineId)?.item;
+    if (!line) return null;
+    const edited = materialEditEcho(line, edit, pickerItems, pickerLocations);
+    if (edited) lines.update(line.id, edited);
+    return edited;
+  }
   const item = pickerItems.find((entry) => entry.id === row.itemId);
-  const line = lines.items.find((entry) => entry.item.id === row.lineId)?.item;
-  if (!item || (mode === 'edit' && !line)) return null;
-  const preferredLocationId = row.locationId && row.locationId !== NO_LOCATION_VALUE ? row.locationId : null;
+  if (!item) return null;
+  const preferredLocationId = preferredMaterialLocation(row);
   const plan: MaterialLinePlan = {
     item,
     preferredLocationId,
@@ -145,11 +143,6 @@ function showPlanEcho(
     plannedQuantity,
     notes: row.notes,
   };
-  if (line) {
-    const edited = applyMaterialLinePlan(line, plan);
-    lines.update(line.id, edited);
-    return edited;
-  }
   const draft = buildPlannedMaterialLineDraft(
     { id: `pending-${row.key}`, jobId: jobId ?? null, projectId: projectId ?? null },
     plan,
@@ -184,7 +177,7 @@ type DialogSaveContext = MaterialContext & {
 
 /**
  * Validates and books the dialog's rows in order. Resolves with the booked
- * line ids on success, null when the dialog stays open with an error.
+ * line ids on success, null on refusal or when an edit changed nothing.
  */
 async function saveDialogRows(
   dialog: MaterialDialogState,
@@ -208,23 +201,31 @@ async function saveDialogRows(
   }
 
   const validatedRows = validation.rows;
+  if (validatedRows.length === 0) {
+    setDialog(null);
+    return null;
+  }
   const { mode } = dialog;
 
   // A plan, its edit and a use move no stock, so the dialog closes and the
   // lines show the outcome in the first frame; a refusal takes it back.
   const echoContext = { lines, pickerItems, pickerLocations, jobId, projectId };
+  // An unchanged retry may repeat a plan that is saved and already listed, so the
+  // dialog waits for the answer instead of showing the line a second time.
+  const [first] = dialog.rows;
+  const repeatsPlan = Boolean(first?.lastPlan) && first?.operationId === validatedRows[0]?.row.operationId;
   const echoes =
-    mode === 'plan' || mode === 'edit'
-      ? validatedRows.map(({ row, quantity }) => showPlanEcho(mode, row, quantity, echoContext))
+    (mode === 'plan' && !repeatsPlan) || mode === 'edit'
+      ? validatedRows.map((entry) => showPlanEcho(entry, echoContext))
       : mode === 'use'
         ? validatedRows.map(({ row, quantity }) => showUseEcho(row, quantity, lines))
         : [];
   if (echoes.length > 0) setDialog(null);
 
-  for (const [rowIndex, { row, quantity }] of validatedRows.entries()) {
+  for (const [rowIndex, entry] of validatedRows.entries()) {
     let result: MaterialBookingResult;
     try {
-      result = await bookMaterialRow(mode, row, quantity, { jobId, projectId });
+      result = await bookMaterialRow(mode, entry, { jobId, projectId });
     } catch {
       result = { success: false, error: 'unexpected_error' };
     }
@@ -232,10 +233,12 @@ async function saveDialogRows(
     if (!result.success) {
       // The refused row and the rows behind it leave the list and come
       // back in the dialog with the reason; saved rows stay.
+      const rows =
+        mode === 'plan' ? [entry.row, ...dialog.rows.slice(rowIndex + 1)] : dialog.rows.slice(rowIndex);
       lines.revert(
         echoes.slice(rowIndex).flatMap((echo) => (echo ? [echo.id] : [])),
         getActionErrorMessage(result.error, mode),
-        (error) => setDialog({ ...dialog, rows: dialog.rows.slice(rowIndex), error }),
+        (error) => setDialog({ ...dialog, rows, error }),
       );
       return rowIndex > 0 ? { lineIds: [], since } : null;
     }
@@ -328,7 +331,7 @@ export function useJobMaterialMutations({
 
     setDialog({ ...dialog, error: null });
     // Resolves with the booked line ids on success (the settle read marks
-    // them), null when the dialog stays open with an error.
+    // them), null when there is nothing to refresh.
     void runDialogSave(() =>
       saveDialogRows(dialog, {
         markLines,

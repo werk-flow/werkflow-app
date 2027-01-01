@@ -9,7 +9,7 @@ import { getAuthenticatedUser } from '@/lib/data/cached';
 import { uuidSchema } from '@/lib/validation/uuid';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { readCurrentClockState } from './current-clock-state';
-import { endSessionBeforeSignOut } from './sign-out-session-end';
+import { endEntryDayBeforeSignOut, endSessionBeforeSignOut } from './sign-out-session-end';
 import { ACTIVE_JOB_KINDS, collectActiveJobIds } from './active-jobs';
 import { getOpenSessionOrgsForUserOnDay } from './open-session-orgs';
 import { getDayBounds } from './action-access';
@@ -25,7 +25,7 @@ import { getDayBounds } from './action-access';
  * Best-effort: clock out the current user in any org where they are currently working today.
  * Used before sign-out so users don't get "stuck clocked in".
  */
-// separate-writes: independent — the open session and every organization's open day end in a write of its own; one refusal must not keep the person clocked in elsewhere, and the answer names the organizations that failed. A session already marked recovery_required, or open longer than UNUSUALLY_LONG_SESSION_MS, ends in one recover_end call. When the normal end answers recovery_required, it has set that mark, and a second call ends the session. The mark must survive a failed end, because it keeps the session out of the normal flow until the person or the office settles its time.
+// separate-writes: independent — each session and entry day ends in its own write. A refusal leaves the other ends to try. The answer names every organization that failed. A session already marked recovery_required, or open longer than UNUSUALLY_LONG_SESSION_MS, ends in one recover_end call. When the normal end answers recovery_required, it has set that mark, and a second call ends the session. The mark must survive a failed end, because it keeps the session out of the normal flow until the person or the office settles its time.
 export async function clockOutBeforeSignOut(): Promise<
   { success: true; clockedOutOrgIds: string[] } | (ActionFailure & { failedOrgIds?: string[] })
 > {
@@ -51,40 +51,31 @@ export async function clockOutBeforeSignOut(): Promise<
       return { success: false, error: 'fetch_failed' };
     }
 
-    if (openOrgs.length === 0 && canonicalSessions.length === 0) {
-      return { success: true, clockedOutOrgIds: [] };
-    }
-
-    const nowIso = new Date().toISOString();
-    const canonicalClosedOrgIds = new Set<string>();
-    const legacyClosedOrgIds = new Set<string>();
+    const closedOrgIds = new Set<string>();
     const failedOrgIds = new Set<string>();
+    const sessionOrgIds = new Set(canonicalSessions.map((session) => session.organization_id));
+    const endEntryDay = async (organizationId: string) => {
+      const outcome = await endEntryDayBeforeSignOut(admin, user.id, organizationId);
+      if (outcome === 'failed') failedOrgIds.add(organizationId);
+      if (outcome === 'ended') closedOrgIds.add(organizationId);
+    };
+
+    // An open entry elsewhere blocks the session end. Its own entry must stay open
+    // until the session marks the overlap for review.
+    for (const { organizationId } of openOrgs) {
+      if (!sessionOrgIds.has(organizationId)) await endEntryDay(organizationId);
+    }
 
     for (const session of canonicalSessions) {
       if (await endSessionBeforeSignOut(admin, user.id, session)) {
-        canonicalClosedOrgIds.add(session.organization_id);
+        closedOrgIds.add(session.organization_id);
       } else {
         failedOrgIds.add(session.organization_id);
       }
     }
 
-    for (const org of openOrgs) {
-      const { error: insertError } = await admin.from('time_entries').insert({
-        user_id: user.id,
-        organization_id: org.organizationId,
-        entry_type: 'clock_out',
-        timestamp: nowIso,
-        is_manual: false,
-        status: 'approved',
-      });
-
-      if (insertError) {
-        logError('Error inserting clock_out before sign-out:', insertError);
-        failedOrgIds.add(org.organizationId);
-        continue;
-      }
-
-      legacyClosedOrgIds.add(org.organizationId);
+    for (const { organizationId } of openOrgs) {
+      if (sessionOrgIds.has(organizationId)) await endEntryDay(organizationId);
     }
 
     if (failedOrgIds.size > 0) {
@@ -97,7 +88,7 @@ export async function clockOutBeforeSignOut(): Promise<
 
     return {
       success: true,
-      clockedOutOrgIds: [...new Set([...canonicalClosedOrgIds, ...legacyClosedOrgIds])],
+      clockedOutOrgIds: [...closedOrgIds],
     };
   } catch (error) {
     logError('Unexpected error in clockOutBeforeSignOut:', error);

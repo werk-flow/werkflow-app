@@ -144,6 +144,16 @@ test('„Ohne Termin“ and the date bounds replace each other, and each section
   await filter(parked, 'Termin').click();
   await expect(popover).toBeVisible();
   await expect(popover.getByRole('button', { name: 'Ohne Termin' })).toHaveCount(0);
+  // The calendar sets a bound as well as the keyboard does.
+  await popover
+    .getByRole('group', { name: 'Datum von' })
+    .getByRole('button', { name: 'Kalender öffnen' })
+    .click();
+  await page
+    .getByRole('grid')
+    .getByRole('button', { name: /23\. Dezember 2026/ })
+    .click();
+  expect((await settle(page)).get('parked_from')).toBe('2026-12-23');
 });
 
 test('the tab and the open archive that a link set stay while a search is pending', async ({ page }) => {

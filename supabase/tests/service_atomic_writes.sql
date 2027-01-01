@@ -715,6 +715,86 @@ insert into public.work_artifact_revisions (
 set local session_replication_role = origin;
 set local role service_role;
 
+-- A missed visit reopens the item. Completing its replacement uses a new key.
+do $$
+declare
+  org constant uuid := '26104000-0000-0000-0000-000000000010';
+  actor constant uuid := '26104000-0000-0000-0000-000000000001';
+  job constant uuid := '26104000-0000-0000-0000-000000000031';
+  missed_key constant uuid := gen_random_uuid();
+  done_key constant uuid := gen_random_uuid();
+  today constant date := pg_temp.berlin_today();
+  evidence constant uuid[] := array['48100000-0000-4000-8000-000000000002']::uuid[];
+  payload constant jsonb := pg_temp.plan_payload(gen_random_uuid(), gen_random_uuid(),
+    (select equipment_two from pg_temp.world), 'active') ||
+    jsonb_build_object('firstDueDate', today, 'overlapReason', 'Getrennter Prüfauftrag');
+  miss_call constant text := 'select public.record_maintenance_visit_missed(%L, %L, %L, ''other'', %L, %L, %L)';
+  done_call constant text := 'select public.complete_maintenance_visit(%L, %L, %L, ''complete'', %L, %L, %L, null, null, null, null, null, %L, %L)';
+  due public.maintenance_due_work;
+  missed public.maintenance_due_work;
+  completed public.maintenance_due_work;
+  saved jsonb;
+  refused_actor uuid;
+begin
+  perform public.create_maintenance_plan_with_due_work(
+    org, (payload->>'planId')::uuid, (payload->>'revisionId')::uuid, payload, actor, gen_random_uuid(), today);
+  select * into strict due from public.maintenance_due_work
+  where organization_id = org and maintenance_plan_id = (payload->>'planId')::uuid and due_date = today;
+  perform public.link_maintenance_due_visit(
+    org, array[due.id], job, null, array[due.version], 'Besuch', actor, gen_random_uuid());
+  missed := public.record_maintenance_visit_missed(
+    org, due.id, due.version + 1, 'other', 'Kein Zugang', actor, missed_key);
+  saved := pg_temp.maintenance_rows(org);
+  if public.record_maintenance_visit_missed(
+       org, due.id, missed.version, 'other', ' Kein Zugang ', actor, missed_key) is distinct from missed
+  then raise exception 'a repeated miss lost the reopened item'; end if;
+  perform pg_temp.expect_refusal('changed note on a miss', format(miss_call,
+    org, due.id, missed.version, 'Kein Schlüssel', actor, missed_key), 'attempt_changed');
+  if pg_temp.maintenance_rows(org) is distinct from saved
+    or (select count(*) from public.maintenance_due_work_events
+        where organization_id = org and idempotency_key = missed_key) <> 1
+  then raise exception 'a repeated miss changed the item or its history'; end if;
+
+  perform public.link_maintenance_due_visit(
+    org, array[due.id], job, null, array[missed.version], 'Ersatztermin', actor, gen_random_uuid());
+  perform pg_temp.expect_refusal('completion after miss with the same key', format(done_call,
+    org, due.id, missed.version + 1, today, evidence, 'Erledigt', actor, missed_key), 'attempt_changed');
+  completed := public.complete_maintenance_visit(org, due.id, missed.version + 1, 'complete', today,
+    evidence, 'Erledigt', null, null, null, null, null, actor, done_key);
+  saved := pg_temp.maintenance_rows(org);
+  foreach refused_actor in array array['26104000-0000-0000-0000-000000000002',
+                                      '26104000-0000-0000-0000-000000000003']::uuid[]
+  loop
+    perform pg_temp.expect_refusal('unauthorized miss', format(miss_call,
+      org, due.id, missed.version, 'Kein Zugang', refused_actor, missed_key), 'maintenance_not_authorized');
+    perform pg_temp.expect_refusal('unauthorized completion', format(done_call,
+      org, due.id, completed.version, today, evidence, 'Erledigt', refused_actor, done_key), 'maintenance_not_authorized');
+  end loop;
+
+  -- Check a current save, then one whose event predates claims.
+  for pass in 1..2 loop
+    if pass = 2 then
+      perform pg_temp.forget_claim(done_key);
+      perform pg_temp.expect_refusal('changed day on an older completion', format(done_call,
+        org, due.id, completed.version, today - 1, evidence, 'Erledigt', actor, done_key),
+        'maintenance_idempotency_conflict');
+    end if;
+    perform pg_temp.expect_refusal('changed completion reason', format(done_call,
+      org, due.id, completed.version, today, evidence, 'Geändert', actor, done_key), 'attempt_changed');
+    if public.complete_maintenance_visit(org, due.id, completed.version, 'complete', today,
+         evidence, ' Erledigt ', '{}', null, null, null, '', actor, done_key) is distinct from completed
+    then raise exception 'a repeated completion lost the saved item'; end if;
+  end loop;
+  perform pg_temp.forget_claim(missed_key);
+  perform pg_temp.expect_refusal('changed note on an older miss', format(miss_call,
+    org, due.id, missed.version, 'Kein Schlüssel', actor, missed_key), 'maintenance_idempotency_conflict');
+  if pg_temp.maintenance_rows(org) is distinct from saved
+    or (select count(*) from public.maintenance_due_work_events
+        where organization_id = org and idempotency_key = done_key and request_operation = 'due_complete') <> 1
+  then raise exception 'a repeated completion changed the item or its history'; end if;
+end;
+$$;
+
 do $$
 declare
   v_org constant uuid := '26104000-0000-0000-0000-000000000010';

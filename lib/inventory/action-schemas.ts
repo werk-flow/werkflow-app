@@ -5,6 +5,7 @@ import { INVENTORY_IMPORT_MAX_ROWS } from '@/lib/inventory/action-inputs';
 import { INVENTORY_IMPORT_MODES } from '@/lib/inventory/csv-import';
 import { MAX_PRICE_CENTS } from '@/lib/price-catalog/money';
 import { ARTICLE_PRICE_KINDS, PRICE_QUANTITIES } from './article-price-terms';
+import { INVENTORY_ITEM_TYPES } from './types';
 import { OFFERED_INVENTORY_UNITS } from './units';
 
 // Boundary schemas of the inventory Server Actions: types, ids and bounds.
@@ -25,8 +26,7 @@ export const createInventoryLocationSchema = z.object({
   parentLocationId: optionalId,
 });
 
-export const upsertInventoryItemSchema = z.object({
-  id: uuidSchema.optional(),
+const articleFields = z.strictObject({
   name: boundedText(300),
   itemType: boundedText(40),
   description: nullableBoundedText(5000),
@@ -34,21 +34,44 @@ export const upsertInventoryItemSchema = z.object({
   unit: boundedText(40),
   internalSku: nullableBoundedText(200),
   manufacturer: nullableBoundedText(300),
+  isBillable: z.boolean(),
+  globalMinimumStock: amount.optional(),
+  globalTargetStock: optionalAmount,
+  trackIndividualAssets: z.boolean().optional(),
+  notes: nullableBoundedText(5000),
+});
+
+export const createInventoryItemSchema = articleFields.extend({
+  attemptKey: uuidSchema.optional(),
   supplierId: optionalId,
   supplierName: nullableBoundedText(300),
   supplierArticleNumber: nullableBoundedText(200),
   purchasePriceCents: optionalAmount,
   salePriceCents: optionalAmount,
-  isBillable: z.boolean(),
-  globalMinimumStock: amount.optional(),
-  globalTargetStock: optionalAmount,
   trackQuantity: z.boolean().optional(),
-  trackIndividualAssets: z.boolean().optional(),
   barcode: nullableBoundedText(200),
-  notes: nullableBoundedText(5000),
   initialLocationId: optionalId,
   initialQuantity: optionalAmount,
 });
+
+const editedFields = articleFields
+  .extend({
+    itemType: z.enum(INVENTORY_ITEM_TYPES),
+    primaryBarcode: nullableBoundedText(200),
+  })
+  .partial();
+
+export const updateInventoryItemSchema = editedFields.extend({
+  id: uuidSchema,
+  // The supplier catalog can supply a longer name than the dialog accepts for a new one.
+  expected: editedFields.extend({
+    name: z
+      .string()
+      .refine((name) => [...name].length <= 500)
+      .optional(),
+  }),
+});
+export type UpdateInventoryItemInput = z.infer<typeof updateInventoryItemSchema>;
 
 /** A quantity as `numeric(12,3)` holds it. */
 const conversionQuantity = z.number().finite().max(999_999_999.999);
@@ -129,16 +152,30 @@ const materialLineFields = {
   notes: nullableBoundedText(2000),
 };
 
-export const createJobMaterialLineSchema = z.object({ ...materialLineFields, jobId: uuidSchema });
-export const createProjectMaterialLineSchema = z.object({ ...materialLineFields, projectId: uuidSchema });
-
-export const updateJobMaterialLineSchema = z.object({
-  lineId: uuidSchema,
-  itemId: uuidSchema.optional(),
-  preferredLocationId: optionalId,
-  plannedQuantity: amount.optional(),
-  notes: nullableBoundedText(2000),
+const materialPlanFields = { ...materialLineFields, operationId: uuidSchema };
+export const createJobMaterialLineSchema = z.strictObject({ ...materialPlanFields, jobId: uuidSchema });
+export const createProjectMaterialLineSchema = z.strictObject({
+  ...materialPlanFields,
+  projectId: uuidSchema,
 });
+
+const materialEditFields = z.strictObject(materialLineFields).partial();
+
+export const updateJobMaterialLineSchema = z
+  .strictObject({
+    lineId: uuidSchema,
+    ...materialEditFields.shape,
+    expected: materialEditFields,
+  })
+  .refine(({ expected, ...input }) => {
+    const keys = Object.keys(input).filter((key) => key !== 'lineId');
+    return (
+      keys.length === Object.keys(expected).length &&
+      keys.every((key) => Object.hasOwn(expected, key)) &&
+      !Object.values(input).includes(undefined) &&
+      !Object.values(expected).includes(undefined)
+    );
+  });
 
 // One booking's operation id: the dialog creates it per position when it opens
 // and sends it with every press, so a retry books once.

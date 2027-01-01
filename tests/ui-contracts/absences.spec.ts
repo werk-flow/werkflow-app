@@ -423,6 +423,13 @@ test('a missing first day beside a known last day receives focus and is not sent
   await expect(start).toBeFocused();
   await expect(start).toHaveAccessibleDescription(/Bitte wähle ein Datum aus/);
   expect(await page.evaluate(() => window.uiContractAbsence.saves)).toEqual([]);
+  await start.getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page
+    .getByRole('gridcell')
+    .getByRole('button', { name: /29. Oktober 2026/ })
+    .click();
+  await expect(start).not.toHaveAttribute('data-invalid', 'true');
+  await expect(dialog.getByText('Bitte wähle ein Datum aus.')).toHaveCount(0);
 });
 
 test('the person picker marks who is away on the day, and names a day outside the window', async ({
@@ -430,6 +437,25 @@ test('the person picker marks who is away on the day, and names a day outside th
 }) => {
   await openContractFixture(page, 'absence-picker');
   await page.getByRole('combobox', { name: 'Mitarbeiter' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.planningOptionContract.requests[0]))
+    .toMatchObject({ kind: 'employees', query: '' });
+  await page.evaluate(() =>
+    window.planningOptionContract.resolve(0, [
+      {
+        value: '00000000-0000-4000-8000-000000000021',
+        label: 'Daniel Krüger',
+        description: 'P-7',
+        userId: null,
+      },
+      {
+        value: '00000000-0000-4000-8000-000000000022',
+        label: 'Lena Brandt',
+        description: 'P-8',
+        userId: null,
+      },
+    ]),
+  );
   await expect(page.getByRole('option', { name: /Daniel Krüger/ })).toContainText('Abwesend · P-7');
   await expect(page.getByRole('option', { name: /Lena Brandt/ })).not.toContainText('Abwesend');
   const notLoaded = page.getByRole('main').getByText('Für diesen Tag sind keine Abwesenheiten geladen.');

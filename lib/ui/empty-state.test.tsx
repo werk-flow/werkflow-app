@@ -107,3 +107,11 @@ test('a compact line offers its reset as a button inside the line', () => {
   );
   expect(html).toContain('>Suche leeren</button>');
 });
+
+test('a done region offers no step', () => {
+  const html = renderToStaticMarkup(
+    <EmptyState title="Alles erledigt." reason="Keine Aufgabe wartet auf dich." done />,
+  );
+  expect(html).toContain('Keine Aufgabe wartet auf dich.');
+  expect(html).not.toContain('<button');
+});

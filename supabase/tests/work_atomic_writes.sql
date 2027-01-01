@@ -19,9 +19,14 @@ insert into auth.users (
 ('26104150-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'work-atomic-employee@example.test', '', now(), '{}',
  '{"first_name":"Employee","last_name":"Atomic"}', now(), now()),
+('26104150-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'work-atomic-office@example.test', '', now(), '{}',
+ '{"first_name":"Office","last_name":"Atomic"}', now(), now()),
 ('26104150-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'work-atomic-foreign@example.test', '', now(), '{}',
- '{"first_name":"Foreign","last_name":"Atomic"}', now(), now());
+ '{"first_name":"Foreign","last_name":"Atomic"}', now(), now()),
+('26104150-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'work-atomic-suspended@example.test', '', now(), '{}', '{}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('26104150-0000-0000-0000-000000000010', 'Atomic work SQL',
@@ -29,7 +34,13 @@ insert into public.organizations (id, name, admin_id, unique_code) values
 ('26104150-0000-0000-0000-000000000011', 'Foreign work SQL',
   '26104150-0000-0000-0000-000000000003', 'FOREWORK');
 insert into public.organization_members (organization_id, user_id, role) values
-('26104150-0000-0000-0000-000000000010', '26104150-0000-0000-0000-000000000002', 'employee');
+('26104150-0000-0000-0000-000000000010', '26104150-0000-0000-0000-000000000002', 'employee'),
+('26104150-0000-0000-0000-000000000010', '26104150-0000-0000-0000-000000000004', 'buero'),
+('26104150-0000-0000-0000-000000000010', '26104150-0000-0000-0000-000000000005', 'buero');
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select organization_id, id, 'suspended', now() from public.employee_records
+where organization_id = '26104150-0000-0000-0000-000000000010'
+  and user_id = '26104150-0000-0000-0000-000000000005';
 
 insert into public.clients (id, organization_id, name) values
 ('26104150-0000-0000-0000-000000000020', '26104150-0000-0000-0000-000000000010', 'Bestandskunde'),
@@ -38,6 +49,8 @@ insert into public.clients (id, organization_id, name) values
 insert into public.client_sites (id, organization_id, client_id, name) values
 ('26104150-0000-0000-0000-000000000030', '26104150-0000-0000-0000-000000000010',
   '26104150-0000-0000-0000-000000000020', 'Haus'),
+('26104150-0000-0000-0000-000000000032', '26104150-0000-0000-0000-000000000010',
+  '26104150-0000-0000-0000-000000000021', 'Neues Haus'),
 ('26104150-0000-0000-0000-000000000039', '26104150-0000-0000-0000-000000000011',
   '26104150-0000-0000-0000-000000000029', 'Fremdes Haus');
 insert into public.client_contacts (id, organization_id, client_id, name) values
@@ -162,6 +175,89 @@ grant execute on function pg_temp.assert_work_unchanged(text) to service_role;
 
 set local role service_role;
 
+-- A refused first save releases its key. A repeat never writes the list again.
+savepoint before_step;
+do $$
+declare
+  org uuid := '26104150-0000-0000-0000-000000000010';
+  admin_id uuid := '26104150-0000-0000-0000-000000000001';
+  office uuid := '26104150-0000-0000-0000-000000000004';
+  job uuid := '26104150-0000-0000-0000-000000000051';
+  project uuid := '26104150-0000-0000-0000-000000000040';
+  anchor_id uuid := '26104150-0000-0000-0000-000000000060';
+  job_key uuid := gen_random_uuid();
+  project_key uuid := gen_random_uuid();
+  call_sql text := 'select public.create_instruction_item_once(%L, %L, %L, %L, %L, %L, %L)';
+  job_order uuid[] := array[anchor_id, job_key, '26104150-0000-0000-0000-000000000061',
+    '26104150-0000-0000-0000-000000000062'];
+  project_order uuid[] := array['26104150-0000-0000-0000-000000000063',
+    '26104150-0000-0000-0000-000000000064', project_key];
+begin
+  perform pg_temp.expect_refusal('no key',
+    format(call_sql, org, office, null, job, null, 'Step', null), 'invalid_input');
+  perform pg_temp.expect_refusal('two lists',
+    format(call_sql, org, office, job_key, job, project, 'Step', null), 'invalid_input');
+  perform pg_temp.expect_refusal('no list',
+    format(call_sql, org, office, job_key, null, null, 'Step', null), 'invalid_input');
+  perform pg_temp.expect_refusal('employee adding a step',
+    format(call_sql, org, '26104150-0000-0000-0000-000000000002', job_key, job, null, 'Step', null), 'not_authorized');
+  perform pg_temp.expect_refusal('foreign manager adding a step',
+    format(call_sql, org, '26104150-0000-0000-0000-000000000003', job_key, job, null, 'Step', null), 'not_authorized');
+  perform pg_temp.expect_refusal('foreign job',
+    format(call_sql, org, office, job_key, '26104150-0000-0000-0000-000000000059', null, 'Step', null), 'job_not_found');
+  perform pg_temp.expect_refusal('foreign project',
+    format(call_sql, org, office, job_key, null, '26104150-0000-0000-0000-000000000049', 'Step', null), 'project_not_found');
+  perform pg_temp.expect_refusal('foreign anchor',
+    format(call_sql, org, office, job_key, job, null, 'Step', '26104150-0000-0000-0000-000000000069'), 'item_not_found');
+  perform pg_temp.expect_refusal('blank project step',
+    format(call_sql, org, admin_id, project_key, null, project, '  ', null), 'content_required');
+
+  for attempt in 1..2 loop
+    if public.create_instruction_item_once(org, office, job_key, job, null, 'Step', anchor_id)
+        is distinct from job_key then raise exception 'job save % returned the wrong id', attempt; end if;
+    if public.create_instruction_item_once(org, admin_id, project_key, null, project, 'Append', null)
+        is distinct from project_key then raise exception 'project save % returned the wrong id', attempt; end if;
+    if (select array_agg(id order by sort_order) from public.job_instruction_items where job_id = job)
+        is distinct from job_order
+      or (select array_agg(sort_order order by sort_order) from public.job_instruction_items where job_id = job)
+        is distinct from array[0, 1, 2, 3]
+    then raise exception 'job save % did not insert the step once after its anchor', attempt; end if;
+    if (select array_agg(id order by sort_order) from public.job_instruction_items where project_id = project)
+        is distinct from project_order
+      or (select array_agg(sort_order order by sort_order) from public.job_instruction_items where project_id = project)
+        is distinct from array[0, 1, 2]
+    then raise exception 'project save % did not append the step once', attempt; end if;
+    perform set_config('wf_test.refuse', 'job_instruction_items', true);
+  end loop;
+  perform set_config('wf_test.refuse', '', true);
+
+  perform pg_temp.expect_refusal('changed text',
+    format(call_sql, org, office, job_key, job, null, 'Other', anchor_id), 'attempt_changed');
+  perform pg_temp.expect_refusal('changed anchor',
+    format(call_sql, org, office, job_key, job, null, 'Step', null), 'attempt_changed');
+  perform pg_temp.expect_refusal('changed job',
+    format(call_sql, org, office, job_key, '26104150-0000-0000-0000-000000000050', null, 'Step', anchor_id), 'attempt_changed');
+  perform pg_temp.expect_refusal('changed project',
+    format(call_sql, org, admin_id, project_key, null, '26104150-0000-0000-0000-000000000041', 'Append', null), 'attempt_changed');
+  perform pg_temp.expect_refusal('changed author',
+    format(call_sql, org, admin_id, job_key, job, null, 'Step', anchor_id), 'attempt_changed');
+
+  update public.job_instruction_items set content = 'Edited' where id = job_key;
+  perform public.reorder_instruction_items(org, job, null, array[job_key, anchor_id] || job_order[3:]);
+  if public.create_instruction_item_once(org, office, job_key, job, null, 'Step', anchor_id) is distinct from job_key
+  then raise exception 'the moved step lost its id'; end if;
+  if not exists (select 1 from public.job_instruction_items where id = job_key and content = 'Edited' and sort_order = 0)
+  then raise exception 'the retry undid a later edit or move'; end if;
+
+  perform public.delete_instruction_item(org, job_key);
+  perform pg_temp.expect_refusal('repeat after deletion',
+    format(call_sql, org, office, job_key, job, null, 'Step', anchor_id), 'item_not_found');
+  if (select count(*) from public.job_instruction_items where job_id = job) is distinct from 3
+  then raise exception 'the retry recreated a deleted step'; end if;
+end;
+$$;
+rollback to before_step;
+
 -- A project customer change whose job step is refused leaves the project unchanged.
 set local wf_test.refuse = 'jobs';
 select pg_temp.expect_refusal('project customer change with a refused job step', $sql$
@@ -280,6 +376,148 @@ select pg_temp.expect_refusal('delete of a foreign item', $sql$
     '26104150-0000-0000-0000-000000000069')
 $sql$, 'item_not_found');
 select pg_temp.assert_work_unchanged('the refused calls');
+
+-- Project edits compare the fields the dialog opened with (20271222120228).
+create function pg_temp.edit_project(p_changes jsonb, p_actor uuid default '26104150-0000-0000-0000-000000000001')
+returns public.projects language sql as $$
+  select public.update_shown_project('26104150-0000-0000-0000-000000000010', p_actor,
+    '26104150-0000-0000-0000-000000000040', p_changes)
+$$;
+grant execute on function pg_temp.edit_project(jsonb, uuid) to service_role;
+
+select pg_temp.expect_refusal(actor.kind || ' ' || edit.kind,
+  format('select pg_temp.edit_project(%L, %L)', edit.changes, actor.id), 'not_authorized')
+from (values
+  ('employee', '26104150-0000-0000-0000-000000000002'),
+  ('stranger', '26104150-0000-0000-0000-000000000003'),
+  ('suspended office member', '26104150-0000-0000-0000-000000000005')
+) actor(kind, id)
+cross join (values
+  ('project edit', '{"name":"North","_expected":{"name":"Badsanierung"}}'),
+  ('repeated project edit', '{"name":"Badsanierung","_expected":{"name":"South"}}')
+) edit(kind, changes);
+select pg_temp.expect_refusal('an exact repeat for a foreign project', $sql$
+  select public.update_shown_project('26104150-0000-0000-0000-000000000010',
+    '26104150-0000-0000-0000-000000000001', '26104150-0000-0000-0000-000000000049',
+    '{"name":"Fremdes Projekt","_expected":{"name":"South"}}')
+$sql$, 'project_not_found');
+
+-- Even a write of the same values creates a new row version.
+create function pg_temp.project_versions() returns tid[]
+language sql as $$
+  select array[project.ctid, job.ctid] from public.projects project
+  join public.jobs job on job.project_id = project.id
+  where project.id = '26104150-0000-0000-0000-000000000040'
+    and job.id = '26104150-0000-0000-0000-000000000050'
+$$;
+grant execute on function pg_temp.project_versions() to service_role;
+
+savepoint project_edit;
+select pg_temp.expect_refusal('a repeated edit of a protected column', $sql$
+  select pg_temp.edit_project('{"id":"26104150-0000-0000-0000-000000000040","_expected":{"id":null}}')
+$sql$, 'invalid_input');
+select pg_temp.expect_refusal('a customer change without the opened site and contact', $sql$
+  select pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000021",
+    "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020"}}')
+$sql$, 'invalid_input');
+select pg_temp.expect_refusal('a customer change alone without the opened site and contact', $sql$
+  select pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000021",
+    "_expected":{"client_id":"26104150-0000-0000-0000-000000000020"}}')
+$sql$, 'invalid_input');
+select pg_temp.expect_refusal('clearing a stale name before the content check', $sql$
+  select pg_temp.edit_project('{"name":"","_expected":{"name":"South"}}')
+$sql$, 'project_changed');
+select pg_temp.expect_refusal('a stale number before the uniqueness check', $sql$
+  select pg_temp.edit_project('{"project_number":"ATOM-P-2","_expected":{"project_number":"P-0"}}')
+$sql$, 'project_changed');
+select pg_temp.expect_refusal('a customer change after a colleague chose a site', $sql$
+  select pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000021",
+    "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020",
+    "site_id":null,"contact_id":"26104150-0000-0000-0000-000000000031"}}')
+$sql$, 'project_changed');
+select pg_temp.expect_refusal('a project edit with a list of opened values', $sql$
+  select pg_temp.edit_project('{"name":"North","_expected":[]}')
+$sql$, 'invalid_input');
+select pg_temp.expect_refusal('a site edit without its opened site', $sql$
+  select pg_temp.edit_project('{"site_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020"}}')
+$sql$, 'invalid_input');
+select pg_temp.expect_refusal('a project edit with an unrelated opened value', $sql$
+  select pg_temp.edit_project('{"name":"North","_expected":{"name":"Badsanierung","description":null}}')
+$sql$, 'invalid_input');
+select pg_temp.assert_work_unchanged('a refused project edit with opened values');
+
+do $$
+declare
+  v_project public.projects;
+  v_versions tid[];
+  v_name constant jsonb := '{"name":"North","_expected":{"name":"Badsanierung"}}';
+  v_customer constant jsonb := '{"client_id":"26104150-0000-0000-0000-000000000021",
+    "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020",
+    "site_id":null,"contact_id":"26104150-0000-0000-0000-000000000031"}}';
+begin
+  -- A colleague clears the site without sending opening values.
+  perform pg_temp.edit_project('{"site_id":null}');
+  v_project := pg_temp.edit_project(v_name);
+  if v_project.name is distinct from 'North' or v_project.site_id is not null then
+    raise exception 'the project name did not save or restored the cleared site';
+  end if;
+  v_versions := pg_temp.project_versions();
+  if pg_temp.edit_project(v_name) is distinct from v_project then
+    raise exception 'a repeated name edit did not return the saved project';
+  end if;
+  if v_versions is null or pg_temp.project_versions() is distinct from v_versions then
+    raise exception 'a repeated name edit wrote the project or its job';
+  end if;
+
+  perform pg_temp.expect_refusal('a stale name together with a customer change', $sql$
+    select pg_temp.edit_project('{"name":"South","client_id":"26104150-0000-0000-0000-000000000021",
+      "site_id":null,"contact_id":null,"_expected":{"name":"Badsanierung",
+      "client_id":"26104150-0000-0000-0000-000000000020","site_id":null,
+      "contact_id":"26104150-0000-0000-0000-000000000031"}}')
+  $sql$, 'project_changed');
+  if pg_temp.project_versions() is distinct from v_versions then
+    raise exception 'a stale name changed the project or its job';
+  end if;
+
+  v_project := pg_temp.edit_project('{"name":" North ","_expected":{"name":"North"}}');
+  if v_project.name is distinct from ' North ' then
+    raise exception 'a name edit of only outer blanks was mistaken for a repeated save';
+  end if;
+  v_project := pg_temp.edit_project(v_customer);
+  if v_project.client_id is distinct from '26104150-0000-0000-0000-000000000021'
+    or v_project.site_id is not null or v_project.contact_id is not null then
+    raise exception 'the project customer edit with opened values did not save';
+  end if;
+  v_versions := pg_temp.project_versions();
+  if pg_temp.edit_project(v_customer) is distinct from v_project then
+    raise exception 'a repeated customer edit did not return the saved project';
+  end if;
+  if v_versions is null or pg_temp.project_versions() is distinct from v_versions then
+    raise exception 'a repeated customer edit wrote the project or its job';
+  end if;
+  -- A colleague chooses a site of the new customer. The same edit now differs from what is stored.
+  perform pg_temp.edit_project('{"site_id":"26104150-0000-0000-0000-000000000032"}');
+  v_versions := pg_temp.project_versions();
+  perform pg_temp.expect_refusal('a customer edit without a site after a colleague chose one',
+    format('select pg_temp.edit_project(%L)', v_customer), 'project_changed');
+  perform pg_temp.expect_refusal('an unassigned customer without opened values after a colleague chose a site',
+    'select pg_temp.edit_project(''{"client_id":null}'')', 'site_requires_client');
+  if v_versions is null or pg_temp.project_versions() is distinct from v_versions then
+    raise exception 'a refused customer edit removed the site chosen since';
+  end if;
+  -- A colleague restores the previous customer without its contact. The repeat is no longer one.
+  perform pg_temp.edit_project(
+    '{"client_id":"26104150-0000-0000-0000-000000000020","site_id":null,"contact_id":null}');
+  perform pg_temp.expect_refusal('a repeated customer edit after a colleague restored the previous customer',
+    format('select pg_temp.edit_project(%L)', v_customer), 'project_changed');
+  perform pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000021"}');
+end;
+$$;
+select pg_temp.expect_refusal('a site edit after the project customer changed', $sql$
+  select pg_temp.edit_project('{"site_id":"26104150-0000-0000-0000-000000000030",
+    "_expected":{"site_id":null,"client_id":"26104150-0000-0000-0000-000000000020"}}')
+$sql$, 'project_changed');
+rollback to savepoint project_edit;
 
 -- The success paths.
 do $$
@@ -577,9 +815,11 @@ declare
 begin
   foreach v_function in array array[
     'public.update_project_with_jobs(uuid, uuid, jsonb)',
+    'public.update_shown_project(uuid, uuid, uuid, jsonb)',
     'public.update_job_with_assignments(uuid, uuid, uuid, jsonb, boolean, uuid[], date, uuid[], jsonb, jsonb, text, text, uuid, boolean)',
     'public.reorder_instruction_items(uuid, uuid, uuid, uuid[])',
     'public.create_job_instruction_item(uuid, uuid, uuid, text, uuid)',
+    'public.create_instruction_item_once(uuid, uuid, uuid, uuid, uuid, text, uuid)',
     'public.delete_instruction_item(uuid, uuid)'
   ] loop
     if not has_function_privilege('service_role', v_function, 'execute') then
@@ -606,4 +846,66 @@ begin
 end;
 $$;
 
+rollback;
+
+-- Two sessions submit the same draft before either has a reply. Only the setup
+-- and the two saves commit. Clean up the synthetic owner even after an interrupted run.
+\connect postgres supabase_admin
+begin;
+set local search_path = public, extensions, pg_temp;
+create extension if not exists dblink with schema extensions;
+select dblink_connect('step_first', 'dbname=postgres user=postgres');
+select dblink_connect('step_second', 'dbname=postgres user=postgres');
+create temporary table step_cleanup (statement text) on commit drop;
+insert into step_cleanup values ($clean$
+  delete from public.organizations where id = '15450000-0000-0000-0000-000000000010';
+  delete from auth.users where id = '15450000-0000-0000-0000-000000000001';
+$clean$);
+select dblink_exec('step_first', statement) from step_cleanup;
+select dblink_exec('step_first', $setup$
+  insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  values ('15450000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000000',
+    'authenticated', 'authenticated', 'step-race@example.test', '', now(), '{}',
+    '{"first_name":"Step","last_name":"Race"}', now(), now());
+  insert into public.organizations (id, name, admin_id, unique_code)
+  values ('15450000-0000-0000-0000-000000000010', 'Step race', '15450000-0000-0000-0000-000000000001', 'STEPRACE');
+  insert into public.jobs (id, organization_id, job_number, title, created_by)
+  values ('15450000-0000-0000-0000-000000000050', '15450000-0000-0000-0000-000000000010',
+    'RACE-J-1', 'Step race', '15450000-0000-0000-0000-000000000001');
+$setup$);
+
+do $$
+declare
+  save_step text := $save$
+    select public.create_instruction_item_once('15450000-0000-0000-0000-000000000010',
+      '15450000-0000-0000-0000-000000000001', '15450000-0000-0000-0000-000000000060',
+      '15450000-0000-0000-0000-000000000050', null, 'Step', null)
+  $save$;
+  second_pid integer;
+  first_id uuid;
+  second_id uuid;
+begin
+  perform dblink_exec('step_first', 'begin; set local role service_role');
+  select id into first_id from dblink('step_first', save_step) as result(id uuid);
+  select pid into second_pid from dblink('step_second', 'select pg_backend_pid()') as second(pid integer);
+  perform dblink_exec('step_second', 'set role service_role');
+  perform dblink_send_query('step_second', save_step);
+  while cardinality(pg_blocking_pids(second_pid)) = 0 and dblink_is_busy('step_second') = 1 loop
+  end loop;
+  if cardinality(pg_blocking_pids(second_pid)) = 0 then
+    raise exception 'the second create never waited for the first';
+  end if;
+  perform dblink_exec('step_first', 'commit');
+  select id into second_id from dblink_get_result('step_second') as result(id uuid);
+  if first_id is distinct from '15450000-0000-0000-0000-000000000060'::uuid
+    or second_id is distinct from first_id
+    or (select array_agg(id) from public.job_instruction_items
+      where job_id = '15450000-0000-0000-0000-000000000050') is distinct from array[first_id]
+  then raise exception 'concurrent saves did not return one id and leave one step'; end if;
+end;
+$$;
+select dblink_exec('step_first', statement) from step_cleanup;
+select dblink_disconnect('step_second');
+select dblink_disconnect('step_first');
 rollback;
