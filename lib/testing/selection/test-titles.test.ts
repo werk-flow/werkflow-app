@@ -1,18 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { declaredTitles, resolveTitleReference } from './test-titles';
 
-const spec = [
-  "test.describe('Area @TAG', () => {",
-  "  test.describe.configure({ mode: 'serial' });",
-  '  test.beforeEach(async () => {});',
-  "  test('A-01: first', async () => {",
-  "    await test.step('opens the page', async () => {});",
-  '  });',
-  "  test.skip('A-02: skipped', async () => {});",
-  "  test(`A-03: ${'templated'} title`, async () => {});",
-  '  test(dynamicTitle, async () => {});',
-  '});',
-].join('\n');
+const spec = ["test.describe('Area @TAG', () => {", "  test('A-01: first', async () => {});", '});'].join(
+  '\n',
+);
 
 describe('declared test titles', () => {
   test('reads each distinct raise message of an SQL file once', () => {

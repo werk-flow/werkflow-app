@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createGroupQualification } from '../evidence/group-qualification';
-import { componentAreaOwns } from './component-areas';
+import { componentAreaOwns, expandGroupAliases } from './component-areas';
 import {
   getGroupTimingRequirements,
   getTestGroups,
@@ -250,7 +250,11 @@ describe('independent group registry', () => {
       root,
     );
     expect(benchmark.exclusive).toBe(true);
-    expect(benchmark.requiredScenarios).toContain('calendar.month.admin-open-to-legacy-event');
+    expect(benchmark.requiredScenarios).toEqual([
+      'planning.occurrence.cross-session',
+      'calendar.month.employee-open-to-event',
+      'calendar.month.admin-open-to-legacy-event',
+    ]);
   });
 
   test('every static gate runs a package script, and the formatter gate is in every change plan', () => {
@@ -306,5 +310,9 @@ describe('component contract areas', () => {
       false,
     );
     expect(componentAreaOwns('customer-', 'tests/ui-contracts/customer.spec.ts')).toBe(false);
+  });
+
+  test('the former group id ui:contracts runs every component area', () => {
+    expect(expandGroupAliases(['ui:contracts'], getTestGroups(root))).toEqual(areas.map((area) => area.id));
   });
 });

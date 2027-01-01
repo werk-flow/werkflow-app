@@ -117,6 +117,11 @@ describe('catalog coverage traceability', () => {
       ),
     ).toBe(true);
   });
+  test('a reference outside the repository is unsafe evidence', () => {
+    const unsafe = mapping();
+    firstReference(unsafe).file = '../other-repo/test.spec.ts';
+    expect(validate(unsafe).some((problem) => problem.includes('unsafe evidence'))).toBe(true);
+  });
   test('unregistered tests fail even when the file exists', () => {
     const unregistered = mapping();
     firstReference(unregistered).file = 'tests/unregistered.spec.ts';

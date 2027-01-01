@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 import { scriptCoverageProblems } from './script-coverage';
+import { testExecutionPaths } from './test-execution-paths';
 import type { TestGroup } from './test-groups';
 import type { ScriptUnitCoverage } from './unit-script-inputs';
 
@@ -79,4 +80,18 @@ test('direct tests reference the actual shell path in executable source', () => 
   expect(check({ coverage, testText: `const label = '${shell}';` })).toEqual([
     `Script ${shell} is absent from ${unit}. Pass its path to an import, invocation or file read in the unit test.`,
   ]);
+});
+
+test('a file read consumes the inner declaration and leaves the shadowed path unused', () => {
+  const paths = testExecutionPaths(
+    unit,
+    `
+    const path = "scripts/run.sh";
+    {
+      const path = "scripts/other.sh";
+      readFileSync(path);
+    }
+  `,
+  );
+  expect([...paths]).toEqual(['scripts/other.sh']);
 });
