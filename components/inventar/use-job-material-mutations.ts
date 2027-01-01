@@ -54,6 +54,7 @@ async function bookMaterialRow(
   return mode === 'plan' && jobId
     ? await ownWrites.track(
         createJobMaterialLine({
+          operationId: row.operationId,
           jobId,
           itemId: row.itemId,
           preferredLocationId,
@@ -64,6 +65,7 @@ async function bookMaterialRow(
       )
     : mode === 'plan' && projectId
       ? await createProjectMaterialLine({
+          operationId: row.operationId,
           projectId,
           itemId: row.itemId,
           preferredLocationId,
@@ -227,10 +229,12 @@ async function saveDialogRows(
     if (!result.success) {
       // The refused row and the rows behind it leave the list and come
       // back in the dialog with the reason; saved rows stay.
+      const rows =
+        mode === 'plan' ? [entry.row, ...dialog.rows.slice(rowIndex + 1)] : dialog.rows.slice(rowIndex);
       lines.revert(
         echoes.slice(rowIndex).flatMap((echo) => (echo ? [echo.id] : [])),
         getActionErrorMessage(result.error, mode),
-        (error) => setDialog({ ...dialog, rows: dialog.rows.slice(rowIndex), error }),
+        (error) => setDialog({ ...dialog, rows, error }),
       );
       return rowIndex > 0 ? { lineIds: [], since } : null;
     }

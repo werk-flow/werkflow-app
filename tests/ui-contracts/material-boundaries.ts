@@ -124,7 +124,10 @@ function readMaterialLinesContract(): { success: true; lines: JobMaterialLine[] 
   return { success: true, lines: structuredClone(window.uiContractMaterial.lines) };
 }
 
+const plannedLineIds = new Map<string, string>();
+
 export async function createJobMaterialLineContract(input: {
+  operationId: string;
   jobId: string;
   itemId: string;
   preferredLocationId: string | null;
@@ -132,36 +135,26 @@ export async function createJobMaterialLineContract(input: {
   notes: string;
 }): Promise<{ success: true; lineId: string } | { success: false; error: string }> {
   const refusal = await holdWrite('create-job-material-line', input);
-  if (refusal) return { success: false, error: refusal };
-  const lineId = `contract-line-${window.uiContractMaterial.lines.length + 1}`;
-  window.uiContractMaterial.lines = [
-    ...window.uiContractMaterial.lines,
-    {
-      id: lineId,
-      jobId: input.jobId,
-      projectId: null,
-      itemId: input.itemId,
-      itemName: materialContractItem.name,
-      itemType: materialContractItem.itemType,
-      unit: materialContractItem.unit,
-      categoryName: null,
-      preferredLocationId: input.preferredLocationId,
-      preferredLocationName: input.preferredLocationId ? materialContractLocation.name : null,
-      plannedQuantity: input.plannedQuantity,
-      takenQuantity: 0,
-      usedQuantity: 0,
-      returnedQuantity: 0,
-      billableQuantity: 0,
-      isBillable: true,
-      isUnplanned: false,
-      status: 'planned',
-      notes: input.notes || null,
-      availableQuantity: materialContractItem.availableQuantity,
-      reservations: [],
-      reservationShortened: false,
-      stockByPlace: [{ locationId: materialContractLocation.id, onHand: 20, reservedByOthers: 0 }],
-    },
-  ];
+  if (refusal && refusal !== 'answer_lost') return { success: false, error: refusal };
+  let lineId = plannedLineIds.get(input.operationId);
+  if (!lineId) {
+    lineId = `contract-line-${window.uiContractMaterial.lines.length + 1}`;
+    window.uiContractMaterial.lines = [
+      ...window.uiContractMaterial.lines,
+      {
+        ...plannedContractLine,
+        id: lineId,
+        jobId: input.jobId,
+        itemId: input.itemId,
+        preferredLocationId: input.preferredLocationId,
+        preferredLocationName: input.preferredLocationId ? materialContractLocation.name : null,
+        plannedQuantity: input.plannedQuantity,
+        notes: input.notes || null,
+      },
+    ];
+    if (input.operationId) plannedLineIds.set(input.operationId, lineId);
+  }
+  if (refusal === 'answer_lost') throw new Error('Answer lost after commit');
   window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return { success: true, lineId };
 }

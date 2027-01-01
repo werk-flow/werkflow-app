@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
+import { confirmed } from '../golden/support/steps/shared';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // Planning material closes the dialog and shows the planned line in the first
@@ -31,6 +35,45 @@ test('a refused material plan removes its line and reopens the dialog with the r
   await expect(dialog.getByRole('textbox', { name: 'Menge', exact: true })).toHaveValue('1');
   expect(await page.evaluate(() => window.uiContractMaterial.lines)).toEqual([]);
 });
+
+for (const scenario of ['unchanged', 'changed quantity', 'already listed'] as const) {
+  test(`retrying a material plan after a lost answer: ${scenario}`, async ({ page }) => {
+    await openContractFixture(page, 'material-plan');
+    await page.getByRole('main').getByRole('button', { name: 'Material planen', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Material planen', exact: true });
+    const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+    const lines = page.getByTestId('job-material-line');
+    await dialog.getByRole('button', { name: /^Kupferrohr 15 mm/ }).click();
+    await save.click();
+    await expectHeldWrite(page, 'create-job-material-line');
+    await answerHeldWrite(page, 'answer_lost');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(lines).toHaveCount(0);
+    const stored = () =>
+      page.evaluate(() => window.uiContractMaterial.lines.map((line) => line.plannedQuantity));
+    expect(await stored()).toEqual([1]);
+
+    const changed = scenario === 'changed quantity';
+    if (changed) await dialog.getByRole('textbox', { name: 'Menge', exact: true }).fill('2');
+    if (scenario === 'already listed') {
+      await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
+      await expect(confirmed(lines)).toHaveCount(1);
+    }
+    await save.click();
+    await expectHeldWrite(page, 'create-job-material-line', 'create-job-material-line');
+    await answerHeldWrite(page, null);
+    await expect(lines.getByRole('status', { name: 'Wird gespeichert', exact: true })).toHaveCount(0);
+    expect(await stored()).toEqual(changed ? [1, 2] : [1]);
+    await expect(lines).toHaveCount(changed ? 2 : 1);
+    await expect(confirmed(lines)).toHaveCount(changed ? 2 : 1);
+    const calls = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+    const plan = z.object({ operationId: uuidSchema });
+    const first = plan.parse(calls[0]);
+    const retry = plan.parse(calls[1]);
+    if (changed) expect(retry.operationId).not.toBe(first.operationId);
+    else expect(retry.operationId).toBe(first.operationId);
+  });
+}
 
 test('a planned line offers a take, keeps reservation in its menu and has no booked actions yet', async ({
   page,

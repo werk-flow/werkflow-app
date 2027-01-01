@@ -162,6 +162,15 @@ begin
     end;
   end loop;
 
+  v_first := public.plan_job_material(v_org, v_admin, null, v_project, v_fitting, 3, null, null, 'material_dialog_row', v_source);
+  v_repeat := public.plan_job_material(v_org, v_admin, null, v_project, v_fitting, 3, null, null, 'material_dialog_row', v_source);
+  select count(*) into v_count from public.job_material_lines
+  where organization_id = v_org and project_id = v_project and job_id is null
+    and source_kind = 'material_dialog_row' and source_id = v_source;
+  if v_repeat is distinct from v_first or v_count is distinct from 1 then
+    raise exception 'repeating a project plan must return the original line and leave one line';
+  end if;
+
   -- Without a source, every call plans its own line; a project line carries no job.
   v_first := public.plan_job_material(v_org, v_admin, null, v_project, v_fitting, 3, null, null, null, null);
   v_repeat := public.plan_job_material(v_org, v_admin, null, v_project, v_fitting, 3, null, null, null, null);
