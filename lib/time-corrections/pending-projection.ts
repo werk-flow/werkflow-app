@@ -159,7 +159,10 @@ export type PendingCorrectionRequest = {
   subjectEmployeeRecordId: string;
   subjectUserId: string;
   proposedSnapshot: TimeCorrectionSnapshot;
-  /** The office sent it back with a question, and the caller filed it: only the requester answers. */
+  /**
+   * The office sent it back and the caller filed it, so only the caller moves it on: they answer it, or
+   * withdraw it where the web no longer lets them send it again.
+   */
   awaitsCaller: boolean;
 };
 
