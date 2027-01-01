@@ -1,6 +1,6 @@
 'use client';
 
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
 import { useState, type ReactElement } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
@@ -61,7 +61,13 @@ function useCoverageFollowUpForm({
       sourceId: coverage.id,
     }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
-      setError(describeFailure(result.error, {}, 'Die Nachfassaktion konnte nicht angelegt werden.'));
+      setError(
+        describeFailure(
+          result.error,
+          { owner_not_found: ASSIGNEE_UNAVAILABLE },
+          'Die Nachfassaktion konnte nicht angelegt werden.',
+        ),
+      );
       return;
     }
     onOpenChange(false);

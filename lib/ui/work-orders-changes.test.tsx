@@ -119,6 +119,7 @@ test('the office reads the order, each change with its state and the sum with th
     '1.487,50',
     'Nachtrag: Absperrung Heizkreis 2',
     'Nach Aufwand vereinbart am 04.12.2026 von Max Muster',
+    'Sätze vom 04.12.2026. Nicht in den Summen enthalten.',
     '71,83',
   ]) {
     expect(markup).toContain(text);

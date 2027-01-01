@@ -4,6 +4,7 @@ import { z } from '@/lib/zod';
 
 import { logReadErrors, logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
+import { getManagerAssigneeOptions } from '@/lib/members/manager-assignees';
 import { addLocalDays, addLocalMonthsClamped, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type {
   ServiceAdminClient as AdminClient,
@@ -12,7 +13,6 @@ import type {
 import type { Tables } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
-import { constrainedValue } from '@/lib/validation/constrained-value';
 import { uuidSchema } from '@/lib/validation/uuid';
 import type {
   MaintenanceCatalogs,
@@ -35,80 +35,52 @@ function renewalSignal(reviewDueDate: string | null, today: string): Maintenance
   return reviewDueDate <= addLocalDays(today, 30) ? 'due_soon' : 'scheduled';
 }
 
-/** The published template versions and the office members; null after logging a failed read. */
-async function readCatalogRows(admin: AdminClient, organizationId: string) {
-  const [versionsResult, membershipsResult] = await Promise.all([
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('work_template_versions')
-          .select('id, template_id, name, version_number')
-          .eq('organization_id', organizationId)
-          .eq('status', 'published')
-          .order('name')
-          .order('id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ),
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('organization_members')
-          .select('user_id, role')
-          .eq('organization_id', organizationId)
-          .in('role', ['admin', 'buero'])
-          .order('user_id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ),
-  ]);
-  const catalogError = versionsResult.error ?? membershipsResult.error;
-  if (catalogError) {
-    logReadFailure('loadMaintenanceCatalogs: catalog read failed', {
-      code: catalogError.code,
-      message: catalogError.message,
+/** The published job templates; null after logging a failed read. */
+async function readTemplateCatalog(
+  admin: AdminClient,
+  organizationId: string,
+): Promise<MaintenanceCatalogs['templates'] | null> {
+  const versions = await readCompleteRows(
+    (from, to) =>
+      admin
+        .from('work_template_versions')
+        .select('id, template_id, name, version_number')
+        .eq('organization_id', organizationId)
+        .eq('status', 'published')
+        .order('name')
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+  const templates = await readInBatches(
+    versions.data.map((row) => row.template_id),
+    (batch) =>
+      admin
+        .from('work_templates')
+        .select('id, target_type, archived_at')
+        .eq('organization_id', organizationId)
+        .in('id', [...batch]),
+  );
+  const error = versions.error ?? templates.error;
+  if (error) {
+    logReadFailure('loadMaintenanceCatalogs: template read failed', {
+      code: error.code,
+      message: error.message,
     });
     return null;
   }
-  return { versions: versionsResult.data, memberships: membershipsResult.data };
-}
-
-type CatalogRows = NonNullable<Awaited<ReturnType<typeof readCatalogRows>>>;
-
-function toMaintenanceCatalogs(
-  { versions, memberships }: CatalogRows,
-  templates: Pick<Tables<'work_templates'>, 'id' | 'target_type' | 'archived_at'>[],
-  profileRows: Pick<Tables<'profiles'>, 'id' | 'first_name' | 'last_name' | 'email'>[],
-): MaintenanceCatalogs {
-  const profiles = new Map(profileRows.map((profile) => [profile.id, profile]));
   const availableTemplateIds = new Set(
-    templates
+    templates.data
       .filter((template) => template.target_type === 'job' && !template.archived_at)
       .map((template) => template.id),
   );
-  return {
-    templates: versions
-      .filter((version) => availableTemplateIds.has(version.template_id))
-      .map((version) => ({
-        versionId: version.id,
-        name: version.name,
-        versionNumber: version.version_number,
-      })),
-    followUpOwners: memberships
-      .map((member) => {
-        const profile = profiles.get(member.user_id);
-        return {
-          userId: member.user_id,
-          // The read filters on these two roles.
-          role: constrainedValue(['admin', 'buero'], member.role, 'organization_members.role'),
-          name:
-            [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') ||
-            profile?.email ||
-            'Unbekannte Person',
-        };
-      })
-      .sort((left, right) => left.name.localeCompare(right.name, 'de')),
-  };
+  return versions.data
+    .filter((version) => availableTemplateIds.has(version.template_id))
+    .map((version) => ({
+      versionId: version.id,
+      name: version.name,
+      versionNumber: version.version_number,
+    }));
 }
 
 /**
@@ -120,36 +92,11 @@ export async function loadMaintenanceCatalogs(
   admin: AdminClient,
   organizationId: string,
 ): Promise<MaintenanceCatalogs | null> {
-  const rows = await readCatalogRows(admin, organizationId);
-  if (!rows) return null;
-  const [templatesResult, profilesResult] = await Promise.all([
-    readInBatches(
-      rows.versions.map((row) => row.template_id),
-      (batch) =>
-        admin
-          .from('work_templates')
-          .select('id, target_type, archived_at')
-          .eq('organization_id', organizationId)
-          .in('id', [...batch]),
-    ),
-    readInBatches(
-      rows.memberships.map((member) => member.user_id),
-      (batch) =>
-        admin
-          .from('profiles')
-          .select('id, first_name, last_name, email')
-          .in('id', [...batch]),
-    ),
+  const [templates, owners] = await Promise.all([
+    readTemplateCatalog(admin, organizationId),
+    getManagerAssigneeOptions(admin, organizationId),
   ]);
-  const relatedError = templatesResult.error ?? profilesResult.error;
-  if (relatedError) {
-    logReadFailure('loadMaintenanceCatalogs: template or profile read failed', {
-      code: relatedError.code,
-      message: relatedError.message,
-    });
-    return null;
-  }
-  return toMaintenanceCatalogs(rows, templatesResult.data, profilesResult.data);
+  return templates && owners.success ? { templates, followUpOwners: owners.options } : null;
 }
 
 type MaintenanceLookups = {

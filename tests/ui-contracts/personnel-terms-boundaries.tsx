@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { EmploymentConditionsSection } from '@/components/mitarbeiter/employment-conditions-section';
 import { WorkScheduleSection } from '@/components/mitarbeiter/work-schedule-section';
+import { PersonalienSection } from '@/components/mitarbeiter/personalien-section';
 import { BannerProvider } from '@/components/ui/banner';
 import type { WorkSchedule } from '@/lib/personnel/schedule';
-import type { EmploymentCondition } from '@/lib/personnel/types';
+import type { EmployeeRecord, EmploymentCondition } from '@/lib/personnel/types';
 
 // The record's Beschäftigung and Arbeitszeitmodell with one version each. The spec lands the page's
 // next read, as a refresh would, with what the database then holds.
@@ -11,7 +12,11 @@ import type { EmploymentCondition } from '@/lib/personnel/types';
 declare global {
   interface Window {
     uiContractPersonnelTerms:
-      | ((change: { schedule?: Partial<WorkSchedule>; condition?: Partial<EmploymentCondition> }) => void)
+      | ((change: {
+          record?: Partial<EmployeeRecord>;
+          schedule?: Partial<WorkSchedule>;
+          condition?: Partial<EmploymentCondition>;
+        }) => void)
       | null;
   }
 }
@@ -27,10 +32,30 @@ const row = {
 };
 
 export function PersonnelTermsContractFixture(): React.JSX.Element {
-  const [{ schedules, conditions }, setRead] = useState<{
+  const [{ record, schedules, conditions }, setRead] = useState<{
+    record: EmployeeRecord;
     schedules: WorkSchedule[];
     conditions: EmploymentCondition[];
   }>({
+    record: {
+      ...row,
+      id: row.employeeRecordId,
+      userId: 'contract-member',
+      inviteId: null,
+      employeeNumber: 'MA-001',
+      firstName: null,
+      lastName: null,
+      phone: null,
+      privateEmail: null,
+      street: null,
+      postalCode: null,
+      city: null,
+      emergencyContactName: null,
+      emergencyContactPhone: null,
+      entryDate: row.validFrom,
+      exitDate: null,
+      notes: null,
+    },
     schedules: [{ ...row, id: 'contract-schedule', dayMinutes: [480, 480, 480, 480, 480, 0, 0] }],
     conditions: [
       {
@@ -43,8 +68,9 @@ export function PersonnelTermsContractFixture(): React.JSX.Element {
     ],
   });
   useEffect(() => {
-    window.uiContractPersonnelTerms = ({ schedule, condition }) =>
+    window.uiContractPersonnelTerms = ({ record, schedule, condition }) =>
       setRead((read) => ({
+        record: { ...read.record, ...record },
         schedules: read.schedules.map((version) => ({ ...version, ...schedule })),
         conditions: read.conditions.map((version) => ({ ...version, ...condition })),
       }));
@@ -53,6 +79,7 @@ export function PersonnelTermsContractFixture(): React.JSX.Element {
     <BannerProvider>
       <main className="space-y-6 p-4">
         <h1>Komponentenverträge</h1>
+        <PersonalienSection record={record} canEdit />
         <EmploymentConditionsSection recordId="contract-record" conditions={conditions} canEdit />
         <WorkScheduleSection
           recordId="contract-record"

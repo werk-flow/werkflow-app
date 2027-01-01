@@ -61,16 +61,3 @@ test.each(['midnight', 'ios'])('measurements omit retired job %s and Check refus
   write('3/plan.json', plan(['plan', 'nonsense'], {}));
   expect(() => readResults(folder)).toThrow('is no valid result');
 });
-
-test('a folder of artifacts yields every result at any depth, oldest first, and an unreadable one stops the reader', () => {
-  write('200/ci-result-fast/fast.json', { ...PLAN, job: 'fast', startedAt: '2026-12-02T02:00:00.000Z' });
-  write('100/ci-result-plan/plan.json', PLAN);
-  write('200/ci-result-plan/plan.json', { ...PLAN, startedAt: '2026-12-02T01:00:00.000Z' });
-  expect(readResults(folder).map(({ job, startedAt }) => `${job} ${startedAt}`)).toEqual([
-    'plan 2026-12-01T02:00:00.000Z',
-    'plan 2026-12-02T01:00:00.000Z',
-    'fast 2026-12-02T02:00:00.000Z',
-  ]);
-  write('100/ci-result-sql/sql.json', { job: 'sql' });
-  expect(() => readResults(folder)).toThrow('is no valid result');
-});

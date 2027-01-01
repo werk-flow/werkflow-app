@@ -234,7 +234,61 @@ function billedPipe(): number {
 
 const handedOnOne = { ...montage, handedOn: { billable: 2_000, excluded: 0 } };
 
+function fixedReview(withoutEnd: number, pending: number): BillingReview {
+  const part = withoutEnd + pending > 0 ? 24_000 : 0;
+  const festpreis = {
+    id: '95500000-0000-4000-8000-000000000801',
+    version: 1,
+    name: 'Spülkasten tauschen',
+    fixedPriceCents: 48_000,
+    handedOn: { billable: part, excluded: 0 },
+    taxRateBasisPoints: 1900,
+    unitLabel: 'Psch.',
+  };
+  return {
+    ...initial,
+    orders: [],
+    material: [],
+    chargingBasis: { kind: 'festpreis', version: 1 },
+    festpreis,
+    omittedTime: part ? { withoutEnd, pending, targetType: 'job', href: initial.work.href } : null,
+    time:
+      withoutEnd && pending
+        ? [
+            {
+              ...lenaTime,
+              available: 1000,
+              handedOn: { billable: 0, excluded: 0 },
+              heldAtPrices: [],
+              includedIn: 'festpreis',
+            },
+          ]
+        : [],
+    steps: part
+      ? [
+          {
+            ...firstStep,
+            positions: firstStep.positions.map((position) => ({
+              ...position,
+              sourceKind: 'festpreis',
+              sourceId: festpreis.id,
+              name: festpreis.name,
+              unit: 'flat_rate',
+              unitLabel: festpreis.unitLabel,
+              unitPriceCents: part,
+              amountCents: part,
+            })),
+          },
+        ]
+      : [],
+  };
+}
+
 const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
+  'Festpreis öffnen': () => fixedReview(0, 0),
+  'Ohne Ende': () => fixedReview(1, 0),
+  'Ohne Freigabe': () => fixedReview(0, 1),
+  'Beides und eine Stunde': () => fixedReview(1, 1),
   'Projektauftrag laden': (review) => ({
     ...review,
     orders: [],
@@ -329,7 +383,13 @@ export function BillingReviewContractFixture(): React.JSX.Element {
       <Button
         onClick={() => {
           setBasisMode(true);
-          setReview({ ...initial, orders: [], chargingBasis: { kind: 'nach_aufwand', version: 1 } });
+          setReview({
+            ...initial,
+            orders: [],
+            steps: [],
+            omittedTime: null,
+            chargingBasis: { kind: 'nach_aufwand', version: 1 },
+          });
         }}
       >
         Grundlage öffnen

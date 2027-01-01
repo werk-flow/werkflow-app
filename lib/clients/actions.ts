@@ -1,8 +1,10 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
+import { openedColumns } from '@/lib/supabase/opened-columns';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { invoiceEmailSchema } from './invoice-delivery';
@@ -11,6 +13,7 @@ import {
   createContactArgumentsSchema,
   createSiteArgumentsSchema,
   nullableClientText,
+  openedClientSchema,
   updateContactArgumentsSchema,
   updateSiteArgumentsSchema,
 } from '@/lib/clients/action-schemas';
@@ -60,7 +63,9 @@ export type CreateClientInput = {
   invoiceDelivery?: InvoiceDelivery;
 };
 
-export type UpdateClientInput = Partial<CreateClientInput>;
+export type UpdateClientInput = Partial<CreateClientInput> & {
+  expected?: z.infer<typeof openedClientSchema>;
+};
 
 // Arguments arrive from the network unchecked; these schemas bound every field
 // before use. Blank names still reach the `name_required` checks below.
@@ -82,7 +87,10 @@ const createClientArgumentsSchema = z.object({
   createDespiteMatches: z.boolean().optional(),
 });
 
-const updateClientArgumentsSchema = z.object({ clientId: uuidSchema, input: clientFieldsSchema.partial() });
+const updateClientArgumentsSchema = z.object({
+  clientId: uuidSchema,
+  input: clientFieldsSchema.partial().extend({ expected: openedClientSchema.optional() }),
+});
 
 const clientRelationsArgumentsSchema = z.object({
   clientId: uuidSchema,
@@ -126,6 +134,7 @@ const masterWriteRefusal = writeRefusalFor(
     'client_already_archived',
     'client_not_archived',
     'invalid_input',
+    'client_changed',
     'contact_changed',
     'site_changed',
   ]),
@@ -253,7 +262,7 @@ export async function updateClient(
     if (!auth.success) return auth;
     const { orgId, userId, admin } = auth.context;
 
-    const changes: Record<string, string | null> = {};
+    const changes: Record<string, Json> = {};
     if (input.name !== undefined) {
       if (!input.name.trim()) return { success: false, error: 'name_required' };
       changes.name = input.name.trim();
@@ -272,6 +281,8 @@ export async function updateClient(
       return { success: false, error: 'no_changes' };
     }
 
+    if (input.expected) changes._expected = openedColumns(input.expected);
+
     // The function writes one history entry per changed identity field.
     const { data, error } = await admin.rpc('update_client_master', {
       p_actor_id: userId,
@@ -281,8 +292,11 @@ export async function updateClient(
     });
     if (isSourceNumberTaken(error)) return { success: false, error: 'source_number_taken' };
     if (error?.code === '23505') return { success: false, error: 'customer_number_taken' };
+    // A refusal refreshes nothing: the colleague's own change brings the new values, and it
+    // waits for an open dialog, whose list row and draft a refresh could take away.
     if (error || !data) return masterWriteRefusal(error, 'update_failed', 'updateClient: save failed');
 
+    revalidatePath('/kunden', 'layout');
     return { success: true, client: toClient(data) };
   } catch (error) {
     logError('Unexpected error in updateClient:', error);
@@ -471,16 +485,6 @@ type SiteFields = Pick<
   | 'primaryContactId'
   | 'isPrimary'
 >;
-
-/** The opened values under their column names, as the update functions take them in `_expected`. */
-function openedColumns(expected: Readonly<Record<string, Json | undefined>>): Json {
-  return Object.fromEntries(
-    Object.entries(expected).map(([key, value]) => [
-      key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
-      value,
-    ]),
-  );
-}
 
 // A row saved as primary replaces the customer's previous primary contact or
 // site inside the same statement: the keep_one_primary triggers clear it.

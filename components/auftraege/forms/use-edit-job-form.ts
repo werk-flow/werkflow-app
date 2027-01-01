@@ -2,7 +2,7 @@
 
 import { useClientRead } from '@/hooks/use-client-read';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { useState, useEffect, useRef, type RefObject } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { AssignmentEvaluation } from '@/lib/qualifications/types';
 import type { Job, JobPriority } from '@/lib/jobs/types';
@@ -25,10 +25,8 @@ export function useEditJobForm({ job, open, knownProject }: EditJobFormInput) {
   const fields = useEditJobDraftFields();
   const { run: runSubmit, isPending: isLoading } = usePendingTask();
   const status = useEditJobDialogStatus();
-  const initializedJobIdRef = useRef<string | null>(null);
-  const wasOpenRef = useRef(false);
   const assignments = useEditJobAssignments({ job, open, setSelectedEmployees: fields.setSelectedEmployees });
-  useRefillEditJobDraftOnOpen({ job, open, fields, status, initializedJobIdRef, wasOpenRef });
+  const openedJob = useRefillEditJobDraftOnOpen({ job, open, fields, status });
 
   const showContentError = status.hasAttemptedSubmit && status.contentError;
   const formDisabled = isLoading;
@@ -49,6 +47,8 @@ export function useEditJobForm({ job, open, knownProject }: EditJobFormInput) {
 
   return {
     ...clientProjectLink,
+    // What the draft was filled from: a refresh of the page while the dialog is open changes neither.
+    opened: { job: openedJob, userIds: assignments.data?.job.assignments.map((a) => a.userId) ?? [] },
     jobNumber: fields.jobNumber,
     setJobNumber: fields.setJobNumber,
     sourceNumber: fields.sourceNumber,
@@ -222,19 +222,13 @@ type EditJobDraftRefillInput = {
   open: boolean;
   fields: EditJobDraftFields;
   status: EditJobDialogStatus;
-  initializedJobIdRef: RefObject<string | null>;
-  wasOpenRef: RefObject<boolean>;
 };
 
-/** Refills the draft from the job each time the dialog opens, or when it opens on another job. */
-function useRefillEditJobDraftOnOpen({
-  job,
-  open,
-  fields,
-  status,
-  initializedJobIdRef,
-  wasOpenRef,
-}: EditJobDraftRefillInput) {
+/** Refills the draft from the job each time the dialog opens, or when it opens on another job. Answers that job. */
+function useRefillEditJobDraftOnOpen({ job, open, fields, status }: EditJobDraftRefillInput): Job {
+  const [openedJob, setOpenedJob] = useState(job);
+  const initializedJobIdRef = useRef<string | null>(null);
+  const wasOpenRef = useRef(false);
   useEffect(() => {
     if (!open) {
       wasOpenRef.current = false;
@@ -244,6 +238,7 @@ function useRefillEditJobDraftOnOpen({
     wasOpenRef.current = true;
     initializedJobIdRef.current = job.id;
 
+    setOpenedJob(job);
     fields.setJobNumber(job.jobNumber ?? '');
     fields.setSourceNumber(job.sourceNumber ?? '');
     fields.setTitle(job.title);
@@ -266,8 +261,10 @@ function useRefillEditJobDraftOnOpen({
     status.setAssignmentTeamSourceId(null);
     status.setConfirmedDateRemovalForWarning(false);
     status.setQualificationWarning(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fields and status hold useState setters and the refs are stable; the draft refills only when the dialog opens or the job changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fields and status hold useState setters; the draft refills only when the dialog opens or the job changes
   }, [open, job]);
+
+  return openedJob;
 }
 
 /** A planned working effort suggestion: the estimated duration times the crew size. */
