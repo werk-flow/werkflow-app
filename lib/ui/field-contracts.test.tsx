@@ -54,7 +54,7 @@ describe('registered control accessibility', () => {
         <input id="note" />
       </Field>,
     );
-    expect(form).toContain('Notiz<span class="font-normal text-muted-foreground"> (optional)</span>');
+    expect(form).toMatch(/Notiz<span class="[^"]*\btext-muted-foreground\b[^"]*"> \(optional\)<\/span>/);
     const compact = renderToStaticMarkup(
       <Field label="Notiz (optional)" htmlFor="note">
         <input id="note" />

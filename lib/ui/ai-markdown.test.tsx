@@ -102,7 +102,7 @@ test('the Markdown subset renders as structure', () => {
   expect(markup).toContain('<em>kursiv</em>');
   expect(markup).toContain('<code>code</code>');
   expect(markup).toContain('<li>zwei</li>');
-  expect(markup).toContain('<ol start="3"');
+  expect(markup).toMatch(/<ol start="3"[^>]*><li>drei<\/li><li>vier<\/li><\/ol>/);
   expect(markup).toContain('<blockquote');
 });
 

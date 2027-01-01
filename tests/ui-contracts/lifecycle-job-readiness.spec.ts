@@ -94,6 +94,26 @@ test('each stock warning stays visible in full between the visit and the materia
   await expect(shortage).toBeInViewport();
 });
 
+test('the job record spells out each different conflict of a check once', async ({ page }) => {
+  const north = 'Team Nord: Termin überschneidet sich.';
+  const south = 'Team Süd: Termin überschneidet sich.';
+  const details = [north, south, north];
+  await page.addInitScript((warnings) => {
+    window.uiContractJobRecord = 'ready';
+    window.uiContractLifecycleSeed = {
+      readiness: {
+        dimensions: [{ key: 'capacity', label: 'Kapazität', state: 'warning', details: warnings }],
+        unplannedReason: null,
+        snapshot: [],
+      },
+    };
+  }, details);
+  await openContractFixture(page, 'edit-job');
+  const region = page.getByRole('region', { name: 'Einsatzbereitschaft', exact: true });
+  await expect(region.getByText(north, { exact: true })).toBeVisible();
+  await expect(region.getByText(south, { exact: true })).toBeVisible();
+});
+
 test('retrying a failed material check restores the assessment and its start action', async ({ page }) => {
   const region = await openReadiness(page, { state: 'unknown' });
   const start = nextStepPanel(page).getByRole('button', { name: 'Ausführung starten', exact: true });

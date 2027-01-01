@@ -207,6 +207,7 @@ test('an outdated Übergabe stays below and is no next step until its retry succ
   await expect(review).toHaveCount(0);
   const kept = staleRegions(page, 'Übergabe an das Büro');
   await expect(kept).toHaveCount(1);
+  await expect(kept).toContainText('Übergabe wird vorbereitet');
 
   await answerWith(page, { failed: [], handover: 'draft' });
   await kept.getByRole('button', RETRY).click();
@@ -367,14 +368,21 @@ test('the project and each job keep their photos in one group, and an employee t
   await group.click();
   await expect(row(page, 'Erster', 'Kessel.png')).toHaveCount(0);
   await expect(row(page, 'Erster', 'Plan.pdf')).toBeVisible();
-  await main(page)
-    .getByRole('button', { name: /AUF-2026-202 .* 3 Dateien/ })
-    .click();
-  await expect(group).toHaveCount(2);
-  await expect(main(page).getByText('Auftrag 202 Pumpe.png', { exact: true })).toBeVisible();
+  for (const number of ['201', '202']) {
+    await main(page)
+      .getByRole('button', { name: new RegExp(`AUF-2026-${number} .* 3 Dateien`) })
+      .click();
+    await expect(main(page).getByText(`Auftrag ${number} Pumpe.png`, { exact: true })).toHaveCount(1);
+  }
+  await expect(group).toHaveCount(3);
 
   await refreshWith(page, { failed: [], employee: true });
   await expect(main(page).getByText('Projektdateien', { exact: true })).toBeVisible();
+  await main(page)
+    .getByRole('button', { name: /AUF-2026-202 .* 3 Dateien/ })
+    .click();
+  for (const photo of ['Kessel.png', 'Pumpe.png'])
+    await expect(main(page).getByText(`Auftrag 202 ${photo}`, { exact: true })).toBeVisible();
   await expect(group).toHaveCount(0);
 });
 
