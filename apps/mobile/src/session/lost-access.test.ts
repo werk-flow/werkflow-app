@@ -3,11 +3,25 @@ import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
 import { TIME_TRANSITION_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
 import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
+import { createFieldSyncClient } from '../api/field-sync-client';
 import { ANSWER, WORDING } from '../customer-decisions/fixtures';
 import { LAGER, LINE, newMaterialPhone, SEAL } from '../material/fixtures';
 import { JOB, quiet, sessionOn } from '../photos/fixtures';
 import { app, DONE } from '../visit-outcome/fixtures';
-import { ANNA, BEN, meOf, ORGANIZATION, OTHER_ORGANIZATION } from './fixtures';
+import type { RefreshResult } from './auth';
+import {
+  ANNA,
+  BEN,
+  meOf,
+  ORGANIZATION,
+  OTHER_ORGANIZATION,
+  scriptedAuth,
+  THIS_APP,
+  tokensOf,
+} from './fixtures';
+import { watchLosses } from './losses';
+import { createSession } from './session';
+import { createSessionStore } from './session-store';
 
 // Whose unsent work a lost membership stops, with every kind of it in two organizations.
 
@@ -402,11 +416,15 @@ describe('an organization that is not open', () => {
     expect(await held(next, ANNA, OTHER_ORGANIZATION)).toEqual(OPEN);
   });
 
-  test('a choice it refuses stops its work, although the phone hears nothing more before the return', async () => {
-    const { phone, running } = await unsentInBoth();
+  const onlySecond = () => {
     const me = meOf(ANNA, OTHER_ORGANIZATION);
     const memberships = me.memberships.filter((one) => one.organizationId === OTHER_ORGANIZATION);
-    const answers = [Response.json({ ...me, memberships })];
+    return Response.json({ ...me, memberships });
+  };
+
+  test('a choice it refuses stops its work, although the phone hears nothing more before the return', async () => {
+    const { phone, running } = await unsentInBoth();
+    const answers = [onlySecond()];
     phone.answer = () => {
       const answer = answers.shift();
       if (!answer) throw new Error('no connection');
@@ -445,6 +463,91 @@ describe('an organization that is not open', () => {
     await quiet();
     for (const id of BOTH) expect(await held(running, ANNA, id)).toEqual(OPEN);
   });
+
+  test.each(['alone', 'with a check still running'])(
+    'a replaced choice overtaken by a confirmation asks once more %s and stops only the lost work',
+    async (timing) => {
+      const { phone, running } = await unsentInBoth();
+      const late = Promise.withResolvers<Response>();
+      phone.answer = () => late.promise;
+      const choice = running.client.chooseOrganization(ORGANIZATION);
+      await quiet();
+      phone.answer = null;
+      await check(running);
+      await choose(running, OTHER_ORGANIZATION);
+
+      const older = Promise.withResolvers<Response>();
+      phone.answer = () => older.promise;
+      const pending = timing === 'alone' ? null : running.client.checkAccess();
+      await quiet();
+      const fresh = Promise.withResolvers<Response>();
+      let requests = 0;
+      phone.answer = () => {
+        requests += 1;
+        return fresh.promise;
+      };
+      late.resolve(onlySecond());
+      expect(await choice).toBe('replaced');
+      older.resolve(Response.json(meOf(ANNA, OTHER_ORGANIZATION)));
+      await pending;
+      await quiet();
+      expect(requests).toBe(1);
+      expect(await held(running, ANNA, ORGANIZATION)).toEqual(OPEN);
+      fresh.resolve(onlySecond());
+      await quiet();
+      expect(requests).toBe(1);
+      expect(running.session.binding()?.organizationId).toBe(OTHER_ORGANIZATION);
+      expect(await held(running, ANNA, ORGANIZATION)).toEqual(LOST);
+      expect(await held(running, ANNA, OTHER_ORGANIZATION)).toEqual(OPEN);
+
+      phone.answer = null;
+      phone.server.reply = () => undefined;
+      await choose(running, ORGANIZATION);
+      await running.send();
+      await quiet();
+      expect(sentOf(phone, ANNA, ORGANIZATION)).toEqual([]);
+    },
+  );
+
+  test.each(['check', 'choice'])(
+    'a %s repeated after the return during renewal stops lost work without a third request',
+    async (action) => {
+      const { phone, running } = await unsentInBoth();
+      const renewal = Promise.withResolvers<RefreshResult>();
+      const { auth, calls } = scriptedAuth({ refresh: () => renewal.promise });
+      const session = createSession({ store: createSessionStore(phone.vault), auth });
+      await session.restore();
+      watchLosses(session, (loss) => {
+        if ('memberships' in loss) void running.device.revokeUnlisted(loss);
+      });
+      const client = createFieldSyncClient({
+        session,
+        app: THIS_APP,
+        backendUrl: 'https://server.example.test',
+        send: phone.send,
+      });
+      let requests = 0;
+      phone.answer = () => {
+        requests += 1;
+        if (requests === 1)
+          return Response.json({ outcome: 'retry', code: 'unauthenticated' }, { status: 401 });
+        if (requests === 2) return onlySecond();
+        throw new Error('no connection');
+      };
+      const pending = action === 'check' ? client.checkAccess() : client.chooseOrganization(ORGANIZATION);
+      await quiet();
+      expect(calls).toEqual(['refresh refresh-anna']);
+      session.setForeground(false);
+      session.setForeground(true);
+      renewal.resolve({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') });
+      await pending;
+      await quiet();
+      expect(requests).toBe(2);
+      expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+      expect(await held(running, ANNA, ORGANIZATION)).toEqual(LOST);
+      expect(await held(running, ANNA, OTHER_ORGANIZATION)).toEqual(OPEN);
+    },
+  );
 
   test('a loss the store could not look at stops the work although the organization takes her back first', async () => {
     const { phone, running } = await unsentInBoth();
