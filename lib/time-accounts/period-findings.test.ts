@@ -249,17 +249,17 @@ describe('a short rest', () => {
     ],
   };
   /** The days the warning names for work at these Berlin times (UTC+2 in September). */
-  const shortRestDays = (...work: Array<[from: string, to: string]>): unknown => {
+  const shortRestDays = (...work: Array<[from: string, to: string, kind?: 'break']>): unknown => {
     const bucketDates = ['2026-09-07', '2026-09-08'];
     const findings = findingsFor({
       setup: { hasCompletePolicy: true, hasAccount: true },
       targetsByDate: targets('schedule'),
       policy,
-      intervals: work.map(([from, to]) => ({
+      intervals: work.map(([from, to, kind = 'work']) => ({
         sourceId: from,
         startedAt: new Date(`${from}:00+02:00`).toISOString(),
         endedAt: new Date(`${to}:00+02:00`).toISOString(),
-        activityKind: 'work',
+        activityKind: kind,
         allocationKind: 'internal',
       })),
       calculation: {
@@ -292,6 +292,25 @@ describe('a short rest', () => {
   test('is not found inside a night shift, which the clock splits at 00:00', () => {
     expect(
       shortRestDays(['2026-09-07T20:00', '2026-09-08T00:00'], ['2026-09-08T00:00', '2026-09-08T04:00']),
+    ).toBeUndefined();
+  });
+
+  test.each([
+    ['2026-09-08T00:00', '2026-09-08T00:30'],
+    ['2026-09-07T23:45', '2026-09-08T00:15'],
+  ])('is not found in a night shift with a break from %s to %s', (from, to) => {
+    expect(
+      shortRestDays(['2026-09-07T20:00', from], [from, to, 'break'], [to, '2026-09-08T04:00']),
+    ).toBeUndefined();
+  });
+
+  test('starts with the end of work, not with the end of a break after it', () => {
+    expect(
+      shortRestDays(
+        ['2026-09-07T12:00', '2026-09-07T20:00'],
+        ['2026-09-07T20:00', '2026-09-07T20:30', 'break'],
+        ['2026-09-08T07:00', '2026-09-08T12:00'],
+      ),
     ).toBeUndefined();
   });
 
