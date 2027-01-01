@@ -126,7 +126,7 @@ begin
   end if;
   perform pg_temp.expect_refusal('changed replay', format(
     'select public.record_maintenance_visit_missed(%L, %L, 2, %L, null, %L, %L)',
-    v_org, v_due, 'postponed', v_admin, v_key), 'maintenance_idempotency_conflict');
+    v_org, v_due, 'postponed', v_admin, v_key), 'attempt_changed');
 end $$;
 
 -- Refusals: a stale version, an item without a visit job, a completed item,
