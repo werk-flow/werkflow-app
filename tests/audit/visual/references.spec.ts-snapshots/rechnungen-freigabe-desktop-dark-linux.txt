@@ -1,36 +1,5 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Rechnungen
 Freigabe
 Vorgelegte Rechnungen: unauffällige gemeinsam, auffällige einzeln freigeben.
 Keine Rechnung wartet auf Freigabe
 Alles Vorgelegte ist freigegeben; legt das Büro eine neue Rechnung vor, steht sie hier.
-Nicht eingestempelt
