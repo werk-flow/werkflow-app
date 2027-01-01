@@ -377,7 +377,10 @@ describe('an organization that is not open', () => {
     expect(left.filter((row) => row !== TIME && !row.includes('photos'))).toEqual([lost]);
   });
 
-  test('a loss found before the store locks again stays found after a restart', async () => {
+  test.each([
+    ['the next comparison', /json_each\(\?\)/],
+    ['all that follows', /./],
+  ])('a loss found before the store locks %s stays found after a restart', async (_, locked) => {
     const { phone, running } = await unsentInBoth();
     loseTheOther(phone);
     phone.database.phone.meddle = () => {
@@ -387,7 +390,8 @@ describe('an organization that is not open', () => {
     phone.memberships.set(ANNA, BOTH);
     let comparisons = 0;
     phone.database.phone.meddle = (sql) => {
-      if (sql.includes('json_each(?)') && ++comparisons > 1) throw new Error('database is locked');
+      if (sql.includes('json_each(?)')) comparisons += 1;
+      if (comparisons > 1 && locked.test(sql)) throw new Error('database is locked');
     };
     await check(running);
     expect(comparisons).toBeGreaterThan(1);
@@ -396,6 +400,22 @@ describe('an organization that is not open', () => {
     await check(next);
     expect(await held(next, ANNA, ORGANIZATION)).toEqual(LOST);
     expect(await held(next, ANNA, OTHER_ORGANIZATION)).toEqual(OPEN);
+  });
+
+  test('a choice it refuses stops its work, although the phone hears nothing more before the return', async () => {
+    const { phone, running } = await unsentInBoth();
+    const me = meOf(ANNA, OTHER_ORGANIZATION);
+    const memberships = me.memberships.filter((one) => one.organizationId === OTHER_ORGANIZATION);
+    const answers = [Response.json({ ...me, memberships })];
+    phone.answer = () => {
+      const answer = answers.shift();
+      if (!answer) throw new Error('no connection');
+      return answer;
+    };
+    expect(await running.client.chooseOrganization(ORGANIZATION)).toBe('failed');
+    await quiet();
+    expect(await held(running, ANNA, ORGANIZATION)).toEqual(LOST);
+    expect(await held(running, ANNA, OTHER_ORGANIZATION)).toEqual(OPEN);
   });
 
   test('a loss the store could not look at stops the work although the organization takes her back first', async () => {

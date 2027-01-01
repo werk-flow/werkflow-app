@@ -129,17 +129,21 @@ export function createRefusals(
       // Let the read failure propagate so no send skips the unknown marker.
       const left: Refusal[] = [];
       try {
-        for (let [list] = lists; list; [list] = lists) {
-          const { userId, memberships, since } = list;
-          const rows = await database.all(UNLISTED, [userId, JSON.stringify(memberships)]);
-          for (const { organization_id: organizationId } of organizationRows.parse(rows)) {
-            pending.push({ userId, organizationId, since });
-            unsaved = true;
+        try {
+          for (let [list] = lists; list; [list] = lists) {
+            const { userId, memberships, since } = list;
+            const rows = await database.all(UNLISTED, [userId, JSON.stringify(memberships)]);
+            for (const { organization_id: organizationId } of organizationRows.parse(rows)) {
+              pending.push({ userId, organizationId, since });
+              unsaved = true;
+            }
+            lists.shift();
           }
-          lists.shift();
+        } finally {
+          // Also after a failed comparison: the transaction below may fail as well.
+          await load();
+          if (unsaved) await save().catch(() => undefined);
         }
-        await load();
-        if (unsaved) await save().catch(() => undefined);
       } finally {
         if (pending.length)
           await transact(database, async () => {

@@ -283,9 +283,18 @@ export function createFieldSyncClient({
       if (answer.kind === 'ended') return 'failed';
       if (session.visit() !== visit) continue;
       if (answer.kind !== 'ok') return answer.kind === 'offline' ? 'offline' : 'failed';
-      if (answer.value.userId !== binding.userId || answer.value.organizationId !== organizationId) {
-        // Without the membership the server answers with another organization, and the list is out of date.
+      if (answer.value.userId !== binding.userId) {
         void checkAccess();
+        return 'failed';
+      }
+      if (answer.value.organizationId !== organizationId) {
+        if (session.me()?.memberships !== memberships) continue;
+        // Without the membership the server answers with another organization. Its list counts at once:
+        // a second question could fail, and the phone would never learn what the person lost.
+        const own = binding.organizationId ?? answer.value.organizationId;
+        if (answer.value.memberships.some((membership) => membership.organizationId === own))
+          session.checked(binding, { ...answer.value, organizationId: own }, answer.refusal);
+        else session.end(binding, 'forbidden');
         return 'failed';
       }
       if (recheck && (!(await recheck()) || choice !== choices)) return 'replaced';

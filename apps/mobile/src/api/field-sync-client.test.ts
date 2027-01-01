@@ -570,6 +570,49 @@ describe('the choice of an organization', () => {
     expect(session.me()?.memberships.length).toBe(1);
   });
 
+  /** An answer with exactly these memberships; the first is the one the server falls back to. */
+  const listing = (ids: readonly string[], asked?: string | null) => {
+    const [first = ''] = ids;
+    const memberships = ids.map((organizationId) => ({ organizationId, name: 'Betrieb', role: 'employee' }));
+    const organizationId = asked && ids.includes(asked) ? asked : first;
+    return Response.json({ ...meOf(ANNA, organizationId), memberships });
+  };
+  const THIRD = '30000000-0000-4000-8000-000000000003';
+
+  test('the list of a refused choice counts at once, whichever organization the server names', async () => {
+    for (const [left, state] of [
+      [[THIRD, ORGANIZATION], { status: 'signedIn', check: 'confirmed' }],
+      [[THIRD], signedOut('forbidden')],
+    ] as const) {
+      const { session, client, sent } = await annaWith(({ organization }, count) =>
+        listing(count === 1 ? [ORGANIZATION, OTHER_ORGANIZATION, THIRD] : left, organization),
+      );
+      await client.checkAccess();
+      expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('failed');
+      expect(session.state()).toEqual(state);
+      expect(session.me()?.organizationId).toBe(state.status === 'signedIn' ? ORGANIZATION : undefined);
+      expect(session.me()?.memberships.map((one) => one.organizationId)).toEqual(
+        state.status === 'signedIn' ? [...left] : undefined,
+      );
+      expect(sent.length).toBe(2);
+    }
+  });
+
+  test('a refused choice from before a newer list takes nothing away', async () => {
+    const held = Promise.withResolvers<Response>();
+    const all = [ORGANIZATION, OTHER_ORGANIZATION, THIRD];
+    const { session, client } = await annaWith(({ organization }, count) =>
+      count === 2 ? held.promise : listing(count === 1 ? BOTH : all, organization),
+    );
+    await client.checkAccess();
+    const choice = client.chooseOrganization(OTHER_ORGANIZATION);
+    await settled();
+    await client.checkAccess();
+    held.resolve(listing([ORGANIZATION]));
+    expect(await choice).toBe('chosen');
+    expect(session.me()?.memberships).toHaveLength(3);
+  });
+
   test('only a choice changes the organization: a lost membership still ends the session', async () => {
     let current = BOTH;
     const { session, client } = await annaWith(inOrganizations(() => current));
