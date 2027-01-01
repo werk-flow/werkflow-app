@@ -736,9 +736,10 @@ test('a running all-day project visit shows its place and leads to its job, and 
   await expect(open).toHaveAttribute('href', '/auftraege/projekt/PRJ-2026-3/AUF-2026-22');
   await expect(MAIN(page).getByRole('paragraph').filter({ hasText: 'Wohnung Musterfrau' })).toBeVisible();
   await open.focus();
-  for (const width of [375, 1280]) {
+  for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 550 });
     await expect(dockTitle).toHaveCount(width === 375 ? 1 : 0);
+    await expect(open).toBeVisible();
     await expect(open).toBeFocused();
   }
 });

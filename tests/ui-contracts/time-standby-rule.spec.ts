@@ -69,6 +69,17 @@ test('a start in a closed month is refused with the reason, and the choice and d
   await expect(save(page)).toBeEnabled();
 });
 
+test('a full history is refused with its own reason, not as a failed save', async ({ page }) => {
+  await openContractFixture(page, 'time-standby-rule-admin');
+  await chooseCountsFromJanuary(page);
+  await save(page).click();
+  await expectHeldWrite(page, 'save-standby-rule');
+  await answerHeldWrite(page, 'history_full');
+
+  await expect(page.getByRole('alert')).toContainText('Der Verlauf ist voll');
+  await expect(page.getByRole('alert')).not.toContainText('konnte nicht gespeichert werden');
+});
+
 test('Büro reads the rule and every switch, and has nothing to save', async ({ page }) => {
   await openContractFixture(page, 'time-standby-rule-buero');
   const card = page.getByRole('main');

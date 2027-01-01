@@ -16,3 +16,15 @@ test('the same frame and an 8 px change pass; a larger move or a missing part fa
   expect(frameBreaches(frame, { ...frame, parts: {} })).toEqual(['header']);
   expect(frameBreaches({ ...frame, parts: {} }, frame)).toEqual(['header']);
 });
+
+test('only a region with varying list rows ignores height; its position and width stay bounded', () => {
+  const listFrame = { ...frame, parts: { 'content:0': box } };
+  const taller = { ...listFrame, parts: { 'content:0': { ...box, height: box.height + 40 } } };
+  expect(frameBreaches(listFrame, taller)).toEqual(['content:0']);
+  const rows = { ...taller, rowCountDependentParts: ['content:0'] };
+  expect(frameBreaches(listFrame, rows)).toEqual([]);
+  expect(frameBreaches(rows, listFrame)).toEqual([]);
+  expect(
+    frameBreaches(listFrame, { ...rows, parts: { 'content:0': { ...box, width: box.width + 40 } } }),
+  ).toEqual(['content:0']);
+});

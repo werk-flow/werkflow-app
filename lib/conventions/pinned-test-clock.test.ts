@@ -68,6 +68,17 @@ describe('test-hygiene/no-unpinned-clock scope', () => {
     expect(await clockLines(`${imports}\nbeforeAll(() => { ${pin} });\nDate.now();`)).toEqual([3]);
   });
 
+  test('a reset after a test, in its file or in an earlier describe, leaves the test unpinned', async () => {
+    expect(
+      await clockLines(`${imports}\n${pin}\ntest('reads', () => Date.now());\nsetSystemTime();`),
+    ).toEqual([3]);
+    expect(
+      await clockLines(
+        `${imports}\n${pin}\ndescribe('other', () => { setSystemTime(); });\ntest('reads', () => Date.now());`,
+      ),
+    ).toEqual([4]);
+  });
+
   test('page pins allow only reads on that page, and process pins allow no page reads', async () => {
     const source = [
       imports,

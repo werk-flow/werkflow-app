@@ -348,7 +348,7 @@ export function DriftLayoutFixture(): ReactNode {
     return (
       <main data-field-worker="" className="h-dvh [--shell-actions:0px]" style={{ paddingBottom: 72 }}>
         <PressFeedback />
-        <FieldRecordFixture contact={contact} />
+        <FieldRecordFixture contact={contact} failed={example === 'refused'} />
       </main>
     );
   }

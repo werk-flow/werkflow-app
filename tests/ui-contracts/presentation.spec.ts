@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDialogFits, expectTouchTargets } from '../audit/support/layout-measure';
+import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { interactionRoot, measureInteractions } from '../../lib/testing/interaction-audit/measure';
 import { switchScheme } from '../../lib/testing/scheme';
 import { loadContractBundle } from './open-fixture';
@@ -93,6 +94,19 @@ test(
     await expect(edit).toHaveCSS('opacity', '0');
     await edit.hover();
     await expect(edit).toHaveCSS('opacity', '1');
+  },
+);
+
+test(
+  'employee controls retain 44 px targets outside the main region, including portals',
+  {
+    annotation: { type: 'fixture', description: 'interaction-registry' },
+  },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
+    const targets = await interactionTargets(interactionRoot(page));
+    expect(targets.filter((target) => !target.hidden && (target.small || target.smallText))).toEqual([]);
   },
 );
 
