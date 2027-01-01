@@ -245,8 +245,7 @@ test.describe('A2 Kundenstamm @AUDIT-W1-A2', () => {
     expect(edited.jobs[1]?.contactId).toBe(edited.contactId);
 
     await adminPage.goto(`/auftraege/projekt/${projectNumber}`);
-    await adminPage.getByRole('button', { name: SHARED_COPY.action.openActions }).click();
-    await adminPage.getByRole('menuitem', { name: SHARED_COPY.action.edit }).click();
+    await (await jobDetailAction(adminPage, 'edit')).click();
     const dialog = adminPage.getByRole('dialog');
     await selectFromSearchable(adminPage, workEditField(dialog, 'projectClient'), targetCustomer);
     const saveProjectButton = dialog.getByRole('button', {

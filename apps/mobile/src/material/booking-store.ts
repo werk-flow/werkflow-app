@@ -35,7 +35,7 @@ const bookingSchema = z.object({
 type BookingState = 'held' | 'waiting' | 'recorded' | 'refused';
 
 export type NewBooking = z.output<typeof bookingSchema> & { operationId: string; lineId: string };
-export type StoredBooking = NewBooking & { state: string; reason: string | null; lost: boolean };
+export type StoredBooking = NewBooking & { state: string; reason: string | null; lostAt: string | null };
 type PlacedBooking = StoredBooking & { position: number };
 
 const COLUMNS =
@@ -60,7 +60,7 @@ const rowsSchema = z.array(
         booking,
         state,
         reason,
-        lost_at,
+        lost_at: lostAt,
       }): PlacedBooking => ({
         ...bookingSchema.parse(JSON.parse(booking)),
         position,
@@ -68,7 +68,7 @@ const rowsSchema = z.array(
         lineId,
         state,
         reason,
-        lost: lost_at !== null,
+        lostAt,
       }),
     ),
 );
@@ -85,7 +85,7 @@ const standsOn = (booking: PlacedBooking, earlier: PlacedBooking): boolean =>
   earlier.jobId === booking.jobId &&
   earlier.action === 'take' &&
   earlier.state !== 'recorded' &&
-  !earlier.lost &&
+  earlier.lostAt === null &&
   (booking.action !== 'take' || earlier.newLine);
 
 /** The payload as the contract has it. A Lager is missing only on a use, which names none. */

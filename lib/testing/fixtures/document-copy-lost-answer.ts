@@ -1,9 +1,10 @@
 // The actual document and folder copy over the in-memory database and an
 // in-memory bucket behind the actual storage adapter
 // (werk-flow/werkflow-planning#1305). The database function stand-ins commit
-// like `copy_document` and `copy_document_folder`, and each scenario decides
+// like `copy_document_file` and `copy_document_folder`, and each scenario decides
 // whether the answer arrives. A copy whose answer got lost keeps its files and
-// is the result when it was saved. A refused copy leaves no file.
+// is the result when it was saved. A refused copy leaves no file, also when the
+// source got another file after the copy read it (werk-flow/werkflow-planning#1527).
 import assert from 'node:assert/strict';
 import {
   CALLER_ID,
@@ -61,12 +62,25 @@ const world = installActionWorld({
 });
 
 /** What the copy's database call does. */
-type Registration = 'answered' | 'refused' | 'lost_before_commit' | 'lost_after_commit' | 'lost_and_unread';
+type Registration =
+  | 'answered'
+  | 'refused'
+  | 'source_replaced'
+  | 'lost_before_commit'
+  | 'lost_after_commit'
+  | 'lost_and_unread';
 let registration: Registration = 'answered';
 const lostAnswer = { data: null, error: { code: '', message: 'TypeError: fetch failed' } };
 
+/** The path the copy names as its source file. */
+function sentSourcePath(name: string, args: Record<string, unknown>): unknown {
+  if (name === 'copy_document_file') return args.p_source_storage_path;
+  assert.ok(Array.isArray(args.p_documents));
+  return args.p_documents[0]?.sourceStoragePath;
+}
+
 function commitCopy(name: string, args: Record<string, unknown>): Record<string, unknown> {
-  if (name === 'copy_document') {
+  if (name === 'copy_document_file') {
     const row = document(
       String(args.p_document_id),
       null,
@@ -90,7 +104,15 @@ function commitCopy(name: string, args: Record<string, unknown>): Record<string,
 
 world.rpc = ({ name, args }) => {
   if (name === 'list_profile_references') return listProfileReferencesInWorld(world, args);
-  assert.ok(name === 'copy_document' || name === 'copy_document_folder', name);
+  assert.ok(name === 'copy_document_file' || name === 'copy_document_folder', name);
+  const source = tableRows(world, 'documents').find((row) => row.id === sourceDocumentId);
+  assert.ok(source);
+  if (registration === 'source_replaced') {
+    source.storage_path = `${ORGANIZATION_A}/${sourceDocumentId}/versions/2-aufmass.pdf`;
+  }
+  if (sentSourcePath(name, args) !== source.storage_path) {
+    return { data: null, error: { code: 'P0001', message: 'version_conflict' } };
+  }
   if (registration === 'refused') {
     return { data: null, error: { code: 'P0001', message: 'folder_not_found' } };
   }
@@ -98,7 +120,7 @@ world.rpc = ({ name, args }) => {
   const row = commitCopy(name, args);
   if (registration === 'answered') return { data: structuredClone(row), error: null };
   if (registration === 'lost_and_unread') {
-    world.failingTables.add(name === 'copy_document' ? 'documents' : 'document_folders');
+    world.failingTables.add(name === 'copy_document_file' ? 'documents' : 'document_folders');
   }
   return lostAnswer;
 };
@@ -148,7 +170,12 @@ for (const [kind, copy] of [
   assert.deepEqual(uncommitted.result, { success: false, error: 'copy_failed' });
   assert.equal(uncommitted.files.length, 1, `${kind}: an unknown outcome removed the file`);
 
-  const refused = await run('refused');
-  assert.deepEqual(refused.result, { success: false, error: 'folder_not_found' });
-  assert.deepEqual(refused.files, [], `${kind}: a refused copy left its file`);
+  for (const [outcome, error] of [
+    ['refused', 'folder_not_found'],
+    ['source_replaced', 'version_conflict'],
+  ] as const) {
+    const { result, saved, files } = await run(outcome);
+    assert.deepEqual(result, { success: false, error }, `${kind}, ${outcome}`);
+    assert.deepEqual([saved, files], [[], []], `${kind}, ${outcome}: a refused copy left its file`);
+  }
 }

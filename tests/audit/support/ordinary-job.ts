@@ -16,26 +16,14 @@ const DESCRIPTION = 'Den Betriebsdruck der Anlage kontrollieren.';
 // One line on the phone: the world's long project number already takes a second one, as no real number does.
 const NESTED_TITLE = 'Heizkessel erneuern';
 
-/**
- * The office's job page reserves the lines an ordinary job fills: a visit with a date and a person, a contact,
- * planned material the store covers, documents, and in a project its lead. The layout job has none of them, so its
- * page would end far above any real one. Every role's case shares the world, so a later case finds them there.
- */
-export async function giveJobsTheirUsualRows(world: TestWorld): Promise<void> {
-  const { clientId, projectId, jobId, nestedJobNumber } = await prepareLayoutDetails(world);
-  const server = createAdminClient();
-  const actor = { p_organization_id: world.orgId, p_actor_id: world.users.admin.id };
-  const { data: jobs } = await server
-    .from('jobs')
-    .select('id, site_id, planned_date, job_number')
-    .eq('organization_id', world.orgId)
-    .or(`id.eq.${jobId},job_number.eq.${nestedJobNumber}`)
-    .throwOnError();
-  const [first] = jobs;
-  if (jobs.length !== 2 || !first?.site_id) throw new Error('The layout jobs or their site are missing.');
-  if (jobs.every((job) => job.planned_date)) return;
-  const siteId = first.site_id;
+type Server = ReturnType<typeof createAdminClient>;
 
+/** A customer with a phone number, a named site and a contact; an admin and an employee with ordinary names. */
+export async function giveCustomerUsualContact(
+  server: Server,
+  world: TestWorld,
+  { clientId, siteId, contactId }: { clientId: string; siteId: string; contactId: string },
+): Promise<void> {
   await giveEmployeeOrdinaryName(world);
   await server
     .from('profiles')
@@ -58,9 +46,10 @@ export async function giveJobsTheirUsualRows(world: TestWorld): Promise<void> {
     .select('id')
     .single()
     .throwOnError();
-  const { data: contact } = await server
+  await server
     .from('client_contacts')
     .insert({
+      id: contactId,
       organization_id: world.orgId,
       created_by: world.users.admin.id,
       client_id: clientId,
@@ -68,11 +57,18 @@ export async function giveJobsTheirUsualRows(world: TestWorld): Promise<void> {
       role: 'Hausverwaltung',
       phone: '0000 234567',
     })
-    .select('id')
-    .single()
     .throwOnError();
+}
 
-  for (const name of ARTICLES) {
+/** Plans each article, which the store covers, on each job or project. */
+export async function planUsualMaterial(
+  server: Server,
+  world: TestWorld,
+  articles: readonly string[],
+  targets: readonly { p_job_id: string | null; p_project_id: string | null }[],
+): Promise<void> {
+  const actor = { p_organization_id: world.orgId, p_actor_id: world.users.admin.id };
+  for (const name of articles) {
     const { data: article } = await server
       .rpc(
         'save_inventory_item',
@@ -95,14 +91,13 @@ export async function giveJobsTheirUsualRows(world: TestWorld): Promise<void> {
         }),
       )
       .throwOnError();
-    for (const job of jobs) {
+    for (const target of targets) {
       await server
         .rpc(
           'plan_job_material',
           rpcArgs('plan_job_material', {
             ...actor,
-            p_job_id: job.id,
-            p_project_id: null,
+            ...target,
             p_item_id: article.id,
             p_planned_quantity: 4,
             p_preferred_location_id: world.inventory.locationId,
@@ -114,7 +109,14 @@ export async function giveJobsTheirUsualRows(world: TestWorld): Promise<void> {
         .throwOnError();
     }
   }
+}
 
+/** Three files on each job or project. */
+export async function linkUsualDocuments(
+  server: Server,
+  world: TestWorld,
+  targets: readonly ({ job_id: string } | { project_id: string })[],
+): Promise<void> {
   const documents = DOCUMENTS.map((name) => {
     const id = randomUUID();
     return {
@@ -133,17 +135,62 @@ export async function giveJobsTheirUsualRows(world: TestWorld): Promise<void> {
   await server
     .from('document_links')
     .insert(
-      jobs.flatMap((job) =>
+      targets.flatMap((target) =>
         documents.map(({ id }) => ({
           organization_id: world.orgId,
           document_id: id,
-          job_id: job.id,
+          ...target,
           created_by: world.users.admin.id,
         })),
       ),
     )
     .throwOnError();
+}
 
+/** Working hours for the visits, so the person has no conflict that adds lines. */
+export async function giveUsualWorkingHours(world: TestWorld): Promise<void> {
+  await giveEmployeesWorkSchedules({
+    organizationId: world.orgId,
+    actorUserId: world.users.admin.id,
+    validFrom: '2020-01-01',
+    weekdayMinutes: 480,
+    weekendMinutes: 0,
+    note: 'Layout',
+  });
+}
+
+/**
+ * The office's job page reserves the lines an ordinary job fills: a visit with a date and a person, a contact,
+ * planned material the store covers, documents, and in a project its lead. The layout job has none of them, so its
+ * page would end far above any real one. Every role's case shares the world, so a later case finds them there.
+ */
+export async function giveJobsTheirUsualRows(world: TestWorld): Promise<void> {
+  const { clientId, projectId, jobId, nestedJobNumber } = await prepareLayoutDetails(world);
+  const server = createAdminClient();
+  const actor = { p_organization_id: world.orgId, p_actor_id: world.users.admin.id };
+  const { data: jobs } = await server
+    .from('jobs')
+    .select('id, site_id, planned_date, job_number')
+    .eq('organization_id', world.orgId)
+    .or(`id.eq.${jobId},job_number.eq.${nestedJobNumber}`)
+    .throwOnError();
+  const [first] = jobs;
+  if (jobs.length !== 2 || !first?.site_id) throw new Error('The layout jobs or their site are missing.');
+  if (jobs.every((job) => job.planned_date)) return;
+
+  const contactId = randomUUID();
+  await giveCustomerUsualContact(server, world, { clientId, siteId: first.site_id, contactId });
+  await planUsualMaterial(
+    server,
+    world,
+    ARTICLES,
+    jobs.map((job) => ({ p_job_id: job.id, p_project_id: null })),
+  );
+  await linkUsualDocuments(
+    server,
+    world,
+    jobs.map((job) => ({ job_id: job.id })),
+  );
   await server
     .rpc(
       'name_work_lead',
@@ -157,16 +204,8 @@ export async function giveJobsTheirUsualRows(world: TestWorld): Promise<void> {
     )
     .throwOnError();
 
-  // Working hours and a day of its own for each visit, so the person has no conflict that adds lines.
-  await giveEmployeesWorkSchedules({
-    organizationId: world.orgId,
-    actorUserId: world.users.admin.id,
-    validFrom: '2020-01-01',
-    weekdayMinutes: 480,
-    weekendMinutes: 0,
-    note: 'Layout',
-  });
-  // More than a week ahead, so no label reads „Morgen“.
+  await giveUsualWorkingHours(world);
+  // A day of its own for each visit, more than a week ahead, so no label reads „Morgen“.
   let planned_date = berlinDateAtOffset(7);
   for (const { id, job_number } of jobs) {
     planned_date = workday({ today: planned_date }, 1);
@@ -176,7 +215,7 @@ export async function giveJobsTheirUsualRows(world: TestWorld): Promise<void> {
         planned_date,
         planned_time: '08:00',
         description: DESCRIPTION,
-        contact_id: contact.id,
+        contact_id: contactId,
         ...(job_number === nestedJobNumber && { title: NESTED_TITLE }),
       })
       .eq('id', id)

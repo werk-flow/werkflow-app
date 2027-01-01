@@ -25,6 +25,7 @@ import { fieldMaterialLine } from './job-material-line-row';
 import { MaterialSelectionDialog } from './job-material-selection-dialog';
 import { jobMaterialsHeader } from './job-materials-header';
 import { lazyMaterialReservationDialog } from './lazy-material-reservation-dialog';
+import { materialLineCount } from './material-line-count';
 import type { officeMaterialLine } from './office-material-line';
 import type { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
 import { useJobMaterialDialog } from './use-job-material-dialog';
@@ -174,7 +175,7 @@ export function JobMaterialsSection({
         shopTarget: workCancelled ? null : shopTargetOf(jobId, projectId),
         waitingIdsBaskets,
         isUpdating: isSettling && !busyLines.anyBusy,
-        lineCount: isProjectContext ? 0 : lines.items.length,
+        lineCount: materialLineCount(lines.items.length, inheritedJobGroups),
         totalCount: isProjectContext ? totals.length : 0,
         isAdminOrManager,
         readOnly,

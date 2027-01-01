@@ -1,6 +1,7 @@
 // The project page: its jobs, dialogs and schedule.
 import { expect, type Locator, type Page } from '@playwright/test';
-import { confirmed, SHARED_COPY, visibleText } from './shared';
+import { confirmed, SHARED_COPY } from './shared';
+import { jobDetailTrigger } from './work-detail';
 import { fillJobNumber, jobFormField, workCreateSubmit } from './work-creation';
 
 const PROJECT_COPY = {
@@ -34,7 +35,8 @@ export function projectScheduleIndicators(page: Page): Locator {
   return page.getByTitle(PROJECT_COPY.scheduleIndicator).filter({ visible: true });
 }
 
-export function projectDeleteMenuItem(page: Page): Locator {
+export async function projectDeleteAction(page: Page): Promise<Locator> {
+  await jobDetailTrigger(page, 'delete').click();
   return page.getByRole('menuitem', { name: PROJECT_COPY.deleteProject });
 }
 
@@ -46,17 +48,13 @@ const PROJECT_DIALOG_COPY = {
   deleteTitle: 'Projekt löschen?',
 } as const;
 
-/** The project header's button that creates a job inside the project. */
+/** A project's first step or the jobs section creates a job inside it. */
 export function projectAddJobButton(page: Page): Locator {
   return page.getByRole('main').getByRole('button', { name: PROJECT_DIALOG_COPY.addJob, exact: true });
 }
 
 export function projectCreateJobDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: PROJECT_DIALOG_COPY.createJobTitle, exact: true });
-}
-
-export function projectEditMenuItem(page: Page): Locator {
-  return page.getByRole('menuitem', { name: SHARED_COPY.action.edit, exact: true });
 }
 
 export function projectEditDialog(page: Page): Locator {
@@ -94,5 +92,6 @@ export async function createJobOnProjectPage(
   await workCreateSubmit(dialog, 'job').click();
   // This dialog closes only after the save.
   await expect(dialog).toHaveCount(0);
-  await expect(visibleText(page, options.jobNumber, true)).toBeVisible();
+  const name = `${options.jobNumber} · ${options.title}`;
+  await expect(page.getByRole('main').getByRole('link').filter({ hasText: name })).toBeVisible();
 }

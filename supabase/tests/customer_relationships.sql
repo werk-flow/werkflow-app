@@ -1,7 +1,8 @@
 -- P1-01, P1-02 and P1-10: customer records, requests and relationship data are
 -- readable by admin and Büro of the owning organization only. Employees and
 -- other organizations read none of them. A contact exception sent again under
--- its retry key adds no second history entry.
+-- its retry key adds no second history entry. Only an Admin or Büro member with
+-- current access takes over a follow-up; one who lost it keeps those they have.
 begin;
 
 insert into auth.users (
@@ -286,5 +287,120 @@ begin
 end;
 $$;
 reset role;
+
+-- Who may take over a follow-up. The Büro member has access at first, then loses it in each of the three ways.
+create function pg_temp.owned_follow_up(
+  p_owner uuid, p_follow_up uuid default null, p_title text default 'SQL Nachfassen'
+) returns uuid language sql as $$
+  select case when p_follow_up is null
+    then (public.create_client_follow_up('10100000-0000-0000-0000-000000000010',
+      '10100000-0000-0000-0000-000000000020', p_title, null, p_owner, '2026-09-01T08:00:00Z', null, null,
+      '10100000-0000-0000-0000-000000000001')).id
+    else (public.update_client_follow_up(p_follow_up, '10100000-0000-0000-0000-000000000010',
+      p_title, null, p_owner, '2026-09-01T08:00:00Z', null, null,
+      '10100000-0000-0000-0000-000000000001')).id end;
+$$;
+create function pg_temp.move_follow_up(p_follow_up uuid, p_status text) returns text language sql as $$
+  select (public.transition_client_follow_up(p_follow_up, '10100000-0000-0000-0000-000000000010', p_status, null,
+    '10100000-0000-0000-0000-000000000001', 'Geprüft')).status;
+$$;
+create function pg_temp.follow_up_writes() returns jsonb language sql as $$
+  select jsonb_build_array(
+    (select count(*) from public.client_follow_ups where organization_id = '10100000-0000-0000-0000-000000000010'),
+    (select count(*) from public.client_follow_up_events
+      where organization_id = '10100000-0000-0000-0000-000000000010'));
+$$;
+-- Both ways to become the owner are refused and write nothing.
+create function pg_temp.expect_no_takeover(p_label text, p_owner uuid, p_follow_up uuid)
+returns void language plpgsql as $$
+declare
+  v_before jsonb := pg_temp.follow_up_writes();
+  v_create text := pg_temp.exception_refusal(format('select pg_temp.owned_follow_up(%L)', p_owner));
+  v_change text := pg_temp.exception_refusal(format('select pg_temp.owned_follow_up(%L, %L)', p_owner, p_follow_up));
+begin
+  if v_create is distinct from 'owner_not_found' or v_change is distinct from 'owner_not_found' then
+    raise exception '% takes over a follow-up: new %, changed %', p_label, v_create, v_change;
+  end if;
+  if pg_temp.follow_up_writes() is distinct from v_before then
+    raise exception 'a refused owner (%) changed a follow-up or its history', p_label;
+  end if;
+end;
+$$;
+grant execute on function pg_temp.owned_follow_up, pg_temp.move_follow_up, pg_temp.follow_up_writes,
+  pg_temp.expect_no_takeover to service_role;
+create temporary table follow_up_owner (of_office uuid not null, of_admin uuid not null);
+grant select, insert on follow_up_owner to service_role;
+insert into public.clients (id, organization_id, name) values
+('10100000-0000-0000-0000-000000000026', '10100000-0000-0000-0000-000000000011', 'SQL Kunde der anderen Organisation');
+
+set local role service_role;
+do $$
+declare
+  v_admin constant uuid := '10100000-0000-0000-0000-000000000001';
+  v_office constant uuid := '10100000-0000-0000-0000-000000000002';
+  v_of_office uuid := pg_temp.owned_follow_up(v_office);
+  v_of_admin uuid := pg_temp.owned_follow_up(v_office);
+begin
+  perform pg_temp.owned_follow_up(v_admin, v_of_admin);
+  insert into follow_up_owner values (v_of_office, v_of_admin);
+  if (select array_agg(owner_user_id order by owner_user_id) from public.client_follow_ups
+      where organization_id = '10100000-0000-0000-0000-000000000010' and id in (v_of_office, v_of_admin))
+    is distinct from array[v_admin, v_office] then
+    raise exception 'an Admin or Büro member with access did not take over a follow-up';
+  end if;
+  perform pg_temp.expect_no_takeover('a field worker', '10100000-0000-0000-0000-000000000003', v_of_admin);
+  perform pg_temp.expect_no_takeover('another organization''s admin',
+    '10100000-0000-0000-0000-000000000004', v_of_admin);
+  -- The owner stays the same, but the other organization does not know them.
+  if pg_temp.exception_refusal(format(
+    'update public.client_follow_ups set organization_id = %L, client_id = %L where id = %L',
+    '10100000-0000-0000-0000-000000000011', '10100000-0000-0000-0000-000000000026', v_of_admin))
+    is distinct from 'owner_not_found' then
+    raise exception 'a follow-up moved to another organization kept an owner who does not belong to it';
+  end if;
+end;
+$$;
+reset role;
+
+do $$
+declare
+  v_office constant uuid := '10100000-0000-0000-0000-000000000002';
+  v_ids follow_up_owner := (select row(of_office, of_admin)::follow_up_owner from follow_up_owner);
+  v_loss record;
+  v_moves text[];
+begin
+  for v_loss in select * from (values
+    ('a suspended Büro member', 'suspended', null, null),
+    ('a Büro member whose access ended', 'ended', null, null),
+    ('a Büro member before the first day', 'scheduled', 'active', now() + interval '7 days')
+  ) as losses(label, state, scheduled_state, scheduled_for) loop
+    insert into public.personnel_access_lifecycles (
+      organization_id, employee_record_id, state, state_effective_at, scheduled_state, scheduled_for
+    )
+    select organization_id, id, v_loss.state::public.personnel_access_state, now(),
+      v_loss.scheduled_state::public.personnel_access_state, v_loss.scheduled_for
+    from public.employee_records
+    where organization_id = '10100000-0000-0000-0000-000000000010' and user_id = v_office;
+    if not found then raise exception 'the Büro member has no employee record'; end if;
+    set local role service_role;
+    perform pg_temp.expect_no_takeover(v_loss.label, v_office, v_ids.of_admin);
+
+    -- What they already own can still be edited, completed, reopened and cancelled under their name.
+    perform pg_temp.owned_follow_up(v_office, v_ids.of_office, v_loss.label);
+    v_moves := array[
+      pg_temp.move_follow_up(v_ids.of_office, 'completed'), pg_temp.move_follow_up(v_ids.of_office, 'open'),
+      pg_temp.move_follow_up(v_ids.of_office, 'cancelled'), pg_temp.move_follow_up(v_ids.of_office, 'open')];
+    if v_moves is distinct from array['completed', 'open', 'cancelled', 'open'] or not exists (
+      select 1 from public.client_follow_ups where organization_id = '10100000-0000-0000-0000-000000000010'
+        and id = v_ids.of_office and title = v_loss.label and owner_user_id = v_office
+    ) then
+      raise exception 'a follow-up of % lost its owner, its edit or a step: %', v_loss.label, v_moves;
+    end if;
+    reset role;
+    delete from public.personnel_access_lifecycles
+    where organization_id = '10100000-0000-0000-0000-000000000010';
+  end loop;
+end;
+$$;
 
 rollback;

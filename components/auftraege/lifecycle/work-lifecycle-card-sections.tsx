@@ -1,7 +1,7 @@
 'use client';
 
 import { StaleRegion } from '@/components/shared/stale-region';
-import { FieldStale, useFieldTab } from '@/components/shared/field-record-slots';
+import { FieldStale, type useFieldTab } from '@/components/shared/field-record-slots';
 import { type ReactElement } from 'react';
 import { LockKeyhole } from 'lucide-react';
 
@@ -125,21 +125,55 @@ function UnmetDependencies({ count }: { count: number }): ReactElement {
   );
 }
 
-/** The live regions stay mounted as the field worker changes tabs. */
-export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps): ReactElement {
-  const {
+/** What still holds the work up. The office's next step links to it, so it takes the focus there. */
+function openPointsSection(
+  {
     snapshot,
-    view,
     isManager,
     readOnly,
-    unmetDependencies,
     ownerNames,
     ownOwnerId,
     rowBusy,
     openDialog,
-  } = props;
-  const tab = useFieldTab();
-  if (props.failure) return props.failure;
+  }: WorkLifecycleCardSectionsProps,
+  tab: ReturnType<typeof useFieldTab>,
+  office: {
+    record: boolean;
+    focusable: boolean;
+    promotedParking: Parameters<typeof workLifecycleBlockersSection>[0]['promotedParking'];
+  },
+): ReactElement {
+  return (
+    <div
+      data-field-tab="work"
+      hidden={Boolean(tab && tab !== 'work')}
+      id="offene-punkte"
+      tabIndex={office.focusable ? -1 : undefined}
+      className="grid scroll-mt-28 gap-6 lg:grid-cols-2"
+    >
+      {workLifecycleBlockersSection({
+        record: office.record,
+        snapshot,
+        isManager,
+        readOnly,
+        promotedParking: office.promotedParking,
+        ownerNames,
+        ownOwnerId,
+        rowBusy,
+        openDialog,
+      })}
+      {workLifecycleDependenciesSection({ record: office.record, snapshot, isManager, rowBusy, openDialog })}
+    </div>
+  );
+}
+
+/** The live regions stay mounted as the field worker changes tabs. */
+export function workLifecycleCardSections(
+  props: WorkLifecycleCardSectionsProps,
+  tab: ReturnType<typeof useFieldTab>,
+) {
+  const { snapshot, view, isManager, openDialog, unmetDependencies } = props;
+  if (props.failure) return { overview: props.failure };
   const readiness = (
     <WorkLifecycleReadinessSection
       officeChecks={props.office?.work.checks}
@@ -147,7 +181,8 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
       onRetry={view.retryReadiness}
     />
   );
-  const record = !!props.office?.jobSteps?.record;
+  const project = props.office?.projectSteps;
+  const record = !!props.office?.jobSteps?.record || !!project;
   const next = props.office && props.office.work.step({ ...props, office: props.office }, readiness);
   const actions = transitionActions(
     next?.promoted
@@ -157,8 +192,9 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
   const history = (props.office?.work.completion ?? workLifecycleGatesAndHistory)(snapshot, record);
   const region = { stale: view.isStale, onRetry: view.replace, notice: view.staleNotice };
   const lifecycle = (
-    <StaleRegion {...region} className="flex flex-col gap-4">
-      {next?.panel}
+    // On the project page the next step above already shows the notice and the retry.
+    <StaleRegion {...region} {...(project && { notice: null })} className="flex flex-col gap-4">
+      {!project && next?.panel}
       {tab ? (
         <div data-field-tab="work" hidden={tab !== 'work'} className="space-y-4">
           <FieldStale.Provider value={view.isStale}>{actions}</FieldStale.Provider>
@@ -169,28 +205,10 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
       {tab ? (
         <div hidden={tab !== 'details' && !(tab === 'work' && snapshot.readinessLoadFailed)}>{readiness}</div>
       ) : (
-        !record && readiness
+        (!record || (project && (snapshot.readiness || snapshot.readinessLoadFailed))) && readiness
       )}
-      <div
-        data-field-tab="work"
-        hidden={Boolean(tab && tab !== 'work')}
-        id="offene-punkte"
-        tabIndex={next ? -1 : undefined}
-        className="grid scroll-mt-28 gap-6 lg:grid-cols-2"
-      >
-        {workLifecycleBlockersSection({
-          record,
-          snapshot,
-          isManager,
-          readOnly,
-          promotedParking: next?.unpark,
-          ownerNames,
-          ownOwnerId,
-          rowBusy,
-          openDialog,
-        })}
-        {workLifecycleDependenciesSection({ record, snapshot, isManager, rowBusy, openDialog })}
-      </div>
+      {openPointsSection(props, tab, { record, focusable: !!next, promotedParking: next?.unpark })}
+
       {isManager && snapshot.resolvedBlockers.length > 0 && (
         <WorkLifecycleResolvedBlockers snapshot={snapshot} openDialog={openDialog} />
       )}
@@ -199,10 +217,20 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
       {next && history}
     </StaleRegion>
   );
-  return (
-    <>
-      {lifecycle}
-      {props.office?.jobSteps?.handover?.summary(!view.isStale && !!next?.handoverPromoted)}
-    </>
-  );
+  const promotedAction = view.isStale ? undefined : next?.actionId;
+  // The project record stands its next step above the jobs and the controls below them.
+  if (project && next)
+    return {
+      overview: <StaleRegion {...region}>{next.panel}</StaleRegion>,
+      controls: lifecycle,
+      promotedAction,
+    };
+  return {
+    overview: (
+      <>
+        {lifecycle}
+        {props.office?.jobSteps?.handover?.summary(promotedAction === 'handover')}
+      </>
+    ),
+  };
 }

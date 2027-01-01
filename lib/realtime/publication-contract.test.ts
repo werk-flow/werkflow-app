@@ -61,9 +61,8 @@ test('a table listed as transaction-stamped needs its updated_at default and tri
   expect(validateRealtimePublication(unlisted, [flags])).toEqual([]);
 });
 
-test('profiles stays published for older tabs but no view listens to it', () => {
-  expect(REALTIME_PUBLISHED_TABLES).toContain('profiles');
-  expect(REALTIME_TABLES).not.toContain('profiles');
+test('profiles is not published: its changes arrive through profile_signals', () => {
+  expect(REALTIME_PUBLISHED_TABLES).not.toContain('profiles');
   expect(REALTIME_TABLES).toContain('profile_signals');
 });
 

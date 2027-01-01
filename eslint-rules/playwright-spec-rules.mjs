@@ -755,6 +755,27 @@ export const noOneShotCountComparisonRule = {
   },
 };
 
+/** Chromium loses a request that starts while a page's last route goes (tests/audit/support/network.ts). */
+export const noDirectUnrouteRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      unroute:
+        'Removing the last route turns request interception off, and Chromium loses a request that starts in that moment: a page then keeps its skeleton until a reload. End a page route with removeRoute (tests/audit/support/network.ts), and let a context route end with its context.',
+    },
+  },
+  create(context) {
+    return {
+      MemberExpression(node) {
+        const { property } = node;
+        const name = node.computed ? property.value : property.name;
+        if (name === 'unroute' || name === 'unrouteAll') context.report({ node, messageId: 'unroute' });
+      },
+    };
+  },
+};
+
 /**
  * Support modules that are measurement-digest inputs (lib/testing/performance-context.ts).
  * Their bytes are part of every reviewed performance reference, so no rule may
@@ -782,6 +803,7 @@ export const playwrightSpecRules = {
     'no-transport-internals': noTransportInternalsRule,
     'no-scoped-has-locator': noScopedHasLocatorRule,
     'no-one-shot-count-comparison': noOneShotCountComparisonRule,
+    'no-direct-unroute': noDirectUnrouteRule,
     'bounded-timeout': boundedTimeoutRule,
     'no-retried-action': noRetriedActionRule,
     'no-swallowed-failure': noSwallowedFailureRule,

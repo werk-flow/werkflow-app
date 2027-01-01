@@ -1,5 +1,5 @@
 import { Check, History, ListChecks, Play, RotateCw } from 'lucide-react';
-import { cloneElement, type ReactElement } from 'react';
+import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import type { LiveViewState } from '@/hooks/use-live-view';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -47,7 +47,14 @@ export type JobSteps = {
   details: string;
 };
 
+export type ProjectSteps = {
+  firstJob: RecordAction | null;
+  handover: RecordAction | null;
+  record: (parts: OfficeRecord & { controls?: ReactElement; promotedAction?: string }) => ReactElement;
+};
+
 export type OfficeStep = {
+  projectSteps?: ProjectSteps | undefined;
   step: ReturnType<typeof workNextStep>;
   jobSteps?: JobSteps;
   blockingCount: number;
@@ -79,7 +86,7 @@ function readinessUnknown({ snapshot, view }: Pick<OfficeControls, 'snapshot' | 
 }
 
 function recommendation({
-  office: { step, jobSteps },
+  office: { step, jobSteps, projectSteps },
   snapshot,
   view,
   transitions,
@@ -112,10 +119,11 @@ function recommendation({
       return { label, action: jobSteps?.plan };
     case 'no_assignees':
       return { label, action: jobSteps?.assign };
-    case 'execution_complete':
-      return jobSteps?.handover
-        ? { label: jobSteps.handover.label, action: jobSteps.handover }
-        : { label: 'Ausführung abgeschlossen' };
+    case 'execution_complete': {
+      // An outdated state may have been reopened, so it recommends no Übergabe.
+      const action = view.isStale ? undefined : (jobSteps?.handover ?? projectSteps?.handover);
+      return action ? { label: action.label, action } : { label: 'Ausführung abgeschlossen' };
+    }
     case 'handed_over':
       return { label };
     case 'cancelled':
@@ -128,6 +136,11 @@ function recommendation({
     case 'interrupted': {
       const completing = step.kind === 'in_progress';
       if (!completing && readinessUnknown({ snapshot, view })) return { label: 'Einsatzbereitschaft prüfen' };
+      if (step.kind === 'not_started' && projectSteps?.firstJob) {
+        return { label: projectSteps.firstJob.label, action: projectSteps.firstJob };
+      }
+      // An outdated state may have moved on, so it recommends nothing but a look at it.
+      if (view.isStale) return { label: 'Arbeitsstand prüfen' };
       if (completing && failingCompletionGates(snapshot.gates).length)
         return {
           label,
@@ -190,7 +203,12 @@ function officeWorkStep(
       {!jobSteps?.record && workStatusBadges({ snapshot, canStart, parking, blockingCount })}
     </div>
   );
-  return { panel, promoted, unpark, handoverPromoted: action?.id === 'handover' };
+  return {
+    panel,
+    promoted,
+    unpark,
+    actionId: action?.id,
+  };
 }
 
 // Only standalone jobs put readiness inside the next-step panel. Project jobs keep their own layout.
@@ -398,11 +416,24 @@ function officeHistory(snapshot: WorkLifecycleSnapshot) {
   );
 }
 
+type RecordView = Pick<LiveViewState<WorkLifecycleSnapshot>, 'isStale' | 'replace'> & {
+  staleNotice: string | null;
+};
+
+function recordHistory(snapshot: WorkLifecycleSnapshot, view: RecordView, stock?: ReactNode) {
+  return (
+    <StaleRegion stale={view.isStale} onRetry={view.replace} notice={view.staleNotice}>
+      {stock}
+      {officeHistory(snapshot)}
+    </StaleRegion>
+  );
+}
+
 /** One live read owns the record's header, next action and history, including on the server. */
 function recordParts(
   overview: ReactElement,
   header: Parameters<typeof workStatusBadges>[0] & { pendingState: WorkExecutionState | null },
-  view: Pick<LiveViewState<WorkLifecycleSnapshot>, 'isStale' | 'replace'> & { staleNotice: string | null },
+  view: RecordView,
   status: JobStatus,
 ): OfficeRecord {
   const { snapshot, pendingState } = header;
@@ -430,23 +461,19 @@ function recordParts(
           {stockSection(stock)}
         </StaleRegion>
       ) : undefined,
-    history: (
-      <StaleRegion stale={view.isStale} onRetry={view.replace} notice={view.staleNotice}>
-        {stock?.state === 'ok' && stockSection(stock, 'mb-6')}
-        {officeHistory(snapshot)}
-      </StaleRegion>
-    ),
+    history: recordHistory(snapshot, view, stock?.state === 'ok' && stockSection(stock, 'mb-6')),
   };
 }
 
 /**
- * What only the office's job page draws. That page hands it to the card: the worker's phone
+ * What only the office's job and project pages draw. Each page hands it to the card: the worker's phone
  * preloads the card, so a static import there would put it into every field cold start.
  */
 export const OFFICE_WORK = {
   step: officeWorkStep,
   checks: officeChecks,
   completion: officeCompletion,
+  history: recordHistory,
   recordParts,
 };
 export type OfficeWork = typeof OFFICE_WORK;

@@ -151,6 +151,70 @@ test('a conversion retried after a lost answer and two refreshes sends the same 
   ).toBeVisible();
 });
 
+// The first press landed, its answer was lost, and the person changed the form (werk-flow/werkflow-planning#1520).
+test('a changed conversion is refused with its input kept, and the unchanged one still answers', async ({
+  page,
+}) => {
+  await openMatchedRequest(page);
+  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const convert = dialog.getByRole('button', { name: 'In Auftrag umwandeln' });
+  const title = dialog.getByLabel('Titel');
+  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
+  await title.fill('Brenner tauschen');
+  await convert.click();
+  await expectHeldWrite(page, 'convertRequestToJob');
+  await answerHeldWrite(page, 'lost');
+
+  await title.fill('Brenner und Pumpe tauschen');
+  await convert.click();
+  await heldInputs(page, 'convertRequestToJob', 'convertRequestToJob');
+  await answerHeldWrite(page, 'attempt_changed');
+  await expect(dialog.getByText('Ein früherer Versuch hat andere Werte gespeichert.')).toBeVisible();
+  await expect(title).toHaveValue('Brenner und Pumpe tauschen');
+
+  // The same key goes out again: under a new one the converted request would only refuse.
+  await title.fill('Brenner tauschen');
+  await convert.click();
+  const [first, , unchanged] = await heldInputs(
+    page,
+    'convertRequestToJob',
+    'convertRequestToJob',
+    'convertRequestToJob',
+  );
+  expect(unchanged).toEqual(first);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+});
+
+test('a project sent before its number is suggested asks for one, and the suggestion completes the form', async ({
+  page,
+}) => {
+  await openMatchedRequest(page);
+  await page.evaluate(() => {
+    window.uiContractHoldProjectNumber = true;
+  });
+  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
+  await dialog.getByRole('tab', { name: 'Projekt' }).click();
+  // The suggested job number is no project number.
+  await expect(dialog.getByLabel('Projektnummer')).toHaveValue('');
+  const convert = dialog.getByRole('button', { name: 'In Projekt umwandeln' });
+  await convert.click();
+  await expect(dialog.getByText('Bitte gib eine Projektnummer ein.')).toBeVisible();
+
+  await expect.poll(() => page.evaluate(() => typeof window.uiContractSuggestProjectNumber)).toBe('function');
+  await page.evaluate(() => window.uiContractSuggestProjectNumber?.('P-2026-0102'));
+  await expect(dialog.getByLabel('Projektnummer')).toHaveValue('P-2026-0102');
+  await convert.click();
+  const [sent] = await heldInputs(page, 'convertRequestToProject');
+  expect(sent).toMatchObject({ projectNumber: 'P-2026-0102' });
+  await answerHeldWrite(page, 'request_changed');
+  await dialog.getByRole('tab', { name: 'Auftrag' }).click();
+  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
+});
+
 // Each target opens a new customer picker, whose list is read again.
 test('the conversion names its customer on every target, while the list loads and after it failed', async ({
   page,
