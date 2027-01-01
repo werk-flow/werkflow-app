@@ -151,6 +151,10 @@ for (const width of [375, 1280])
     await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
     const waiting = pdfDialog(page).getByRole('button', { name: 'PDF öffnen', exact: true });
     await expect(waiting).toBeDisabled();
+    // Opened again, the dialog shows the attempt that runs and starts no further one.
+    await closePdf(page);
+    await pressPdf(page);
+    await expect(waiting).toBeDisabled();
     const place = await waiting.boundingBox();
     answers[1]?.resolve(200);
     // A real link where the button waited: iOS opens the file only from a direct tap on one.

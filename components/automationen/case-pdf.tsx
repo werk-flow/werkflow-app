@@ -55,7 +55,7 @@ export function useCasePdf(data: PhotoCaseDetail, disabled: boolean) {
       onClick: () => {
         setOpen(true);
         setRequested(data.id);
-        if (pdf.failure) pdf.reload();
+        if (pdf.failure && !pdf.loading) pdf.reload();
       },
     },
     dialog: (

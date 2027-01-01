@@ -25,8 +25,7 @@ const answer = (page: Page, ...args: Parameters<typeof window.answerAutomationsS
 const list = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 const results = (page: Page) => page.getByRole('main').locator('[data-pattern-region="results"]');
 const customers = (page: Page) => results(page).getByRole('group');
-const placeholders = (page: Page) =>
-  results(page).locator('[data-slot="skeleton"]').filter({ visible: true });
+const placeholders = (page: Page) => results(page).locator('[data-slot="list-row"][data-skeleton]');
 
 for (const width of [375, 1280])
   test(`a press on a step shows its own title, count and rows while the answer is held at ${width}px`, async ({
@@ -41,7 +40,7 @@ for (const width of [375, 1280])
     await expect(list(page, 'Bereit')).toContainText(/^Bereit3/);
     await expect(list(page, 'Link gesendet')).toHaveCount(0);
     await expect(customers(page)).toHaveCount(0);
-    expect(await placeholders(page).count()).toBeGreaterThanOrEqual(3);
+    await expect(placeholders(page)).toHaveCount(3);
 
     // Nobody stands in this one, which the number says already.
     await stage(page, 'Fotos da 0 Kunden').click();
