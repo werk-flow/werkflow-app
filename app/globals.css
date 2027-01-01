@@ -389,17 +389,14 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   /* The employee shell marks the document so targets in portals grow too. */
   @media (width < theme(--breakpoint-sm)), (pointer: coarse) {
     body:has([data-field-worker]) {
+      /* A calendar track holds one target and keeps the next one clear of it. */
+      --calendar-track: calc(var(--touch) + --spacing(1));
       @variant sm {
         .touch-heading {
           padding-right: var(--touch);
         }
       }
-      /* Fixed calendar tracks must grow with their controls. The phone month has no day lanes. */
-      :is(.touch-target, .view-tabs, aside.rail > :first-child, .row-links a[href], a.row-links):not(
-        [data-day-row] *,
-        [data-plantafel] *,
-        [data-month-view]:has([data-month-day]) *
-      ) {
+      :is(.touch-target, .view-tabs, aside.rail > :first-child, .row-links a[href], a.row-links) {
         min-height: max(var(--touch), var(--spacing) * var(--hit, 0));
         min-width: var(--touch);
       }
