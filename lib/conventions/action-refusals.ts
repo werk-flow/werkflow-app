@@ -11,18 +11,19 @@ import { symbolOf } from './bindings';
 //
 // The scan runs through the file as the test would: a loop over a written list
 // row by row, and a helper of the file with the arguments of each call. What it
-// cannot pair counts as nothing, so it may miss a proof and never invents one:
-// a group of answers, a destructured answer, an object's property, an indexed
-// row, an `if` branch, a `try` with a `catch`, a word where an id belongs, and
-// every comparison other than equality.
+// cannot pair counts as nothing: a group of answers, a destructured answer, an
+// object's property, an indexed row, an `if` branch, what follows a possible
+// `continue` or `return`, a `try` with a `catch`, a word where an id belongs,
+// and every comparison other than equality. It reads honest tests; one written
+// to mislead it is for the review.
 
 /** The codes that refuse a caller or a row. An area's general failure code is none. */
 export const REFUSAL_CODE =
   /^(?:no_active_org|not_a_member|forbidden|(?:\w+_)?not_authorized|\w+_not_found)$/;
 /** A parameter or property that carries a row, member or organization id. */
 export const ID_NAME = /(?:^ids?|Ids?)(?:[A-Z_]|$)|_ids?(?:_|$)/;
-const ASSERT_EQUAL = new Set(['equal', 'strictEqual', 'deepEqual', 'deepStrictEqual']);
-const EXPECT_EQUAL = new Set(['toBe', 'toEqual', 'toStrictEqual']);
+const ASSERT_EQUAL = new Set(['equal', 'deepEqual']);
+const EXPECT_EQUAL = new Set(['toBe', 'toEqual']);
 const TEST_BLOCKS = new Set(['test', 'describe']);
 /** How many calls of the file's own functions the scan follows into each other. */
 const MAX_DEPTH = 8;
@@ -36,6 +37,14 @@ type Scope = ReadonlyMap<ts.Symbol, Value>;
 
 const isFunction = (node: ts.Node): node is ts.ArrowFunction | ts.FunctionDeclaration =>
   ts.isArrowFunction(node) || ts.isFunctionDeclaration(node);
+
+/** Whether a statement may leave the loop or function around it, so that what follows it may not run. */
+const mayLeave = (node: ts.Node, inLoop = false): boolean =>
+  ts.isReturnStatement(node) ||
+  (!inLoop && ts.isBreakOrContinueStatement(node)) ||
+  (!ts.isFunctionLike(node) &&
+    (ts.forEachChild(node, (child) => mayLeave(child, inLoop || ts.isIterationStatement(node, false))) ??
+      false));
 
 /** The scope with a parameter or loop variable set; a pattern takes the cells of a written row. */
 function withName(scope: Scope, name: ts.BindingName, value: Value | undefined): Scope {
@@ -202,7 +211,10 @@ export function refusedActions(source: ts.SourceFile, actions: ActionArguments):
 
   function run(node: ts.Node, scope: Scope, depth: number): void {
     if (ts.isSourceFile(node) || ts.isBlock(node)) {
-      for (const statement of node.statements) run(statement, scope, depth);
+      for (const statement of node.statements) {
+        run(statement, scope, depth);
+        if (mayLeave(statement)) break;
+      }
     } else if (ts.isExpressionStatement(node) || ts.isAwaitExpression(node)) {
       run(node.expression, scope, depth);
     } else if (ts.isTryStatement(node) && !node.catchClause) {

@@ -76,7 +76,9 @@ test('every exported action has a boundary fixture, is proven self-scoped, or ha
   expect(modules.length).toBeGreaterThan(40);
   const tests = listFiles('lib').filter((path) => /\.test\.tsx?$/.test(path));
   const candidates = [...tests, ...listFiles('lib/testing/fixtures')].map(read);
-  const runnerText = tests.map((path) => read(path).text).join('\n');
+  // This file names fixtures in its own messages and runs none.
+  const runners = tests.filter((path) => path !== 'lib/security/boundary-coverage.test.ts');
+  const runnerText = runners.map((path) => read(path).text).join('\n');
   const { driven, refused } = boundaryCoverage(modules, candidates, runnerText);
   const actions = modules.flatMap((actionModule) =>
     [...actionModule.actions.keys()].map((action) => `${actionModule.path}#${action}`),
@@ -286,6 +288,15 @@ test('planted refusals: a refusal code counts only at the action’s own call', 
     refused(
       'if (slow) assert.deepEqual(await saveWidget(foreignId), denied);',
       'try { assert.deepEqual(await listWidgets(), denied); } catch {}',
+    ),
+  ).toEqual([]);
+  // A row that the loop may skip.
+  expect(
+    refused(
+      "for (const [name, call] of [['save', () => saveWidget(foreignId)]]) {",
+      "  if (name === 'save') continue;",
+      '  assert.deepEqual(await call(), denied);',
+      '}',
     ),
   ).toEqual([]);
 
