@@ -22,6 +22,8 @@ function phoneWith(answers: Partial<Auth>, failing: Partial<Vault> = {}) {
     deleteKey: () => (failing.deleteKey ?? vault.deleteKey)(),
     deleteFile: () => (failing.deleteFile ?? vault.deleteFile)(),
     writeFile: (bytes) => (failing.writeFile ?? vault.writeFile)(bytes),
+    writeMark: () => (failing.writeMark ?? vault.writeMark)(),
+    deleteMark: () => (failing.deleteMark ?? vault.deleteMark)(),
   });
   const { auth, calls } = scriptedAuth({
     signIn: async (email) => ({
@@ -30,7 +32,17 @@ function phoneWith(answers: Partial<Auth>, failing: Partial<Vault> = {}) {
     }),
     ...answers,
   });
-  return { phone, store, calls, session: createSession({ store, auth }) };
+  return { phone, vault, store, calls, session: createSession({ store, auth }) };
+}
+/** The app was killed and starts again on the same phone, whose parts answer again unless `failing` says otherwise. */
+async function startAgain(vault: Vault, failing: Partial<Vault> = {}) {
+  const session = createSession({
+    store: createSessionStore({ ...vault, ...failing }),
+    auth: scriptedAuth({ signIn: async () => ({ kind: 'session', tokens: tokensOf(BEN, 'ben') }) }).auth,
+  });
+  await session.restore();
+  await settled();
+  return session;
 }
 function liveBinding(session: ReturnType<typeof createSession>): Binding {
   const binding = session.binding();
@@ -82,7 +94,7 @@ describe('the session', () => {
     session.signOutHere();
     expect(session.state()).toEqual(signedOut());
     await settled();
-    expect(phone).toEqual({ key: null, file: null });
+    expect(phone).toEqual({ key: null, file: null, mark: true });
     expect(calls.at(-1)).toBe('revoke access-anna');
   });
 
@@ -111,7 +123,7 @@ describe('the session', () => {
         delete failing.deleteFile;
         await repeat();
         expect(session.state()).toEqual(signedOut(reason));
-        expect(phone).toEqual({ key: null, file: null });
+        expect(phone).toEqual({ key: null, file: null, mark: true });
       }
   });
 
@@ -181,7 +193,7 @@ describe('the session', () => {
     expect(await session.accessToken(liveBinding(session))).toEqual({ kind: 'ended' });
     expect(session.state()).toEqual(signedOut('expired'));
     await settled();
-    expect(phone).toEqual({ key: null, file: null });
+    expect(phone).toEqual({ key: null, file: null, mark: true });
   });
 
   test('a renewal that ends after the sign-out neither returns the session nor reaches the next person', async () => {
@@ -263,6 +275,123 @@ describe('the session', () => {
     session.end(first, 'forbidden');
     session.checked(first, 'offline');
     expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+  });
+});
+
+describe('the mark of an ended session', () => {
+  const never = () => new Promise<never>(() => undefined);
+  const stuck = () => Promise.reject(new Error('busy'));
+  const broken = () => {
+    throw new Error('full');
+  };
+  const ends: Record<string, (session: ReturnType<typeof createSession>) => Promise<unknown> | void> = {
+    'sign-out': (session) => session.signOutHere(),
+    expired: (session) => session.accessToken(liveBinding(session), 'access-anna'),
+    forbidden: (session) => session.end(liveBinding(session), 'forbidden'),
+  };
+  /** Anna's session has ended behind a save that never ends, so its deletion never ran. */
+  async function endedBehindStalledSave(end = ends['sign-out'], failing: Partial<Vault> = {}) {
+    const phone = phoneWith({ refresh: async () => ({ kind: 'rejected' }) }, failing);
+    await phone.session.signIn('anna@example.test', 'x');
+    failing.writeFile = never;
+    phone.session.checked(liveBinding(phone.session), meOf(ANNA));
+    await settled();
+    await end?.(phone.session);
+    await settled();
+    expect(phone.session.state().status).toBe('signedOut');
+    expect(phone.phone.file).not.toBeNull();
+    return phone;
+  }
+
+  for (const [name, end] of Object.entries(ends))
+    test(`an end by ${name} behind a save that never ends opens nobody at the next start, and that start deletes the session`, async () => {
+      const { phone, vault } = await endedBehindStalledSave(end);
+      expect((await startAgain(vault)).state()).toEqual(signedOut());
+      expect(phone).toEqual({ key: null, file: null, mark: true });
+      expect((await startAgain(vault)).state()).toEqual(signedOut());
+    });
+
+  test('the mark is there before anybody sees the signed-out page', async () => {
+    const { session, phone } = phoneWith({});
+    await session.signIn('anna@example.test', 'x');
+    const seen: unknown[] = [];
+    session.subscribe(() => session.state().status === 'signedOut' && seen.push(phone.mark));
+    session.signOutHere();
+    expect(seen).toEqual([true]);
+    await settled();
+    expect(phone).toEqual({ key: null, file: null, mark: true });
+  });
+
+  test('without a mark the signed-out page warns until the deletion worked', async () => {
+    const failing: Partial<Vault> = { writeMark: broken };
+    const { session, phone } = phoneWith({}, failing);
+    await session.signIn('anna@example.test', 'x');
+    session.signOutHere();
+    expect(session.state()).toEqual({ status: 'signedOut', reason: null, wipeFailed: true });
+    await settled();
+    expect(session.state()).toEqual(signedOut());
+    expect(phone).toEqual({ key: null, file: null });
+
+    const stalled = await endedBehindStalledSave(ends['sign-out'], { writeMark: broken });
+    expect(stalled.session.state()).toEqual({ status: 'signedOut', reason: null, wipeFailed: true });
+
+    await session.signIn('anna@example.test', 'x');
+    Object.assign(failing, { deleteKey: stuck, deleteFile: stuck });
+    session.signOutHere();
+    await settled();
+    expect(session.state()).toEqual({ status: 'signedOut', reason: null, wipeFailed: true });
+  });
+
+  test('a phone that cannot say whether the mark is there opens nothing and deletes nothing', async () => {
+    const { session, phone, vault } = phoneWith({});
+    await session.signIn('anna@example.test', 'x');
+    const before = { ...phone };
+    expect((await startAgain(vault, { hasMark: broken })).state()).toEqual(signedOut());
+    expect(phone).toEqual(before);
+    expect((await startAgain(vault)).binding()?.userId).toBe(ANNA);
+  });
+
+  test('a sign-in after a marked end opens at the next start', async () => {
+    const { phone, vault } = await endedBehindStalledSave();
+    // The deletion fails too, so the mark is still there when Ben signs in.
+    const ben = await startAgain(vault, { deleteKey: stuck, deleteFile: stuck });
+    expect(phone.mark).toBe(true);
+    expect(await ben.signIn('ben@example.test', 'x')).toBe('signed_in');
+    expect(phone.mark).toBeUndefined();
+    expect((await startAgain(vault)).binding()?.userId).toBe(BEN);
+  });
+
+  test('an app killed between the new save and the removal of the mark asks for a sign-in', async () => {
+    const { vault, phone } = await endedBehindStalledSave();
+    const ben = await startAgain(vault, { deleteKey: stuck, deleteFile: stuck, deleteMark: broken });
+    expect(await ben.signIn('ben@example.test', 'x')).toBe('signed_in');
+    expect(phone.mark).toBe(true);
+    expect((await startAgain(vault)).state()).toEqual(signedOut());
+    expect(phone).toEqual({ key: null, file: null, mark: true });
+  });
+
+  test('neither a sign-in nor a late save takes away the mark of a newer sign-out', async () => {
+    const failing: Partial<Vault> = { deleteKey: stuck, deleteFile: stuck };
+    const { session, phone, vault } = phoneWith({}, failing);
+    const stop = session.subscribe(() => session.state().status === 'signedIn' && session.signOutHere());
+    await session.signIn('anna@example.test', 'x');
+    await settled();
+    stop();
+    expect(phone.mark).toBe(true);
+
+    await session.signIn('anna@example.test', 'x');
+    const held = Promise.withResolvers<void>();
+    failing.writeFile = async (bytes) => {
+      await held.promise;
+      await vault.writeFile(bytes);
+    };
+    session.checked(liveBinding(session), meOf(ANNA));
+    await settled();
+    session.signOutHere();
+    held.resolve();
+    await settled();
+    expect(phone.file).not.toBeNull();
+    expect(phone.mark).toBe(true);
   });
 });
 

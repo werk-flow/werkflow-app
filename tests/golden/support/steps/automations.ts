@@ -91,10 +91,11 @@ export const photoCaseStage = (page: Page, stage: string, count?: number): Locat
 export const onePhotoArrived = (page: Page): Locator => visibleText(page, 'Ein Foto angekommen');
 
 /** Creates a link for the customer; the dialog with the finished message stays open. */
-export async function createPhotoLink(page: Page, customer: string): Promise<void> {
+export async function createPhotoLink(page: Page, customer: string, phone?: string): Promise<void> {
   await newPhotoLinkButton(page).click();
   const form = newPhotoLinkDialog(page);
   await form.getByRole('textbox', { name: 'Name' }).fill(customer);
+  if (phone) await form.getByRole('textbox', { name: 'Handynummer' }).fill(phone);
   await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
   await expect(photoLinkMessageButton(photoLinkDialog(page, customer), 'E-Mail')).toBeVisible();
 }

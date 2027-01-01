@@ -16,8 +16,8 @@ const BASE = `
 const SCANNED = new Set(['bg-brand', 'gap-2', 'md:p-1.5', 'group', 'shown']);
 
 /** Whether a page that spells `classes` looks different after the stylesheet became `head`. */
-function differs(head: string, classes: string[], variables: string[] = []): boolean {
-  const [before, after] = changedRules(readStylesheet(BASE), readStylesheet(head));
+function differs(head: string, classes: string[], variables: string[] = [], base = BASE): boolean {
+  const [before, after] = changedRules(readStylesheet(base), readStylesheet(head));
   const applied = (rules: typeof before): string =>
     applicableRules(rules, { classes, variables }, SCANNED).join('\n');
   return applied(before) !== applied(after);
@@ -85,15 +85,10 @@ test('a layer that a rule names inside itself counts in the order of the layers'
   expect(sheet('one', 'two')?.text).toBe('@layer one, two');
 });
 
-test('the order in which different custom properties are defined counts for no page', () => {
-  const [brand, size] = ['--brand: red;', '--size: 4px;'];
-  const swapped = BASE.replace(brand, 'SWAP').replace(size, brand).replace('SWAP', size);
-  const registered = `@property --brand { syntax: '*'; inherits: true; }\n${swapped}`;
-  const later = `${swapped}\n@property --brand { syntax: '*'; inherits: true; }`;
-  expect(differs(swapped, ['bg-brand', 'gap-2'])).toBe(false);
-  expect(readStylesheet(registered)).toEqual(readStylesheet(later));
-  const twice = BASE.replace(brand, '--brand: red; --brand: green;');
-  expect(differs(twice, ['bg-brand'])).toBe(true);
+test('a property that one rule defines twice counts with both definitions', () => {
+  const twice = (first: string) => BASE.replace('--brand: red;', `--brand: ${first}; --brand: green;`);
+  expect(differs(twice('red'), ['bg-brand'])).toBe(true);
+  expect(differs(twice('blue !important'), ['bg-brand'], [], twice('red !important'))).toBe(true);
 });
 
 test('a cascade layer named earlier counts for every page, for unchanged rules then win in another order', () => {

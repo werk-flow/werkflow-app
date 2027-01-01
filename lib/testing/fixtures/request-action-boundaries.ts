@@ -538,6 +538,18 @@ assert.deepEqual(
   world.rpcCalls.map(({ args }) => ('p_attempt_key' in args ? args.p_attempt_key : undefined)),
   [captureKey, captureKey],
 );
+// A changed capture under a claimed key keeps its code, and the list is rendered again with the first one.
+world.revalidations.length = 0;
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
+assert.deepEqual(await actions.createClientRequest({ summary: 'Kessel stört, Nachtrag' }, captureKey), {
+  success: false,
+  error: 'attempt_changed',
+});
+assert.deepEqual(world.revalidations, ['/anfragen']);
+world.revalidations.length = 0;
+world.rpc = () => ({ data: null, error: { message: 'request_number_taken' } });
+await actions.createClientRequest({ summary: 'Kessel stört' }, captureKey);
+assert.deepEqual(world.revalidations, []);
 assert.deepEqual(await actions.createClientRequest({ summary: 'Kessel stört' }, 'not-a-uuid'), {
   success: false,
   error: 'invalid_input',

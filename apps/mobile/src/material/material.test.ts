@@ -3,7 +3,7 @@ import { createOutboxStore } from '../outbox/outbox-store';
 import { createUnsentWork } from '../outbox/unsent-work';
 import { meOf, OTHER_ORGANIZATION } from '../session/fixtures';
 import { anna, ben, JOB, quiet } from '../photos/fixtures';
-import { app, LINE, newMaterialPhone, offlinePhone, PIPE, SEAL } from './fixtures';
+import { app, LAGER, LINE, newMaterialPhone, offlinePhone, PIPE, SEAL } from './fixtures';
 
 beforeEach(() => void setSystemTime(new Date('2026-12-24T12:00:00.000Z')));
 afterEach(() => void setSystemTime());
@@ -178,6 +178,36 @@ test('each code of the server stays on the phone until its person decides', asyn
     await online();
     expect(held()).toEqual([`return refused ${code}`]);
   }
+});
+
+test('a stored booking whose note the database cannot hold is refused, stays readable and holds nothing back', async () => {
+  const first = await offlinePhone();
+  const take = first.begin('take');
+  await first.material.save(take, { quantity: 1, place: LAGER, note: 'Rest' });
+  await first.save(first.begin('take', { lineId: null, article: PIPE }));
+  // An earlier app version kept such a note, as JSON in the booking and in its operation.
+  const { phone } = first;
+  for (const [table, column] of [
+    ['material_bookings', 'booking'],
+    ['operations', 'payload'],
+  ])
+    phone.database.phone.file?.sqlite.run(
+      `UPDATE ${table} SET ${column} = replace(${column}, '"Rest"', '"Rest\\u0000\\ud83d"')`,
+    );
+  const next = await restarted(phone);
+  expect(next.held()).toEqual(['take waiting', 'take waiting']);
+  phone.material.offline = false;
+  await next.comeBack();
+  expect([...phone.material.booked.values()].map(({ itemId }) => itemId)).toEqual([PIPE.itemId]);
+  expect(await next.box.read(anna)).toEqual([]);
+  const again = await restarted(phone);
+  expect(again.held()).toEqual(['take refused invalid']);
+  expect(again.material.state().bookings[0]?.note).toBe('Rest\u0000\ud83d');
+  // Its person makes it anew with another note.
+  const anew = again.begin('take', { replaces: take.operationId });
+  expect(await again.material.save(anew, { quantity: 1, place: LAGER, note: 'Rest' })).toBe('on_device');
+  await quiet();
+  expect(again.booked()).toEqual(['take', 'take']);
 });
 
 describe('the recent articles', () => {

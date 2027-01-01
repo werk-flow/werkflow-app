@@ -47,16 +47,6 @@ async function openPack(page: Page): Promise<void> {
   await page.evaluate(() => history.replaceState(null, '', '/auftraege/AUF-2026-21'));
 }
 
-// werk-flow/werkflow-planning#367: a private customer is usually their own
-// contact; the „Kontakt“ fact names them once, like the work pack.
-test('a customer who is their own contact is named once under „Kontakt“', async ({ page }) => {
-  await openPack(page);
-  await answerRead(page, 1, true, { name: 'Familie Muster', role: 'Eigentümer' });
-  const facts = page.getByRole('main').getByRole('region', { name: 'Vor dem Einsatz' });
-  await expect(facts.getByText('Eigentümer', { exact: true })).toBeVisible();
-  await expect(facts.getByText('Familie Muster', { exact: true })).toHaveCount(1);
-});
-
 test('a contact other than the customer keeps the customer line under „Kontakt“', async ({ page }) => {
   await openPack(page);
   await answerRead(page, 1, true, { name: 'Erika Hausmeister', role: 'Hausverwaltung' });

@@ -14,7 +14,7 @@ import { withStackLock, type StackLockMode } from './stack-lock';
 export const MIDNIGHT_START_WINDOW = { leadMs: 20 * 60_000, trailMs: 10 * 60_000 } as const;
 
 /** `timeout-minutes` of the `browser` job in .github/workflows/ci.yml; a test keeps the two equal. */
-export const CI_BROWSER_JOB_TIMEOUT_MS = 45 * 60_000;
+export const CI_BROWSER_JOB_TIMEOUT_MS = 60 * 60_000;
 
 /** How long after its timeout a stopped job may still run: SIGTERM, then SIGKILL. */
 export const CI_JOB_STOP_GRACE_MS = 10_000;

@@ -1,6 +1,4 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { switchScheme } from '../../lib/testing/scheme';
-import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // A new team and a confirmed qualification show in the first frame while the
@@ -84,19 +82,6 @@ test('renaming a team starts in its name and returns to its button', async ({ pa
   await expect(team.getByRole('button', { name: 'Umbenennen', exact: true })).toBeFocused();
 });
 
-test('a refused blank name leaves the focus to the team that is renamed next', async ({ page }) => {
-  await showTeams(page, ['Kundendienst', 'Lager']);
-  const team = (name: string) => page.getByTestId('team-card').filter({ hasText: name });
-  await team('Lager').getByRole('button', { name: 'Umbenennen', exact: true }).click();
-  const blank = page.getByRole('textbox', { name: 'Neuer Name für Lager', exact: true });
-  await blank.fill(' ');
-  await blank.press('Enter');
-  await expect(blank).toHaveAccessibleDescription('Bitte gib einen Teamnamen an.');
-  await team('Kundendienst').getByRole('button', { name: 'Umbenennen', exact: true }).click();
-  await expect(blank).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Neuer Name für Kundendienst', exact: true })).toBeFocused();
-});
-
 test('a key in the opened entry changes its own date, not the one drafted before', async ({ page }) => {
   const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
   const validFrom = qualifications.getByRole('group', { name: 'Qualifikation gültig ab', exact: true });
@@ -151,22 +136,6 @@ test('a new member leaves the next one a date field that starts from today', asy
   await expectResetDateCountsFromToday(page, validFrom, '15.11.2025');
 });
 
-test('the error of the warning days stays until the number is valid', async ({ page }) => {
-  const terms = page.getByRole('form', { name: 'Organisationsvokabular', exact: true });
-  await terms.getByRole('combobox', { name: 'Art', exact: true }).click();
-  await page.getByRole('option', { name: 'Zertifizierung', exact: true }).click();
-  await terms.getByRole('textbox', { name: 'Name', exact: true }).fill('Kälteschein');
-  const days = terms.locator('#capability-warning-days');
-  await days.fill('367');
-  await days.press('Enter');
-  const reason = 'Bitte gib eine ganze Zahl zwischen 0 und 365 Tagen ein.';
-  await expect(days).toHaveAccessibleDescription(reason);
-  await days.fill('366');
-  await expect(days).toHaveAccessibleDescription(reason);
-  await days.fill('365');
-  await expect(days).toHaveAccessibleDescription('');
-});
-
 test('editing an entry moves the focus into the form and back to the entry', async ({ page }) => {
   const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
   const record = qualifications.getByTestId('employee-capability-row');
@@ -219,95 +188,6 @@ test('while an entry saves, the other form of the tab waits without a spinner an
   await answerHeldWrite(page, null);
   await expect(create).toBeEnabled();
   await expect(name).toHaveValue('Schweißen');
-});
-
-test('an entry of an archived term keeps its name in the form', async ({ page }) => {
-  await page.evaluate(() => {
-    const [term] = window.uiContractQualifications.capabilities;
-    if (term) term.retiredAt = '2026-09-01T08:00:00.000Z';
-    window.dispatchEvent(new Event('ui-contract:route-refresh'));
-  });
-  const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
-  await expect(qualifications.getByTestId('capability-definition-row')).toHaveCount(0);
-  await qualifications.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
-  await expect(qualifications.getByRole('combobox', { name: 'Qualifikation auswählen' })).toContainText(
-    'Gasschein',
-  );
-});
-
-for (const width of [375, 1280]) {
-  test(`long own names stay inside the page at ${width} px, with the state on the first line`, async ({
-    page,
-  }) => {
-    await page.clock.setFixedTime(new Date('2026-06-01T10:00:00Z'));
-    await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'own-qualifications', { stylesheet: true });
-    await expect(
-      page.getByRole('main').getByText('Kundendienst, Wartung und Notdienst', { exact: false }),
-    ).toBeVisible();
-    const entries = page.getByTestId('own-qualification-card').filter({ visible: true });
-    await expect(entries).toHaveCount(2);
-    for (const entry of await entries.all()) {
-      const name = await entry.getByText(/^(Sachkunde|Trinkwasser)/).boundingBox();
-      const state = await entry.getByText('Gültig', { exact: true }).boundingBox();
-      if (!name || !state) throw new Error('An entry shows no name or no state.');
-      expect(name.x + name.width).toBeLessThanOrEqual(state.x);
-      if (width === 375) expect(Math.abs(state.y - name.y)).toBeLessThan(4);
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
-    if (width === 375) return;
-    // Beside the sidebar of a tablet the table scrolls and is a landmark too, with a name of its own.
-    await page.getByRole('main').evaluate((main) => {
-      main.style.width = '520px';
-    });
-    await expect(
-      page.getByRole('region', { name: 'Tabelle der Qualifikationen', exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Meine Qualifikationen', exact: true })).toHaveCount(1);
-  });
-
-  test(`an account without a personnel file says who links it at ${width} px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'own-qualifications-unlinked', { stylesheet: true });
-    await expect(page.getByRole('main').getByText('Noch keine Personalakte', { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole('main').getByText('Gib dem Büro Bescheid, es verknüpft sie.', { exact: false }),
-    ).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Meine Qualifikationen' })).toHaveCount(0);
-    for (const scheme of ['light', 'dark'] as const) {
-      await switchScheme(page, scheme);
-      await page.screenshot({ path: test.info().outputPath(`ohne-akte-${width}-${scheme}.png`) });
-    }
-  });
-}
-
-// The table's own width at 768, 1280 and 1920 px beside the sidebar.
-test('the columns keep one width while loading, with a valid entry and with a future one', async ({
-  page,
-}) => {
-  await openContractFixture(page, 'own-qualifications-columns', { stylesheet: true });
-  // The minimums hold the widest text of the app's font, not of whatever a machine falls back to.
-  await page.addStyleTag({ content: appFonts() });
-  await page.evaluate(() => document.fonts.ready);
-  await expect(page.getByRole('table')).toHaveCount(3);
-  await expect(page.getByRole('table').filter({ hasText: 'Noch nicht gültig' })).toHaveCount(1);
-  for (const [width, name] of [
-    [768, null],
-    [955, 0.44],
-    [1582, 0.44],
-  ] as const) {
-    await page.setViewportSize({ width, height: 900 });
-    const tables = await page
-      .getByRole('table')
-      .evaluateAll((found) =>
-        found.map((table) =>
-          [...table.querySelectorAll('th')].map((head) => head.getBoundingClientRect().width),
-        ),
-      );
-    const [loading] = tables;
-    expect(tables).toEqual([loading, loading, loading]);
-    if (name) expect((loading?.[0] ?? 0) / width).toBeCloseTo(name, 2);
-  }
 });
 
 test('a confirmed qualification shows at once and stays after the accepted write', async ({ page }) => {

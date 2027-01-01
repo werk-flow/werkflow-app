@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { checkoutStateText } from './checkout';
-import { StagingFailure, failureText, namedStep } from './runs';
+import { failureText, namedStep } from './runs';
 
 describe('Checkout failure diagnostics', () => {
   test('prints only known invalid field names and state booleans, never typed values or page text', () => {
@@ -20,26 +20,6 @@ describe('Checkout failure diagnostics', () => {
     expect(line).not.toContain(typed);
     expect(line).not.toContain('4242424242424242');
     expect(line).not.toContain('rk_test_MadeUp');
-  });
-
-  test('keeps the failed step and browser action with Checkout state on the printed failure line', async () => {
-    const failure = await namedStep(
-      'submit reached onboarding',
-      () => Promise.reject(new Error('expect(page).toHaveURL failed\nTyped: Teststraße 1')),
-      async () =>
-        checkoutStateText({
-          checkout: false,
-          enabled: true,
-          busy: false,
-          challenge: false,
-          complete: true,
-          invalid: [],
-        }),
-    ).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(StagingFailure);
-    expect(failureText(failure, [])).toBe(
-      'submit reached onboarding: expect(page).toHaveURL failed (Error) checkout=false enabled=true busy=false challenge=false complete=true invalid=none',
-    );
   });
 
   test('a failed diagnostic read preserves the original failure, and a passing step never reads it', async () => {

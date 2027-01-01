@@ -326,7 +326,7 @@ begin
     'select public.record_supplier_invoice_payment(%L,%L,%L,gen_random_uuid(),''payment'',1,''2037-01-01'')',office,org,issued),
     'supplier_invoice_not_found');
   perform public.reverse_invoice_payment(office,org,paid,gen_random_uuid(),'2037-01-02','Fehler');
-  if app_private.get_supplier_invoice_payments(office,org,received) ->> 'open_cents' is distinct from '500'
+  if public.get_supplier_invoice_payments(office,org,received) ->> 'open_cents' is distinct from '500'
     or (select jsonb_agg(b) from app_private.list_open_receivables(office,org) b) is distinct from before then
     raise exception 'a reversal must undo its own entry on its own side';
   end if;

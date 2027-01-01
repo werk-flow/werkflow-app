@@ -319,6 +319,13 @@ export function submittedEntries(session: PendingSession): TimeEntry[] {
   return [session.clockIn, ...session.breaks, session.clockOut].filter((entry) => entry !== null);
 }
 
+/** A recorded entry as the person saw it: `version` is its `updated_at`, and a write refuses a later one. */
+export type SeenEntry = { id: string; version: string };
+
+export function seenEntries(entries: readonly TimeEntry[]): SeenEntry[] {
+  return entries.map(({ id, updatedAt }) => ({ id, version: updatedAt }));
+}
+
 export type GetPendingSessionsResult = { success: true; sessions: PendingSession[] } | ActionFailure;
 
 /**

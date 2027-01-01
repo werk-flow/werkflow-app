@@ -75,6 +75,8 @@ for (const result of [
     if (!cleanupFails) expect(events).not.toContain('destroy');
     expect(state.cleanedAt).toBeNull();
     expect(state.retainedAt).not.toBeNull();
+    // Its tests passed, so only this keeps the run from standing as passed.
+    if (cleanupFails || unreadable) expect(state.status).toBe('failed_retained');
   }
 }
 delete process.env.WERKFLOW_REUSE_RUN_KEY;
