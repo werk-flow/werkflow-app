@@ -336,6 +336,14 @@ describe('an organization that is not open', () => {
       'a list without its own organization',
       () => Response.json({ ...meOf(ANNA, OTHER_ORGANIZATION), memberships: [] }),
     ],
+    [
+      'another organization that its own list lacks',
+      () => {
+        const me = meOf(ANNA, ORGANIZATION);
+        const memberships = me.memberships.filter((one) => one.organizationId === OTHER_ORGANIZATION);
+        return Response.json({ ...me, memberships });
+      },
+    ],
   ])('%s stops nothing, also when the phone last heard of one organization', async (_, answer) => {
     const { phone } = await unsentInBoth();
     loseTheOther(phone);
@@ -348,6 +356,46 @@ describe('an organization that is not open', () => {
     await check(next);
     for (const id of BOTH) expect(await held(next, ANNA, id)).toEqual(OPEN);
     expect(next.session.state()).toMatchObject({ status: 'signedIn' });
+  });
+
+  const TABLES = ['reports', 'customer_decisions', 'material_bookings', 'visit_outcomes'];
+  test.each([
+    ['reports', '2 reports stopped forbidden'],
+    ['customer_decisions', '1 decisions lost'],
+    ['material_bookings', '2 material refused forbidden'],
+    ['visit_outcomes', '1 outcomes stopped forbidden'],
+  ])('it is found by its %s alone', async (kind, lost) => {
+    const { phone, running } = await unsentInBoth();
+    await running.device.use(async (db) => {
+      for (const table of TABLES)
+        if (table !== kind)
+          await db.run(`DELETE FROM ${table} WHERE user_id=? AND organization_id=?`, [ANNA, ORGANIZATION]);
+    });
+    loseTheOther(phone);
+    await check(running);
+    const left = await held(running, ANNA, ORGANIZATION);
+    expect(left.filter((row) => row !== TIME && !row.includes('photos'))).toEqual([lost]);
+  });
+
+  test('a loss found before the store locks again stays found after a restart', async () => {
+    const { phone, running } = await unsentInBoth();
+    loseTheOther(phone);
+    phone.database.phone.meddle = () => {
+      throw new Error('database is locked');
+    };
+    await check(running);
+    phone.memberships.set(ANNA, BOTH);
+    let comparisons = 0;
+    phone.database.phone.meddle = (sql) => {
+      if (sql.includes('json_each(?)') && ++comparisons > 1) throw new Error('database is locked');
+    };
+    await check(running);
+    expect(comparisons).toBeGreaterThan(1);
+    phone.database.phone.meddle = () => undefined;
+    const next = await restart(phone);
+    await check(next);
+    expect(await held(next, ANNA, ORGANIZATION)).toEqual(LOST);
+    expect(await held(next, ANNA, OTHER_ORGANIZATION)).toEqual(OPEN);
   });
 
   test('a loss the store could not look at stops the work although the organization takes her back first', async () => {

@@ -19,6 +19,11 @@ export type ChoiceResult = 'chosen' | 'replaced' | 'stayed' | NoAnswer;
 
 type Recheck = () => Promise<boolean>;
 
+/** An answer whose list lacks the organization it names contradicts itself. It confirms and ends nothing. */
+const meSchema = fieldSyncMeSchema.refine(({ organizationId, memberships }) =>
+  memberships.some((membership) => membership.organizationId === organizationId),
+);
+
 /** Each request names the app by it, so the server can ask an old version to update. */
 export type RunningApp = { platform: AppPlatform; version: string; build: string };
 
@@ -194,12 +199,7 @@ export function createFieldSyncClient({
    */
   async function check(binding: Binding): Promise<void> {
     const visit = await opened(binding);
-    const answer = await ask(
-      binding,
-      binding.organizationId,
-      { path: FIELD_SYNC_ME_PATH },
-      fieldSyncMeSchema,
-    );
+    const answer = await ask(binding, binding.organizationId, { path: FIELD_SYNC_ME_PATH }, meSchema);
     if (answer.kind === 'ended') return;
     if (session.visit() !== visit) return check(binding);
     if (answer.kind !== 'ok')
@@ -278,7 +278,7 @@ export function createFieldSyncClient({
       const visit = await opened(binding);
       if (choice !== choices) return 'replaced';
       const memberships = session.me()?.memberships;
-      const answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
+      const answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, meSchema);
       if (choice !== choices) return 'replaced';
       if (answer.kind === 'ended') return 'failed';
       if (session.visit() !== visit) continue;

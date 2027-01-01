@@ -125,19 +125,19 @@ export function createRefusals(
     /** The next `apply` refuses each organization that holds unsent work and is missing in the list. */
     compare: (list: MembershipList): void => void lists.push(list),
     async apply(database: Database) {
-      for (let [list] = lists; list; [list] = lists) {
-        const { userId, memberships, since } = list;
-        const rows = await database.all(UNLISTED, [userId, JSON.stringify(memberships)]);
-        for (const { organization_id: organizationId } of organizationRows.parse(rows)) {
-          pending.push({ userId, organizationId, since });
-          unsaved = true;
-        }
-        lists.shift();
-      }
       // Even if an older marker is locked, record fresh refusals in SQLite.
       // Let the read failure propagate so no send skips the unknown marker.
       const left: Refusal[] = [];
       try {
+        for (let [list] = lists; list; [list] = lists) {
+          const { userId, memberships, since } = list;
+          const rows = await database.all(UNLISTED, [userId, JSON.stringify(memberships)]);
+          for (const { organization_id: organizationId } of organizationRows.parse(rows)) {
+            pending.push({ userId, organizationId, since });
+            unsaved = true;
+          }
+          lists.shift();
+        }
         await load();
         if (unsaved) await save().catch(() => undefined);
       } finally {

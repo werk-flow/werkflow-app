@@ -17,12 +17,6 @@ const covers = (loss: Loss, { userId, organizationId }: Owner): boolean =>
     ? hasLostAccess(organizationId, loss.memberships)
     : loss.organizationId === null || loss.organizationId === organizationId);
 
-/** A list that lacks the organization it was answered for contradicts itself and takes nothing. */
-function unlisted({ userId, organizationId, memberships }: FieldSyncMe): Loss | null {
-  const ids = memberships.map((membership) => membership.organizationId);
-  return ids.includes(organizationId) ? { userId, memberships: ids } : null;
-}
-
 /**
  * Follows which organizations the server took from a person, and calls `onLoss` in the step that ends the
  * session or confirms another list of memberships. The answer says whether what somebody opened in the
@@ -46,7 +40,7 @@ export function watchLosses(
     const me = now.status === 'signedIn' && now.check === 'confirmed' ? session.me() : null;
     if (!me || me === compared) return null;
     compared = me;
-    return unlisted(me);
+    return { userId: me.userId, memberships: me.memberships.map(({ organizationId }) => organizationId) };
   }
   session.subscribe(() => {
     const ended = previous;
