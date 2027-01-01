@@ -153,6 +153,7 @@ test('a tapped question sends the Anfrage by its number, never its customer, and
   page,
 }) => {
   await openWithStarters(page, 1280);
+  await expect(starters(page).getByRole('button', { name: /^Was ist bei Familie Berger/ })).toBeVisible();
   await composer(page).fill('Noch nicht fertig');
   await starters(page)
     .getByRole('button', { name: /^Fasse die Anfrage von Erika Musterfrau/ })

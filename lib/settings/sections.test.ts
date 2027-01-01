@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { getSettingsNavigation } from '@/lib/settings/sections';
+import { getSettingsRoute, getSettingsNavigation } from '@/lib/settings/sections';
 import type { OrgRole } from '@/lib/roles';
 
 function tabs(role: OrgRole) {
@@ -10,6 +10,10 @@ function tabs(role: OrgRole) {
     organization: organization?.items.map((section) => section.label),
   };
 }
+
+test('the settings redirect already owns the profile loading frame', () => {
+  expect(getSettingsRoute('/einstellungen').ownsFrame).toBe(true);
+});
 
 // An employee's settings hold their own profile, account, Aufträge columns and
 // responsibilities. The organization forms Admin changes stay out of the way,
