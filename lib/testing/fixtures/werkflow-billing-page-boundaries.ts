@@ -170,16 +170,17 @@ const rowOf = (organizationId: string) =>
   tableRows(world, 'werkflow_subscriptions').find((row) => row.organization_id === organizationId);
 
 /** Every read and action the page has, for the organization asked about. */
-const everyEntry = (organizationId: string) => ({
-  readWerkflowBilling: () => readWerkflowBilling(organizationId),
-  readWerkflowBillingOutlook: () => readWerkflowBillingOutlook(organizationId),
-  cancelWerkflowSubscription: () => cancelWerkflowSubscription(organizationId),
-  resumeWerkflowSubscription: () => resumeWerkflowSubscription(organizationId),
-  openWerkflowInvoice: () => openWerkflowInvoice(organizationId, INVOICE_A_NEW),
-});
+const everyEntry = (organizationId: string) =>
+  [
+    ['readWerkflowBilling', () => readWerkflowBilling(organizationId)],
+    ['readWerkflowBillingOutlook', () => readWerkflowBillingOutlook(organizationId)],
+    ['cancelWerkflowSubscription', () => cancelWerkflowSubscription(organizationId)],
+    ['resumeWerkflowSubscription', () => resumeWerkflowSubscription(organizationId)],
+    ['openWerkflowInvoice', () => openWerkflowInvoice(organizationId, INVOICE_A_NEW)],
+  ] as const;
 
 async function assertRefusedEverywhere(organizationId: string, error: string, who: string) {
-  for (const [entry, run] of Object.entries(everyEntry(organizationId))) {
+  for (const [entry, run] of everyEntry(organizationId)) {
     assert.deepEqual(await run(), { success: false, error }, `${who}: ${entry}`);
   }
   assert.deepEqual(stripeCalls, [], `${who} reached Stripe`);

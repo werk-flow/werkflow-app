@@ -9,6 +9,7 @@
     "lib/jobs/auftraege-column-preferences-actions.ts#saveAuftraegeColumnPreferences": "Writes the caller's own column preference in the active organization.",
     "lib/org/actions.ts#createOrganization": "Creates a new organization owned by the session user; it runs before any membership exists.",
     "lib/org/join-request-actions.ts#requestOrganizationJoin": "Files the session user's own join request by organization code; the rate limit fixture covers abuse.",
+    "lib/problem-reports/actions.ts#listOwnProblemReports": "Reads the caller's own problem reports in the active organization.",
     "lib/qualifications/actions.ts#getOwnQualificationProfile": "Reads the caller's own qualification profile in the active organization.",
     "lib/settings/actions.ts#removeProfileAvatar": "Removes the session user's own avatar; the storage key derives from the user id.",
     "lib/settings/actions.ts#updateProfileSettings": "Writes the session user's own first and last name.",
@@ -16,12 +17,80 @@
     "lib/settings/email-change-actions.ts#requestCurrentEmailChangeOtp": "Sends a code to the session user's own current address.",
     "lib/settings/email-change-actions.ts#resetEmailChangeWizard": "Clears the session user's own email change wizard state.",
     "lib/settings/email-change-actions.ts#savePendingNewEmailVerification": "Stores the session user's own pending new address in the email change wizard.",
+    "lib/settings/email-change-actions.ts#touchPendingNewEmailVerification": "Sends a new code to the session user's own pending new address.",
+    "lib/settings/email-change-actions.ts#verifyCurrentEmailChangeOtp": "Checks the code of the session user's own email change; the challenge is found by the user id.",
+    "lib/settings/email-change-actions.ts#verifyNewEmailChangeOtp": "Checks the code of the session user's own email change; the challenge is found by the user id.",
     "lib/sickness/actions.ts#getOwnSicknessReports": "Reads the caller's own sickness reports in the active organization.",
     "lib/sickness/actions.ts#reportOwnSickness": "Records a sickness report for the caller's own employee record.",
+    "lib/subscription/actions.ts#startOrganizationCheckout": "Starts the Checkout of the session user's own first organization; it runs before any membership exists.",
+    "lib/time-accounts/actions.ts#getTimeAccountAccess": "Reads the caller's own time-account rights in the active organization; a role without them gets them as false.",
     "lib/time-tracking/clock-state-actions.ts#clockOutBeforeSignOut": "Closes the session user's own open clock sessions before sign-out.",
     "lib/vacation/actions.ts#createVacationRequest": "Files a vacation request for the caller's own employee record.",
     "lib/vacation/actions.ts#getOwnVacationOverview": "Reads the caller's own vacation balance and requests in the active organization.",
     "lib/vacation/actions.ts#previewVacationRequest": "Previews a vacation request for the caller's own employee record."
+  },
+  "otherAnswer": {
+    "lib/dispatch/actions.ts": {
+      "reason": "The dispatch cards of another organization's job are an empty list.",
+      "actions": ["getJobDispatchCards"]
+    },
+    "lib/documents/actions.ts": {
+      "reason": "A batch link answers link_failed with the number of documents that were not linked, a foreign one included.",
+      "actions": ["linkDocumentsToTarget"]
+    },
+    "lib/installed-equipment/actions.ts": {
+      "reason": "Its validation answers a refusal code too, so the scan cannot tell a refused number from a malformed one; the boundary file drives well-formed numbers as a field worker and as the office.",
+      "actions": ["getInstalledEquipmentDetailByNumber"]
+    },
+    "lib/jobs/actions.ts": {
+      "reason": "The parked list takes no id and leaves out another organization's job and, for an employee, each unassigned one. The lookup by number answers a refusal code for a malformed number too, so the scan cannot tell the two apart; the boundary file drives another organization's number.",
+      "actions": ["getJobByNumber", "getParkedJobs"]
+    },
+    "lib/members/actions.ts": {
+      "reason": "The name lookup leaves out each person who shares no organization with the caller.",
+      "actions": ["getProfilesByIds"]
+    },
+    "lib/org/join-request-actions.ts": {
+      "reason": "Another person's join request answers request_not_pending, like one that is already decided.",
+      "actions": ["withdrawOrganizationJoinRequest"]
+    },
+    "lib/projects/actions.ts": {
+      "reason": "Its validation answers a refusal code too, so the scan cannot tell a refused number from a malformed one; the boundary file drives the number of an unassigned project as a field worker.",
+      "actions": ["getProjectByNumber"]
+    },
+    "lib/time-tracking/review-actions.ts": {
+      "reason": "A foreign entry has no change request to list, and its details answer stale_version, like an entry that is gone.",
+      "actions": ["getChangeRequestsForEntries", "getPendingSessionDetails"]
+    },
+    "lib/work-artifacts/actions.ts": {
+      "reason": "A foreign Arbeitsnachweis answers the area's general code, work_artifact_action_failed.",
+      "actions": [
+        "fulfillInstructionEvidence",
+        "linkWorkArtifactDocument",
+        "linkWorkArtifactSource",
+        "removeInstructionEvidenceFulfillment",
+        "voidWorkArtifact"
+      ]
+    },
+    "lib/work-artifacts/customer-decision-actions.ts": {
+      "reason": "A foreign Arbeitsnachweis answers the area's general code, work_artifact_action_failed.",
+      "actions": ["recordWorkArtifactCustomerDecision"]
+    },
+    "lib/work-lifecycle/actions.ts": {
+      "reason": "A foreign job, project, blocker or dependency answers the area's general code, work_action_failed.",
+      "actions": [
+        "clearProjectWorkExecutionOverride",
+        "getWorkLifecycleSnapshot",
+        "parkWorkTarget",
+        "removeWorkDependency",
+        "saveWorkBlocker",
+        "saveWorkDependency",
+        "setDeclaredWorkDependencyState",
+        "setWorkBlockerResolved",
+        "transitionWorkExecution",
+        "unparkWorkTarget"
+      ]
+    }
   },
   "missing": {}
 }

@@ -47,6 +47,8 @@ const DRIFT_FAULTS = {
   'hairline-fill': <div style={{ background: '#e4ff00', height: 1 }} />,
   'boxless-text': <span style={{ display: 'contents', fontSize: 19 }}>Zwischenstand</span>,
   'opacity-faded-text': <p style={{ opacity: 0.7 }}>Blass</p>,
+  'opacity-faded-icon': <ChevronDown style={{ opacity: 0.7 }} />,
+  'input-value-colour': <Input defaultValue="Auftrag" aria-label="Auftrag" style={{ color: '#7a2be2' }} />,
   'generated-text': <p className="drift-generated">Stand</p>,
   'placeholder-colour': <Input className="drift-placeholder" placeholder="Suchen" aria-label="Suchen" />,
   'stray-shadow': <div style={{ boxShadow: '0 4px 8px #7a2be2' }}>Schatten</div>,

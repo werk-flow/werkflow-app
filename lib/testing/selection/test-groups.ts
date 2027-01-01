@@ -236,7 +236,11 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['people-atomic-writes', ['people_atomic_writes.sql', 'employment_target_signal_races.sql'], ['personnel']],
   ['qualification-history-writes', ['qualification_history_writes.sql'], ['personnel']],
   ['employee-capability-history-writes', ['employee_capability_history_writes.sql'], ['personnel']],
-  ['personnel-history-writes', ['personnel_history_writes.sql'], ['personnel']],
+  [
+    'personnel-history-writes',
+    ['personnel_history_writes.sql', 'personnel_history_writes_concurrency.sql'],
+    ['personnel'],
+  ],
   ['organization-member-reads', ['organization_member_reads.sql'], ['personnel']],
   ['planning-options', ['planning_option_search.sql'], ['planning']],
   ['customer-relationships', ['customer_relationships.sql'], ['customers']],

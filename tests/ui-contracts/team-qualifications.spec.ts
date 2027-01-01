@@ -210,3 +210,17 @@ test('a confirmed qualification shows at once and stays after the accepted write
   await expect(record).toContainText('intern bestätigt');
   await expect(record.getByRole('button', { name: 'Bestätigung aufheben', exact: true })).toBeEnabled();
 });
+
+test('an entry of an archived term keeps its name in the form', async ({ page }) => {
+  await page.evaluate(() => {
+    const [term] = window.uiContractQualifications.capabilities;
+    if (term) term.retiredAt = '2026-09-01T08:00:00.000Z';
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
+  await expect(qualifications.getByTestId('capability-definition-row')).toHaveCount(0);
+  await qualifications.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await expect(qualifications.getByRole('combobox', { name: 'Qualifikation auswählen' })).toContainText(
+    'Gasschein',
+  );
+});

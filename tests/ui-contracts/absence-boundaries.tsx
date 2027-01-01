@@ -12,11 +12,10 @@ import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { SicknessSection } from '@/components/zeiterfassung/sickness-section';
 import { VacationSection } from '@/components/zeiterfassung/vacation-section';
-import { usePlanningOptions } from '@/hooks/use-planning-options';
 import { indexBoardAbsences } from '@/lib/calendar/absence-marks';
 import type { CalendarBoardDay, CalendarBoardRow } from '@/lib/calendar/board';
 import { ABSENT_RECORD_ID, PRESENT_RECORD_ID } from './absence-service-boundaries';
-import { CalendarOrganizationContext, contractJob } from './calendar-service-boundaries';
+import { contractJob } from './calendar-service-boundaries';
 
 /** The member page's opener and the office's record dialog. */
 export function SicknessRecordContractFixture(): React.JSX.Element {
@@ -110,41 +109,42 @@ const WINDOW_ABSENCES = indexBoardAbsences(
   [],
 );
 
-function AbsencePicker(): React.JSX.Element {
-  const [date, setDate] = useState('2026-10-30');
-  const [employeeRecordIds, setEmployeeRecordIds] = useState<string[]>([]);
-  const [teamIds, setTeamIds] = useState<string[]>([]);
-  const employees = usePlanningOptions('employees', employeeRecordIds);
-  const teams = usePlanningOptions('teams', teamIds);
-  return (
-    <>
-      <Button type="button" variant="outline" onClick={() => setDate('2026-11-20')}>
-        Anderen Tag wählen
-      </Button>
-      <PlanningEntryAssignmentFields
-        date={date}
-        employeeSelect={employees.select}
-        employeeRecordIds={employees.selectedIds}
-        onEmployeeRecordIdsChange={setEmployeeRecordIds}
-        teamSelect={teams.select}
-        teamIds={teamIds}
-        onTeamIdsChange={setTeamIds}
-        onConflictsChange={() => undefined}
-      />
-    </>
-  );
-}
+const NO_OPTIONS = {
+  options: [],
+  onSearchChange: () => undefined,
+  onLoadMore: undefined,
+  loading: false,
+  loadFailure: null,
+};
 
+/** The pickers of a planning entry on the window's day, then on a day outside the window. */
 export function AbsencePickerContractFixture(): React.JSX.Element {
+  const [date, setDate] = useState('2026-10-30');
   return (
-    <CalendarOrganizationContext.Provider value="00000000-0000-4000-8000-000000000001">
-      <BoardAbsencesContext value={WINDOW_ABSENCES}>
-        <main className="max-w-md p-4">
-          <h1>Komponentenverträge</h1>
-          <AbsencePicker />
-        </main>
-      </BoardAbsencesContext>
-    </CalendarOrganizationContext.Provider>
+    <BoardAbsencesContext value={WINDOW_ABSENCES}>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <Button type="button" onClick={() => setDate('2026-11-20')}>
+          Anderen Tag wählen
+        </Button>
+        <PlanningEntryAssignmentFields
+          date={date}
+          employeeSelect={{
+            ...NO_OPTIONS,
+            options: [
+              { value: ABSENT_RECORD_ID, label: 'Daniel Krüger', description: 'P-7', userId: null },
+              { value: PRESENT_RECORD_ID, label: 'Lena Brandt', description: 'P-8', userId: null },
+            ],
+          }}
+          employeeRecordIds={[]}
+          onEmployeeRecordIdsChange={() => undefined}
+          teamSelect={NO_OPTIONS}
+          teamIds={[]}
+          onTeamIdsChange={() => undefined}
+          onConflictsChange={() => undefined}
+        />
+      </main>
+    </BoardAbsencesContext>
   );
 }
 

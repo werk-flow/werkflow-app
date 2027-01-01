@@ -306,6 +306,8 @@ test('the representative organization holds every kind of file link the restore 
   expect(statement('finalize_personnel_document_metadata')).toBeGreaterThanOrEqual(10);
   expect(statement('trash_document')).toBe(1);
   expect(statement('copy_document')).toBe(1);
+  // The rehearsal deletes this organization last: only an issued invoice's lines depend on the key order.
+  expect(statement('issue_invoice')).toBe(1);
   const assignments =
     organization.seedSql.split('insert into public.job_assignments')[1]?.split(';')[0] ?? '';
   expect(assignments).toContain(organization.readers.assignedEmployee);

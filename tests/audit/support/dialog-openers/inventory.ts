@@ -1,3 +1,4 @@
+import { creditOpener } from '../incoming-credit';
 import { seedOpenPair } from '../../../golden/support/db/open-items';
 import { openAccountingHandover } from '../accounting-handover-fixture';
 import { pressKey } from '../../../golden/support/steps/interaction';
@@ -572,6 +573,9 @@ async function offerDecisionButton(
 }
 
 export const COMMERCIAL_OPENERS = {
+  'commercial.credit-expect': creditOpener('expect'),
+  'commercial.credit-assign': creditOpener('assign'),
+  'commercial.credit-give-up': creditOpener('giveUp'),
   'commercial.offset': {
     trigger: async ({ page, world }) => {
       const suffix = await surfaceFixture(world, 'commercial.open-items', () =>

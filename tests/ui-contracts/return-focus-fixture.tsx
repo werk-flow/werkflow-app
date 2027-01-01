@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TimeBlock } from '@/components/kalender/day-view/time-block';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -12,6 +13,8 @@ declare global {
   interface Window {
     /** Brings the change the dialog saved, as the calendar's refresh does after the dialog closed. */
     returnFocusRefresh?: () => void;
+    /** Renders the record as its next read does. */
+    returnFocusRead?: (read: 'failed' | 'good') => void;
   }
 }
 
@@ -49,6 +52,30 @@ const dayBlock = (id: string, hour: number) => ({
 /** Called on render only: every contract loads this module, also one whose clock stands before these entries. */
 const initialBlocks = () => [dayBlock('first', 6), dayBlock('second', 8), dayBlock('third', 10)];
 const SUPPLIERS = ['Kupfer GmbH', 'Rohr AG'];
+
+/** A record whose header leaves the retry to the region below it, and two regions with a retry each. */
+function StaleRecord({ onOpen }: { onOpen: () => void }): React.JSX.Element {
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    window.returnFocusRead = (read) => setStale(read === 'failed');
+  }, []);
+  const read = { stale, onRetry: async () => setStale(false) };
+  return (
+    <section aria-label="Akte">
+      <StaleRegion {...read} notice={null}>
+        <Button onClick={onOpen}>Im Kopf öffnen</Button>
+      </StaleRegion>
+      <section aria-label="Arbeitsschritte">
+        <StaleRegion {...read}>Noch kein Schritt</StaleRegion>
+      </section>
+      <section aria-label="Nachweis">
+        <StaleRegion {...read}>
+          <Button onClick={onOpen}>Im Nachweis öffnen</Button>
+        </StaleRegion>
+      </section>
+    </section>
+  );
+}
 
 type Change = { id: string; day: string | null };
 
@@ -108,6 +135,7 @@ export function ReturnFocusFixture(): React.JSX.Element {
         </TabsList>
         <TabsContent value="suppliers">{entries(SUPPLIERS)}</TabsContent>
       </Tabs>
+      <StaleRecord onOpen={() => setPlainDialog('Zeile')} />
       <SearchableSelect
         value=""
         onChange={() => {}}

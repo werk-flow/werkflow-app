@@ -13,7 +13,8 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { incomingLabels } from '@/lib/incoming-invoices/list';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
-import { InvoiceComparison, type ComparisonRead } from './comparison';
+import type { CreditSource } from './credit-step';
+import { InvoiceComparison } from './comparison';
 import { InvoiceOrderChoice } from './order-choice';
 import type { SupplierPayments } from '@/lib/incoming-invoices/payment-read';
 import { useSupplierPayments } from './payments';
@@ -24,10 +25,7 @@ import { InvoiceHistory } from './history';
 import { IncomingOriginal } from './original';
 import { IncomingValues, IncomingLines } from './values';
 
-type InvoiceRead = IncomingSnapshot & {
-  comparison?: ComparisonRead;
-  payments?: Promise<SupplierPayments | null>;
-};
+type InvoiceRead = IncomingSnapshot & CreditSource & { payments?: Promise<SupplierPayments | null> };
 type Props = { invoiceId: string; organizationId: string; read: InvoiceRead | 'missing' | null };
 export function IncomingRecord({ invoiceId, organizationId, read }: Props) {
   useRealtimeRouterRefresh({
@@ -110,15 +108,12 @@ function originalPane(
   ];
 }
 
-function ReadyInvoice({
-  shown,
-  stale,
-  organizationId,
-}: {
+type ReadyProps = {
   shown: InvoiceRead;
   stale: ReturnType<typeof useGroupRead>['stale'];
   organizationId: string;
-}) {
+};
+function ReadyInvoice({ shown, stale, organizationId }: ReadyProps) {
   const skonto = useSkontoDay(shown.record, organizationId);
   const record =
     shown.record.values && skonto.saving
@@ -141,6 +136,11 @@ function ReadyInvoice({
   const facts = values ? <IncomingValues values={values} skontoField={day} /> : 'Werte fehlen';
   const checks = <InvoiceChecks record={record} skonto={canEditDay ? skonto.field : null} />;
   const main = !values && form && !record.duplicates.length ? [] : [group('pruefung', 'Prüfung', checks)];
+  const groups = decision.section
+    ? state === 'approved'
+      ? [decision.section, ...main]
+      : [...main, decision.section]
+    : main;
   const read = stale.stale ? null : (shown.comparison ?? null);
   const linkOrder = decision.canLinkOrder ? () => setLinking(true) : null;
   const comparison = <InvoiceComparison record={record} read={read} linkOrder={linkOrder} />;
@@ -161,7 +161,7 @@ function ReadyInvoice({
             </StatusPill>
           ),
           main: [
-            ...main,
+            ...groups,
             ...(shown.comparison ? [{ id: 'vergleich', region: comparison }] : []),
             ...payments.groups(decision.canLinkOrder),
           ],

@@ -22,6 +22,7 @@ import { isBeforeToday } from '@/components/manual-entry-submission';
 import { useManualEntryMembers } from '@/components/use-manual-entry-form-members';
 import { useManualEntrySubmit, type ManualEntrySuccess } from '@/components/use-manual-entry-form-submit';
 import { useClosedTimePeriods } from '@/components/zeiterfassung/use-closed-time-periods';
+import type { KeptClockEvent } from '@/lib/time-corrections/timeline';
 import type { CorrectionTimelineHandle } from '@/components/zeiterfassung/time-correction-dialog-timeline-section';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
@@ -40,6 +41,8 @@ export interface ManualEntryFormContentProps {
   prefetchedMembers?: OrgMember[] | undefined;
   prefetchedJobs?: JobOption[] | undefined;
   lockEntryMode?: boolean | undefined;
+  /** The session the person's phone kept without signal: the form starts from all of it. */
+  keptEvents?: readonly KeptClockEvent[] | undefined;
   onDraftChange?: ((draft: CalendarEntryDraft | null) => void) | undefined;
   /** Reports the save's pending state so the hosting dialog stays open while it runs. */
   onPendingChange?: ((pending: boolean) => void) | undefined;
@@ -51,13 +54,22 @@ function useManualEntryFormState({
   preselectedDate,
   preselectedClockInTime,
   preselectedClockOutTime,
+  keptEvents: openedEvents,
 }: Pick<
   ManualEntryFormContentProps,
-  'preselectedUserId' | 'preselectedDate' | 'preselectedClockInTime' | 'preselectedClockOutTime'
+  | 'preselectedUserId'
+  | 'preselectedDate'
+  | 'preselectedClockInTime'
+  | 'preselectedClockOutTime'
+  | 'keptEvents'
 >) {
   const { activeOrgId, activeOrg } = useOrganization();
   const { profile } = useUserProfile();
 
+  // As the form opened: the phone's events leave while it closes.
+  const [keptEvents] = useState(openedEvents);
+  // A manual entry holds only a start and an end, so a kept break or change of activity needs the timeline.
+  const keptTimeline = keptEvents?.some(({ action }) => action === 'switch') ?? false;
   const [chosenEntryMode, setEntryMode] = useState<ManualEntryMode>('both');
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(
     preselectedDate ?? parseIsoLocalDate(getBusinessTodayIso()),
@@ -67,7 +79,8 @@ function useManualEntryFormState({
   const [clockOutTime, setClockOutTime] = useState(preselectedClockOutTime ?? '');
   const [reason, setReason] = useState('');
   const isAdmin = activeOrg ? canAdminister(activeOrg.role) : false;
-  const isAdminOrManager = activeOrg ? canDoOfficeWork(activeOrg.role) : false;
+  // A timeline is always the caller's own, so its form offers nobody else.
+  const isAdminOrManager = activeOrg && !keptTimeline ? canDoOfficeWork(activeOrg.role) : false;
   const currentUserId = profile?.id || null;
   const [selectedUserId, setSelectedUserId] = useState(
     preselectedUserId || (isAdminOrManager ? '' : currentUserId || ''),
@@ -76,7 +89,8 @@ function useManualEntryFormState({
   // An employee's time of an earlier day needs a reason for the approver and
   // goes in as start and end (manual-entry-past-day.ts); the office keeps
   // entering earlier days directly.
-  const needsReason = activeOrg?.role === 'employee' && isBeforeToday(selectedDate);
+  const isEarlierDay = isBeforeToday(selectedDate);
+  const needsReason = keptTimeline || (activeOrg?.role === 'employee' && isEarlierDay);
   const entryMode: ManualEntryMode = needsReason ? 'both' : chosenEntryMode;
   // An earlier day's timeline names a job per activity.
   const canAssignJob = !needsReason && (entryMode === 'clock_in' || entryMode === 'both');
@@ -109,6 +123,8 @@ function useManualEntryFormState({
     reason,
     setReason,
     needsReason,
+    isEarlierDay,
+    keptEvents,
   };
 }
 
@@ -121,6 +137,7 @@ function useManualEntryForm({
   preselectedClockOutTime,
   prefetchedMembers,
   prefetchedJobs,
+  keptEvents,
   onDraftChange,
   onPendingChange,
 }: Omit<ManualEntryFormContentProps, 'lockEntryMode'>) {
@@ -129,6 +146,7 @@ function useManualEntryForm({
     preselectedDate,
     preselectedClockInTime,
     preselectedClockOutTime,
+    keptEvents,
   });
   const closedPeriods = useClosedTimePeriods(form.activeOrgId);
   // The earlier day's timeline section, once loaded, and the span it reports for the calendar draft.
@@ -195,8 +213,8 @@ function useManualEntryForm({
   return { ...form, ...submit, ...members, jobSearch, isOwnBueroEntry, timeline };
 }
 
-/** Own time of an earlier day: its timeline and the reason an approver reads. */
-function EarlierDayFields({ form }: { form: ReturnType<typeof useManualEntryForm> }) {
+/** Own time that waits for an approver: its timeline and the reason the approver reads. */
+function OwnTimelineFields({ form }: { form: ReturnType<typeof useManualEntryForm> }) {
   if (!form.activeOrgId) return null;
   return (
     <>
@@ -206,6 +224,7 @@ function EarlierDayFields({ form }: { form: ReturnType<typeof useManualEntryForm
         dateIso={form.selectedDate ? toLocalDateString(form.selectedDate) : null}
         enabled
         initialTimes={form.timeline.initialTimes}
+        keptEvents={form.keptEvents}
         showErrors={form.showTimelineErrors}
         closedPeriods={form.timeline.closedPeriods}
         onSpanChange={form.timeline.reportSpan}
@@ -214,6 +233,7 @@ function EarlierDayFields({ form }: { form: ReturnType<typeof useManualEntryForm
         reason={form.reason}
         setReason={form.setReason}
         error={form.fieldErrors.reason}
+        isEarlierDay={form.isEarlierDay}
       />
     </>
   );
@@ -228,6 +248,7 @@ export function ManualEntryFormContent({
   prefetchedMembers,
   prefetchedJobs,
   lockEntryMode,
+  keptEvents,
   onDraftChange,
   onPendingChange,
 }: ManualEntryFormContentProps) {
@@ -239,6 +260,7 @@ export function ManualEntryFormContent({
     preselectedClockOutTime,
     prefetchedMembers,
     prefetchedJobs,
+    keptEvents,
     onDraftChange,
     onPendingChange,
   });
@@ -278,7 +300,7 @@ export function ManualEntryFormContent({
           setClockOutTime={form.setClockOutTime}
         />
 
-        {form.needsReason ? <EarlierDayFields form={form} /> : null}
+        {form.needsReason ? <OwnTimelineFields form={form} /> : null}
 
         <ErrorText>{form.error}</ErrorText>
 

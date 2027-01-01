@@ -102,13 +102,47 @@ function inShownOrder(
   return rows.toSorted((left, right) => placeOf(left) - placeOf(right));
 }
 
+/**
+ * The page's list without going back behind the rows shown now. A page refresh that ran beside a list
+ * read can carry steps from before it: a step the read showed newer, brought or dropped stays so.
+ * `lastPageItems` and `readIds`, the steps of every list read so far, tell a step the page does not
+ * know yet from one that is gone. Both timestamps are the database's text, which sorts by time.
+ */
+function withNewerSteps(
+  pageItems: JobInstructionItemWithDetails[],
+  lastPageItems: JobInstructionItemWithDetails[],
+  readIds: ReadonlySet<string>,
+  currentItems: RenderedInstructionItem[],
+): JobInstructionItemWithDetails[] {
+  const wasOnPage = new Set(lastPageItems.map((item) => item.id));
+  const isOnPage = new Set(pageItems.map((item) => item.id));
+  const shown = new Map(currentItems.map((item) => [item.id, item]));
+  return [
+    ...pageItems
+      .filter((item) => shown.has(item.id) || !(wasOnPage.has(item.id) || readIds.has(item.id)))
+      .map((item) => {
+        const row = shown.get(item.id);
+        return row && row.updatedAt > item.updatedAt ? row : item;
+      }),
+    ...currentItems.filter((row) => !row.isOptimistic && !wasOnPage.has(row.id) && !isOnPage.has(row.id)),
+  ];
+}
+
 /** Whether the event is a change to a step of this list that is not the echo of an own tick. */
 function isOthersStep(
   event: RealtimeChangeEvent,
   owner: InstructionListOwner,
+  items: RenderedInstructionItem[],
   tickingIds: ReadonlySet<string>,
+  isReadOpen: boolean,
 ): boolean {
-  const { table, eventType, new: row } = event;
+  const { table, eventType, new: row, old } = event;
+  // A deletion names no job, so only the shown steps tell whether it is one of this list. While a read
+  // is open it may be a step which that read is about to bring.
+  if (eventType === 'DELETE') {
+    const isShown = !old?.id || items.some((item) => item.id === old.id);
+    return table === 'job_instruction_items' && (isShown || isReadOpen);
+  }
   const listOwner = owner.projectId !== undefined ? row?.project_id : row?.job_id;
   const isRunningTick = eventType === 'UPDATE' && typeof row?.id === 'string' && tickingIds.has(row.id);
   return (
@@ -119,6 +153,63 @@ function isOthersStep(
   );
 }
 
+/**
+ * The rows with what a list read learned of a colleague's change, in the order shown now. A new step
+ * by this person with the text of a running create is that create's row, so its answer brings it.
+ */
+function withOthersSteps(
+  scope: string | null,
+  userId: string | undefined,
+  serverItems: JobInstructionItemWithDetails[],
+  currentItems: RenderedInstructionItem[],
+): RenderedInstructionItem[] {
+  const shownIds = new Set(currentItems.map((row) => row.id));
+  const creating = new Set(currentItems.filter((row) => row.isOptimistic).map((row) => row.content.trim()));
+  const items = serverItems.filter(
+    (item) => shownIds.has(item.id) || item.createdBy !== userId || !creating.has(item.content),
+  );
+  return inShownOrder(withUnsavedRows(scope, items, currentItems), currentItems);
+}
+
+/**
+ * Reads the list for a colleague's change to a step. The route refresh for it renders the whole page,
+ * and behind a running save it waits in Next's action queue. A catch-up without such a change reads
+ * nothing, because the route refresh covers it. The route also brings a colleague's new order, and
+ * what the reader's other tables change.
+ */
+function useOthersSteps(list: {
+  isOthers: (event: RealtimeChangeEvent, isReadOpen: boolean) => boolean;
+  readServerItems: (signal: AbortSignal) => Promise<JobInstructionItemWithDetails[] | null>;
+  show: (serverItems: JobInstructionItemWithDetails[]) => void;
+}): void {
+  const { bfcacheId } = useRouter();
+  /** How many changes arrived, and how many of them a list read has answered. */
+  const changesRef = useRef({ arrived: 0, answered: 0 });
+  useLiveView<true>({
+    tables: LIST_TABLES,
+    initialData: true,
+    visitId: bfcacheId,
+    eventFilter: (event) => {
+      const changes = changesRef.current;
+      const isOthers = list.isOthers(event, changes.arrived !== changes.answered);
+      if (isOthers) changes.arrived += 1;
+      return isOthers;
+    },
+    read: async ({ signal }) => {
+      const { arrived, answered } = changesRef.current;
+      if (arrived === answered) return { ok: true, data: true };
+      const serverItems = await list.readServerItems(signal);
+      // A result dropped while the user types leaves its changes to the read after it. A failed read
+      // leaves them to the route refresh.
+      const onCommit = () => {
+        changesRef.current.answered = arrived;
+        if (serverItems) list.show(serverItems);
+      };
+      return serverItems ? { ok: true, data: true, onCommit } : { ok: false, onCommit };
+    },
+  });
+}
+
 /** The rendered instruction rows and their reconciliation with the server. */
 export function useJobInstructionItemList({
   owner,
@@ -126,7 +217,7 @@ export function useJobInstructionItemList({
   refreshSignal,
 }: JobInstructionItemListOptions) {
   const scope = useTickScope();
-  const { bfcacheId } = useRouter();
+  const userId = useUserProfile().profile?.id;
   const [items, setRows] = useState<RenderedInstructionItem[]>(() => withSavedTicks(scope, initialItems));
   const rowChangesRef = useRef(0);
   const tickingIdsRef = useRef(new Set<string>());
@@ -136,9 +227,19 @@ export function useJobInstructionItemList({
   // its update starved behind a route transition, React rebased the later
   // copy on every render into a new array, and the page committed forever.
   const [renderedInitialItems, setRenderedInitialItems] = useState(initialItems);
+  // The router never shows a page a later one has overtaken, so only the first page shown after a
+  // live read can be older.
+  const [isReadSincePage, setIsReadSincePage] = useState(false);
+  const [readIds, setReadIds] = useState<ReadonlySet<string>>(new Set());
   if (initialItems !== renderedInitialItems) {
     setRenderedInitialItems(initialItems);
-    setRows((currentItems) => withUnsavedRows(scope, initialItems, currentItems));
+    setIsReadSincePage(false);
+    setRows((currentItems) => {
+      const pageItems = isReadSincePage
+        ? withNewerSteps(initialItems, renderedInitialItems, readIds, currentItems)
+        : initialItems;
+      return withUnsavedRows(scope, pageItems, currentItems);
+    });
   }
 
   // The page's list is newer than a list read that is still open.
@@ -181,27 +282,13 @@ export function useJobInstructionItemList({
     if (serverItems) setRows((currentItems) => withUnsavedRows(scope, serverItems, currentItems));
   }
 
-  // While a tick is being saved, the route refresh for a colleague's step waits behind it in Next's
-  // action queue, so the list reads that step itself. Without a running tick the route refresh brings
-  // the step, and this view reads nothing. The route also brings a colleague's new order, and what
-  // the reader's other tables change.
-  useLiveView<true>({
-    tables: LIST_TABLES,
-    initialData: true,
-    visitId: bfcacheId,
-    eventFilter: (event) => isOthersStep(event, owner, tickingIdsRef.current),
-    read: async ({ signal }) => {
-      if (tickingIdsRef.current.size === 0) return { ok: true, data: true };
-      const serverItems = await readServerItems(signal);
-      if (!serverItems) return { ok: false };
-      return {
-        ok: true,
-        data: true,
-        onCommit: () =>
-          setRows((currentItems) =>
-            inShownOrder(withUnsavedRows(scope, serverItems, currentItems), currentItems),
-          ),
-      };
+  useOthersSteps({
+    isOthers: (event, isReadOpen) => isOthersStep(event, owner, items, tickingIdsRef.current, isReadOpen),
+    readServerItems,
+    show: (serverItems) => {
+      setIsReadSincePage(true);
+      setReadIds((ids) => new Set([...ids, ...serverItems.map((item) => item.id)]));
+      setRows((currentItems) => withOthersSteps(scope, userId, serverItems, currentItems));
     },
   });
 

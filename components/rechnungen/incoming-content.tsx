@@ -84,9 +84,12 @@ function loadedResults(
   };
 }
 
-const options = [...incomingStates, 'all' as const].map((value) => ({ value, label: incomingLabels[value] }));
-
-function useIncomingFilters(query: IncomingQuery) {
+function useIncomingFilters(query: IncomingQuery, count: number | undefined) {
+  const options = ([...incomingStates, 'credit_expected', 'all'] as const).map((value) => ({
+    value,
+    label:
+      incomingLabels[value] + (value === 'credit_expected' && count !== undefined ? ' (' + count + ')' : ''),
+  }));
   const navigation = useListNavigation();
   const [pending, setPending] = useState(query);
   const shown = navigation.busy ? pending : query;
@@ -139,7 +142,7 @@ export function IncomingContent({ page: read, query, organizationId }: IncomingC
   const queryKey = `${query.status}:${query.page}:${query.search}`;
   const rows = useGroupRead(read, queryKey);
   const page = rows.shown;
-  const { shown, change, filters, busy } = useIncomingFilters(query);
+  const { shown, change, filters, busy } = useIncomingFilters(query, page?.credit_expected_count);
   const { fileInputRef, uploadDialogOpen, uploadItems, setUploadDialogOpen, ...files } =
     useDocumentLibraryUpload({ canUseUploadActions: true, isNavigationPending: false });
   const choose = () => fileInputRef.current?.click();

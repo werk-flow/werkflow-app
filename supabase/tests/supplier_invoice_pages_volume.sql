@@ -164,9 +164,9 @@ declare
   calls bigint[];
   found integer[];
 begin
-  found := array[jsonb_array_length(app_private.get_credit_notes_for_expected_credit(actor, org, (
+  found := array[jsonb_array_length(public.get_credit_notes_for_expected_credit(actor, org, (
       select c.id from public.supplier_expected_credits c where c.organization_id = org and c.gross_cents = 1001))),
-    jsonb_array_length(app_private.get_expected_credits_for_note(actor, org, '13281000-0000-4000-8000-100000005001')
+    jsonb_array_length(public.get_expected_credits_for_note(actor, org, '13281000-0000-4000-8000-100000005001')
       -> 'expected_credits')];
   calls := (select array_agg(coalesce(pg_stat_get_xact_function_calls(f), 0) - earlier[n] order by n)
     from unnest(counted) with ordinality as c(f, n));
