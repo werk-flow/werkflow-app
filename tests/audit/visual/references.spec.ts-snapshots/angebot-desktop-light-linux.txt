@@ -29,14 +29,11 @@ MK
 Martin Krämer
 Admin
 Angebote
-Angebote
-Leistungen
-Leistungspakete
-Textbausteine
-Alle Angebote
+ANG-2026-001
 Austausch Gas-Brennwerttherme
-ANG-2026-001, Revision 1 · für Familie Hoffmann
 Entwurf
+Revision 1
+für Familie Hoffmann
 Bearbeiten
 Vorschau
 Angebotskopf
@@ -63,4 +60,10 @@ Schluss
 Titel und Positionen
 Noch keine Positionen.
 Das Angebot ist noch leer. Lege den ersten Titel an, zum Beispiel „Heizung“, und füge ihm Positionen hinzu.
+Titel hinzufügen
+Summe netto
+0,00 €
+Gesamt brutto
+0,00 €
+Kalkulation
 Nicht eingestempelt
