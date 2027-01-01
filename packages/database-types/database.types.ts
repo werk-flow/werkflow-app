@@ -27828,6 +27828,20 @@ export type Database = {
         };
         Returns: Json;
       };
+      record_open_item_payment: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_expected_cents: number;
+          p_invoice_id: string;
+          p_kind: string;
+          p_organization_id: string;
+          p_payment_date: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       record_payment_with_rest: {
         Args: {
           p_actor_id: string;

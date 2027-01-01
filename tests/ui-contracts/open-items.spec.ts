@@ -505,6 +505,13 @@ test('payment and refund controls keep phone touch targets when the open dialog 
 });
 
 const calls = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((c) => c.input));
+/** Another person's entry came first: the server refuses the write and names the amounts of now. */
+async function refuseAsOutdated(page: Page, now: { openCents: number; creditCents: number }) {
+  await page.evaluate((balance) => {
+    window.changedBalance = { ...balance, reducibleCents: 595000, skontoCents: 0 };
+  }, now);
+  await answerHeldWrite(page, 'open_amount_changed');
+}
 for (const width of [768, 1280]) {
   test(`payment at ${width}: the agreed rest, one write on double click and the same retry after refusal`, async ({
     page,
@@ -545,12 +552,14 @@ for (const width of [768, 1280]) {
         attemptKey: expect.any(String),
       }),
     ]);
-    await answerHeldWrite(page, 'open_amount_changed');
+    await refuseAsOutdated(page, { openCents: 590000, creditCents: 0 });
     await expect(dialog.getByText(/Der offene Betrag hat sich geändert/)).toBeVisible();
+    await expect(dialog).toContainText('Offen sind 5.900,00 €.');
+    await expect(amount).toHaveValue('5800,00');
     await expect(reason).toHaveValue('Kulanz');
     await save.click();
     await expectHeldWrite(page, 'payment', 'payment');
-    expect(await calls(page)).toEqual([...sent, ...sent]);
+    expect(await calls(page)).toEqual([...sent, { ...Object(sent[0]), expectedOpenCents: 590000 }]);
     await answerHeldWrite(page, null);
     await expect(dialog).toHaveCount(0);
   });
@@ -582,11 +591,43 @@ for (const width of [768, 1280]) {
       kind: 'refund',
       side: 'supplier',
       amountCents: 21420,
+      expectedCreditCents: 21420,
+    });
+    await refuseAsOutdated(page, { openCents: 0, creditCents: 5000 });
+    await expect(refund.getByText(/Der offene Betrag hat sich geändert/)).toBeVisible();
+    await expect(refund).toContainText('50,00 € Guthaben.');
+    const amount = refund.getByRole('textbox', { name: 'Betrag' });
+    await expect(amount).toHaveValue('214,20');
+    await expect(refund).toContainText('Die Erstattung ist höher als das Guthaben.');
+    await amount.fill('50');
+    await refund.getByRole('button', { name: 'Erstattung erfassen' }).click();
+    await expectHeldWrite(page, 'payment', 'payment');
+    expect((await calls(page)).at(-1)).toMatchObject({
+      kind: 'refund',
+      amountCents: 5000,
+      expectedCreditCents: 5000,
     });
     await answerHeldWrite(page, null);
     await expect(refund).toHaveCount(0);
   });
 }
+test('a payment stays a payment when the entry before it left a credit', async ({ page }) => {
+  await open(page);
+  await rowOf(page, 'RE-2026-0147').getByRole('button', { name: 'Zahlung erfassen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Zahlung erfassen' });
+  const save = dialog.getByRole('button', { name: 'Zahlung erfassen' });
+  await save.click();
+  await expectHeldWrite(page, 'payment');
+  await refuseAsOutdated(page, { openCents: 0, creditCents: 100 });
+  await expect(dialog).toContainText('Offen sind 0,00 €.');
+  await save.click();
+  await expectHeldWrite(page, 'payment', 'payment');
+  expect((await calls(page)).at(-1)).toMatchObject({
+    kind: 'payment',
+    amountCents: 595000,
+    expectedOpenCents: 0,
+  });
+});
 test('supplier Skonto uses the day alone and a larger payment records no reduction', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
   await open(page);

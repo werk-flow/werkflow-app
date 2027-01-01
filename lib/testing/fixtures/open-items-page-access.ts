@@ -121,24 +121,21 @@ const payment = {
   invoiceId: ROW.id,
   side: 'customer',
   kind: 'payment',
+  expectedOpenCents: 102,
   day: '2026-12-28',
   amountCents: 100,
   attemptKey: ORGANIZATION_A,
 } as const;
+const refund = { ...payment, kind: 'refund', expectedCreditCents: 101 } as const;
 const writes = [
-  ['record_invoice_payment', () => recordOpenItemPayment(payment)],
-  [
-    'record_supplier_invoice_payment',
-    () => recordOpenItemPayment({ ...payment, side: 'supplier', kind: 'refund' }),
-  ],
-  [
-    'record_payment_with_rest',
-    () => recordOpenItemPayment({ ...payment, kind: 'skonto', expectedOpenCents: 102 }),
-  ],
+  ['record_open_item_payment', 'customer', () => recordOpenItemPayment(payment)],
+  ['record_open_item_payment', 'supplier', () => recordOpenItemPayment({ ...refund, side: 'supplier' })],
+  ['record_payment_with_rest', 'customer', () => recordOpenItemPayment({ ...payment, kind: 'skonto' })],
 ] as const;
 signInAs(world, 'employee');
 world.adminClientRequests = 0;
-for (const [, write] of writes) assert.deepEqual(await write(), { success: false, error: 'not_authorized' });
+for (const [, , write] of writes)
+  assert.deepEqual(await write(), { success: false, error: 'not_authorized' });
 assert.equal(world.adminClientRequests, 0);
 
 for (const role of ['buero', 'admin'] as const) {
@@ -155,14 +152,11 @@ for (const role of ['buero', 'admin'] as const) {
       },
     };
   };
-  for (const [name, write] of writes) {
+  for (const [name, side, write] of writes) {
     const result = await write();
     assert.deepEqual(result, {
       success: false,
-      error:
-        name === 'record_invoice_payment' || name === 'record_payment_with_rest'
-          ? 'invoice_not_found'
-          : 'supplier_invoice_not_found',
+      error: side === 'customer' ? 'invoice_not_found' : 'supplier_invoice_not_found',
     });
     assert.equal(world.rpcCalls.at(-1)?.name, name);
   }
@@ -170,17 +164,68 @@ for (const role of ['buero', 'admin'] as const) {
 
 assert.equal(refreshed.length, 0);
 world.rpc = () => ({ data: ROW.id, error: null });
-for (const [operation, write] of writes) {
+for (const [, side, write] of writes) {
   refreshed.length = 0;
   assert.deepEqual(
     await write(),
-    operation === 'record_supplier_invoice_payment' ? { success: true, entryId: ROW.id } : { success: true },
+    side === 'supplier' ? { success: true, entryId: ROW.id } : { success: true },
   );
   assert.deepEqual(refreshed, [
     '/rechnungen/offene-posten',
-    (operation === 'record_supplier_invoice_payment' ? '/rechnungen/eingang/' : '/rechnungen/') + ROW.id,
+    (side === 'supplier' ? '/rechnungen/eingang/' : '/rechnungen/') + ROW.id,
   ]);
 }
+
+// The page showed 102 open or 101 credit, and a colleague's entry left less. The database gets what the page showed,
+// its refusal reaches the dialog with the amounts of now, and a write without the shown amount never starts.
+for (const side of ['customer', 'supplier'] as const) {
+  const now = { open_cents: side === 'customer' ? 40 : 0, credit_cents: side === 'customer' ? 0 : 30 };
+  for (const input of [payment, refund]) {
+    const expected = input.kind === 'payment' ? 102 : 101;
+    world.rpc = ({ name, args }) => {
+      if (name === 'record_open_item_payment') {
+        assert.equal(args.p_kind, input.kind);
+        assert.equal(args.p_expected_cents, expected);
+        return { data: null, error: { code: 'P0001', message: 'open_amount_changed' } };
+      }
+      assert.equal(name, side === 'customer' ? 'get_invoice_payments' : 'get_supplier_invoice_payments');
+      assert.equal(args.p_organization_id, ORGANIZATION_A);
+      return {
+        data: {
+          ...ROW,
+          ...now,
+          ...(side === 'customer' ? { invoice_id: ROW.id } : { supplier_invoice_id: ROW.id }),
+          state: 'approved',
+          paid_cents: 0,
+          refunded_cents: 0,
+          reduction_cents: 0,
+          facts: [],
+          set_off_cents: 0,
+          set_offs: [],
+        },
+        error: null,
+      };
+    };
+    assert.deepEqual(await recordOpenItemPayment({ ...input, side }), {
+      success: false,
+      error: 'open_amount_changed',
+      balance: {
+        openCents: now.open_cents,
+        creditCents: now.credit_cents,
+        reducibleCents: 475000,
+        skontoCents: 1000,
+      },
+    });
+    world.rpcCalls.length = 0;
+    const outdated: object = { ...input, side, expectedOpenCents: undefined, expectedCreditCents: undefined };
+    assert.deepEqual(await Reflect.apply(recordOpenItemPayment, null, [outdated]), {
+      success: false,
+      error: 'invalid_input',
+    });
+    assert.equal(world.rpcCalls.length, 0);
+  }
+}
+world.rpc = () => ({ data: ROW.id, error: null });
 
 // Both sides share the database writer, but this action may reverse only a receipt on its customer invoice.
 const { reverseInvoicePayment } = await import('@/lib/invoices/reverse-payment-action');
@@ -358,12 +403,7 @@ for (const role of ['admin', 'buero'] as const) {
     const result =
       error === 'set_off_exceeds_open'
         ? await setOffCredit(offset)
-        : await recordOpenItemPayment({
-            ...payment,
-            side: 'supplier',
-            kind: 'skonto',
-            expectedOpenCents: 102,
-          });
+        : await recordOpenItemPayment({ ...payment, side: 'supplier', kind: 'skonto' });
     assert.deepEqual(result, { success: false, error });
     assert.deepEqual(refreshed, [
       '/rechnungen/offene-posten',

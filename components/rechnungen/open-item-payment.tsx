@@ -17,7 +17,7 @@ import {
   formatScreenEuroCents,
   formatTaxRate,
 } from '@/lib/document-rendering/format';
-import { recordOpenItemPayment } from '@/lib/invoices/open-item-actions';
+import { recordOpenItemPayment, type ItemBalance } from '@/lib/invoices/open-item-actions';
 import type { OpenItem } from '@/lib/invoices/open-items';
 import { parseEuroCents } from '@/lib/price-catalog/money';
 import { AMOUNT_KIND } from '@/lib/ui/amount-input';
@@ -123,9 +123,12 @@ function restOf(item: OpenItem, amount: number, day: string, choice: Rest | null
 }
 
 function usePayment(props: PaymentProps) {
-  const { item, onClose } = props;
-  const title = paymentTitle(item);
-  const refund = item.creditCents > 0;
+  const { onClose } = props;
+  // A refusal brings the amounts of now. What the dialog records stays what it was opened for.
+  const [changed, showChanged] = useState<ItemBalance | null>(null);
+  const item = { ...props.item, ...changed };
+  const title = paymentTitle(props.item);
+  const refund = props.item.creditCents > 0;
   const dateLabel = refund && 'supplierName' in item ? 'Eingegangen am' : 'Gezahlt am';
   const balance = refund ? item.creditCents : item.openCents;
   const description =
@@ -159,17 +162,22 @@ function usePayment(props: PaymentProps) {
     const action =
       canReduce && kind !== 'payment'
         ? { kind, expectedOpenCents: balance, reason: draft.reason }
-        : { kind: refund ? ('refund' as const) : ('payment' as const) };
+        : refund
+          ? { kind: 'refund' as const, expectedCreditCents: balance }
+          : { kind: 'payment' as const, expectedOpenCents: balance };
     save(
-      () =>
-        recordOpenItemPayment({
+      async () => {
+        const result = await recordOpenItemPayment({
           attemptKey,
           invoiceId: item.id,
           side,
           amountCents: amount,
           day: draft.day,
           ...action,
-        }),
+        });
+        if ('balance' in result) showChanged(result.balance);
+        return result;
+      },
       refund ? 'Die Erstattung ist erfasst.' : 'Die Zahlung ist erfasst.',
     );
   };

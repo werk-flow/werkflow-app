@@ -79,6 +79,7 @@ for (const width of [375, 1280]) {
       expect((await calls(page))[0]?.input).toMatchObject({
         kind: 'refund',
         amountCents: 21420,
+        expectedCreditCents: 21420,
         side: 'supplier',
       });
       await answerHeldWrite(page, null);
@@ -205,7 +206,7 @@ for (const [kind, label] of [
         kind,
         side: 'supplier',
         amountCents: 140000,
-        ...(kind === 'payment' ? {} : { expectedOpenCents: 148750 }),
+        expectedOpenCents: 148750,
       });
       await refresh(page, 'partial');
       await answerHeldWrite(
