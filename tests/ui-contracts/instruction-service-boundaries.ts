@@ -70,6 +70,7 @@ async function saveStep(
   input: { itemId: string } & Partial<Pick<JobInstructionItemWithDetails, 'isCompleted' | 'content'>>,
 ) {
   const error = await holdWrite(kind, input);
+  if (error === 'transport') throw new TypeError('Failed to fetch');
   if (error !== null) return { success: false, error };
   const { itemId, ...change } = input;
   const step = instructionSteps.find(({ id }) => id === itemId);
