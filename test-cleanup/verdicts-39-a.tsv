@@ -1,0 +1,47 @@
+tests/ui-contracts/offers.spec.ts#44	keep	yes	The preview could send while the offer is unread, or lose its channel; only this case mounts the stale guard in the send dialog.	-
+tests/ui-contracts/offers.spec.ts#45	keep	yes	An Annahme could be recorded while its Nachtrag is unread, or its typed values be lost by the retry that clears it.	-
+tests/ui-contracts/offers.spec.ts#46	keep	yes	After the retry reports a newer Nachweis, Enter could still record an Annahme that prices the old one.	-
+tests/ui-contracts/offers.spec.ts#47	delete	no	A PDF blob URL left behind only holds memory until the tab reloads; nobody sees it, and no write or access depends on it.	nothing, accepted
+tests/ui-contracts/offers.spec.ts#48	keep	yes	A revision could start without the confirmation, against another version than shown, or a refusal could close the dialog silently.	-
+tests/ui-contracts/offers.spec.ts#49	keep	yes	The confirm could start a revision on a failed read: its own disabled wiring, not the shared guard; cancel must return the focus.	-
+tests/ui-contracts/offers.spec.ts#50	keep	yes	On a phone two options could overlap by touch and change the accepted amount, or the warning that the draft closes be lost.	-
+tests/ui-contracts/offers.spec.ts#51	keep	yes	The Annahme could take a newer version than the one read, stay editable while sent, or reuse its key for corrected values.	-
+tests/ui-contracts/offers.spec.ts#52	keep	yes	An Annahme could be saved without the ticked Skonto tier, or with another tier than the one picked.	-
+tests/ui-contracts/offers.spec.ts#53	keep	yes	„Keine Stufe angekreuzt“ could stay blocked as missing, or be sent without saying that no tier was ticked.	-
+tests/ui-contracts/offers.spec.ts#54	keep	yes	A signed copy could be stored in, or an Annahme recorded for, another organization after a switch.	-
+tests/ui-contracts/offers.spec.ts#55	keep	yes	A lost answer could upload the signed copy twice; a refusal could resend the upload the server already discarded.	-
+tests/ui-contracts/offers.spec.ts#56	keep	yes	After upload_failed the retry could take a new upload and key, so an Annahme already recorded would be refused, not confirmed.	-
+tests/ui-contracts/offers.spec.ts#57	keep	yes	A rejection, withdrawal or taken-back Annahme could lose its reason, send the wrong outcome, or retry under a new key.	-
+tests/ui-contracts/offers.spec.ts#58	keep	yes	The order could go to new work instead of the job or project the offer was written for, or a refusal reset the choice.	-
+tests/ui-contracts/offers.spec.ts#59	keep	yes	A conversion could send another version or target, or close before naming the Positionen not planned as material.	-
+tests/ui-contracts/offers.spec.ts#60	keep	yes	A send refused as preview_outdated could lose its channel, hide the reason, or close on Escape while it is sent.	-
+tests/ui-contracts/offers.spec.ts#61	keep	yes	A repeated send could take a new key and record twice, or leave the page showing a draft that was sent.	-
+tests/ui-contracts/offers.spec.ts#62	keep	yes	The dialog could vanish with its trigger before the send, revision or Annahme settled, or render the sent offer as a new PDF.	-
+tests/ui-contracts/offers.spec.ts#63	keep	yes	Each of three dialogs could claim a send, revision or Annahme is on screen when the page never showed it.	-
+tests/ui-contracts/offers.spec.ts#64	keep	yes	A priced Position still being read could be saved under the wrong Titel, or dropped, when the own save renders first or last.	-
+tests/ui-contracts/offers.spec.ts#65	keep	yes	Once another session reorders the Titel after an own save, a late pick could land under the wrong one.	-
+tests/ui-contracts/offers.spec.ts#66	keep	yes	After „Neu laden“ a picked Position would be missing from the offer without a word.	-
+tests/ui-contracts/offers.spec.ts#67	keep	yes	A failed pick whose Titel was removed or moved would leave a Position missing without a word, or offer its retry elsewhere.	-
+tests/ui-contracts/offers.spec.ts#68	delete	no	A late pick would leave an outdated save sentence on screen until the next edit or save; what the offer saves does not change.	nothing, accepted
+tests/ui-contracts/offers.spec.ts#69	keep	yes	„Erneut versuchen“ of each picker could do nothing, keep the old failure, or add the Position under another Titel.	-
+tests/ui-contracts/offers.spec.ts#70	rows	no	Keep the row for Titel 2, drop Titel 1: a start that clears by section, or clears every notice, already fails the Titel 2 row.	tests/ui-contracts/offers.spec.ts#70, row Titel 2
+tests/ui-contracts/offers.spec.ts#71	keep	yes	A late pick that inserts nothing could wipe the failed-save sentence, so the office believes its offer was saved.	-
+tests/ui-contracts/offers.spec.ts#72	keep	yes	Without a profile or browser storage the offer could not be saved at all.	-
+tests/ui-contracts/offers.spec.ts#73	keep	yes	A profile that loads late could reset the editor and lose the typed offer content.	-
+tests/ui-contracts/offers.spec.ts#74	keep	yes	A profile that loads between a lost answer and the retry could change the key, so a saved content is refused.	-
+tests/ui-contracts/offers.spec.ts#75	keep	yes	A second office user in the same tab could take over or clear the first one's unanswered save.	-
+tests/ui-contracts/offers.spec.ts#76	keep	yes	After a reload an empty form could claim the key of a save still running and be confirmed as if it held its content.	-
+tests/ui-contracts/offers.spec.ts#77	keep	yes	A replayed save could rename Titel by place, so a pending Position lands under the wrong one.	-
+tests/ui-contracts/offers.spec.ts#78	keep	yes	A replay could keep its key, so the next save is answered as the old one; both ends of the pending pick differ.	-
+tests/ui-contracts/offers.spec.ts#79	keep	yes	A lost answer could store the content twice after a reload; each row guards one refusal that must not clear the kept key.	-
+tests/ui-contracts/offers.spec.ts#80	keep	yes	Edited content could be sent under the old key and be answered as saved although the edit never was.	-
+tests/ui-contracts/offers.spec.ts#81	keep	yes	With storage unavailable the save could be sent without a kept key, or leave the editor locked.	-
+tests/ui-contracts/offer-position-layout.spec.ts#1	delete	no	Guards two exact 14 px gaps and one heading level; users would not notice either fault.	axe heading-order in tests/audit/layout/surfaces-commercial.spec.ts fails on a skipped level; gaps: nothing, accepted
+tests/ui-contracts/offer-position-layout.spec.ts#2	rows	no	Keep 375 px with only the failed save: alert in view, Titel text kept, save enabled. Drop 320, 1280 and every pixel comparison.	row 375 of this case; pixel distances: nothing, accepted
+tests/ui-contracts/offer-position-layout.spec.ts#3	delete	no	One wrapped label at 1024 px could set two inputs a line apart; both stay readable and usable.	nothing, accepted
+tests/ui-contracts/offer-position-layout.spec.ts#4	rows	no	Keep 375 (stacked) and 1024 (the tightest side by side); drop 768 and 1280, which repeat the same two layouts and Tab order.	rows 375 and 1024 of this case
+tests/ui-contracts/offer-position-layout.spec.ts#5	rows	no	Keep „wrapped descriptions and mixed line kinds“, the richest draft; drop „two lines“ and „an empty draft“: a short jump while loading.	the kept row of this case; the dropped drafts' own layouts: nothing, accepted
+tests/ui-contracts/offer-work-link.spec.ts#1	delete	no	The link following a renumbered job is proven end to end; reading once too often for another job or project harms nobody.	tests/golden/e2a-conversion.spec.ts, „Büro übernimmt ein angenommenes Angebot als Auftrag, der Monteur sieht den Umfang ohne Preise“, last step
+tests/ui-contracts/offer-work-link.spec.ts#2	delete	no	A project renumbered while its offer is open leaves an old link until the page is read again; rare and harmless.	nothing, accepted
+tests/ui-contracts/offer-work-link.spec.ts#3	keep	yes	An open Nachtragsangebot could keep offering its send or Annahme after its Nachweis changed; job and project read different columns.	-
+tests/ui-contracts/offer-work-link.spec.ts#4	delete	no	Only saves one extra read of the page when a Nachweis changes; no value, right or action depends on it.	nothing, accepted
