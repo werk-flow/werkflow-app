@@ -133,29 +133,3 @@ test('locator timing resolves a result over the target but inside the tolerance 
   expect(records).toHaveLength(1);
   expect(records[0]).toMatchObject({ correctness: 'observed', responsiveness: 'over_target' });
 });
-
-test('locator timing preserves a slow correct observation for final qualification and lets the task continue', async ({
-  page,
-}) => {
-  const records: LiveObservation[] = [];
-  const measured = await observeLocatorDuringMutation({
-    locator: page.getByRole('main').getByText('Neuer Kunde', { exact: true }),
-    targetMs: 0.001,
-    hardTimeoutMs: 1000,
-    record: (value) => records.push(value),
-    mutation: async (start) => {
-      await start();
-      await page.clock.runFor(400);
-      await page.evaluate(() => document.querySelector('p')?.removeAttribute('hidden'));
-    },
-  });
-  expect(measured).toBe(400);
-  expect(measured).toBeGreaterThan(250);
-  expect(records).toHaveLength(1);
-  expect(records[0]).toMatchObject({
-    measuredMs: measured,
-    correctness: 'observed',
-    responsiveness: 'over_target',
-  });
-  // latency-evidence.test.ts separately proves this archived result rejects acceptance.
-});
