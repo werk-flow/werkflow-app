@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Angebote
 Angebote
 Leistungen
@@ -63,4 +33,3 @@ Schluss
 Titel und Positionen
 Noch keine Positionen.
 Das Angebot ist noch leer. Lege den ersten Titel an, zum Beispiel „Heizung“, und füge ihm Positionen hinzu.
-Nicht eingestempelt

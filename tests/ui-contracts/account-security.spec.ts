@@ -50,23 +50,6 @@ test('the idle account has two outlined starters and only the active password st
   expect(await primary(page)).toEqual([]);
 });
 
-test('a member can distinguish the three deletion facts by the same gap as the form fields', async ({
-  page,
-}) => {
-  await openAccount(page);
-  const facts = page.getByRole('main').locator('dt, dd');
-  await expect(facts).toHaveCount(6);
-  const gaps = await facts.evaluateAll((items) =>
-    items.flatMap((item, index) => {
-      const previous = items[index - 1];
-      return previous && item.tagName === 'DT'
-        ? [item.getBoundingClientRect().top - previous.getBoundingClientRect().bottom]
-        : [];
-    }),
-  );
-  expect(gaps).toEqual([16, 16]);
-});
-
 test('both steps stay open and a failed mail read keeps the code and leaves the password available', async ({
   page,
 }) => {

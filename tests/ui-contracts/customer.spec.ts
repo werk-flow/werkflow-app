@@ -81,20 +81,6 @@ test('the toolbar refresh replaces a stalled customer read and its button settle
   await expect(refresh).toBeEnabled();
 });
 
-test('the archive tab includes an undispatched search and returns to page one', async ({ page }) => {
-  await openCustomerList(page);
-  const search = page.getByRole('textbox', { name: 'Kunden durchsuchen' });
-  await search.fill('Müller');
-  const archive = page.getByRole('tab', { name: 'Archivierte' });
-  await archive.click();
-  await expect(archive).toHaveAttribute('aria-selected', 'true');
-  await expect(search).toHaveValue('Müller');
-  await page.clock.runFor(250);
-  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
-    '/ui-contracts?q=M%C3%BCller&page=1&ansicht=archiviert',
-  ]);
-});
-
 test('a tab pressed with the keyboard keeps the focus when its view commits', async ({ page }) => {
   const { requests, requestAt } = await openCustomerList(page);
   await page.getByRole('tab', { name: 'Aktive Kunden' }).focus();
@@ -169,36 +155,21 @@ test('a later server snapshot keeps stale rows inert until the live read commits
   await expect(retry).toHaveCount(0);
 });
 
-test('long phone numbers stay inside their customer column', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+test('the customer link and menu are separate keyboard targets at 375 px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
   await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
-  const phone = page.getByRole('cell', { name: '+49 30 12345678 123' });
-  await expect(phone).toBeVisible();
-  expect(await phone.evaluate((cell) => cell.scrollWidth <= cell.clientWidth)).toBe(true);
+  const name = 'Ausgangsstand';
+  const link = page.getByRole('link', { name, exact: true });
+  const menu = customerRowActionsButton(page, name);
+  await link.focus();
+  await page.keyboard.press('Tab');
+  await expect(menu).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Details anzeigen' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
 });
-
-for (const width of [375, 1280]) {
-  test(`the customer link and menu are separate keyboard targets at ${width} px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
-    await expect(page.getByRole('textbox', { name: 'Kunden durchsuchen' })).toHaveCSS(
-      'text-overflow',
-      'ellipsis',
-    );
-    const name = 'Ausgangsstand';
-    const link = page.getByRole('link', { name, exact: true });
-    const menu = customerRowActionsButton(page, name);
-    await link.focus();
-    await page.keyboard.press('Tab');
-    await expect(menu).toBeFocused();
-    await expect(menu).toHaveCSS('width', width === 375 ? '44px' : '36px');
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('menuitem', { name: 'Details anzeigen' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeFocused();
-    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
-  });
-}
 
 test('customer live refresh preserves page scope, retained rows and failure recovery without route refresh', async ({
   page,

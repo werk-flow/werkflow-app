@@ -102,15 +102,20 @@ const isoAfter = (start: string, minutes: number): string =>
 const CANONICAL_START = '2026-11-06T21:00:00.000Z';
 const LEGACY_START = '2026-11-06T12:00:00.000Z';
 
-function recordedPeriodWorld(opening: number): PeriodWorld {
+function recordedPeriodWorld(
+  opening: number,
+  employment: Pick<PeriodWorld['employees'][number], 'entryDate' | 'exitDate' | 'earlier'> = {
+    entryDate: TIME_DAY,
+    exitDate: TIME_DAY,
+  },
+): PeriodWorld {
   return {
     month: berlinMonth(2026, 11),
     employees: [
       {
         id: 'record-0',
         userId: 'user-0',
-        entryDate: TIME_DAY,
-        exitDate: TIME_DAY,
+        ...employment,
         accountOpenedOn: '2026-10-01',
         assignments: [],
         events: [{ effectiveDate: '2026-10-01', kind: 'opening_balance', minutes: opening }],
@@ -121,7 +126,7 @@ function recordedPeriodWorld(opening: number): PeriodWorld {
   };
 }
 
-function recordedPeriodTables(target: number, night: boolean): InMemoryTables {
+function recordedPeriodTables(target: number, night: boolean, validFrom = '2026-11-01'): InMemoryTables {
   const organization_id = PERIOD_ORGANIZATION;
   return {
     time_account_policy_versions: [
@@ -157,7 +162,7 @@ function recordedPeriodTables(target: number, night: boolean): InMemoryTables {
         id: 'schedule',
         organization_id,
         employee_record_id: 'record-0',
-        valid_from: '2026-11-01',
+        valid_from: validFrom,
         monday_minutes: target,
         tuesday_minutes: target,
         wednesday_minutes: target,
@@ -302,6 +307,81 @@ function expectNightDayParts(
     result.dailyPayload.filter((row) => row.target_minutes === 0 && row.night_minutes === 0),
   ).toHaveLength(1);
 }
+
+if (ownProcess)
+  describe('Wochenplan coverage at period close', () => {
+    test('a plan from the first employed day suffices and only employed days contribute to the balance', async () => {
+      const month = berlinMonth(2027, 2);
+      const day = fc.integer({ min: 1, max: 28 });
+      const date = (number: number) => addLocalDays(month.start, number - 1);
+      await fc.assert(
+        fc.asyncProperty(fc.option(day), fc.option(day), day, async (entry, exit, plan) => {
+          const first = entry ?? 1;
+          const last = exit ?? 28;
+          fc.pre(first <= last);
+          const world = recordedPeriodWorld(60, {
+            entryDate: entry === null ? null : date(entry),
+            exitDate: exit === null ? null : date(exit),
+          });
+          const { employeePayload, dailyPayload, findingPayload } = await prepare(
+            world,
+            recordedPeriodTables(120, false, date(plan)),
+            month,
+          );
+          expect(employeePayload).toMatchObject([{ authoritative_targets: plan <= first }]);
+          if (plan > first) {
+            expect(findingPayload).toMatchObject([
+              { finding_kind: 'missing_schedule', severity: 'close_blocked' },
+            ]);
+            return;
+          }
+          expect(findingPayload).toEqual([]);
+          const target = (last - first + 1) * 120;
+          expect(employeePayload).toMatchObject([
+            { target_minutes: target, closing_balance_minutes: 60 - target },
+          ]);
+          expect(dailyPayload.map((row) => row.target_minutes)).toEqual(
+            monthDatesOf(month).map((day) => (day >= date(first) && day <= date(last) ? 120 : 0)),
+          );
+        }),
+        {
+          examples: [
+            [16, null, 16],
+            [16, null, 18],
+            [null, 16, 1],
+            [1, null, 1],
+            [28, null, 28],
+            [null, null, 1],
+            [null, null, 2],
+          ],
+        },
+      );
+    });
+
+    test('a plan from the return date still leaves an earlier employment uncovered', async () => {
+      const world = recordedPeriodWorld(0, {
+        entryDate: '2026-11-16',
+        exitDate: null,
+        earlier: { firstDay: null, lastDay: '2026-11-03' },
+      });
+      const { findingPayload } = await prepare(world, recordedPeriodTables(120, false, '2026-11-16'));
+      expect(findingPayload).toMatchObject([{ finding_kind: 'missing_schedule', severity: 'close_blocked' }]);
+    });
+
+    test('recorded time before entry without a plan keeps both blockers and its allocation finding', async () => {
+      const world = recordedPeriodWorld(0, { entryDate: '2026-11-16', exitDate: null });
+      const { findingPayload, employeePayload } = await prepare(world, {
+        ...recordedPeriodTables(120, false, '2026-11-16'),
+        ...recordedWorkRows(30, 30),
+      });
+      expect(employeePayload).toMatchObject([{ authoritative_targets: false, credited_minutes: 60 }]);
+      expect(findingPayload).toMatchObject([
+        { finding_kind: 'missing_schedule', severity: 'close_blocked' },
+        { finding_kind: 'time_outside_employment', severity: 'close_blocked', explanation: { minutes: 60 } },
+        { finding_kind: 'unallocated_time', severity: 'approval_required' },
+      ]);
+    });
+  });
 
 if (ownProcess)
   describe('Recorded time prepared for payroll', () => {

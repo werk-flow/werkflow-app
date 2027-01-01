@@ -1,8 +1,9 @@
 import { MATERIAL_BOOKING_KIND } from '@werkflow/contracts/operations';
 import type { MaterialBookingPayload } from '@werkflow/contracts/material';
 import { z } from '@werkflow/contracts/zod';
+import { noAccessTimeOver } from '@werkflow/domain/draft-limits';
 import { addOperation, type OperationAnswer } from '@/operations/operation-store';
-import { refuseBooking } from '@/store/refusals';
+import { NO_ACCESS, refuseBooking } from '@/store/refusals';
 import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
@@ -28,15 +29,17 @@ const bookingSchema = z.object({
  * - `held`: it stands on a take the server has not accepted, so it is not in the box yet.
  * - `waiting`: it lies in the box.
  * - `recorded`: the server has it, and the job's pack was not read since.
- * - `refused`: it needs its person. `reason` is the server's code.
+ * - `refused`: it needs its person. `reason` is the server's code. With `lost_at` its person lost the
+ *   organization: it is never sent, holds no other booking, and goes from the phone after its time.
  */
 type BookingState = 'held' | 'waiting' | 'recorded' | 'refused';
 
 export type NewBooking = z.output<typeof bookingSchema> & { operationId: string; lineId: string };
-export type StoredBooking = NewBooking & { state: string; reason: string | null };
+export type StoredBooking = NewBooking & { state: string; reason: string | null; lost: boolean };
 type PlacedBooking = StoredBooking & { position: number };
 
-const COLUMNS = 'SELECT position, operation_id, line_id, booking, state, reason FROM material_bookings';
+const COLUMNS =
+  'SELECT position, operation_id, line_id, booking, state, reason, lost_at FROM material_bookings';
 const OWN = 'user_id = ? AND organization_id = ?';
 const rowsSchema = z.array(
   z
@@ -47,22 +50,33 @@ const rowsSchema = z.array(
       booking: z.string(),
       state: z.string(),
       reason: z.string().nullable(),
+      lost_at: z.string().nullable(),
     })
     .transform(
-      ({ position, operation_id: operationId, line_id: lineId, booking, state, reason }): PlacedBooking => ({
+      ({
+        position,
+        operation_id: operationId,
+        line_id: lineId,
+        booking,
+        state,
+        reason,
+        lost_at,
+      }): PlacedBooking => ({
         ...bookingSchema.parse(JSON.parse(booking)),
         position,
         operationId,
         lineId,
         state,
         reason,
+        lost: lost_at !== null,
       }),
     ),
 );
 
 /**
  * Whether `booking` stands on `earlier`: a take on the same line the server has not accepted. A use and a
- * return need what it takes. Another take needs it only where it makes the line.
+ * return need what it takes. Another take needs it only where it makes the line. A lost take holds nothing:
+ * what stood on it was lost with it, and the server may have booked it, so it decides about later ones.
  */
 const standsOn = (booking: PlacedBooking, earlier: PlacedBooking): boolean =>
   earlier.position < booking.position &&
@@ -71,6 +85,7 @@ const standsOn = (booking: PlacedBooking, earlier: PlacedBooking): boolean =>
   earlier.jobId === booking.jobId &&
   earlier.action === 'take' &&
   earlier.state !== 'recorded' &&
+  !earlier.lost &&
   (booking.action !== 'take' || earlier.newLine);
 
 /** The payload as the contract has it. A Lager is missing only on a use, which names none. */
@@ -82,6 +97,8 @@ function payloadOf(booking: NewBooking): MaterialBookingPayload {
     ? { action, jobId, lineId, itemId, newLine, locationId: location.id, quantity, note }
     : { action, lineId, itemId, locationId: location.id, quantity, note };
 }
+
+const lostSchema = z.array(z.object({ operation_id: z.string(), lost_at: z.string() }));
 
 const recordOf = (booking: NewBooking): string => JSON.stringify(bookingSchema.parse(booking));
 
@@ -145,7 +162,10 @@ export function createBookingStore(device: DeviceStore) {
         inTransaction(database, async () => {
           const rows = await readBookings(database, owner);
           if (rows.some(({ operationId }) => operationId === booking.operationId)) return;
-          const old = rows.find(({ operationId, state }) => operationId === replaces && state === 'refused');
+          const old = rows.find(
+            ({ operationId, state, reason }) =>
+              operationId === replaces && state === 'refused' && reason !== NO_ACCESS,
+          );
           if (replaces !== null && !old) throw new Error('The refused booking has changed.');
           if (old) await replace(database, old, rows, booking);
           else
@@ -173,6 +193,21 @@ export function createBookingStore(device: DeviceStore) {
           await release(database, owner);
         }),
       ),
+    /** Deletes what a lost membership stopped once its time is over, whoever uses the phone. */
+    forgetLost: (now: Date): Promise<boolean> =>
+      device.useAfterRefusals(async (database) => {
+        const rows = lostSchema.parse(
+          await database.all(
+            'SELECT operation_id, lost_at FROM material_bookings WHERE lost_at IS NOT NULL',
+            [],
+          ),
+        );
+        const expired = rows.filter(({ lost_at: at }) =>
+          noAccessTimeOver({ refusal: { kind: 'no_access', at } }, now),
+        );
+        for (const { operation_id: id } of expired) await drop(database, id);
+        return expired.length > 0;
+      }),
     /** What the server's answer changes, inside the transaction that settles its operation. */
     answered: async (
       database: Database,

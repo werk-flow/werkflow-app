@@ -55,7 +55,7 @@ test("from the day's share on Boat takes only finished PRs and production proble
 
 test('only the number of an alert makes a run one for a production problem', () => {
   expect(boatUse('other', { WERKFLOW_BOAT_ALERT: '1217' })).toBe('production');
-  for (const value of ['0', 'yes'])
+  for (const value of [undefined, '', '0', 'yes', '#1217'])
     expect(boatUse('finished', { WERKFLOW_BOAT_ALERT: value })).toBe('finished');
 });
 

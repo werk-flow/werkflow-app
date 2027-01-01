@@ -1,0 +1,46 @@
+HK
+Haustechnik Krämer GmbH
+Admin
+Suchen
+Strg
+K
+Start
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Ausführung
+Aufträge
+Kalender
+Service
+Verkauf
+Anfragen
+Angebote
+Rechnungen
+Team
+Zeiterfassung
+Mitarbeiter
+Qualifikationen
+Betrieb
+Kunden
+Inventar
+Dokumente
+Wochenzahlen
+MK
+Martin Krämer
+Admin
+Nicht eingestempelt
+Entry: /dashboard
+Entry: /aufgaben
+Entry: /auftraege
+Entry: /kalender
+Entry: /service/faelle
+Entry: /anfragen
+Entry: /angebote
+Entry: /rechnungen
+Entry: /zeiterfassung
+Entry: /mitarbeiter
+Entry: /qualifikationen
+Entry: /kunden
+Entry: /inventar
+Entry: /dokumente
+Entry: /kennzahlen

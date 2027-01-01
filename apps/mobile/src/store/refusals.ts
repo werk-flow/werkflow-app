@@ -189,6 +189,16 @@ export function createRefusals(
                   [NO_ACCESS, since, ...scope],
                 );
                 await database.run(
+                  `DELETE FROM operations WHERE operation_id IN (SELECT operation_id FROM material_bookings
+                   WHERE user_id = ?1 AND (?2 = '' OR organization_id = ?2) AND state = 'waiting')`,
+                  scope,
+                );
+                await database.run(
+                  `UPDATE material_bookings SET state='refused', reason=?1, lost_at=?2
+                   WHERE user_id=?3 AND (?4='' OR organization_id=?4) AND state <> 'recorded' AND lost_at IS NULL`,
+                  [NO_ACCESS, since, ...scope],
+                );
+                await database.run(
                   `UPDATE reports SET state = 'stopped', reason = ?, since = ?
                WHERE user_id = ? AND (?4 = '' OR organization_id = ?4) AND reason IS NOT ?1`,
                   [NO_ACCESS, since, ...scope],

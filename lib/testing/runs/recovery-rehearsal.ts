@@ -94,20 +94,19 @@ export async function runRecoveryStages(
     status: 'started' | 'passed' | 'failed',
     durationMs?: number,
   ) => void,
-  now: () => number = performance.now.bind(performance),
 ): Promise<void> {
   let failure: string | undefined;
   try {
     for (const stage of ['seed', 'backup', 'remove-source', 'restore', 'verify'] as const) {
       record(stage, 'started');
-      const began = now();
+      const began = performance.now();
       try {
         await operations[stage]();
       } catch {
-        record(stage, 'failed', Math.round(now() - began));
+        record(stage, 'failed', Math.round(performance.now() - began));
         throw new Error(stage);
       }
-      record(stage, 'passed', Math.round(now() - began));
+      record(stage, 'passed', Math.round(performance.now() - began));
     }
   } catch (error) {
     failure =
@@ -116,7 +115,7 @@ export async function runRecoveryStages(
         ? error.message
         : 'journal';
   }
-  const cleanupBegan = now();
+  const cleanupBegan = performance.now();
   try {
     record('cleanup', 'started');
   } catch {
@@ -128,7 +127,11 @@ export async function runRecoveryStages(
     failure = failure ? `${failure}; cleanup` : 'cleanup';
   }
   try {
-    record('cleanup', failure?.includes('cleanup') ? 'failed' : 'passed', Math.round(now() - cleanupBegan));
+    record(
+      'cleanup',
+      failure?.includes('cleanup') ? 'failed' : 'passed',
+      Math.round(performance.now() - cleanupBegan),
+    );
   } catch {
     failure ??= 'journal';
   }

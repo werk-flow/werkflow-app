@@ -307,7 +307,7 @@ function service(Content?: ComponentType): Shape {
 }
 
 /** Reserve the list summary before the route skeleton arrives, without loading list code in the shell. */
-export function ServiceListSwitchPlaceholder() {
+function ServiceListSwitchPlaceholder() {
   return (
     <PageShell pattern="list-page">
       <PageHeader

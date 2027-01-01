@@ -14,7 +14,6 @@ import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import { KiPageSkeleton } from '@/components/loading-states/ki-page-skeleton';
-import { PANEL_THREAD } from './ki-panel-thread';
 import type { KiLiveEvent } from '@/lib/ai/live/events';
 import type { UserProfile } from '@/lib/profile-reference';
 import type { OrgRole } from '@/lib/roles';
@@ -252,7 +251,7 @@ export function KiLoadingContractFixture(): React.JSX.Element {
 export function KiPanelContractFixture(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [kept, setKept] = useState<KiPanelKept | null>({
-    threadId: PANEL_THREAD,
+    threadId: '00000000-0000-4000-8000-0000000000d1',
     window: { messages: [], hasOlder: false },
   });
   return (

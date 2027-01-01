@@ -1,4 +1,5 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect } from 'react';
+import { useOpenDialogs } from '@/components/kalender/calendar-open-dialogs';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
 import type { CalendarWindowInput, CalendarWindowResult } from '@/lib/calendar/actions';
 import type { CalendarBoardInput, CalendarBoardResult } from '@/lib/calendar/board-actions';
@@ -63,8 +64,10 @@ declare global {
       ) => void;
       /** Once set, every read answers at once with this plan instead of waiting for `resolveRead`. */
       plan?: { jobs: CalendarJob[]; board: CalendarBoardContext };
-      /** While true, each parked-jobs read waits for `resolveParked`. */
+      failBoard?: boolean;
+      failUndated?: boolean;
       rejectParked: boolean;
+      /** While true, each parked-jobs read waits for `resolveParked`. */
       holdParked: boolean;
       /** What a saved planning dialog calls in the calendar. */
       planningSaved?: () => void;
@@ -189,16 +192,19 @@ function undatedContract(): UndatedJobs {
 export function readParkedJobsContract(): Promise<{
   success: true;
   jobs: CalendarJob[];
-  undated: UndatedJobs;
+  undated: UndatedJobs | null;
 }> {
   window.calendarContract.parkedReads += 1;
   if (window.calendarContract.rejectParked) return Promise.reject(new Error('Parkplatz'));
+  if (window.calendarContract.failUndated)
+    return Promise.resolve({ success: true, jobs: [contractJob('Geparkt')], undated: null });
   if (!window.calendarContract.holdParked)
     return Promise.resolve({ success: true, jobs: [], undated: undatedContract() });
-  return new Promise((resolve) =>
-    parkedReads.push((label) =>
-      resolve({ success: true, jobs: [contractJob(label)], undated: undatedContract() }),
-    ),
+  return new Promise((resolve, reject) =>
+    parkedReads.push((label) => {
+      if (window.calendarContract.rejectParked) reject(new Error('Parkplatz'));
+      else resolve({ success: true, jobs: [contractJob(label)], undated: undatedContract() });
+    }),
   );
 }
 /** The Parkplatz context read of the calendar fixture; empty at once unless the spec holds it. */
@@ -245,12 +251,13 @@ export function fetchCalendarWindow(
     });
   return new Promise((resolve) => reads.push({ input, resolve }));
 }
-// The board context rides beside every window read; the contracts count the window reads.
+// Count board reads separately so a window-only refresh is observable.
 export async function getCalendarBoard(
   _input: CalendarBoardInput,
   signal?: AbortSignal,
 ): Promise<CalendarBoardResult> {
   window.calendarContract.boardSignals.push(signal);
+  if (window.calendarContract.failBoard) return { success: false, error: 'load_failed' };
   const { plan } = window.calendarContract;
   if (plan) return { success: true, ...plan.board };
   return { success: true, rows: [], days: [], dispatch: [], materialDemandJobIds: [], rowlessAssignees: [] };
@@ -295,9 +302,11 @@ export function CalendarDialogs({
 }: {
   data: { handleSilentRefresh: () => void; fetchParkedJobs: () => Promise<unknown> };
 }) {
-  window.calendarContract.planningSaved = data.handleSilentRefresh;
-  window.calendarContract.readQueues = data.fetchParkedJobs;
-  return null;
+  useEffect(() => {
+    window.calendarContract.planningSaved = data.handleSilentRefresh;
+    window.calendarContract.readQueues = data.fetchParkedJobs;
+  }, [data]);
+  return <output aria-label="Offener Termin">{useOpenDialogs().openCard?.job.title}</output>;
 }
 export function CalendarEntryDialog() {
   return null;

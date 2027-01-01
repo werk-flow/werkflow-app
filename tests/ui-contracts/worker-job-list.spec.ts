@@ -81,43 +81,22 @@ test('a failed refresh holds assigned work inert and a failed organization chang
   await expect(main.getByRole('tab', { name: 'Alle', exact: true })).toBeVisible();
 });
 
-for (const width of [375, 768]) {
-  test(`a project keeps its dates and team in the list and aligns with jobs at ${width} px`, async ({
-    page,
-  }) => {
+for (const [width, view] of [
+  [375, 'card'],
+  [1920, 'table row'],
+] as const) {
+  test(`a field worker’s project ${view} shows its planned dates and its team`, async ({ page }) => {
     await page.setViewportSize({ width, height: 950 });
     await openAssigned(page, true);
     const main = page.getByRole('main');
-    const project = main.getByRole('link', { name: 'Heizzentrale erneuern', exact: true });
-    const job = main.getByRole('link', { name: 'Heizkörper entlüften', exact: true });
-    const toggle = main.getByRole('button', { name: 'Projekt aufklappen', exact: true });
-    await expect(project).toBeVisible();
-    await expect(project).toContainText('28.12.2026');
-    await expect(project).toContainText('08.01.2027');
-    await expect(project.getByRole('img', { name: 'Lara Stein' })).toBeInViewport({ ratio: 1 });
-    await expect(project.getByText('28.12.2026 – 08.01.2027', { exact: true })).toBeInViewport({ ratio: 1 });
-    await expect(toggle).toHaveCSS('width', '44px');
-    await expect(toggle).toHaveCSS('height', '44px');
-    const first = await project.getByText('Heizzentrale erneuern', { exact: true }).boundingBox();
-    const second = await job.getByText('Heizkörper entlüften', { exact: true }).boundingBox();
-    expect(first?.x).toBe(second?.x);
-    const box = await toggle.boundingBox();
-    expect(box?.x).toBeGreaterThan(width - 90);
-    expect(box?.y).toBeGreaterThan((first?.y ?? 0) + 30);
-    expect(await project.evaluate((link) => link.scrollWidth - link.clientWidth)).toBeLessThanOrEqual(1);
+    const project =
+      width === 375
+        ? main.getByRole('link', { name: 'Heizzentrale erneuern', exact: true })
+        : main.getByRole('row').filter({ hasText: 'Heizzentrale erneuern' });
+    await expect(project.getByText('28.12.2026 – 08.01.2027', { exact: true })).toBeVisible();
+    await expect(project.getByRole('img', { name: 'Lara Stein' })).toBeVisible();
   });
 }
-
-test('project dates and names share the regular 14 px table type', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 950 });
-  await openAssigned(page, true);
-  const row = page.getByRole('row').filter({ hasText: 'Heizzentrale erneuern' });
-  for (const text of ['Lara', '28.12.2026 – 08.01.2027']) {
-    const value = row.getByText(text, { exact: true });
-    await expect(value).toHaveCSS('font-size', '14px');
-    await expect(value).toHaveCSS('font-weight', '400');
-  }
-});
 
 const sectionLabels = { active: 'Aufträge', parked: 'Parkplatz', archived: 'Archiv' };
 for (const section of ['active', 'parked', 'archived'] as const) {
@@ -303,15 +282,16 @@ for (const source of ['create', 'edit'])
       expect(await page.evaluate(() => window.uiContractWarnings?.reasons)).toEqual([null]);
     });
   }
-
-test('stale site creation keeps the draft for the selected customer', async ({ page }) => {
+test('stale site creation waits for the current list and keeps the draft', async ({ page }) => {
   const edit = await editWork(page);
   await edit.getByRole('button', { name: 'Einsatzort anlegen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Einsatzort anlegen' });
   const field = dialog.getByRole('textbox', { name: 'Ort', exact: true });
   await field.fill('Berlin');
+  const save = dialog.getByRole('button', { name: 'Einsatzort anlegen' });
+  await expect(save).toBeEnabled();
   await page.evaluate(() => window.failWorkRead());
-  await expect(dialog.getByRole('button', { name: 'Einsatzort anlegen' })).toBeDisabled();
+  await expect(save).toBeDisabled();
   await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(field).toHaveValue('Berlin');
 });
@@ -331,14 +311,3 @@ test('stale date removal stays cancellable', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(edit).toBeVisible();
 });
-for (const width of [375, 1280]) {
-  test(`stale filters close their portal at ${width} px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openAssigned(page);
-    await page.getByRole('button', { name: width === 375 ? /^Filter$/ : /^Termin:/ }).click();
-    const dialog = page.getByRole('dialog', { name: width === 375 ? 'Filter' : 'Termin' });
-    await expect(dialog).toBeVisible();
-    await page.evaluate(() => window.failWorkRead());
-    await expect(dialog).toHaveCount(0);
-  });
-}

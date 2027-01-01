@@ -122,11 +122,11 @@ test('a rollback cannot run the pre-report photo sender against held report phot
   expect(await extraSources()).toContainEqual({ type: 'contents', id: 'reportPhotoStore', contents: '1' });
 });
 
-test('a rollback cannot send a take without releasing the material bookings it holds', async () => {
+test('a rollback cannot send material that a lost membership stopped, or keep what an accepted take holds', async () => {
   expect(await extraSources()).toContainEqual({
     type: 'contents',
     id: 'materialBookingStore',
-    contents: '1',
+    contents: '2',
   });
 });
 
@@ -140,6 +140,10 @@ test('a rollback cannot edit frozen reports, bypass decisions or mistake a decis
     id: 'customerDecisionStore',
     contents: '2',
   });
+});
+
+test('a rollback cannot open an ended session by overlooking its mark', async () => {
+  expect(await extraSources()).toContainEqual({ type: 'contents', id: 'sessionEndMark', contents: '1' });
 });
 
 test('a rollback cannot send a time whose stop waits beside the database', async () => {

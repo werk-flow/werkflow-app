@@ -177,3 +177,17 @@ test('a workflow mention affects scheduling without proving that the job execute
     selectionCoverageProblems({ paths: [unitSpec, orphan, real], groups, plan, exceptions: [] }),
   ).toEqual([expect.stringContaining(`No test group covers ${orphan}`)]);
 });
+
+test('a verified job input makes a script exception stale', () => {
+  const file = 'scripts/covered.ts';
+  const groups = [unit];
+  const plan = Object.assign(fixturePlan(groups), { jobInputs: new Set([file]) });
+  expect(
+    selectionCoverageProblems({
+      paths: [unitSpec, file],
+      groups,
+      plan,
+      exceptions: [{ kind: 'script', id: file, reason: 'Previously manual.', owner: 'CI maintainer' }],
+    }),
+  ).toEqual([expect.stringContaining(`Stale exception for ${file}`)]);
+});

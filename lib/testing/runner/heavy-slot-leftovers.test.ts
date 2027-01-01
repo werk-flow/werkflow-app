@@ -175,4 +175,13 @@ if (hasFlock()) {
     bystander.stdin.end();
     expect(await ended).toBe(0);
   });
+
+  test('a holder that cannot clear the old records takes no lock', async () => {
+    const directory = slotDirectory();
+    const groups = join(directory, 'groups-0');
+    mkdirSync(groups);
+    // rm refuses a path that ends in a dot.
+    const lock = tryFlock(join(directory, 'slot-0'), process.pid, `${groups}/.`);
+    await expect(lock).rejects.toThrow('before it held the lock');
+  });
 }

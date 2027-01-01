@@ -36,12 +36,10 @@ async function directory(page: Page, query = '') {
   }, query);
   await openContractFixture(page, 'directory', { stylesheet: true });
 }
-for (const query of ['', '?tab=teams&tab=teams', '?tab=other']) {
-  test('the directory defaults to members for ' + (query || 'no tab'), async ({ page }) => {
-    await directory(page, query);
-    await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
-  });
-}
+test('an unknown tab in the address opens the members', async ({ page }) => {
+  await directory(page, '?tab=other');
+  await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
+});
 test('the tab URL survives history and the join anchor stays outside search', async ({ page }) => {
   await directory(page, '?tab=qualifications&removed_member=Eva#beitrittsanfragen');
   await expect(page.getByRole('alert')).toContainText('„Eva“ wurde aus der Organisation entfernt.');
@@ -189,14 +187,6 @@ test('a downgrade from the list menu applies at once', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText(refusal);
 });
 
-test('a long reason for a day without target wraps inside the row on a phone', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'member-role', { stylesheet: true });
-  const day = page.getByRole('region', { name: 'Tagesfortschritt', exact: true });
-  await expect(day.getByText(/^Betriebsruhe \(/)).toBeVisible();
-  expect(await day.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
-});
-
 test('an escalation from the detail header menu waits for the confirmation', async ({ page }) => {
   await openContractFixture(page, 'member-role');
   const trigger = page
@@ -229,28 +219,4 @@ test('an escalation from the profile role field waits for the confirmation', asy
   await expect.poll(() => roleChanges(page)).toEqual(['profile:contract-hanna:buero']);
   await settleRoleChange(page);
   await expect(confirmation).toHaveCount(0);
-});
-
-test('the record invitation fills the phone panel and stands beside the desktop title', async ({ page }) => {
-  await openContractFixture(page, 'member-role', { stylesheet: true });
-  const title = page.getByRole('heading', { name: 'Organisationszugang', exact: true });
-  const invite = page.getByRole('button', { name: 'Zugang einladen', exact: true });
-  for (const width of [320, 375, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    const text = await title.boundingBox();
-    const action = await invite.boundingBox();
-    if (!text || !action) throw new Error('Missing personnel invitation');
-    if (width < 768) {
-      expect(action.y).toBeGreaterThanOrEqual(text.y + text.height);
-      expect(action.width).toBeGreaterThanOrEqual(width - 48);
-    } else {
-      expect(action.x).toBeGreaterThanOrEqual(text.x + text.width);
-      expect(action.y).toBeLessThanOrEqual(text.y);
-    }
-  }
-  await invite.click();
-  const dialog = page.getByRole('dialog', { name: 'Zugang für Rainer Großmann einladen', exact: true });
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
 });

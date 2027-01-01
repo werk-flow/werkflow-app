@@ -3,12 +3,26 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page, type PageScreenshotOptions } from '@playwright/test';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import { WEEKDAY_SHORT } from '../../../lib/calendar/board-layout';
-import { MAX_WINDOW_PIXELS, WINDOW, densestWindow } from '../../../lib/testing/visual-local-change';
+import {
+  MAX_DIFFERING_SHARE,
+  MAX_WINDOW_PIXELS,
+  WINDOW,
+  densestWindow,
+} from '../../../lib/testing/visual-local-change';
 import { formatBerlin } from '../../../lib/utils';
 import { weekLabel } from '../../../lib/weekly-numbers/format';
 import { hydrated, settled } from '../../golden/support/steps/interaction';
 import { clockInLauncher } from '../../golden/support/steps/time-clock';
 import { showAppFonts } from './app-fonts';
+import {
+  SHELL,
+  expectEntryLook,
+  navigationEntries,
+  otherSide,
+  withCurrentEntryAtRest,
+  withOtherLifted,
+  type Region,
+} from './shell-regions';
 
 // Capture rules for the visual reference group (docs/technical/standards-audit.md,
 // "Rendered design acceptance"). A reference is a viewport screenshot of a
@@ -231,31 +245,74 @@ export async function settlePage(page: Page, ready: Locator): Promise<void> {
 /**
  * The normalized text the viewport shows, one line per visible text node in
  * document order. A changed word can stay under the pixel tolerance; this
- * text cannot.
+ * text cannot. The page's text leaves out the shell's, and the shell's leaves out
+ * main's, so the text of neither, such as a banner's, stands in both. The shell's ends with
+ * where its navigation leads and the look of the current entry.
  */
-async function viewportText(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const lines: string[] = [];
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const text = (node.nodeValue ?? '').replace(/\s+/g, ' ').trim();
-      const parent = node.parentElement;
-      if (!text || !parent?.checkVisibility({ visibilityProperty: true })) continue;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      const shown = [...range.getClientRects()].some(
-        (rect) =>
-          rect.width > 0 &&
-          rect.height > 0 &&
-          rect.bottom > 0 &&
-          rect.right > 0 &&
-          rect.top < window.innerHeight &&
-          rect.left < window.innerWidth,
-      );
-      if (shown) lines.push(text);
-    }
-    return `${lines.join('\n')}\n`;
-  });
+async function viewportText(page: Page, region?: Region): Promise<string> {
+  const text = await page.evaluate(
+    (other) => {
+      const lines: string[] = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = (node.nodeValue ?? '').replace(/\s+/g, ' ').trim();
+        const parent = node.parentElement;
+        if (!text || !parent?.checkVisibility({ visibilityProperty: true })) continue;
+        if (other && parent.closest(other)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const shown = [...range.getClientRects()].some(
+          (rect) =>
+            rect.width > 0 &&
+            rect.height > 0 &&
+            rect.bottom > 0 &&
+            rect.right > 0 &&
+            rect.top < window.innerHeight &&
+            rect.left < window.innerWidth,
+        );
+        if (shown) lines.push(text);
+      }
+      return `${lines.join('\n')}\n`;
+    },
+    region && otherSide(region),
+  );
+  return region === 'shell' ? text + (await navigationText(page)) : text;
+}
+
+const DESTINATION = 'Entry: ';
+const CURRENT_ENTRY = 'Current entry: ';
+
+/** Where each entry of the navigation leads, one line each, and the look of the current one. */
+async function navigationText(page: Page): Promise<string> {
+  const entries = await page.evaluate(navigationEntries, SHELL);
+  return [
+    ...entries.map(({ href }) => `${DESTINATION}${href}\n`),
+    ...entries.filter(({ current }) => current).map(({ look }) => `${CURRENT_ENTRY}${look}\n`),
+  ].join('');
+}
+
+/** The accepted text of the shell reference `name`. */
+function shellText(name: string): string {
+  return readFileSync(test.info().snapshotPath(`${name}.txt`, { kind: 'snapshot' }), 'utf8');
+}
+
+/** What the lines of the shell reference `name` that start with `mark` say. */
+const acceptedLines = (name: string, mark: string): string[] =>
+  shellText(name)
+    .split('\n')
+    .filter((line) => line.startsWith(mark))
+    .map((line) => line.slice(mark.length));
+
+/** Where the entries of the shell reference `name` lead, so a page expects its mark from accepted entries. */
+export const acceptedDestinations = (name: string): string[] => acceptedLines(name, DESTINATION);
+
+/**
+ * Holds the current entry, if the shell marks one, to the look accepted in the shell reference
+ * `reference`, which shows an entry as current. It never writes: only an update of that reference
+ * accepts a new look.
+ */
+export async function expectAcceptedCurrentEntry(page: Page, reference: string, on: string): Promise<void> {
+  await expectEntryLook(page, acceptedLines(reference, CURRENT_ENTRY), `${on}, against ${reference}`);
 }
 
 /**
@@ -310,42 +367,50 @@ function prepareImageUpdate(name: string, text: string, capture: Buffer): () => 
   };
 }
 
+const CAPTURE: PageScreenshotOptions = { animations: 'disabled', caret: 'hide', scale: 'css' };
+
+/** Proves the app's fonts and puts the constant stand-ins in, before the comparisons of a view. */
+export async function prepareComparison(
+  page: Page,
+  replacements: readonly (readonly [string, string])[],
+  calendarWeek = false,
+): Promise<void> {
+  await expectAppTypography(page);
+  await normalizeText(page, replacements, calendarWeek);
+}
+
 /**
- * Compares the viewport with its reference image and its visible text with the
- * text reference beside it. The whole-image tolerance only absorbs anti-aliasing,
+ * Compares the viewport of a prepared page with its reference image and its visible text with the text
+ * reference beside it. With a `region`, the other side of the app page is lifted off first and its place
+ * stays empty. The whole-image tolerance only absorbs anti-aliasing,
  * and no small window may hold more than a few differing pixels
  * (lib/testing/visual-local-change.ts): a moved, recoloured, restyled or missing
  * element exceeds them, and a changed word fails the exact text comparison. An
  * update writes the image anew whenever its text changed or it breaks the window cap.
  */
-export async function expectReference(
-  page: Page,
-  name: string,
-  replacements: readonly (readonly [string, string])[],
-  options: { calendarWeek?: boolean; mask?: readonly Locator[] } = {},
-): Promise<void> {
-  await expectAppTypography(page);
-  await normalizeText(page, replacements, options.calendarWeek ?? false);
-  const capture: PageScreenshotOptions = {
-    animations: 'disabled',
-    caret: 'hide',
-    scale: 'css',
-    mask: [...(options.mask ?? [])],
-  };
+export async function expectReference(page: Page, name: string, region?: Region): Promise<void> {
+  if (!region) return compareReference(page, name);
+  await withOtherLifted(page, region, () => compareReference(page, name, region));
+}
+
+async function compareReference(page: Page, name: string, region?: Region): Promise<void> {
   // Only an update run writes references; every other run compares as before.
   const update = test.info().config.updateSnapshots !== 'none';
-  const before = update ? await viewportText(page) : undefined;
+  const before = update ? await viewportText(page, region) : undefined;
   const restoreImage =
-    before === undefined ? () => {} : prepareImageUpdate(name, before, await page.screenshot(capture));
+    before === undefined ? () => {} : prepareImageUpdate(name, before, await page.screenshot(CAPTURE));
   let text: string;
   try {
-    await expect(page).toHaveScreenshot(`${name}.png`, { ...capture, maxDiffPixelRatio: 0.002 });
-    const window = densestWindow(await page.screenshot(capture), readFileSync(referenceImage(name)));
+    await expect(page).toHaveScreenshot(`${name}.png`, {
+      ...CAPTURE,
+      maxDiffPixelRatio: MAX_DIFFERING_SHARE,
+    });
+    const window = densestWindow(await page.screenshot(CAPTURE), readFileSync(referenceImage(name)));
     expect(
       window.pixels,
       `${name}: the ${WINDOW} px window at x ${window.x}, y ${window.y} differs from the reference in at most ${MAX_WINDOW_PIXELS} pixels`,
     ).toBeLessThanOrEqual(MAX_WINDOW_PIXELS);
-    text = await viewportText(page);
+    text = await viewportText(page, region);
     // The image was kept or dropped for the text read before it: text that changed during the
     // capture could pair an old image with a new text reference, so the update fails instead.
     if (before !== undefined) expect(text, `${name}: the text held still during the capture`).toBe(before);
@@ -355,4 +420,35 @@ export async function expectReference(
     throw error;
   }
   expect(text).toMatchSnapshot(`${name}.txt`);
+}
+
+/**
+ * Compares the shell around a page with the shell's own reference `name` and never writes it, so a
+ * page that disturbs the shell fails and an update of that page cannot accept it. `atRest` first
+ * draws the current entry like the others, as that reference does.
+ */
+export async function expectShellReference(
+  page: Page,
+  name: string,
+  { atRest, on }: { atRest: boolean; on: string },
+): Promise<void> {
+  const compare = async (): Promise<void> => {
+    const shown = await page.screenshot(CAPTURE);
+    const reference = readFileSync(referenceImage(name));
+    const window = densestWindow(shown, reference);
+    const { width, height } = page.viewportSize() ?? DESKTOP;
+    const differs = window.pixels > MAX_WINDOW_PIXELS || window.total > width * height * MAX_DIFFERING_SHARE;
+    if (differs) {
+      await test.info().attach(`${on}-shell-actual.png`, { body: shown, contentType: 'image/png' });
+      await test.info().attach(`${on}-shell-expected.png`, { body: reference, contentType: 'image/png' });
+    }
+    expect(
+      differs && `${window.total} px differ, most in the ${WINDOW} px window at x ${window.x}, y ${window.y}`,
+      `${on}: the shell looks like its reference ${name}. After an accepted shell change, update that one first`,
+    ).toBe(false);
+    expect(await viewportText(page, 'shell'), `${on}: the shell reads like its reference ${name}`).toBe(
+      shellText(name),
+    );
+  };
+  await withOtherLifted(page, 'shell', () => (atRest ? withCurrentEntryAtRest(page, compare) : compare()));
 }

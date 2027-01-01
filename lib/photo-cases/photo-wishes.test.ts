@@ -86,15 +86,17 @@ test('a place is taken while a removal runs or failed, and free when a reload in
   expect(open([], [{ ...stored, wanted: false }]).photos.isTaken(DEVICE)).toBe(false);
 });
 
-test('a removed or replaced photo needs a new choice, even after reconnecting', async () => {
-  const { photos, calls, answer } = open();
-  photos.choose(DEVICE, picture);
-  await flush();
-  await answer(0, { success: false, error: 'photo_missing' });
-  expect(photos.photoOf(DEVICE)?.remedy).toBe('another');
-  photos.reconnect();
-  await flush();
-  expect(calls()).toHaveLength(1);
+test('a removed, replaced or refused photo needs a new choice, even after reconnecting', async () => {
+  for (const error of ['photo_missing', 'photo_refused', 'photo_too_large']) {
+    const { photos, calls, answer } = open();
+    photos.choose(DEVICE, picture);
+    await flush();
+    await answer(0, { success: false, error });
+    expect(photos.photoOf(DEVICE)?.remedy, error).toBe('another');
+    photos.reconnect();
+    await flush();
+    expect(calls(), error).toHaveLength(1);
+  }
 });
 
 test('a late photo_missing after removal leaves no failed photo to show or retry', async () => {

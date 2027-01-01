@@ -131,7 +131,7 @@ for (const stage of ['local', 'after acceptance', 'photo refused'])
         if (sql.startsWith('UPDATE customer_decisions')) throw new Error('disk full');
       };
       await client.checkAccess();
-      expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'forbidden' });
+      expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'no_membership' });
       await quiet();
       expect(await phone.database.parts.readRefusals()).toContain(anna.userId);
       phone.database.phone.meddle = () => undefined;

@@ -61,7 +61,7 @@ function* zipEntries(zip: Buffer): Generator<{ name: string; read: () => Buffer 
   }
 }
 
-export function readZipEntry(zip: Buffer, entryName: string): Buffer | null {
+function readZipEntry(zip: Buffer, entryName: string): Buffer | null {
   for (const entry of zipEntries(zip)) if (entry.name === entryName) return entry.read();
   return null;
 }
@@ -123,7 +123,7 @@ export function browserFailureSummary(input: {
 }
 
 /** The stages of a test from the event lines of Playwright's `test.trace`. */
-export function traceStages(traceText: string): TraceStages {
+function traceStages(traceText: string): TraceStages {
   const stages: { callId: string; title: string }[] = [];
   const ended = new Map<string, boolean>();
   let bodyStarted = false;

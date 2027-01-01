@@ -6,16 +6,21 @@ import { APPROVE_ALL, SubmissionHeading } from './pending-approvals-layout';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
-import type { PendingSession } from '@/lib/time-tracking/types';
+import {
+  seenEntries,
+  submittedEntries,
+  type PendingSession,
+  type SeenEntry,
+} from '@/lib/time-tracking/types';
 import { cn } from '@/lib/utils';
 
 /** The sessions the person confirmed for „Alle genehmigen“, as they saw them when the dialog opened. */
-export type ConfirmedSessions = { count: number; entryIds: string[] };
+export type ConfirmedSessions = { count: number; entries: SeenEntry[] };
 
 type PendingApprovalsHeaderProps = {
   itemCount: number | null;
   sessions: readonly PendingSession[];
-  /** Approves exactly the confirmed entries; answers the refusal the confirmation shows, or null. */
+  /** Approves exactly the confirmed entries; answers the refusal the confirmation shows, or null when it closes. */
   approveAllSessions: (confirmed: ConfirmedSessions) => Promise<string | null>;
   onRefresh: () => Promise<void>;
 };
@@ -40,7 +45,7 @@ export function PendingApprovalsHeader({
               onClick={() =>
                 setConfirmed({
                   count: sessions.length,
-                  entryIds: sessions.flatMap((session) => session.entryIds),
+                  entries: seenEntries(sessions.flatMap(submittedEntries)),
                 })
               }
             >

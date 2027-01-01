@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 
 import { OrganizationProvider } from '@/components/organization/organization-context';
-import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
 import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { BannerProvider } from '@/components/ui/banner';
 import type { PersonnelOnboardingTemplateSummary } from '@/lib/personnel/lifecycle-rows';
@@ -19,7 +18,6 @@ type PersonnelSettingsRead = {
 };
 declare global {
   interface Window {
-    uiContractPersonnelLoading?: boolean;
     uiContractPersonnelSettings:
       | ((change: {
           templates?: PersonnelSettingsRead['templates'];
@@ -128,17 +126,13 @@ export function PersonnelSettingsContractFixture(): React.JSX.Element {
         initialActiveOrgCookieNeedsSync={false}
       >
         <main style={{ height: '100dvh' }}>
-          {window.uiContractPersonnelLoading ? (
-            <PersonnelSettingsSkeleton />
-          ) : (
-            <PersonnelSettings
-              key={visit}
-              organizationId={ORGANIZATION_ID}
-              role={role}
-              templates={role === 'employee' ? null : templates}
-              responsibilities={data}
-            />
-          )}
+          <PersonnelSettings
+            key={visit}
+            organizationId={ORGANIZATION_ID}
+            role={role}
+            templates={role === 'employee' ? null : templates}
+            responsibilities={data}
+          />
         </main>
       </OrganizationProvider>
     </BannerProvider>

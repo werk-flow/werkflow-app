@@ -14,9 +14,9 @@ const TOKEN = 'token-that-must-never-print';
 const SHA = 'abc123';
 
 // Answers like curl with --output, --dump-header and --write-out: the n-th request gets
-// $STUB/answer-<n>.json ({status, headers, body or raw, exit}); a request without an answer fails
-// to connect. The sleep stub moves the fake clock ($STUB/clock, read by the date stub) by the seconds
-// it was asked to wait.
+// $STUB/answer-<n>.json ({status, headers, body or raw, takes, exit}); a request without an answer fails
+// to connect. A request moves the fake clock ($STUB/clock, read by the date stub) by its `takes`
+// seconds, and the sleep stub moves it by the seconds it was asked to wait.
 const CURL_STUB = `#!/usr/bin/env bash
 output=
 headers=
@@ -32,6 +32,7 @@ count=$(($(cat "$STUB/count" 2> /dev/null || echo 0) + 1))
 echo "$count" > "$STUB/count"
 answer="$STUB/answer-$count.json"
 test -f "$answer" || { printf 000; exit 7; }
+echo $(($(cat "$STUB/clock") + $(jq '.takes' "$answer"))) > "$STUB/clock"
 jq -r '.headers[]' "$answer" > "$headers"
 if jq -e 'has("raw")' "$answer" > /dev/null; then jq -j '.raw' "$answer" > "$output"; else jq -c '.body' "$answer" > "$output"; fi
 jq -j '.status' "$answer"
@@ -48,6 +49,7 @@ type Answer = {
   headers?: string[];
   body?: unknown;
   raw?: string;
+  takes?: number;
   exit?: number;
 };
 
@@ -70,7 +72,7 @@ function deploy(answers: Answer[], extraEnv: Record<string, string> = {}, sha = 
   for (const [index, answer] of answers.entries())
     writeFileSync(
       join(stub, `answer-${index + 1}.json`),
-      JSON.stringify({ headers: [], exit: 0, ...answer }),
+      JSON.stringify({ headers: [], takes: 0, exit: 0, ...answer }),
     );
   const result = spawnSync('bash', [script, sha], {
     encoding: 'utf8',
@@ -197,6 +199,24 @@ test('a create still rate-limited after about 20 minutes of backoff fails with t
   expect(result.requests).toHaveLength(5);
 });
 
+// The release's optional alias lookup runs with a zero budget, so a 429 there never delays the promote.
+test('a zero retry budget fails the first 429 without waiting', () => {
+  const result = deploy([rateLimited(['retry-after: 1']), created, ready], { VERCEL_API_RETRY_SECONDS: '0' });
+  expect(result.status).toBe(1);
+  expect(result.sleeps).toEqual([]);
+  expect(result.requests).toHaveLength(1);
+  expect(result.output).toContain('still after 0 seconds).');
+});
+
+test('the retry budget counts the time requests take, not only the waits', () => {
+  const slow = { ...rateLimited(['retry-after: 1']), takes: 400 };
+  const result = deploy([slow, slow, slow, created]);
+  expect(result.status).toBe(1);
+  expect(result.sleeps).toEqual(['1', '1']);
+  expect(result.output).toContain('still after 1202 seconds).');
+  expect(result.requests).toHaveLength(3);
+});
+
 test('an answer that did not arrive whole fails, even with a 2xx status', () => {
   const result = deploy([{ ...created, exit: 18 }]);
   expect(result.status).toBe(1);
@@ -260,7 +280,8 @@ case "$*" in
     id="\${2%/jobs*}"
     cat "$STUB/jobs-\${id##*/}" ;;
   'workflow run staging.yml --ref main')
-    echo dispatch ;;
+    echo dispatch
+    test "$FAIL" != dispatch ;;
   *) echo "Unexpected gh call: $*"; exit 1 ;;
 esac
 `,
@@ -293,4 +314,8 @@ test('a failed or malformed read fails the nightly job without dispatching', () 
       dispatched: false,
     });
   expect(nightlyDispatch(undefined)).toEqual({ passed: false, dispatched: false });
+});
+
+test('a refused staging dispatch fails the nightly job', () => {
+  expect(nightlyDispatch([], 'dispatch')).toEqual({ passed: false, dispatched: true });
 });

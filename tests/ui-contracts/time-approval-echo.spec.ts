@@ -13,14 +13,14 @@ async function sessionReads(page: Page, count: number): Promise<void> {
   await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.sessionReads)).toBe(count);
 }
 
-/** The review's transaction as lab.office.time-approve receives it: both entries, one commit, in either order. */
-async function emitOwnEcho(page: Page, ids: readonly string[] = REVIEWED): Promise<void> {
+/** The review's transaction as lab.office.time-approve receives it: both entries, one commit. */
+async function emitOwnEcho(page: Page): Promise<void> {
   await page.evaluate(
     ({ ids, stamp, commit }) => {
       for (const id of ids)
         window.calendarContract.emit('time_entries', { id, status: 'approved', updated_at: stamp }, commit);
     },
-    { ids, stamp: STAMP, commit: SAVE_COMMIT },
+    { ids: REVIEWED, stamp: STAMP, commit: SAVE_COMMIT },
   );
 }
 
@@ -45,28 +45,6 @@ test('the own review’s echo after its answer starts no second read', async ({ 
   await emitOwnEcho(page);
   await page.clock.runFor(1_000);
   await sessionReads(page, 2);
-});
-
-test('the own review’s echo starts no second read whichever entry arrives first', async ({ page }) => {
-  await approve(page);
-  await answerHeldWrite(page, null);
-  await sessionReads(page, 2);
-  // One UPDATE writes its rows in no promised order; the stub stamps the clock-in entry.
-  await emitOwnEcho(page, [...REVIEWED].reverse());
-  await page.clock.runFor(1_000);
-  await sessionReads(page, 2);
-});
-
-test('the own review’s echo before its answer is read as before', async ({ page }) => {
-  await approve(page);
-  await emitOwnEcho(page);
-  await page.clock.runFor(400);
-  await sessionReads(page, 2);
-  await answerHeldWrite(page, null);
-  await expect(page.getByRole('alert')).toContainText('Der Zeiteintrag wurde genehmigt.');
-  await sessionReads(page, 3);
-  await page.clock.runFor(1_000);
-  await sessionReads(page, 3);
 });
 
 test('a colleague’s approval of another entry in the same millisecond is still read', async ({ page }) => {

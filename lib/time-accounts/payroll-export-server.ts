@@ -10,6 +10,7 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { buildPayrollExportPackage } from './export';
 import { buildPayrollExportRows, type PayrollExportRows } from './payroll-export-rows';
 import { loadPayrollExportSources, type PayrollExportSources } from './payroll-export-sources';
+import { resolvePoliciesForPeriod } from './period-policies';
 import { hashPayload } from './period-sources';
 
 // The steps of generatePayrollExport before and around the stored file. The
@@ -29,7 +30,8 @@ export type PayrollExportReservation = PayrollExportRows & {
 };
 
 // v2: the package carries pauschalen.csv and its control sums.
-const GENERATOR_VERSION = 'p1-23-v2';
+// v3: each day names its own rule, and the rounding stands on the rounded row.
+const GENERATOR_VERSION = 'p1-23-v3';
 
 // The closed period and the organization's current mapping version.
 async function readPayrollExportPeriod(
@@ -97,7 +99,14 @@ export async function reservePayrollExport(
     periodEndDate: period.period_end_date,
   });
   const { closeVersion, mappingVersion } = sources;
-  const rows = buildPayrollExportRows(sources, period);
+  const preparedPolicies = await resolvePoliciesForPeriod(
+    context.orgId,
+    period.period_start_date,
+    period.period_end_date,
+    sources.employeeIds,
+    sources.calculation.generated_at,
+  );
+  const rows = buildPayrollExportRows(sources, period, preparedPolicies);
   const contentFingerprint = hashPayload({
     periodId,
     closeVersion: closeVersion.id,
