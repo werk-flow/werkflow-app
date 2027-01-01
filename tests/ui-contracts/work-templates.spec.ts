@@ -174,6 +174,8 @@ test('route recovery keeps outdated rows inert until the live reader confirms th
   });
   await archived.getByRole('button', { name: 'Öffnen', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.templateOpens)).toEqual(['job']);
-  await expect(page.getByRole('dialog', { name: 'Editor: Wartung' })).toBeAttached();
+  const editor = page.getByRole('dialog', { name: 'Wartung · Version 2', exact: true });
+  await expect(editor).toBeVisible();
+  await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue('Wartung');
   expect(await page.evaluate(() => window.templateArchives)).toEqual([]);
 });

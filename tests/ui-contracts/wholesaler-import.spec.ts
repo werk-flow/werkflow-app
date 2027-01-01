@@ -346,8 +346,12 @@ test('closing the preview drops it on the server', async ({ page }) => {
   await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
   // The dropped preview must not come back: its „Übernehmen“ would name an import the server no longer has.
   const again = await openDialog(page);
-  await expect(again.getByRole('button', { name: 'Vorschau anzeigen', exact: true })).toBeVisible();
   await expect(again.getByRole('button', { name: 'Übernehmen', exact: true })).toHaveCount(0);
+  // Its supplier and files are gone too: one press must not read the closed delivery a second time.
+  await again.getByRole('button', { name: 'Vorschau anzeigen', exact: true }).click();
+  await expect(again.getByText('Wähle den Großhändler, von dem die Lieferung stammt.')).toBeVisible();
+  await expect(again.getByText('Wähle mindestens eine Datei der Lieferung.')).toBeVisible();
+  expect((await contract(page)).opened).toHaveLength(1);
 });
 
 test('a delivery the browser cannot read says why and sends nothing', async ({ page }) => {

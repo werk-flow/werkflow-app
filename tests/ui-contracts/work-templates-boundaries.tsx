@@ -21,6 +21,21 @@ const published: WorkTemplateSummary = {
   draftVersionId: null,
   currentPublishedVersionId: 'v2',
 };
+/** The archived template as the detail read returns it, with its published version. */
+const archivedDetail: WorkTemplateDetail = {
+  ...published,
+  archivedAt: '2026-12-03',
+  draft: {
+    name: published.name,
+    description: null,
+    items: [],
+    evidence: [],
+    dependencies: [],
+    materials: [],
+    capabilities: [],
+  },
+  history: [],
+};
 const templates: WorkTemplateSummary[] = [
   published,
   {
@@ -90,7 +105,7 @@ export async function readInBackground(kind: string, input: { templateId: string
   if (kind === 'work-template-detail') {
     window.templateOpens.push(input.templateId);
     if (!window.templateDetailAnswers) return { success: false };
-    return { success: true, data: { ...published, archivedAt: '2026-12-03' } };
+    return { success: true, data: archivedDetail };
   }
   window.templateReads++;
   if (window.templateFailure) return { success: false };
@@ -106,6 +121,19 @@ export async function setWorkTemplateArchived(id: string, archived: boolean) {
 export async function createWorkTemplate() {
   return { success: false };
 }
-export function TemplateEditorDialog({ detail }: { detail: WorkTemplateDetail | null }) {
-  return detail && <div role="dialog" aria-label={`Editor: ${detail.name}`} />;
+// The editor's writes that no contract submits.
+export async function saveWorkTemplateDraft() {
+  return { success: false };
+}
+export async function publishWorkTemplate() {
+  return { success: false };
+}
+export async function createNextWorkTemplateDraft() {
+  return { success: false };
+}
+export async function upsertInventoryItem() {
+  return { success: false };
+}
+export async function createCapability() {
+  return { success: false };
 }
