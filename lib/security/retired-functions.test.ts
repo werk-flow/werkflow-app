@@ -130,6 +130,8 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build records a payment through it without the amount its page showed; record_open_item_payment replaced it (werk-flow/werkflow-planning#1587), so move the seed in tests/audit/support/invoice-chain-fixtures.ts to that function and drop it in the first migration after the next production release',
   record_supplier_invoice_payment:
     'the deployed production build records a supplier payment through it without the amount its page showed; record_open_item_payment replaced it (werk-flow/werkflow-planning#1587), so drop it in the first migration after the next production release',
+  set_off_supplier_credit:
+    'the deployed production build sets a credit off through it without the amounts its page showed; set_off_shown_supplier_credit replaced it (werk-flow/werkflow-planning#1589), so drop it in the first migration after the next production release',
   renew_employee_capability:
     'the deployed production build still calls it; drop it in the first migration after the next production release',
 };

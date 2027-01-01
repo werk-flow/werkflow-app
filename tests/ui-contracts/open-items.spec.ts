@@ -628,6 +628,87 @@ test('a payment stays a payment when the entry before it left a credit', async (
     expectedBalanceCents: -100,
   });
 });
+async function openSetOff(page: Page) {
+  await open(page);
+  await commit(page, '/ui-contracts?bei=lieferanten');
+  await rowOf(page, 'GS-30098').getByRole('button', { name: 'Verrechnen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gutschrift verrechnen' });
+  await expect(dialog.getByRole('radio', { name: /NL-204377: 684,00 € offen/ })).toBeChecked();
+  return {
+    dialog,
+    amount: dialog.getByRole('textbox', { name: 'Betrag' }),
+    save: dialog.getByRole('button', { name: 'Verrechnen' }),
+  };
+}
+async function refuseSetOffAsOutdated(page: Page, now: { creditCents: number; openCents: number }) {
+  await page.evaluate((amounts) => {
+    window.changedAmounts = amounts;
+  }, now);
+  await answerHeldWrite(page, 'open_amount_changed');
+}
+test('an outdated set-off keeps the entry, shows both new amounts and counts with them', async ({ page }) => {
+  const { dialog, amount, save } = await openSetOff(page);
+  await save.click();
+  await expectHeldWrite(page, 'offset');
+  const [first] = await calls(page);
+  expect(first).toMatchObject({ amountCents: 21420, expectedCreditCents: 21420, expectedOpenCents: 68400 });
+  await refuseSetOffAsOutdated(page, { creditCents: 5000, openCents: 60000 });
+  await expect(dialog.getByText(/Der offene Betrag hat sich geändert/)).toBeVisible();
+  await expect(dialog).toContainText('50,00 € Guthaben.');
+  await expect(dialog.getByRole('radio', { name: /NL-204377: 600,00 € offen/ })).toBeChecked();
+  await expect(amount).toHaveValue('214,20');
+  await expect(dialog).toContainText('Der Betrag ist höher als das Guthaben');
+  await amount.fill('50');
+  await expect(dialog).toContainText('Danach sind noch 550,00 € auf der Rechnung offen.');
+  await save.click();
+  await expectHeldWrite(page, 'offset', 'offset');
+  expect((await calls(page)).at(-1)).toEqual({
+    ...Object(first),
+    amountCents: 5000,
+    expectedCreditCents: 5000,
+    expectedOpenCents: 60000,
+  });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+});
+test('a used up invoice leaves the other ones, a used up credit says so and offers no refund', async ({
+  page,
+}) => {
+  const { dialog, amount, save } = await openSetOff(page);
+  await save.click();
+  await expectHeldWrite(page, 'offset');
+  await refuseSetOffAsOutdated(page, { creditCents: 21420, openCents: 0 });
+  await expect(dialog.getByRole('radio', { name: /NL-204377: 0,00 € offen/ })).toBeChecked();
+  await expect(dialog).toContainText('Der Betrag ist höher als das Guthaben');
+  await dialog.getByRole('radio', { name: /NL-204518/ }).click();
+  await expect(amount).toHaveValue('214,20');
+  await save.click();
+  await expectHeldWrite(page, 'offset', 'offset');
+  expect((await calls(page)).at(-1)).toMatchObject({ expectedCreditCents: 21420, expectedOpenCents: 148750 });
+  await expect(dialog.getByRole('button', { name: 'Erstattung erfassen' })).toBeVisible();
+  await refuseSetOffAsOutdated(page, { creditCents: 0, openCents: 148750 });
+  await expect(dialog).toContainText('0,00 € Guthaben.');
+  await expect(dialog.getByRole('button', { name: 'Erstattung erfassen' })).toHaveCount(0);
+  for (const typed of ['214,20', '0,00']) {
+    await amount.fill(typed);
+    await expect(dialog).toContainText('Der Betrag ist höher als das Guthaben');
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+test('the refund after an outdated set-off starts from the credit that is left', async ({ page }) => {
+  const { dialog, save } = await openSetOff(page);
+  await save.click();
+  await expectHeldWrite(page, 'offset');
+  await refuseSetOffAsOutdated(page, { creditCents: 5000, openCents: 0 });
+  await dialog.getByRole('button', { name: 'Erstattung erfassen' }).click();
+  const refund = page.getByRole('dialog', { name: 'Erstattung erfassen' });
+  await expect(refund).toContainText('50,00 € Guthaben.');
+  await expect(refund.getByRole('textbox', { name: 'Betrag' })).toHaveValue('50,00');
+  await refund.getByRole('button', { name: 'Erstattung erfassen' }).click();
+  await expectHeldWrite(page, 'offset', 'payment');
+  expect((await calls(page)).at(-1)).toMatchObject({ kind: 'refund', expectedBalanceCents: -5000 });
+});
 test('supplier Skonto uses the day alone and a larger payment records no reduction', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
   await open(page);

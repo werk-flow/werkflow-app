@@ -16,7 +16,7 @@ import {
   formatGroupedEuroAmount as amountText,
   formatScreenEuroCents as formatEuroCents,
 } from '@/lib/document-rendering/format';
-import { listSetOffInvoices, setOffCredit } from '@/lib/invoices/open-item-actions';
+import { listSetOffInvoices, setOffCredit, type SetOffAmounts } from '@/lib/invoices/open-item-actions';
 import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatGermanDate } from '@/lib/utils';
@@ -52,6 +52,19 @@ export function useOpenItemDialog(saved?: (entryId: string) => void) {
       setOpened((current) => (current === snapshot ? { ...snapshot, choices } : current));
     void listSetOffInvoices(item.id).then(show, () => show({ success: false, error: 'load_failed' }));
   }
+  // A refusal brings the amounts of now. The list and the refund show them too, so they replace the opened ones.
+  const showAmounts = (invoiceId: string, { creditCents, openCents }: SetOffAmounts) =>
+    setOpened((current) => {
+      if (!current?.choices?.success) return current;
+      const invoices = current.choices.invoices.map((row) =>
+        row.supplier_invoice_id === invoiceId ? { ...row, open_cents: openCents } : row,
+      );
+      return {
+        ...current,
+        item: { ...current.item, creditCents },
+        choices: { ...current.choices, invoices },
+      };
+    });
   return {
     open,
     dialog:
@@ -66,11 +79,17 @@ export function useOpenItemDialog(saved?: (entryId: string) => void) {
           retry={() => open(opened.item, true, opened.openingKey)}
           onClose={onClose}
           onRefund={() => open(opened.item, false, opened.openingKey)}
+          onChanged={showAmounts}
         />
       )),
   };
 }
-type OffsetProps = PaymentProps & { choices: Choices | null; retry: () => void; onRefund: () => void };
+type OffsetProps = PaymentProps & {
+  choices: Choices | null;
+  retry: () => void;
+  onRefund: () => void;
+  onChanged: (invoiceId: string, amounts: SetOffAmounts) => void;
+};
 
 function offsetOption(row: SetOffInvoice) {
   const day = row.due_date ? ', fällig ' + formatGermanDate(row.due_date) : '';
@@ -89,7 +108,30 @@ const offsetFailures = {
   set_off_exceeds_open: failures.set_off_exceeds_open + ' Öffne den Posten erneut und prüfe den Betrag.',
 };
 
-function useOffsetForm({ item, onClose, openingKey, choices: data, retry }: OffsetProps): EmbeddedFormState {
+function offsetProblem(amount: number | null | undefined, maximum: number) {
+  if (maximum && !amount) return amountError;
+  return !amount || amount > maximum ? failures.set_off_exceeds_open : undefined;
+}
+
+function InvoiceField(picker: {
+  value: string;
+  options: ReturnType<typeof offsetOption>[];
+  disabled: boolean;
+  onChange: (invoiceId: string) => void;
+}) {
+  return (
+    <Field density="form" label="Rechnung" required htmlFor="invoice">
+      {picker.options.length > 5 ? (
+        <SearchableSelect {...picker} id="invoice" ariaLabel="Rechnung" />
+      ) : (
+        <RadioGroup {...picker} />
+      )}
+    </Field>
+  );
+}
+
+function useOffsetForm(props: OffsetProps): EmbeddedFormState {
+  const { item, onClose, openingKey, choices: data, retry, onChanged } = props;
   const { draft, edit } = useFormDraft(() => ({ invoiceId: '', amount: '' }));
   const [attempted, attempt] = useState(false);
   const { save, attemptKey, error, pending } = usePaymentSave(onClose, offsetFailures, openingKey);
@@ -106,7 +148,7 @@ function useOffsetForm({ item, onClose, openingKey, choices: data, retry }: Offs
   const maximum = Math.min(item.creditCents, invoice.open_cents);
   const text = draft.invoiceId ? draft.amount : amountText(maximum);
   const amount = amountOf(text);
-  const problem = !amount ? amountError : amount > maximum ? failures.set_off_exceeds_open : undefined;
+  const problem = offsetProblem(amount, maximum);
   const picker = {
     value: invoice.supplier_invoice_id,
     options,
@@ -127,20 +169,24 @@ function useOffsetForm({ item, onClose, openingKey, choices: data, retry }: Offs
         creditNoteId: item.id,
         invoiceId: invoice.supplier_invoice_id,
         amountCents: amount,
+        expectedCreditCents: item.creditCents,
+        expectedOpenCents: invoice.open_cents,
       };
-      save(() => setOffCredit({ ...payload, attemptKey }), 'Die Gutschrift ist verrechnet.');
+      save(async () => {
+        const result = await setOffCredit({ ...payload, attemptKey });
+        if ('amounts' in result) {
+          // An untouched proposal follows the amounts, so what was sent becomes the entry first.
+          edit({ invoiceId: payload.invoiceId, amount: text });
+          onChanged(payload.invoiceId, result.amounts);
+        }
+        return result;
+      }, 'Die Gutschrift ist verrechnet.');
     },
     sections: [
       {
         fields: (
           <>
-            <Field density="form" label="Rechnung" required htmlFor="invoice">
-              {options.length > 5 ? (
-                <SearchableSelect {...picker} id="invoice" ariaLabel="Rechnung" />
-              ) : (
-                <RadioGroup {...picker} />
-              )}
-            </Field>
+            <InvoiceField {...picker} />
             <Field
               density="form"
               label="Betrag"
@@ -189,7 +235,10 @@ function OffsetDialog(props: OffsetProps) {
       state={{
         kind: 'form',
         form,
-        secondaryAction: { label: 'Erstattung erfassen', onClick: props.onRefund },
+        // A used up credit leaves nothing to pay back.
+        ...(props.item.creditCents > 0 && {
+          secondaryAction: { label: 'Erstattung erfassen', onClick: props.onRefund },
+        }),
       }}
     />
   );
