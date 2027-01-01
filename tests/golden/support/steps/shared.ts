@@ -372,6 +372,10 @@ export function pagerRangeStart(first: number, last: number): string {
   return `${first}–${last} von`;
 }
 
+export function sectionErrors(scope: Page | Locator): Locator {
+  return scope.locator('[data-slot="section-error"]');
+}
+
 /** The retry button of a region whose read failed (SectionError). */
 export function retryButton(scope: Page | Locator): Locator {
   return scope.getByRole('button', { name: SHARED_COPY.action.retry, exact: true });
