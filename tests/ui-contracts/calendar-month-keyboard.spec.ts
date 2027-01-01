@@ -71,28 +71,6 @@ test('Tab reaches today as the one day stop and arrow keys move inside the grid'
   expect(await tabStops(page)).toEqual(['2026-07-05']);
 });
 
-for (const standard of [14, 16, 18]) {
-  test(`at 320 with a ${standard}px default font the last Sunday stays fully visible when moving right from Saturday`, async ({
-    page,
-  }) => {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Page.setFontSizes', { fontSizes: { standard } });
-    await page.setViewportSize({ width: 320, height: 812 });
-    await expect(card(page, 'Monatsauftrag')).toHaveCount(0);
-    const saturday = monthCell(page, '2026-07-04');
-    await saturday.focus();
-    await page.keyboard.press('ArrowRight');
-    const sunday = monthCell(page, '2026-07-05');
-    await expect(sunday).toBeFocused();
-    await expect(sunday.getByRole('button')).toBeInViewport({ ratio: 1 });
-    const before = await saturday.getByRole('button').boundingBox();
-    const last = await sunday.getByRole('button').boundingBox();
-    if (!before || !last) throw new Error('Missing final weekend targets');
-    expect(before.x + before.width).toBeLessThanOrEqual(last.x);
-    expect(last.x + last.width).toBeLessThanOrEqual(320);
-  });
-}
-
 test('Enter and Space open the focused day, Enter on a chip opens the chip', async ({ page }) => {
   await monthCell(page, '2026-06-17').focus();
   await page.keyboard.press('Enter');

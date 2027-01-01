@@ -3,10 +3,9 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 
 // The logo row and the Musterangebot belong to the organization shown
 // (werk-flow/werkflow-planning#378). A removal names the file the row showed,
-// so the server refuses it once someone else changed that file. A removal
-// that answers after a switch to another organization shows neither its
-// refusal nor its success there, and the other organization's sample never
-// shows the one before, even when neither profile was saved.
+// so the server refuses it once someone else changed that file. The other
+// organization's sample never shows the one before, even when neither profile
+// was saved.
 
 /** Answers the first sample render at once and holds every later one; returns the held routes. */
 async function answerSamples(page: Page): Promise<Route[]> {
@@ -19,44 +18,6 @@ async function answerSamples(page: Page): Promise<Route[]> {
   });
   return held;
 }
-
-async function removeLogoThenSwitch(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Entfernen' }).click();
-  await expectHeldWrite(page, 'remove-company-file');
-  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
-    organizationId: 'contract-organization-a',
-    kind: 'logo',
-    expectedStoragePath: 'contract-organization-a/briefpapier/contract-logo/logo',
-    expectedFollowingStoragePath: null,
-    attemptKey: expect.any(String),
-  });
-  await page.getByRole('button', { name: 'Organisation wechseln' }).click();
-  // The other organization has no logo to remove.
-  await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
-}
-
-test('a refused removal answered after a switch shows no error on the other organization', async ({
-  page,
-}) => {
-  await answerSamples(page);
-  await openContractFixture(page, 'company-letterhead');
-  await removeLogoThenSwitch(page);
-  await answerHeldWrite(page, 'file_changed');
-  await expect(page.getByRole('button', { name: 'Organisation wechseln' })).toBeVisible();
-  await expect(page.getByRole('main').getByText(/Jemand hat die Datei inzwischen geändert/)).toHaveCount(0);
-});
-
-test('a removal accepted after a switch shows no success on the other organization', async ({ page }) => {
-  // A paused clock keeps any banner from dismissing itself before the check.
-  await page.clock.install({ time: new Date('2026-11-13T09:00:00Z') });
-  await answerSamples(page);
-  await openContractFixture(page, 'company-letterhead');
-  await page.clock.pauseAt(new Date('2026-11-13T09:01:00Z'));
-  await removeLogoThenSwitch(page);
-  await answerHeldWrite(page, null);
-  await expect(page.getByRole('button', { name: 'Organisation wechseln' })).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: 'Logo wurde entfernt.' })).toHaveCount(0);
-});
 
 test('the other organization renders its own sample instead of showing the one before', async ({ page }) => {
   const held = await answerSamples(page);

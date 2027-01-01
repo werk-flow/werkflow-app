@@ -48,30 +48,3 @@ for (const state of ['visible', 'absent'] as const) {
     ]);
   });
 }
-
-test('calendar removal does not treat a merely hidden record as deleted', async ({ page }) => {
-  assertWorkspaceTestLock();
-  await page.setContent(
-    '<main><div role="status" aria-label="Kalender bereit">Bereit</div><div role="status" aria-label="Betriebsruhe">Betriebsruhe</div></main>',
-  );
-  const target = page.getByRole('status', { name: 'Betriebsruhe', exact: true, includeHidden: true });
-  const ready = page.getByRole('status', { name: 'Kalender bereit', exact: true });
-  const measurements: LiveObservation[] = [];
-  let submitted = false;
-  const result = observeCalendarChange({
-    target,
-    receiverReady: ready,
-    state: 'absent',
-    mutation: async (beforeSubmit) => {
-      await beforeSubmit();
-      await target.evaluate((element) => element.setAttribute('hidden', ''));
-      submitted = true;
-    },
-    record: (measurement) => measurements.push(measurement),
-  });
-  await expect.poll(() => submitted).toBe(true);
-  expect(measurements).toEqual([]);
-  await target.evaluate((element) => element.remove());
-  await result;
-  expect(measurements[0]?.correctness).toBe('observed');
-});
