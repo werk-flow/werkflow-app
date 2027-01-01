@@ -5,11 +5,11 @@ type FieldLayout = Required<Omit<Extract<Layout, { pattern: 'record-page' }>, 's
 
 /** At the widest breakpoint main holds the steps and side the photos and proofs.
  * The contact column stays to the right of both. The phone puts its links above work. */
-export function fieldRecordLayout(state: 'ready' | 'loading' | 'no-step'): FieldLayout {
+export function fieldRecordLayout(state: 'ready' | 'no-step'): FieldLayout {
   const hasStep = state !== 'no-step';
-  const actions = state === 'loading' ? ['skeleton'] : ['button'];
+  const actions = ['button'];
   const components = {
-    main: state === 'loading' ? actions : ['tabs-list'],
+    main: ['tabs-list'],
     quick: actions,
     ...(hasStep && { next: actions }),
   };

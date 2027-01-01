@@ -519,25 +519,35 @@ function namesCorrectedEntry(tables: InMemoryTables, args: Row): boolean {
   );
 }
 
+const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value : []);
+
+/** The named entries as a person who read them now sends them back; an unknown id carries a version of its own. */
+export function seenRows(rows: readonly Row[], ids: readonly string[]): { id: string; version: string }[] {
+  return ids.map((id) => ({
+    id,
+    version: String(rows.find((row) => row.id === id)?.updated_at ?? '2026-01-01T00:00:00.000Z'),
+  }));
+}
+
 // The batched time-entry functions write every named entry of the
 // organization. Their refusals run in SQL: supabase/tests/closed_period_writes.sql
 // and, for a withdrawal, supabase/tests/pending_entry_withdrawals.sql.
 async function runTimeEntryBatch(tables: InMemoryTables, name: string, args: Row): Promise<QueryResult> {
   const query = new InMemoryQuery(tables, 'time_entries', () => ({}));
   const write =
-    name === 'review_time_entries'
+    name === 'review_seen_time_entries'
       ? query.update({
           status: args.p_decision,
           reviewed_by: args.p_actor_id,
           reviewed_at: new Date().toISOString(),
         })
       : query.delete();
-  const ids = Array.isArray(args.p_entry_ids) ? args.p_entry_ids : [];
+  const ids = Array.isArray(args.p_entry_ids)
+    ? args.p_entry_ids
+    : rowsOf(args.p_versions).map(({ id }) => id);
   const { count } = await write.eq('organization_id', args.p_organization_id).in('id', ids);
   return { data: count, error: null, count: null };
 }
-
-const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value : []);
 
 // save_time_entry_block applies the changes, removals and new breaks of one
 // person's recorded block, unless other time of the organization was written
@@ -684,7 +694,7 @@ export function createInMemoryAdmin(
     visitsInPeriod: (args) => visitsInPeriod(tables, args),
     rpc: (name, args = {}) => {
       if (name === 'list_planning_occurrences_in_period') return visitsInPeriod(tables, args);
-      if (name === 'review_time_entries' || name === 'withdraw_pending_time_entries')
+      if (name === 'review_seen_time_entries' || name === 'withdraw_pending_time_entries')
         return runTimeEntryBatch(tables, name, args);
       if (name === 'decide_entry_change_request') return decideEntryChangeRequest(tables, args);
       if (name === 'save_time_entry_block') return Promise.resolve(saveTimeEntryBlock(tables, args));

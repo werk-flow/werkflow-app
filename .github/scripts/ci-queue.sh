@@ -190,7 +190,7 @@ if above "$fast_p50" "$fast_ceiling"; then
 fi
 if above "$browser_max" "$browser_ceiling"; then
   failed+=("${browser_name} ${browser_max} min")
-  echo "::error title=${check}::${browser_name} took ${browser_max} min in a full run of main this week, above ${browser_ceiling} min and near its job timeout: refresh lib/testing/selection/group-durations.json, raise MAX_SHARDS or split the longest group."
+  echo "::error title=${check}::${browser_name} took ${browser_max} min in a full run of main this week, above ${browser_ceiling} min: refresh lib/testing/selection/group-durations.json, raise MAX_SHARDS or split the longest group."
 fi
 if above "$component_max" "$component_ceiling"; then
   failed+=("${component_name} ${component_max} min")

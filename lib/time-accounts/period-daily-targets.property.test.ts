@@ -11,6 +11,7 @@ import type { TimeAccountPolicy } from './types';
 // holidays", "Vacation", "Sickness" and "Berufsschule": a period covers the people employed in its
 // month, so a day before the entry or after the exit owes nothing; the Wochenplan sets the target,
 // holidays and closure days set it to 0, a full-day absence to 0 and a half day to half of it; a
+// vacation or sickness takes the planned time it covers and none on a holiday or closure day; a
 // Berufsschule day counts as its normal target, so the person owes nothing more that day.
 
 const DAY_MS = 86_400_000;
@@ -248,6 +249,30 @@ describe('The daily targets of a period', () => {
           expect([day.targetMinutes, day.vacationMinutes, day.sicknessMinutes, day.schoolMinutes]).toEqual([
             0, 0, 0, 0,
           ]);
+      }),
+    );
+  });
+
+  test('store a vacation or sickness with the planned time it covers, and with none on a holiday or closure day', () => {
+    fc.assert(
+      fc.property(periodArbitrary, (drawn) => {
+        for (const day of resolveEmployeeDailyTargets(...argumentsFor({ ...drawn, school: [] }))
+          .dailyTargets) {
+          const { localDate, vacationMinutes, sicknessMinutes } = day;
+          const absences = covering([...drawn.vacations, ...drawn.sickness], localDate);
+          const [absence] = absences;
+          if (!absence || !employed(drawn, localDate) || isDayOff(drawn, localDate)) {
+            expect([vacationMinutes, sicknessMinutes]).toEqual([0, 0]);
+            continue;
+          }
+          // Several absences at once: the one that counts is the target resolution's rule.
+          if (absences.length > 1) continue;
+          const plan = planOf(drawn, localDate);
+          const taken = absence.dayPortion === 'full' ? plan : Math.floor(plan / 2);
+          expect([vacationMinutes, sicknessMinutes]).toEqual(
+            absence.type === 'vacation' ? [taken, 0] : [0, taken],
+          );
+        }
       }),
     );
   });

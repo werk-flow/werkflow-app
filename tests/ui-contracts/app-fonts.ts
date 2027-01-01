@@ -11,13 +11,13 @@ const ROLES = [
 ] as const;
 
 /** The app's fonts from the files it ships. Without them the page stands in its fallback faces. */
-export function appFonts(arrived = true): string {
+export function appFonts(): string {
   const faces = ROLES.map(({ variable, file, weight }) => {
     const data = readFileSync(join(FONTS, file)).toString('base64');
     return `@font-face { font-family: '${variable}'; font-weight: ${weight}; src: url(data:font/woff2;base64,${data}); }`;
   });
   const roles = ROLES.map(
-    ({ variable, fallback }) => `${variable}: ${arrived ? `'${variable}', ` : ''}'${fallback}', sans-serif;`,
+    ({ variable, fallback }) => `${variable}: '${variable}', '${fallback}', sans-serif;`,
   );
-  return `${arrived ? faces.join(' ') : ''} :root { ${roles.join(' ')} }`;
+  return `${faces.join(' ')} :root { ${roles.join(' ')} }`;
 }

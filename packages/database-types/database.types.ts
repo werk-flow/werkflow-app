@@ -28782,6 +28782,16 @@ export type Database = {
         };
         Returns: number;
       };
+      review_seen_time_entries: {
+        Args: {
+          p_actor_id: string;
+          p_authorized_user_ids: string[];
+          p_decision: string;
+          p_organization_id: string;
+          p_versions: Json;
+        };
+        Returns: number;
+      };
       review_supplier_invoice: {
         Args: {
           p_actor_id: string;
