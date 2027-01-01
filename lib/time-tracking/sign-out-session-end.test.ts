@@ -57,10 +57,14 @@ async function runFixture(): Promise<void> {
   // The end of a day that an entry holds open, saved as the database does. `beforeEnd` runs after the day was read.
   const entryOrg = '10000000-0000-4000-8000-000000000005';
   const timeline = { organization_id: entryOrg, revision: 7 };
+  let corrections: Record<string, unknown>[] = [];
+  // An empty HTTP 404 on the end itself.
+  let endMissing = false;
   const endCalls: Record<string, unknown>[] = [];
   let beforeEnd = (): { code: string; message: string } | void => {};
   const saveEnd = (args: Record<string, unknown>) => {
     endCalls.push(args);
+    if (endMissing) return { data: null, error: null };
     const error =
       beforeEnd() ??
       (args.p_timeline_revision === timeline.revision
@@ -70,6 +74,7 @@ async function runFixture(): Promise<void> {
       timeline.revision += 1;
       // A list keeps the table's order, and the day is read newest first.
       tables.time_entries?.unshift({
+        id: 'end',
         user_id: args.p_actor_id,
         organization_id: args.p_organization_id,
         entry_type: 'clock_out',
@@ -77,7 +82,7 @@ async function runFixture(): Promise<void> {
         status: 'approved',
       });
     }
-    return { data: null, error };
+    return { data: error ? null : 'end', error };
   };
   const createAdmin = () => ({
     ...createInMemoryAdmin(tables),
@@ -88,11 +93,14 @@ async function runFixture(): Promise<void> {
           Promise.resolve({ data: null, error: null, count: null }).then(onFulfilled, onRejected);
       return query;
     },
-    rpc: async (name: string, args: Record<string, unknown> = {}) => {
-      if (name === 'insert_sign_out_clock_out') return { ...saveEnd(args), count: null };
+    // Not async: a set-returning function's answer chains `order` and `range`.
+    rpc: (name: string, args: Record<string, unknown> = {}) => {
+      if (name === 'read_time_correction_applications')
+        return createInMemoryAdmin({ applications: corrections }).from('applications').select('*');
+      if (name === 'insert_sign_out_clock_out') return Promise.resolve({ ...saveEnd(args), count: null });
       assert.equal(name, 'transition_time_activity');
       transitions.push(args);
-      return { data: { outcome: 'ended', version: 4 }, error: null, count: null };
+      return Promise.resolve({ data: { outcome: 'ended', version: 4 }, error: null, count: null });
     },
   });
 
@@ -145,15 +153,22 @@ async function runFixture(): Promise<void> {
 
   tables.time_sessions = [];
   tables.time_timeline_revisions = [timeline];
-  const entryAt = (entryType: string, timestamp: string) => ({
+  tables.employee_records = [{ id: 'record', organization_id: entryOrg, user_id: user }];
+  const entryAt = (entryType: string, timestamp: string, id = entryType) => ({
+    id,
     user_id: user,
     organization_id: entryOrg,
     entry_type: entryType,
     timestamp,
     status: 'approved',
+    created_at: timestamp,
   });
-  const signOutOfOpenDay = async (meanwhile: typeof beforeEnd) => {
-    tables.time_entries = [entryAt('clock_in', '2026-03-04T06:00:00.000Z')];
+  const signOutOfOpenDay = async (
+    meanwhile: typeof beforeEnd,
+    alsoRecorded: ReturnType<typeof entryAt>[] = [],
+  ) => {
+    tables.time_entries = [...alsoRecorded, entryAt('clock_in', '2026-03-04T06:00:00.000Z')];
+    corrections = [];
     endCalls.length = 0;
     beforeEnd = meanwhile;
     const answer = await clockOutBeforeSignOut();
@@ -188,6 +203,81 @@ async function runFixture(): Promise<void> {
     { answer: { success: true, clockedOutOrgIds: [] }, ends: 1, calls: 1 },
     'a day somebody else ended in between gets no second end, and the sign-out goes on',
   );
+  // The office approves the missing end as a correction: the entries themselves stay without one.
+  const correctedAt = (entryType: string, timestamp: string) => ({
+    factId: entryType,
+    employeeRecordId: 'record',
+    userId: user,
+    entryType,
+    timestamp,
+    jobId: null,
+    activityKind: null,
+    isManual: true,
+  });
+  tables.time_correction_request_sources = [
+    {
+      organization_id: entryOrg,
+      request_id: 'request',
+      revision: 1,
+      ordinal: 0,
+      source_kind: 'legacy_entry',
+      time_entry_id: 'clock_in',
+      source_version: 1,
+    },
+  ];
+  assert.deepEqual(
+    await signOutOfOpenDay(() => {
+      timeline.revision += 1;
+      corrections = [
+        {
+          id: 'application',
+          request_id: 'request',
+          revision: 1,
+          applied_at: '2026-03-04T07:59:00.000Z',
+          applied_by: user,
+          source_fingerprint: 'fingerprint',
+          before_snapshot: null,
+          applied_snapshot: {
+            schemaVersion: 1,
+            facts: [
+              correctedAt('clock_in', '2026-03-04T06:00:00.000Z'),
+              correctedAt('clock_out', '2026-03-04T07:30:00.000Z'),
+            ],
+          },
+        },
+      ];
+    }),
+    { answer: { success: true, clockedOutOrgIds: [] }, ends: 0, calls: 1 },
+    'a day that an approved correction ended in between gets no second end',
+  );
+  // Whatever the ids, a break that ends with the day does not hold it open, and a start at that minute does.
+  const sameMinute = '2026-03-04T07:00:00.000Z';
+  for (const [first, second] of [
+    ['a', 'b'],
+    ['b', 'a'],
+  ]) {
+    const bothAt = (one: string, other: string) => [
+      entryAt(one, sameMinute, first),
+      entryAt(other, sameMinute, second),
+    ];
+    assert.deepEqual(
+      await signOutOfOpenDay(() => {}, bothAt('break_end', 'clock_out')),
+      { answer: { success: true, clockedOutOrgIds: [] }, ends: 1, calls: 0 },
+      'a break and the day that ended in one minute stay ended',
+    );
+    assert.deepEqual(
+      await signOutOfOpenDay(() => {}, bothAt('clock_out', 'clock_in')),
+      { answer: ended, ends: 2, calls: 1 },
+      'a start at the minute of an end is ended',
+    );
+  }
+  endMissing = true;
+  assert.deepEqual(
+    await signOutOfOpenDay(() => {}),
+    { answer: incomplete, ends: 0, calls: 1 },
+    'an answer without the new entry is never reported as an end',
+  );
+  endMissing = false;
   assert.deepEqual(
     await signOutOfOpenDay(() => {
       timeline.revision += 1;

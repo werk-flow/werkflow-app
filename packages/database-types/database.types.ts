@@ -25973,7 +25973,7 @@ export type Database = {
           p_timeline_revision: number;
           p_timestamp: string;
         };
-        Returns: undefined;
+        Returns: string;
       };
       issue_final_invoice: {
         Args: {

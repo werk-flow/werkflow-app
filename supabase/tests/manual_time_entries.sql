@@ -132,6 +132,15 @@ begin
   perform pg_temp.record(20, 'clock_in', pg_temp.berlin(-6, '07:00'));
   perform pg_temp.record(20, 'clock_out', pg_temp.berlin(-6, '12:00'));
   perform pg_temp.expect('an open start after the end elsewhere', pg_temp.answer(pg_temp.berlin(-6, '13:00')), 'saved');
+  -- The start of the next block counts after the end at the same minute, in whatever order they were saved.
+  perform pg_temp.record(20, 'clock_in', pg_temp.berlin(-8, '12:00'));
+  perform pg_temp.record(20, 'clock_out', pg_temp.berlin(-8, '12:00'));
+  perform pg_temp.expect('an open start beside a start at the minute of an end elsewhere',
+    pg_temp.answer(pg_temp.berlin(-8, '13:00')), v_refused);
+  perform pg_temp.record(20, 'clock_out', pg_temp.berlin(-9, '12:00'));
+  perform pg_temp.record(20, 'break_end', pg_temp.berlin(-9, '12:00'));
+  perform pg_temp.expect('an open start after a day and its break that ended in one minute elsewhere',
+    pg_temp.answer(pg_temp.berlin(-9, '13:00')), 'saved');
   perform pg_temp.record(20, 'break_end', pg_temp.berlin(-7, '00:00'));
   perform pg_temp.expect('a break that ended elsewhere at midnight',
     pg_temp.answer(pg_temp.berlin(-7, '08:00')), 'saved');

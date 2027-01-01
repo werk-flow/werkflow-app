@@ -17,8 +17,9 @@ values ('15830000-0000-4000-8000-000000000010', '15830000-0000-4000-8000-0000000
 -- The error of a sign-out, or null.
 create function pg_temp.refusal(p_organization integer, p_revision bigint) returns text language plpgsql as $$
 begin
-  perform public.insert_sign_out_clock_out('15830000-0000-4000-8000-000000000002',
-    ('15830000-0000-4000-8000-0000000000' || p_organization)::uuid, p_revision, now());
+  if public.insert_sign_out_clock_out('15830000-0000-4000-8000-000000000002',
+    ('15830000-0000-4000-8000-0000000000' || p_organization)::uuid, p_revision, now()) is null
+  then return 'no entry named'; end if;
   return null;
 exception when others then
   return sqlerrm;

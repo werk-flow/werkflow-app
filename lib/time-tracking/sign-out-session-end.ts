@@ -3,10 +3,14 @@ import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import type { Tables } from '@werkflow/database-types';
+import { enteredTimeThatCounts } from '@/lib/time-corrections/entered-time';
+import { loadPersonCorrections, readRecordByUser } from '@/lib/time-corrections/person-corrections';
+import { correctionsReadFrom } from '@/lib/time-corrections/projection';
 import { readCorrectionTimelineRevision } from '@/lib/time-corrections/timeline-server';
+import { getDayBounds, getUserEntriesForDay } from './action-access';
 import { sessionNeedsRecovery } from './canonical-clock-state';
-import { getOpenSessionOrgsForUserOnDay } from './open-session-orgs';
 import { hashTimeTransitionRequest } from './transition-hash';
+import { toTimeEntries } from './types';
 
 // The writes of clockOutBeforeSignOut (clock-state-actions.ts), for the
 // signed-in user the caller resolved: the end of one open session, recovered
@@ -95,6 +99,41 @@ export async function endSessionBeforeSignOut(
 }
 
 /**
+ * Whether an entry holds the person's day open, read as the clock shows it: an
+ * approved correction can have ended it. A suspended person keeps their
+ * corrections, so the employee record is the one they hold, not the one their
+ * access names. Null when a read fails.
+ */
+async function isEntryDayOpen(
+  admin: AdminClient,
+  scope: { organizationId: string; userId: string },
+  now: Date,
+): Promise<boolean | null> {
+  const { organizationId, userId } = scope;
+  const { start, end } = getDayBounds(now);
+  try {
+    const [rows, applications] = await Promise.all([
+      getUserEntriesForDay(admin, userId, organizationId, now),
+      loadPersonCorrections(admin, {
+        organizationId,
+        userId,
+        employeeRecordId: readRecordByUser(admin, organizationId, [userId]).then(
+          (recordByUser) => recordByUser.get(userId) ?? null,
+        ),
+        from: correctionsReadFrom(start.toISOString()),
+        to: end.toISOString(),
+      }),
+    ]);
+    if (!rows) return null;
+    return enteredTimeThatCounts(scope, [{ applications }]).clock(toTimeEntries(rows), now).currentState
+      .isClockedIn;
+  } catch (error) {
+    logError('Error reading the corrected day before sign-out:', error);
+    return null;
+  }
+}
+
+/**
  * Ends the person's day in one organization whose start is only an entry. The
  * database refuses the end when any time changed since the day was read, so
  * each try reads the day again and an end saved by somebody else stays the
@@ -109,18 +148,21 @@ export async function endEntryDayBeforeSignOut(
     // Read before the day. A competing save must invalidate the day we checked.
     const timeline = await readCorrectionTimelineRevision(organizationId);
     if (!timeline.success) return 'failed';
-    const openOrgs = await getOpenSessionOrgsForUserOnDay(admin, userId, new Date(), 'entries-only');
-    if (!openOrgs) return 'failed';
-    if (!openOrgs.some((org) => org.organizationId === organizationId)) return 'already_ended';
+    // One instant for the day and its end, so that midnight cannot fall between them.
+    const now = new Date();
+    const open = await isEntryDayOpen(admin, { organizationId, userId }, now);
+    if (open === null) return 'failed';
+    if (!open) return 'already_ended';
 
-    const { error } = await admin.rpc('insert_sign_out_clock_out', {
+    const { data: endId, error } = await admin.rpc('insert_sign_out_clock_out', {
       p_actor_id: userId,
       p_organization_id: organizationId,
       p_timeline_revision: timeline.revision,
-      p_timestamp: new Date().toISOString(),
+      p_timestamp: now.toISOString(),
     });
-    if (!error) return 'ended';
-    if (error.code === 'P0001' && error.message === 'timeline_changed') continue;
+    // An answer without the new entry is no proof of an end.
+    if (!error && endId) return 'ended';
+    if (error?.code === 'P0001' && error.message === 'timeline_changed') continue;
     logError('Error inserting clock_out before sign-out:', error);
     return 'failed';
   }

@@ -36,7 +36,9 @@ begin
   end loop;
   delete from public.organizations where id = any(v_orgs);
   perform set_config('session_replication_role', 'origin', true);
-  delete from auth.users where id::text like '15850000-0000-4000-8000-0000000001%';
+  delete from auth.users where id in (
+    select ('15850000-0000-4000-8000-000000000' || n)::uuid from generate_series(100, 120) n
+  );
 end $$
 $cleanup$);
 select dblink_exec('clock_setup', statement) from clock_cleanup;

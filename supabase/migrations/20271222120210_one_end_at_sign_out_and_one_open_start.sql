@@ -119,7 +119,11 @@ begin
               and entry.timestamp <= v_now
               -- An end at midnight closes the day before.
               and not (entry.timestamp = v_day_start and entry.entry_type in ('clock_out', 'break_end'))
-            order by entry.organization_id, entry.timestamp desc, entry.created_at desc, entry.id desc
+            -- The day's order (compareTimeEntries, packages/domain/src/time-entries.ts): a break and the
+            -- day can end in the same minute.
+            order by entry.organization_id, entry.timestamp desc,
+              array_position(array['break_end', 'clock_out', 'clock_in', 'break_start'], entry.entry_type) desc,
+              entry.created_at desc, entry.id desc
           ) latest
           where latest.entry_type <> 'clock_out'
         )
@@ -147,17 +151,19 @@ grant execute on function public.insert_manual_time_entries(uuid, public.org_rol
 -- The end that sign-out writes for a start that only an entry records. The action read the day as
 -- open at this revision, and every entry write advances it: an end saved since then is refused here,
 -- and the action reads the day again. The clock's own end (end_legacy) locks the same employee record.
+-- It answers with the id of the new entry, so an empty answer is never taken for an end.
 create function public.insert_sign_out_clock_out(
   p_actor_id uuid,
   p_organization_id uuid,
   p_timeline_revision bigint,
   p_timestamp timestamptz
 )
-returns void
+returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
   v_day date;
   v_revision bigint;
+  v_entry_id uuid;
 begin
   -- member-read: refuses-only — the person ends only their own clock, as the clock itself lets a suspended member do; no row refuses them.
   perform 1 from public.organization_members member
@@ -180,7 +186,9 @@ begin
   if v_revision is distinct from p_timeline_revision then raise exception 'timeline_changed'; end if;
 
   insert into public.time_entries (organization_id, user_id, entry_type, timestamp, is_manual, status)
-  values (p_organization_id, p_actor_id, 'clock_out', p_timestamp, false, 'approved');
+  values (p_organization_id, p_actor_id, 'clock_out', p_timestamp, false, 'approved')
+  returning id into v_entry_id;
+  return v_entry_id;
 end;
 $$;
 
