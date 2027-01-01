@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from 'bun:test';
+import { afterEach, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
 import { temporaryDirectory } from '../temporary-directory';
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
@@ -81,6 +81,7 @@ test('a script that printed its whole done line ends the wait, though Boat keeps
 });
 
 afterEach(() => {
+  mock.restore();
   setSystemTime();
 });
 
@@ -128,6 +129,8 @@ test.each([
   'a lost start, interrupted: %p, deletes the machine Boat started for it, and only that one',
   async (interrupted, reason) => {
     const interrupt = new AbortController();
+    const deadlines = spyOn(AbortSignal, 'timeout').mock.calls;
+    let ownDeadline = false;
     const deleted: string[] = [];
     let start = '';
     const client = boatClient('boat_secret', withinBudget, async (url, init) => {
@@ -139,6 +142,7 @@ test.each([
       }
       init?.signal?.throwIfAborted();
       if (init?.method === 'DELETE') {
+        ownDeadline = deadlines.some(([milliseconds]) => milliseconds === 15_000);
         deleted.push(pathname.split('/').at(-1) ?? '');
         return Response.json({ operation: { id: 'op_1', status: 'pending' } });
       }
@@ -166,6 +170,8 @@ test.each([
     }).catch((error: unknown) => error);
     expect(String(failure)).toContain(reason);
     expect(deleted).toEqual(['bx_lost']);
+    // After Ctrl-C the search may take 9 of its 10 s, so the deletion gets 15 s of its own.
+    expect(ownDeadline).toBe(interrupted);
     expect(lines.join('\n')).toContain('Boat started machine bx_lost, though its answer was lost');
   },
 );

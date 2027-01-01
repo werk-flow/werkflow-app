@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 
-function runInstall(command: string) {
+function runInstall(command: string, exit: 90 | 91) {
   const home = temporaryDirectory('boat-install-');
   writeFileSync(join(home, 'bun'), `#!/usr/bin/env bash\n${command}\n`, { mode: 0o755 });
   // Run the real install with its setup functions, without checking out a repository or starting Docker.
@@ -22,8 +22,8 @@ function runInstall(command: string) {
     encoding: 'utf8',
     env: { NODE_ENV: process.env.NODE_ENV, HOME: home, PATH: `${home}:${process.env.PATH}` },
   });
-  expect(result.status).toBe(91);
-  expect(result.stdout).toEndWith('[boat] done, exit 91\n');
+  expect(result.status).toBe(exit);
+  expect(result.stdout).toEndWith(`[boat] done, exit ${exit}\n`);
   return { home, output: result.stdout + result.stderr };
 }
 
@@ -40,6 +40,7 @@ test('a hung install leaves no running child when the parent ignores TERM', () =
     echo $! > child
     wait
   `,
+    91,
   );
   expect(output).toContain('install started');
   expect(output).toContain('[boat] setup failed: bun install timed out after 1s');
@@ -50,6 +51,37 @@ test('a hung install leaves no running child when the parent ignores TERM', () =
   if (state.stdout.trim() && !state.stdout.trim().startsWith('Z')) process.kill(Number(pid), 'SIGKILL');
   expect(state.stdout.trim()).toMatch(/^(Z.*)?$/);
 });
+
+test.each([1, 137])('an early install failure with exit %i keeps the original diagnosis', (code) => {
+  const { output } = runInstall(`echo "bad lockfile"; exit ${code}`, 90);
+  expect(output).toContain('bad lockfile');
+  expect(output).toContain('[boat] setup failed: bun install\n');
+});
+
+// Linux only, as every Boat machine: the check reads /proc. It asks timeout to end it, as its limit does
+// through the same signal, so nothing here races a clock, and waits on a pipe nobody writes to. It ignores
+// TERM and asks once more, which kills it. Where no kill would follow, it ends as exit 9.
+test.skipIf(process.platform !== 'linux')(
+  'the check before the checkout hangs and ignores TERM: the run goes on',
+  () => {
+    const home = temporaryDirectory('boat-early-');
+    const check = `trap 'grep -q kill-after /proc/$PPID/cmdline || exit 9; kill -ALRM $PPID' TERM
+      mkfifo never; kill -ALRM $PPID; read -r _ < never; read -r _ < never`;
+    writeFileSync(join(home, 'bun'), `#!/usr/bin/env bash\n${check}\n`, { mode: 0o755 });
+    const source = readFileSync(join(import.meta.dir, '../../../scripts/boat/remote-verify.sh'), 'utf8');
+    const script = source.slice(0, source.indexOf("# The checkout takes the workstation's form"));
+    const { stdout } = spawnSync(
+      'bash',
+      ['-c', `${script}\necho "the checkout begins after exit $early_code"`, 'bash', home, 'head', 'main'],
+      {
+        cwd: home,
+        encoding: 'utf8',
+        env: { ...process.env, HOME: home, PATH: `${home}:${process.env.PATH}` },
+      },
+    );
+    expect(stdout).toEndWith('the checkout begins after exit 137\n');
+  },
+);
 
 test('a run whose results cannot be packed fails, whatever its groups did', () => {
   const home = temporaryDirectory('boat-pack-');

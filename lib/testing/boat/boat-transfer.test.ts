@@ -1,7 +1,7 @@
 // Rule test: only the files that differ from HEAD travel to a Boat machine, and a dropped or stalled
 // transfer is retried on a fresh request before the run falls back, so a finished run's results are
 // never thrown away for one reset.
-import { expect, test } from 'bun:test';
+import { afterEach, expect, jest, mock, spyOn, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
@@ -17,6 +17,7 @@ import { join } from 'node:path';
 
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
+import { transfer } from './boat-transfer';
 import { gitEnvironment } from './git-environment';
 import {
   changedSinceHead,
@@ -26,6 +27,10 @@ import {
   treeFiles,
 } from './verify-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
+
+afterEach(() => {
+  mock.restore();
+});
 
 /** A budget with room left: these tests start machines without asking werkflow-planning. */
 const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
@@ -135,6 +140,73 @@ test('an archive without evidence is refused, so a run that passed there does no
       importResults(machine, checkout(), { signal: new AbortController().signal, log: () => undefined }),
     ).rejects.toThrow(`The Boat results archive was refused: ${reason}`);
   }
+});
+
+test('a download that brings no byte for a minute is repeated whole', async () => {
+  const archive = resultsArchive();
+  let pulls = 0;
+  const stalling = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulls++ === 0) return controller.enqueue(archive.slice(0, 20));
+      jest.advanceTimersByTime(60_000);
+      // Never answers, as a stalled connection.
+      return new Promise<void>(() => undefined);
+    },
+  });
+  const { machine, signedUrls } = machineAnswering([
+    () => new Response(stalling),
+    () => new Response(archive.slice()),
+  ]);
+  const run = checkout();
+  const lines: string[] = [];
+  jest.useFakeTimers();
+  try {
+    await importResults(machine, run, {
+      signal: new AbortController().signal,
+      log: (line) => lines.push(line),
+      wait: async () => undefined,
+    });
+  } finally {
+    jest.useRealTimers();
+  }
+  expect(signedUrls).toHaveLength(2);
+  expect(lines[0]).toContain('no data for 60 s');
+  expect(existsSync(join(run.repository, '.agent-logs', 'verification', 'r1', 'report.json'))).toBe(true);
+});
+
+test('a stalled upload gives way to one fresh request at its deadline, and a second stall fails the upload', async () => {
+  const deadlines = new Map<number, AbortController>();
+  spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
+    const deadline = new AbortController();
+    deadlines.set(milliseconds, deadline);
+    return deadline.signal;
+  });
+  const policy = { waits: [2_000], attemptMs: 100_000 };
+  /** An upload whose first `stalls` PUTs last until the attempt's deadline. */
+  const upload = async (stalls: number) => {
+    let puts = 0;
+    const lines: string[] = [];
+    const client = boatClient('boat_secret', withinBudget, async (url, init) => {
+      if (url.endsWith('/files/upload-url')) return Response.json({ url: 'https://box.example/upload' });
+      if (++puts <= stalls) deadlines.get(policy.attemptMs)?.abort();
+      init?.signal?.throwIfAborted();
+      return new Response(null, { status: 200 });
+    });
+    const context = {
+      signal: new AbortController().signal,
+      log: (line: string) => lines.push(line),
+      wait: async () => undefined,
+    };
+    const outcome = await transfer('The upload of tree.tgz', policy, context, async (signal) => {
+      await client.upload('bx_test', '/home/user/tree.tgz', new Uint8Array([1]), signal);
+      return 'uploaded';
+    }).catch(String);
+    return { outcome, puts, lines };
+  };
+  const lines = ['The upload of tree.tgz took longer than 100 s; attempt 2 of 2 in 2 s.'];
+  expect(await upload(1)).toEqual({ outcome: 'uploaded', puts: 2, lines });
+  const outcome = 'Error: The upload of tree.tgz took longer than 100 s.';
+  expect(await upload(2)).toEqual({ outcome, puts: 2, lines });
 });
 
 const git = (cwd: string, ...args: string[]) =>
