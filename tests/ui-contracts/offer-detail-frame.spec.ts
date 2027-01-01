@@ -71,9 +71,13 @@ test('after a failed refresh a sent offer says so below its path, holds its step
   const usable = main.locator('button:enabled:not([inert] *)');
   const menu = main.getByRole('button', { name: 'Weitere Aktionen', exact: true });
   await expect(menu.and(usable)).toHaveCount(1);
+  // A menu already open renders outside the record, so it closes.
+  await menu.click();
+  await expect(page.getByRole('menuitem', { name: 'Zurückziehen' })).toBeVisible();
   await page.evaluate(() => window.listNavigationContract.commit('/angebote/offer-therme?detail=1&fehler=1'));
   const notice = main.getByRole('status').filter({ hasText: 'nicht aktualisiert' });
   await expect(notice).toBeVisible();
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
   await expect(usable).toHaveText(['Erneut versuchen']);
   const path = main.getByRole('navigation', { name: 'Pfad', exact: true });
   await expect(path.locator('a[href="/angebote"]:not([inert] *)')).toHaveCount(1);

@@ -271,6 +271,21 @@ for (const [example, heading] of [
   });
 }
 
+test('a menu of an issued invoice already open when a refresh fails closes, so nothing starts on old data', async ({
+  page,
+}) => {
+  await openDraft(page, 'issued', { heading: 'Rechnung RE-2037-101' });
+  const menu = main(page).getByRole('button', { name: 'Weitere Aktionen' });
+  await menu.click();
+  const item = page.getByRole('menuitem', { name: 'Stornieren' });
+  await expect(item).toBeVisible();
+  await readAgain(page, 'failed');
+  await expect(item).toHaveCount(0);
+  await readAgain(page, 'same');
+  await menu.click();
+  await expect(item).toBeEnabled();
+});
+
 for (const width of [375, 1280]) {
   test(`at ${width} px the notice of a record stands between its path and its title, in its margins`, async ({
     page,

@@ -25,6 +25,7 @@ export function StaleRegion({
   onRetry,
   retryPending = false,
   notice = DEFAULT_STALE_NOTICE,
+  fill = false,
   className,
   children,
 }: {
@@ -37,6 +38,8 @@ export function StaleRegion({
   notice?: string | null;
   /** Layout of the content block, such as `space-y-3` when it holds several siblings. */
   className?: string;
+  /** Keep a full-height record scrollable below a stale notice. */
+  fill?: boolean;
   children: ReactNode;
 }): ReactElement {
   const retry = useServerAction(async () => {
@@ -45,7 +48,7 @@ export function StaleRegion({
   const pending = retry.isPending || retryPending;
   const { ref: noticeRef, onRetry: keepFocus } = useRetryFocus(pending);
   return (
-    <div data-stale={stale || undefined}>
+    <div className={fill ? 'flex h-full min-h-0 flex-col' : undefined} data-stale={stale || undefined}>
       {stale && notice !== null && (
         <div
           ref={noticeRef}
@@ -71,7 +74,7 @@ export function StaleRegion({
       )}
       <div
         data-slot={stale ? 'stale-content' : undefined}
-        className={cn(className, stale && 'opacity-60')}
+        className={cn(className, fill && 'min-h-0 flex-1', stale && 'opacity-60')}
         inert={stale || undefined}
       >
         {children}

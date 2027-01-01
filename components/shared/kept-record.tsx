@@ -61,7 +61,12 @@ export function KeptRecordRegion({ tools = false, children }: { tools?: boolean;
   const kept = useKeptRecord();
   if (!kept) return children;
   return (
-    <StaleRegion {...kept} {...(tools && { notice: null, className: 'flex items-center gap-2' })}>
+    <StaleRegion
+      // An open menu renders outside the inert part. A new key closes it when a refresh fails.
+      key={tools && kept.stale ? 'stale' : 'current'}
+      {...kept}
+      {...(tools && { notice: null, className: 'flex items-center gap-2' })}
+    >
       {children}
     </StaleRegion>
   );
