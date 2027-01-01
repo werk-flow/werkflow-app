@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { SkontoTier } from '../../../../lib/offers/skonto-tiers';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { createAdminClient } from './shared';
 import type { TestWorld } from '../world';
@@ -72,11 +73,15 @@ const berlinToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Eu
 
 /**
  * Seeds one offer titled `<title> <runId>` for a made-up customer, sent once, up to `stage`; answers its id.
+ * `skontoTiers` are its terms' „Skonto für Anzahlung“, saved before the send; none by default.
  */
 export async function seedDecidedOffer(
   world: TestWorld,
   title: string,
   stage: OfferDecisionStage,
+  skontoTiers: readonly SkontoTier[] = [],
+  /** The tier the customer ticked at the Annahme; left out, no choice is recorded, as the previous build did. */
+  skontoTier?: SkontoTier,
 ): Promise<string> {
   const admin = createAdminClient();
   const organization = { p_actor_id: world.users.buero.id, p_organization_id: world.orgId };
@@ -107,6 +112,37 @@ export async function seedDecidedOffer(
     )
     .throwOnError();
   if (!offerId) throw new Error('The offer decision fixture returned no offer.');
+  // The header save that carries the tiers is the offer's version 2; every later step expects one more.
+  const saved = skontoTiers.length ? 1 : 0;
+  if (saved) {
+    const { data: offer } = await admin
+      .from('offers')
+      .select('valid_until, opening_text, closing_text')
+      .eq('organization_id', world.orgId)
+      .eq('id', offerId)
+      .single()
+      .throwOnError();
+    await admin
+      .rpc(
+        'update_offer',
+        rpcArgs('update_offer', {
+          ...organization,
+          p_offer_id: offerId,
+          p_expected_version: 1,
+          p_attempt_key: randomUUID(),
+          p_title: `${title} ${world.runId}`,
+          p_site_id: null,
+          p_contact_id: null,
+          p_recipient_client_id: null,
+          p_valid_until: offer.valid_until,
+          p_opening_text: offer.opening_text,
+          p_closing_text: offer.closing_text,
+          p_owner_user_id: world.users.buero.id,
+          p_skonto_tiers: [...skontoTiers],
+        }),
+      )
+      .throwOnError();
+  }
   await admin
     .rpc('save_offer_content', {
       ...organization,
@@ -122,14 +158,15 @@ export async function seedDecidedOffer(
     .rpc('send_offer', {
       ...organization,
       p_offer_id: offerId,
-      p_expected_version: 1,
+      p_expected_version: 1 + saved,
       p_expected_content_version: 2,
       p_attempt_key: randomUUID(),
       p_channel: 'email',
       p_sent_on: berlinToday(),
       p_recipient_name: recipient,
       p_recipient_address: 'Zedernallee 4, 10115 Berlin',
-      p_snapshot: { positionTypes: true },
+      // A rendering that printed the tiers says so, or the send refuses them.
+      p_snapshot: { positionTypes: true, ...(saved ? { skontoTiers: true } : {}) },
       p_document_id: documentId,
       p_storage_path: `${world.orgId}/${documentId}/Angebot.pdf`,
       p_file_name: `Angebot ${offerId}.pdf`,
@@ -142,7 +179,7 @@ export async function seedDecidedOffer(
       .rpc('accept_offer_with_skonto_choice', {
         ...organization,
         p_offer_id: offerId,
-        p_expected_version: 2,
+        p_expected_version: 2 + saved,
         p_attempt_key: randomUUID(),
         p_revision: 1,
         p_accepted_by_name: 'Erika Musterfrau',
@@ -151,7 +188,8 @@ export async function seedDecidedOffer(
         p_note: 'Unterschriebenes Angebot per Post zurück.',
         p_chosen_options: ['1.2', '1.3'],
         p_totals: ACCEPTED_TOTALS,
-        p_skonto_choice: null,
+        // Without a choice, SQL null records none, as the previous build's Annahme.
+        p_skonto_choice: skontoTier ? { tier: skontoTier } : null,
       })
       .throwOnError();
   }
@@ -160,7 +198,7 @@ export async function seedDecidedOffer(
       .rpc('close_offer', {
         ...organization,
         p_offer_id: offerId,
-        p_expected_version: 2,
+        p_expected_version: 2 + saved,
         p_attempt_key: randomUUID(),
         p_outcome: stage,
         p_reason:

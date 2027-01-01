@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import type { SkontoTier } from '../../../../lib/offers/skonto-tiers';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { seedDecidedOffer } from './offer-decisions';
 import { createAdminClient, persisted, type Persisted } from './shared';
@@ -13,15 +14,23 @@ import type { TestWorld } from '../world';
 
 const convertedSchema = z.object({ workId: z.string() });
 
-/** Seeds an accepted offer titled `<title> <runId>`, converts it into a job and returns the offer id. */
-export async function seedConvertedOffer(world: TestWorld, title: string): Promise<string> {
-  const offerId = await seedDecidedOffer(world, title, 'angenommen');
+/**
+ * Seeds an offer titled `<title> <runId>`, with its „Skonto für Anzahlung“ and the ticked tier if
+ * given, accepted and converted into a new job; answers the offer's id.
+ */
+export async function seedConvertedOffer(
+  world: TestWorld,
+  title: string,
+  skontoTiers: readonly SkontoTier[] = [],
+  skontoTier?: SkontoTier,
+): Promise<string> {
+  const offerId = await seedDecidedOffer(world, title, 'angenommen', skontoTiers, skontoTier);
   const { data } = await createAdminClient()
     .rpc('convert_offer_to_work', {
       p_actor_id: world.users.buero.id,
       p_organization_id: world.orgId,
       p_offer_id: offerId,
-      p_expected_version: 3,
+      p_expected_version: skontoTiers.length ? 4 : 3,
       p_attempt_key: randomUUID(),
       p_target: 'job',
       p_title: `${title} ${world.runId}`,
