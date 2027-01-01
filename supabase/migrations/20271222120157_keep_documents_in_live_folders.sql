@@ -1,10 +1,12 @@
 -- Keep documents in live folders (werk-flow/werkflow-planning#1527).
 -- Lock live folders by ascending id before document ids, document rows and
 -- names. Arrivals hold FOR SHARE on their target. Folder moves and deletions
--- take FOR NO KEY UPDATE, then read the tree again after any wait. This blocks
--- arrivals but allows the foreign keys' KEY SHARE: a copy, rename or permanent
--- deletion can finish its audit insert while holding a document. Permanent
--- deletion and upload still take lock_document_id before writing the document.
+-- take FOR UPDATE, then read the tree again after any wait. This also waits for
+-- the foreign keys' KEY SHARE of a copy or a new subfolder. The cost: a rename
+-- that holds a document before its audit insert reaches the folder can deadlock
+-- with that folder's deletion, and PostgreSQL then refuses one of the two.
+-- Permanent deletion and upload still take lock_document_id before writing the
+-- document.
 -- These writes wait, so each asks app_private.effective_member_role first: it
 -- holds the actor's membership and access until commit.
 -- Tier 2 checks in document_writes.sql and document_names_concurrency.sql.
