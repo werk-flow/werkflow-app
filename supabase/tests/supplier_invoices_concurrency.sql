@@ -150,7 +150,7 @@ begin
     raise exception 'one key sent twice at once must answer the one payment: %', answer;
   end if;
 
-  -- Nothing was open before the last payment either, and it still counts as a change: nobody records it a second time.
+  -- A page that showed nothing open and no credit is outdated too: the open amount is still 0, only the credit is new.
   perform * from dblink('supplier_second', format(enter, gen_random_uuid(), invoice, 'payment', 100, 0), false) as outdated(id text);
   answer := split_part(dblink_error_message('supplier_second'), E'\n', 1);
   if answer is distinct from 'ERROR:  open_amount_changed' then

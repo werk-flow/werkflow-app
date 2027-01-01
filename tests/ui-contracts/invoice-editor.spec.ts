@@ -1060,6 +1060,15 @@ for (const width of [375, 768, 1280]) {
       await answerHeldWrite(page, 'open_amount_changed');
       await expect(dialog.getByRole('alert')).toContainText('Der offene Betrag hat sich geändert.');
       await expect(amount).toHaveValue('390,00');
+      // The new amount could not be read. The next press is refused again and reads it again.
+      await save.click();
+      await expectHeldWrite(page, 'payment', 'payment');
+      await page.evaluate(() => {
+        window.changedBalance = { openCents: 29372, creditCents: 0, reducibleCents: 39372, skontoCents: 0 };
+      });
+      await answerHeldWrite(page, 'open_amount_changed');
+      await expect(dialog).toContainText('Offen sind 293,72 €.');
+      await expect(amount).toHaveValue('390,00');
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
       await expect(paymentButton(page)).toBeFocused();
