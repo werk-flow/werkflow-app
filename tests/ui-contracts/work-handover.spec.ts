@@ -271,6 +271,24 @@ for (const { action, field, kind, before, after } of [
   });
 }
 
+test('a finished preview stops asking for the release once someone else released the handover', async ({
+  page,
+}) => {
+  await openHandover(page, false);
+  await serverRender(page, IN_REVIEW);
+  const main = page.getByRole('main');
+  const popup = page.waitForEvent('popup');
+  await main.getByRole('button', { name: 'Vorschau öffnen' }).click();
+  await popup;
+  await expectHeldWrite(page, 'preview');
+  await answerHeldWrite(page, null);
+  const done = main.getByText('Vorschau erstellt.', { exact: false });
+  await expect(done).toBeVisible();
+  await serverRender(page, { ...RELEASED, packageVersion: 5 });
+  await expect(main.getByRole('button', { name: 'Übergabe zurücknehmen' })).toBeVisible();
+  await expect(done).toHaveCount(0);
+});
+
 test('a long filename wraps on the phone and its whole label toggles the source', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.addInitScript(() => {

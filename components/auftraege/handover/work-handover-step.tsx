@@ -14,7 +14,8 @@ import { offeredReopen } from './work-handover-released';
  * The answer the step gives. Release, withdrawal and correction change the package state, and the route
  * refresh that follows unmounts the block they were started from, so the step confirms them. A refused
  * draft, withdrawal or correction answers at its own button, until someone else's change removes that
- * button: then the step says why nothing happened.
+ * button: then the step says why nothing happened. A finished preview asks for the release, so it is said
+ * only while the package can be released.
  */
 function stepFeedback(
   workspace: WorkHandoverWorkspace,
@@ -24,7 +25,9 @@ function stepFeedback(
   if (draft) return draft.tone === 'error' && !canEdit ? draft : null;
   const reopened = feedbackFor('withdraw', 'correction');
   if (reopened?.tone === 'error' && reopened.operation === offeredReopen(workspace)) return null;
-  return reopened ?? feedbackFor('preview', 'release', 'document');
+  const previewed = feedbackFor('preview');
+  if (previewed?.tone === 'success' && !canEdit) return null;
+  return reopened ?? previewed ?? feedbackFor('release', 'document');
 }
 
 /** What the page is for in the package's present state: release it, open its document, or wait for the site. */
