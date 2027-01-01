@@ -182,6 +182,7 @@ export async function issueDispatch(rawInput: unknown): Promise<ActionResult<{ d
         'dispatch_job_has_scheduled_visits',
         'dispatch_requires_recipients',
         'dispatch_recipient_not_found',
+        'attempt_changed',
       ]),
     };
   }
