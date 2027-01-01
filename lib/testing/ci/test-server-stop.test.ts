@@ -64,6 +64,22 @@ async function startServer(source: string): Promise<{ server: number; listener: 
   return { server, listener: listening, port };
 }
 
+test('a stop that leaves the port held fails and names the port', async () => {
+  // A server that forgets its child: the listener's group outlives the server's.
+  const groups = await startServer(`
+    require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(LISTENER)}], { stdio: ['ignore', 'inherit', 'ignore'], detached: true });
+    setInterval(() => {}, 1000);
+  `);
+  const { port } = groups;
+  const stopped = stopTestServer(groups.server, port, undefined);
+  await expect(stopped).rejects.toThrow(`Port ${port} is still held`);
+  // The message names the process still holding the port, so the next reader finds it.
+  await expect(stopped).rejects.toThrow(`pid ${groups.listener}, pgid ${groups.listener}, command `);
+  await expect(stopped).rejects.toThrow('createServer');
+  // Nobody recorded that group, so the stop may not signal it.
+  expect([groupListed(groups.server), groupListed(groups.listener)]).toEqual([false, true]);
+});
+
 test('a recorded listener group whose leader started at another time is never signalled', async () => {
   // A group id the system handed to another process since the recording: here a sentinel this test owns.
   const sentinel = await startServer(LISTENER);

@@ -1,4 +1,4 @@
-// check:changed scans .github/workflows/{main-full-run,release}.yml
+// check:changed scans .github/workflows/{main-full-run,nightly,release}.yml
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
@@ -34,6 +34,15 @@ test('no cron and no hold job: the release waits for a dispatch, and the timer f
   expect(releaseWorkflow).toContain(
     "\nrun-name: ${{ inputs.scheduled && 'Scheduled release' || 'release' }}\n",
   );
+});
+
+test('the nightly states its dispatch window in the form the timer reads, short enough to catch up before the alert', () => {
+  // ops/ci-alert.py in werk-flow/werkflow-planning reads this raw line and dispatches no nightly without
+  // it. The window and the six hours of catch-up have to end within its twelve hours of grace.
+  const nightly = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'nightly.yml'), 'utf8');
+  const minutes = /^ {2}CI_ALERT_DISPATCH_WINDOW_MINUTES: '([1-9][0-9]*)'$/m.exec(nightly)?.[1];
+  expect(minutes).toBeDefined();
+  expect(Number(minutes)).toBeLessThan(6 * 60);
 });
 
 test.each([

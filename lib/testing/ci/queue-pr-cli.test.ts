@@ -8,11 +8,14 @@ import { temporaryDirectory } from '../temporary-directory';
 function runQueue({
   position,
   reason,
+  failing = 'nothing',
   stack = null,
   results = [],
 }: {
   position?: number;
   reason?: string;
+  /** The `gh` command or mutation that fails. */
+  failing?: string;
   stack?: { size: number } | null;
   /** GitHub's answers for a stacked entry: first to the request, then to each read of its result. */
   results?: unknown[];
@@ -41,6 +44,7 @@ case "$*" in
   *'/files?'*) echo "$FILES"  ;;
   *)
     echo "$*" >> "$WRITES"
+    case "$*" in *" $FAILING "* | *" $FAILING("*) exit 1 ;; esac
     case "$*" in
       *merge-async*)
         { read -r answer; while read -r line; do echo "$line"; done > "$ANSWERS.rest"; } < "$ANSWERS"
@@ -63,6 +67,7 @@ esac
     FILES: JSON.stringify([[{ filename: 'lib/example.ts' }]]),
     WRITES: writes,
     ANSWERS: answers,
+    FAILING: failing,
     PULL: JSON.stringify({ data: { repository: { pullRequest, mergeQueue } } }),
   } as const;
   const result = spawnSync(process.execPath, ['scripts/ci/queue-pr.ts', ...args], { encoding: 'utf8', env });
@@ -114,4 +119,19 @@ test('a jump posts its reason, then leaves the queue and enters it with the read
     /pr comment 442[^]*Repairs main[^]*dequeuePullRequest[^]*enqueuePullRequest[^]*expectedHeadOid: \$head, jump: true[^]*head=read-head/,
   );
   expect(result.stdout.trim().split('\n')).toHaveLength(1);
+});
+
+test.each(['dequeuePullRequest', 'enqueuePullRequest'])(
+  'a failed %s says that the place may be lost',
+  (failing) => {
+    const result = runQueue({ position: 3, reason: 'Repairs main', failing });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('#442 may be out of the queue');
+  },
+);
+
+test('a reason that GitHub refuses moves nothing', () => {
+  const result = runQueue({ position: 3, reason: 'Repairs main', failing: 'comment' });
+  expect(result.status).not.toBe(0);
+  expect(result.writes).not.toContain('PullRequest');
 });
