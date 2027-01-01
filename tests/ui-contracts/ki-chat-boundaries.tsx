@@ -12,7 +12,7 @@ import { KiPanel, type KiPanelKept } from '@/components/ki/ki-panel';
 import { describeTurnRefusal, type TurnEvent, type TurnOutcome } from '@/components/ki/turn-client';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { UserProfileProvider } from '@/components/user/user-profile-context';
+import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import { KiPageSkeleton } from '@/components/loading-states/ki-page-skeleton';
 import type { KiLiveEvent } from '@/lib/ai/live/events';
 import type { UserProfile } from '@/lib/profile-reference';

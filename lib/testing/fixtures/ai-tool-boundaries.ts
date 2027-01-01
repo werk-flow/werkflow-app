@@ -5,6 +5,7 @@
 // registered tool has no case.
 import assert from 'node:assert/strict';
 import { installInMemoryBucket } from './in-memory-bucket';
+import { field } from './page-render';
 import type { AI_TOOLS as RegisteredTools } from '@/lib/ai/tools/registry';
 import { missingBoundaryCases } from '@/lib/testing/ai-tool-walk';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, tableRows } from './action-boundary-world';
@@ -252,6 +253,8 @@ function noteChangeProposed(): void {
   const [row] = tableRows(world, 'ai_thread_items').filter((item) => item.kind === 'tool_call');
   for (const shown of ['"kind":"memory"', '"change":"added"', 'Ich schreibe Angebote ohne Skonto.'])
     assert.equal(shows(row?.body, shown), true, `the card must show the diff: ${shown}`);
+  const removed = { label: 'Entfällt', value: NOTE_LINE, change: 'removed' };
+  assert.deepEqual(field(row?.body, 'approval', 'fields', '0'), removed);
 }
 
 /** A's rules and B's: the caller is a member of A only here. */

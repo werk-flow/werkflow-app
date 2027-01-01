@@ -15,6 +15,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { composeReadiness } from '@/lib/dispatch/readiness';
 import type { JobWithDetails } from '@/lib/jobs/types';
 import { extraOfferWork } from '@/lib/orders/extra-types';
+import { unpriced } from '@/lib/testing/fixtures/reported-extra';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
@@ -22,6 +23,7 @@ import { BannerProvider } from '@/components/ui/banner';
 import { customerContractRow } from './customer-boundaries';
 import { contractDocument } from './document-upload-boundaries';
 import { job as firstJob } from './example-job';
+import { projectOrder } from './office-project-example';
 import { instructionSteps } from './instruction-service-boundaries';
 import './lifecycle-boundaries';
 import { firstOpenWorkspace } from './example-handover';
@@ -47,6 +49,7 @@ declare global {
       other?: boolean;
       /** The work is done and the office person reviews its Übergabe. */
       handoverDue?: boolean;
+      reportedExtra?: boolean;
     };
   }
 }
@@ -68,21 +71,24 @@ function withMaterialUnread(readiness: WorkLifecycleSnapshot['readiness']) {
   };
 }
 
-function orderSections(jobId: string, failed: boolean) {
+function orderSections(jobId: string, failed: boolean, ordered: boolean) {
+  const work = { targetType: 'job', targetId: jobId } as const;
+  const orders = ordered ? [{ ...projectOrder(jobId, 'Erika Muster', 'Montage'), work }] : [];
+  const extras = ordered ? { work, ordered, items: [unpriced] } : null;
   return (
     <>
       <JobOrdersSection
         key={`orders:${jobId}`}
-        orders={failed ? 'failed' : []}
-        extras={failed ? 'failed' : null}
+        orders={failed ? 'failed' : orders}
+        extras={failed ? 'failed' : extras}
         skontoTerms={null}
-        offerWork={extraOfferWork({ ordered: false, versions: null, customer: null })}
+        offerWork={extraOfferWork({ ordered, versions: null, customer: null })}
       />
       <JobChargingBasisSection
         key={`basis:${jobId}`}
         target={{ targetType: 'job', targetId: jobId }}
         bases={failed ? 'failed' : { versions: [] }}
-        order="project"
+        order={ordered ? 'present' : 'project'}
       />
     </>
   );
@@ -94,6 +100,7 @@ function serverAnswer() {
     other = false,
     revised = false,
     handoverDue = false,
+    reportedExtra = false,
   } = window.uiContractOfficeJob ?? {};
   const readKey = other ? 'AUF-2026-156' : 'AUF-2026-155';
   if (failed.includes('job'))
@@ -157,7 +164,8 @@ function serverAnswer() {
             ? withMaterialUnread(snapshot.readiness)
             : snapshot.readiness,
         },
-    ordersSection: orderSections(job.id, failed.includes('orders')),
+    ordersSection: orderSections(job.id, failed.includes('orders'), reportedExtra),
+    waitingIdsBaskets: reportedExtra ? [{ id: 'basket', supplierName: 'Rohrhandel Weserland' }] : [],
     originRequest: failed.includes('originRequest')
       ? ('failed' as const)
       : { id: 'request', number: 'AN-2026-041', summary: 'Heizkörper werden nicht warm' },

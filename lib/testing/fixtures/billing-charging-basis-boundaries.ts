@@ -130,13 +130,14 @@ function approved(
     updatedAt: timestamp,
   };
 }
+let ended = true;
 mock.module('@/lib/time-tracking/entry-read-actions', () => ({
   getTimeEntriesForJob: async (jobId: string) => ({
     success: true,
     entries: [
       approved('95700000-0000-4000-8000-000000000801', jobId, 'clock_in', '2026-11-30T07:00:00.000Z'),
       approved('95700000-0000-4000-8000-000000000802', jobId, 'clock_out', '2026-11-30T09:00:00.000Z'),
-    ],
+    ].slice(0, ended ? 2 : 1),
     participants: [],
   }),
   getTimeEntriesForProjectJobs: async () => ({ success: true, jobs: [] }),
@@ -521,3 +522,13 @@ for (const role of ['admin', 'buero'] as const) {
     [['festpreis', festpreisV1, 'flat_rate', 15000, false]],
   );
 }
+
+// A Festpreis job whose only booking has no end holds no approved hour, and its review still names the booking.
+ended = false;
+const open = await readBillingReview(work(festpreisJob));
+assert.ok(open.success);
+assert.equal(open.review.festpreis?.handedOn.billable, 15000);
+assert.deepEqual(
+  [open.review.time, open.review.omittedTime],
+  [[], { targetType: 'job', href: '/auftraege/AUF-1', withoutEnd: 1, pending: 0 }],
+);

@@ -64,6 +64,26 @@ async function expectHeld(content: Locator) {
   expect(await content.evaluate((node) => node.closest('[inert]') !== null)).toBe(true);
 }
 
+test('an ordered job links its waiting basket and focuses a blank Nachtrag price without writing', async ({
+  page,
+}) => {
+  await openJob(page, { failed: [], reportedExtra: true });
+  const basket = page.getByRole('link', {
+    name: 'Warenkorb von Rohrhandel Weserland wartet auf Übernahme',
+    exact: true,
+  });
+  await expect(basket).toBeVisible();
+  await expect(basket).toHaveAttribute('href', '/inventar/warenkoerbe/basket');
+  const price = { name: 'Preis erfassen', exact: true };
+  await page.getByRole('button', price).click();
+  const dialog = page.getByRole('dialog', price);
+  const amount = dialog.getByRole('textbox', { name: 'Betrag netto' });
+  await amount.clear();
+  await dialog.getByRole('button', price).click();
+  await expect(amount).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
 test('a failed refresh keeps the same job’s rows as outdated, and one retry clears every region', async ({
   page,
 }) => {

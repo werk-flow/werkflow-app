@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import { createElement, type ComponentProps } from 'react';
+import { createElement, isValidElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
-import { field, installPageWorld, refusal, shownElement } from './page-render';
+import { field, installPageWorld, refusal, renderTree, shownElement } from './page-render';
+import { unpriced } from './reported-extra';
 
 const job = {
   id: '6b000000-0000-4000-8000-000000000022',
@@ -44,7 +45,9 @@ mock.module('@/components/ui/refresh-button', () => ({
   }),
 }));
 const { default: Page } = await import('@/app/(app)/auftraege/[jobNumber]/page');
-const { OfficeJobPage } = await import('@/components/auftraege/job-detail/job-detail-content-loader');
+const { OfficeJobPage, WorkChargingBasisSection, WorkOrdersSection } = await import(
+  '@/components/auftraege/job-detail/job-detail-content-loader'
+);
 const { RegionLoadError } = await import('@/components/shared/region-load-error');
 const page = () => Page({ params: Promise.resolve({ jobNumber: job.job_number }) });
 let membersFail = false;
@@ -148,3 +151,111 @@ world.tables.job_assignments = [
 ];
 assert.equal(field((await shownElement(page)).props, 'data-testid'), 'field-work-pack');
 assert.ok(!world.rpcCalls.some(({ name }) => name === 'get_org_members_for_user'));
+
+// The standalone page supplies both the waiting basket and the converted order's terms to the office.
+signInAs(world, 'buero');
+const basketId = '6b000000-0000-4000-8000-000000000025';
+const orderId = '6b000000-0000-4000-8000-000000000026';
+world.tables.jobs = [
+  {
+    ...job,
+    job_orders: [{ id: orderId }],
+    job_extras: [{ id: unpriced.id }],
+    job_ids_baskets: [{ id: basketId, state: 'empfangen', supplier: { name: 'Rohrhandel Weserland' } }],
+  },
+];
+const chosenTier = { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 };
+let agreed: { tiers: (typeof chosenTier)[]; chosenTier: typeof chosenTier | null } = {
+  tiers: [chosenTier],
+  chosenTier,
+};
+const festpreisId = '6b000000-0000-4000-8000-000000000029';
+const order = {
+  id: orderId,
+  offerId: '6b000000-0000-4000-8000-000000000027',
+  offerNumber: 'ANG-2026-041',
+  revision: 1,
+  acceptedByName: 'Erika Muster',
+  acceptedOn: '2026-11-27',
+  convertedAt: '2026-11-28T09:00:00Z',
+  convertedBy: null,
+  scope: [],
+  netCents: 0,
+  taxCents: 0,
+  grossCents: 0,
+  changes: [],
+  rateChanges: [
+    {
+      agreementId: '6b000000-0000-4000-8000-000000000028',
+      priceDay: '2026-12-04',
+      agreedAt: '2026-12-04T09:00:00Z',
+      agreedBy: null,
+      pricing: { condition: null, materialDiscountTenths: 0, rates: [] },
+      extraTitle: 'Absperrung Heizkreis 2',
+      decision: 'released',
+      priceStatus: 'agreed',
+    },
+  ],
+};
+world.rpc = ({ name, args }) => {
+  if (args.p_organization_id === ORGANIZATION_A && args.p_kind === 'job' && args.p_work_id === job.id) {
+    if (name === 'get_work_orders') return { data: [order], error: null };
+    if (name === 'get_work_extras') return { data: [unpriced], error: null };
+    if (name === 'get_work_skonto_terms')
+      return { data: { orders: [agreed], chargingBasis: null }, error: null };
+    if (name === 'get_work_charging_bases')
+      return {
+        data: [
+          {
+            id: festpreisId,
+            version: 1,
+            reason: null,
+            kind: 'festpreis',
+            fixedPriceCents: 48000,
+            fixedPriceText: 'Spülkasten tauschen',
+            pricing: null,
+            skontoTiers: [],
+            orderedByName: 'Erika Muster',
+            orderedOn: '2026-11-27',
+            orderChannel: 'telefon',
+            note: '',
+            recordedAt: '2026-11-27T09:00:00Z',
+            recordedBy: null,
+          },
+        ],
+        error: null,
+      };
+  }
+  return { data: null, error: null };
+};
+/** The page hands the sections about the order over inside its content. */
+async function orderSections() {
+  const { props } = await shownElement(page);
+  const sections = field(props, 'content', 'ordersSection');
+  assert.ok(isValidElement(sections));
+  return renderTree(() => sections);
+}
+const office = await shownElement(page);
+assert.equal(office.type, OfficeJobPage);
+assert.deepEqual(field(office.props, 'content', 'waitingIdsBaskets'), [
+  { id: basketId, supplierName: 'Rohrhandel Weserland' },
+]);
+const section = (await orderSections()).find((element) => element.type === WorkOrdersSection);
+assert.deepEqual(field(section, 'props', 'skontoTerms'), [
+  { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 },
+]);
+assert.equal(field(section, 'props', 'orders', '0', 'id'), orderId);
+assert.equal(field(section, 'props', 'orders', '0', 'rateChanges', '0', 'priceDay'), '2026-12-04');
+assert.equal(field(section, 'props', 'extras', 'items', '0', 'id'), unpriced.id);
+
+// A customer who chose no Skonto tier: the section says that none applies, so the page passes the empty list on.
+agreed = { tiers: [], chosenTier: null };
+const withoutSkonto = (await orderSections()).find((element) => element.type === WorkOrdersSection);
+assert.deepEqual(field(withoutSkonto, 'props', 'skontoTerms'), []);
+
+// A job without an offer shows its saved Festpreis, which carries both billing actions.
+world.tables.jobs = [{ ...job, job_charging_bases: [{ id: festpreisId }] }];
+const basis = (await orderSections()).find((element) => element.type === WorkChargingBasisSection);
+assert.equal(field(basis, 'props', 'order'), 'none');
+assert.deepEqual(field(basis, 'props', 'target'), { targetType: 'job', targetId: job.id });
+assert.equal(field(basis, 'props', 'bases', 'versions', '0', 'basis', 'fixedPriceCents'), 48000);

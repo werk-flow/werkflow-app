@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { OrganizationClientScope } from '@/components/organization/organization-client-scope';
 import { OrganizationRealtimeBridge } from '@/components/organization/organization-realtime-bridge';
-import { UserProfileProvider } from '@/components/user/user-profile-context';
+import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider } from '@/components/ui/banner';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
