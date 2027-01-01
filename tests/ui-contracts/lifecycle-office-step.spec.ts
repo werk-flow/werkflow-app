@@ -44,6 +44,44 @@ test('an unstaffed all-day visit today opens planning because a team edit leaves
   ).toHaveAttribute('href', `/kalender?date=${today}`);
 });
 
+test('office readiness counts only assessed successes, keeps distinct warnings and leaves history visible', async ({
+  page,
+}) => {
+  const warning = 'Team Nord: Termin überschneidet sich.';
+  const other = 'Team Süd: Termin überschneidet sich.';
+  await openOffice(page, {
+    readiness: {
+      dimensions: [
+        { key: 'capacity', label: 'Kapazität', state: 'warning', details: [warning, other, warning] },
+        { key: 'site', label: 'Einsatzort', state: 'ok', details: ['Werkhalle'] },
+        {
+          key: 'tools',
+          label: 'Werkzeuge',
+          state: 'unknown',
+          details: ['Werkzeugverfügbarkeit nicht bewertet.'],
+        },
+      ],
+      unplannedReason: null,
+      snapshot: [],
+    },
+  });
+  const region = page.getByRole('region', { name: 'Einsatzbereitschaft', exact: true });
+  await expect(region.getByText('1 von 3 erfüllt', { exact: true })).toBeVisible();
+  for (const word of ['Erfüllt', 'Prüfen']) {
+    await expect(region.getByText(word, { exact: true })).toHaveClass(/sr-only/);
+  }
+  await expect(region.getByText('Nicht bewertet', { exact: true })).toBeVisible();
+  await expect(region).not.toContainText('Werkzeugverfügbarkeit nicht bewertet.');
+  await expect(page.getByRole('button', { name: 'Abschlussprüfungen', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Zum Verlauf', exact: true })).toHaveCount(0);
+  await expect(region.getByText(warning, { exact: true })).toBeVisible();
+  await expect(region.getByText(other, { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Verlauf', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText('Noch keine Änderung protokolliert.', { exact: true }),
+  ).toBeVisible();
+});
+
 test('an assessment failure offers recovery before recommending a start', async ({ page }) => {
   await openOffice(page, { readinessLoadFailed: true });
   await expect(
