@@ -1,0 +1,196 @@
+apps/mobile/src/dictation/engine.test.ts#1	keep	no	A changed eligibility check could disable offline dictation on uncertain phones or offer installation where only settings work.	-
+apps/mobile/src/dictation/engine.test.ts#2	keep	no	Caching the first native answer would hide a changed model or discard the reason needed to choose the next action.	-
+apps/mobile/src/dictation/engine.test.ts#3	keep	no	A malformed response or stalled recognizer could leave the worker waiting indefinitely or prevent a later successful check.	-
+apps/mobile/src/dictation/engine.test.ts#4	keep	no	Trusting the install promise would announce readiness while German is downloading or hide a failed installation.	-
+apps/mobile/src/dictation/engine.test.ts#5	keep	no	Checking availability or starting speech could silently trigger a model download without a worker requesting it.	-
+apps/mobile/src/dictation/engine.test.ts#6	keep	yes	Mapping both permission denials alike would direct workers to retry when only phone settings can restore microphone access.	-
+apps/mobile/src/dictation/engine.test.ts#7	keep	yes	Forwarding a second final or a late error could duplicate text or invalidate a completed dictation.	-
+apps/mobile/src/dictation/engine.test.ts#8	keep	yes	A cancelled recognizer could deliver old words into the next field or let its stale controls stop the new attempt.	-
+apps/mobile/src/dictation/engine.test.ts#9	keep	yes	Replacing an active microphone without notifying the first listener would leave that field waiting for lost words.	-
+apps/mobile/src/dictation/engine.test.ts#10	keep	yes	Starting again inside the interruption callback could orphan the intermediate attempt or route the newest words to the wrong listener.	-
+apps/mobile/src/dictation/engine.test.ts#11	keep	yes	Ignoring interim progress after either stop path could discard slow final words, or a late final could revive a timed-out attempt.	-
+apps/mobile/src/dictation/engine.test.ts#12	keep	yes	A silent startup could leave a microphone attempt live indefinitely and accept listening after the worker believes it failed.	-
+apps/mobile/src/dictation/engine.test.ts#13	delete	no	Leaving a timer queued after termination changes only the timer count. The attempt identity guard ignores its callback.	nothing, accepted
+apps/mobile/src/dictation/engine.test.ts#14	keep	yes	A previous wait or an active recording timeout could cancel a long dictation while the worker is still speaking.	-
+apps/mobile/src/dictation/engine.test.ts#15	keep	yes	A rejected finish could leave the microphone running after the worker stops speaking.	-
+apps/mobile/src/dictation/engine.test.ts#16	keep	yes	A delayed rejection from a cancelled start could terminate its replacement or report failure to the wrong field.	-
+apps/mobile/src/dictation/native-source.test.ts#1	keep	yes	An Android fallback to a network recognizer could transmit speech or bypass the minimum supported offline platform.	-
+apps/mobile/src/dictation/native-source.test.ts#2	keep	yes	A legacy iPhone request could allow remote recognition or use the default locale instead of explicitly selecting one.	-
+apps/mobile/src/dictation/native-source.test.ts#3	keep	yes	Native logging or recording APIs could expose spoken customer details outside the in-memory recognizer.	-
+apps/mobile/src/dictation/native-source.test.ts#4	keep	no	Moving native download calls into model checks or recognition would fetch language data without an explicit installation request.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#1	keep	yes	A resolver change could bundle synthetic speech into production and substitute scripted words for a worker’s dictation.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#2	keep	yes	Dropping the isolated test invocation would silently skip the entire scripted engine suite under normal test discovery.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#3	keep	yes	A staging build loading the scripted module directly could bypass bundle selection and accept synthetic results.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#4	keep	no	Removing the startup probe could make a cold simulator miss the first native model deadline before the device journey starts scripting.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#5	keep	yes	A fabricated default response could let the unscripted device journey pass without exercising the native microphone or receiving its events.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#6	keep	yes	Emitting final words before finish or skipping revised previews would falsely prove the journey exercises the worker’s stop action.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#7	keep	yes	Ignoring cancellation or finish during script lookup could start a native microphone after the test already stopped it.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#8	keep	yes	Flattening scripted errors could make the journey exercise the wrong recovery path for an older iPhone with missing German.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#9	keep	no	A disconnected script server could leave the simulator listening forever or falsely report that recognition is available.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#10	keep	no	Charging simulator script latency against the device timeout could turn a scripted missing model into an unrelated failure.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#11	keep	yes	Sharing pending script reads could mask a failed check with another request’s success and falsify the simulated state.	-
+apps/mobile/src/dictation/scripted-engine.test.ts#12	keep	yes	Bypassing the scripted waits could skip permission and download states or invoke a real download during a simulated journey.	-
+apps/mobile/src/dictation/session.test.ts#1	keep	yes	Premature listening feedback could make a worker speak before the recognizer is ready and lose the first words.	-
+apps/mobile/src/dictation/session.test.ts#2	keep	no	Rechecking a usable model on every touch could delay repeat dictations, especially when the phone takes seconds to answer.	-
+apps/mobile/src/dictation/session.test.ts#3	keep	yes	Moving the tap threshold by one millisecond could cut off a short tap or keep recording after a hold ends.	-
+apps/mobile/src/dictation/session.test.ts#4	keep	yes	Treating every stolen gesture as cancellation could discard a held dictation, while finishing short scrolls could insert unwanted words.	-
+apps/mobile/src/dictation/session.test.ts#5	keep	yes	Scrolling across the active microphone could prematurely finish an ongoing dictation.	-
+apps/mobile/src/dictation/session.test.ts#6	keep	yes	Sliding off after holding the active button could leave recording running despite the worker’s stop gesture.	-
+apps/mobile/src/dictation/session.test.ts#7	keep	no	Showing quick permission, model or recognizer failures before confirming intent could leave an unrelated error after scrolling.	-
+apps/mobile/src/dictation/session.test.ts#8	keep	yes	Inserting an early final before gesture resolution could add stray words during scrolling or lose them after a confirmed hold.	-
+apps/mobile/src/dictation/session.test.ts#9	keep	yes	A late model answer could prompt for permission or activate the microphone after the worker tapped again to stop.	-
+apps/mobile/src/dictation/session.test.ts#10	keep	yes	Scrolling across another microphone could cancel the first field and lose its eventual final words.	-
+apps/mobile/src/dictation/session.test.ts#11	keep	yes	Acting on the hold timer before delayed gesture delivery could interrupt another field or ask for microphone permission during scrolling.	-
+apps/mobile/src/dictation/session.test.ts#12	keep	no	Restoring a stale row after scrolling could hide an installation failure that arrived while the finger was down.	-
+apps/mobile/src/dictation/session.test.ts#13	keep	no	An obsolete downloading notice could keep workers waiting after another field has already found German installed.	-
+apps/mobile/src/dictation/session.test.ts#14	keep	yes	A confirmed hold on another field could start two microphones or send the release to the previous attempt.	-
+apps/mobile/src/dictation/session.test.ts#15	keep	yes	A pending hold timer could transfer recording to a closed field and cut off the current speaker.	-
+apps/mobile/src/dictation/session.test.ts#16	keep	yes	Returning to the app could revive a pending microphone start or field takeover without fresh intent.	-
+apps/mobile/src/dictation/session.test.ts#17	keep	yes	Waiting for release before reporting blocked access could leave a worker speaking into a disabled microphone throughout a hold.	-
+apps/mobile/src/dictation/session.test.ts#18	keep	yes	A late startup could enable recording after a held button was released and imply that speech was captured.	-
+apps/mobile/src/dictation/session.test.ts#19	keep	yes	Intermediate revisions could enter the report or a late listening event could reopen a finishing recording.	-
+apps/mobile/src/dictation/session.test.ts#20	keep	yes	Looking up the cursor again or using an obsolete field limit could misplace or truncate the final insertion.	-
+apps/mobile/src/dictation/session.test.ts#21	keep	yes	Spacing against selected text or ignoring Unicode letters and numbers could join dictated words to surrounding report text.	-
+apps/mobile/src/dictation/session.test.ts#22	keep	yes	Adding separators unconditionally could duplicate spaces supplied by the recognizer and push otherwise valid text over the field limit.	-
+apps/mobile/src/dictation/session.test.ts#23	keep	yes	Inserting whitespace as a final result could replace selected report text despite no speech being recognized.	-
+apps/mobile/src/dictation/session.test.ts#24	keep	yes	A scroll could request microphone access or Android could begin recording behind its permission dialog before the app resumes.	-
+apps/mobile/src/dictation/session.test.ts#25	keep	yes	Releasing before the permission question arrives could suppress a legitimate request or stop dictation immediately after consent.	-
+apps/mobile/src/dictation/session.test.ts#26	keep	yes	A denied permission could still start recording or send a permanently blocked worker into a retry loop.	-
+apps/mobile/src/dictation/session.test.ts#27	keep	yes	Returning from settings could trigger recording without a tap or leave obsolete blocked guidance after access is restored.	-
+apps/mobile/src/dictation/session.test.ts#28	keep	yes	A slow permission refresh could clear a newer listening row, hiding the active microphone from the worker.	-
+apps/mobile/src/dictation/session.test.ts#29	keep	no	Collapsing unavailable model states could suggest the wrong remedy or cache a transient failure across a successful retry.	-
+apps/mobile/src/dictation/session.test.ts#30	keep	yes	Asking for microphone permission on an unsupported phone would seek access that the feature cannot use.	-
+apps/mobile/src/dictation/session.test.ts#31	keep	no	Treating all uncertain models alike could recommend an impossible download on older iPhones or reuse a disproved model check.	-
+apps/mobile/src/dictation/session.test.ts#32	keep	no	Trusting download success alone could announce readiness incorrectly, trigger automatic retries or overlook an already installed model after failure.	-
+apps/mobile/src/dictation/session.test.ts#33	keep	yes	Multiple fields could launch duplicate downloads or a delayed completion could replace the controls of a newer recording.	-
+apps/mobile/src/dictation/session.test.ts#34	keep	yes	A recognition error could commit an unfinished preview to the report or erase the reason needed to recover.	-
+apps/mobile/src/dictation/session.test.ts#35	keep	yes	Reusing an earlier permission grant after revocation could send the worker to retry when settings are required.	-
+apps/mobile/src/dictation/session.test.ts#36	keep	yes	Switching fields could erase refused speech or repeated insertion taps could duplicate it instead of retrying at the new cursor.	-
+apps/mobile/src/dictation/session.test.ts#37	keep	yes	Discarding during retry could promise removal while words still arrive, or delayed cursor lookup could write into a closed field.	-
+apps/mobile/src/dictation/session.test.ts#38	keep	yes	Discarded speech could remain available for unintended insertion after the worker explicitly cleared it.	-
+apps/mobile/src/dictation/session.test.ts#39	keep	yes	A delayed cursor result could insert cancelled words into the same field during a replacement recording.	-
+apps/mobile/src/dictation/session.test.ts#40	keep	yes	Dropping a failed cursor lookup could silently lose final words instead of preserving them for manual insertion.	-
+apps/mobile/src/dictation/session.test.ts#41	keep	yes	Rejected permission or insertion promises could leave an apparently active session with no warning that the dictation failed.	-
+apps/mobile/src/dictation/session.test.ts#42	keep	yes	A late final or error after tapping another microphone could modify the old field or interrupt its replacement.	-
+apps/mobile/src/dictation/session.test.ts#43	keep	yes	An unsupported model answer after cancellation could resurrect a closed row or terminate another field’s pending start.	-
+apps/mobile/src/dictation/session.test.ts#44	keep	yes	Resolving a previous permission error could end a newer recording and prevent the worker from finishing it.	-
+apps/mobile/src/dictation/session.test.ts#45	keep	yes	Cancelling an insertion in progress or starting another field could lose refused words when the delayed result returns.	-
+apps/mobile/src/dictation/session.test.ts#46	keep	yes	Hiding a conditional field could leave recording active or erase recoverable words before the form closes.	-
+apps/mobile/src/dictation/session.test.ts#47	keep	yes	Closing a form could leave its microphone running or retain refused speech from another field.	-
+apps/mobile/src/dictation/session.test.ts#48	delete	no	Omitting hold timer cleanup leaves a brief inert callback. Cleared attempt references prevent takeover and repeated promise resolution has no effect.	nothing, accepted
+apps/mobile/src/material/choices.test.ts#1	keep	yes	Retrying after a pack change could book against a replaced article, recreate an omitted line or permit a forbidden replacement.	-
+apps/mobile/src/material/choices.test.ts#2	keep	yes	Trusting route parameters could open a booking for an unknown line or apply the wrong action to a valid one.	-
+apps/mobile/src/material/choices.test.ts#3	keep	yes	Combining catalog, recent and planned articles could offer duplicate takes or discard a planned line when only server metadata matches.	-
+apps/mobile/src/material/choices.test.ts#4	keep	yes	After an office substitution the picker could keep attaching the former article to the renewed line.	-
+apps/mobile/src/material/choices.test.ts#5	keep	yes	Stale recent stock could override fresh catalog results, offering unavailable material or preventing a valid take.	-
+apps/mobile/src/material/choices.test.ts#6	keep	yes	Returning cached stock on a failed lookup could override the worker’s selected catalog result with outdated warehouse availability.	-
+apps/mobile/src/material/choices.test.ts#7	keep	yes	Accepting the first search result without matching its ID could supply another article’s stock or report a successful miss as failure.	-
+apps/mobile/src/material/choices.test.ts#8	keep	yes	Saving an oversized note could poison the offline queue or block correction of the same draft after trimming.	-
+apps/mobile/src/material/choices.test.ts#9	keep	yes	Invalid database characters could strand a queued booking, while rejecting valid surrogate pairs would lose legitimate notes.	-
+apps/mobile/src/material/lines.test.ts#1	keep	yes	Combining refused quantities with pending work or mutating server totals would misstate how much material remains available.	-
+apps/mobile/src/material/lines.test.ts#2	keep	yes	Refusing a founding take could leave its local line bookable or count dependent use against nonexistent stock.	-
+apps/mobile/src/material/lines.test.ts#3	keep	yes	Treating every omitted line as deleted could strand an outstanding booking, while held work could falsely preserve a removed line.	-
+apps/mobile/src/material/lines.test.ts#4	keep	yes	Grouping by line ID alone could attach an old booking to the office’s replacement article.	-
+apps/mobile/src/material/lines.test.ts#5	keep	yes	Filtering by line alone could mix another job’s bookings into the current job’s quantities.	-
+apps/mobile/src/material/lines.test.ts#6	keep	yes	Warehouse selection could allow a take from empty stock, hide return destinations or invent balances for unknown articles.	-
+apps/mobile/src/material/lines.test.ts#7	keep	yes	An offline return could lose the only known warehouse or offer a warehouse from a refused take.	-
+apps/mobile/src/material/lines.test.ts#8	keep	yes	Parsing German decimals incorrectly or rounding after validation could book a wrong, zero or out-of-range quantity.	-
+apps/mobile/src/material/lines.test.ts#9	keep	yes	Relaxing retry eligibility could allow forbidden takes or reuse an article the office replaced, while blocking recoverable conflicts.	-
+apps/mobile/src/material/lines.test.ts#10	keep	yes	The deletion prompt could omit dependent bookings that will disappear or overstate losses for a take that holds nothing.	-
+apps/mobile/src/material/lines.test.ts#11	keep	yes	Without cached stock, ignoring the preferred warehouse would block an offline planned take or present an invented balance.	-
+apps/mobile/src/material/material.test.ts#1	keep	yes	Restarting after offline work and losing a receipt could duplicate a take or send its dependent use before acceptance.	-
+apps/mobile/src/material/material.test.ts#2	keep	yes	Two concurrent saves of the same draft could enqueue duplicate stock withdrawals.	-
+apps/mobile/src/material/material.test.ts#3	keep	yes	Spreading a stored booking into a new draft could reuse its operation ID and silently suppress the next take.	-
+apps/mobile/src/material/material.test.ts#4	keep	yes	A full disk during enqueue could leave a booking without an operation or prevent retrying the original form.	-
+apps/mobile/src/material/material.test.ts#5	keep	yes	Signing out could erase unsent material or let a different worker or organization see or send it.	-
+apps/mobile/src/material/material.test.ts#6	keep	yes	Dropping an accepted take before a successful pack refresh could hide its quantity until the next connection.	-
+apps/mobile/src/material/material.test.ts#7	keep	yes	A refused take could lose its reason, send a dependent use prematurely or leave the worker with stale job information.	-
+apps/mobile/src/material/material.test.ts#8	keep	yes	Replacing a refused founding take could reuse its old line or leave dependent use attached to the abandoned line.	-
+apps/mobile/src/material/material.test.ts#9	keep	yes	Deleting a refused founding take could release dependent use against a line that never existed.	-
+apps/mobile/src/material/material.test.ts#10	keep	yes	Deleting a refused take on an existing line could erase a held use that the server should still evaluate.	-
+apps/mobile/src/material/material.test.ts#11	keep	yes	A refusal on one article could block an independent take on another line during the same sync.	-
+apps/mobile/src/material/material.test.ts#12	keep	yes	Deleting a waiting booking after an uncertain send could erase the only local evidence of a possible stock movement.	-
+apps/mobile/src/material/material.test.ts#13	keep	yes	Reconnecting could discard rejected returns or replace specific server reasons before the worker can resolve them.	-
+apps/mobile/src/material/material.test.ts#14	keep	yes	Calculating retention in UTC could show the wrong Berlin deletion day or remove stopped bookings before the retention period ends.	-
+apps/mobile/src/material/material.test.ts#15	keep	yes	A legacy malformed note could block unrelated bookings, disappear after restart or become impossible to correct and resubmit.	-
+apps/mobile/src/material/material.test.ts#16	keep	no	Skipping refresh after several bookings or cache expiry could leave workers choosing from stale recent stock across restarts.	-
+apps/mobile/src/material/material.test.ts#17	keep	yes	Recent articles could disappear on an offline restart or remain on a shared device after sign-out.	-
+apps/mobile/src/material/material.test.ts#18	keep	yes	Accepting new server fields wholesale could expose office-only supplier details in the phone’s recent articles.	-
+apps/mobile/src/material/material.test.ts#19	keep	yes	Unsent counts could expose another user’s work, hide held dependencies or include already recorded bookings after a failed pack read.	-
+apps/mobile/src/material/material.test.ts#20	keep	yes	A failed refusal write could cause a restart to resend rejected material or release a dependent use.	-
+apps/mobile/src/material/material.test.ts#21	keep	yes	Notifying listeners before settlement commits could trigger a second send or report success after a database rollback.	-
+apps/mobile/src/material/material.test.ts#22	keep	yes	A late save after organization switch and sign-out could leak work to the new organization or bypass the unsent warning.	-
+apps/mobile/src/material/material.test.ts#23	keep	yes	Replacing a refused take with another article could silently transfer dependent consumption to the wrong product.	-
+apps/mobile/src/material/material.test.ts#24	keep	yes	A failed initial membership lookup could expose material prematurely or leave booking unavailable after access is confirmed.	-
+apps/mobile/src/material/material.test.ts#25	keep	yes	Showing an empty list after a database read failure could prompt duplicate bookings and hide pending work until restart.	-
+apps/mobile/src/material/material.test.ts#26	keep	yes	Routing fixture requests by payload substring could misclassify a report mentioning material.booking and invalidate evidence of report delivery.	-
+apps/mobile/src/material/material.test.ts#27	keep	no	Treating a malformed recent list as empty could conceal a failed request and prevent workers from retrying it.	-
+apps/mobile/src/material/material.test.ts#28	keep	no	Cutting through a surrogate pair at the search limit could prevent the catalog request or discard a complete final character.	-
+apps/mobile/src/material/reconciliation.test.ts#1	keep	yes	Rounding to two decimals could make a valid thousandth disappear from the offline booking or the refreshed job display.	-
+apps/mobile/src/material/reconciliation.test.ts#2	keep	yes	Matching dependencies by line alone could block or move bookings for the new article when the old take is replaced.	-
+apps/mobile/src/material/reconciliation.test.ts#3	keep	yes	The simulated server could mix jobs or omit worker movements from job totals, concealing incorrect reconciliation in the phone tests.	-
+apps/mobile/src/material/reconciliation.test.ts#4	keep	yes	A refreshed pack could double a new line already booked remotely while its lost reply still awaits replay.	-
+apps/mobile/src/material/reconciliation.test.ts#5	keep	yes	Replacing previous usage totals before replay could subtract consumption twice, while freezing the entire line could hide updated plans.	-
+apps/mobile/src/material/reconciliation.test.ts#6	keep	yes	Failure at transaction start, operation deletion or refusal update could hide a rejection and skip the necessary pack refresh.	-
+apps/mobile/src/material/reconciliation.test.ts#7	keep	yes	A failed pack write or adjustment deletion could commit only half the reconciliation and double or lose stock on retry.	-
+apps/mobile/src/material/reconciliation.test.ts#8	keep	yes	Recovering a deferred refusal during a later queue read could update storage without notifying the screen or refreshing quantities.	-
+apps/mobile/src/material/reconciliation.test.ts#9	keep	yes	Losing access to one job could prevent another refused job from refreshing or repeatedly request the denied pack.	-
+apps/mobile/src/material/reconciliation.test.ts#10	keep	yes	A take accepted after leaving today’s schedule could retain an unnecessary offline pack or cause repeated renewal of settled work.	-
+apps/mobile/src/material/reconciliation.test.ts#11	keep	yes	Pack cleanup on expiration, sign-out, revoked access or organization change could erase pending work or retain obsolete recorded adjustments.	-
+apps/mobile/src/material/reconciliation.test.ts#12	keep	yes	A replacement article sharing the line ID could leave the original recorded adjustment visible after the pack refresh.	-
+apps/mobile/src/material/reconciliation.test.ts#13	keep	yes	A failed read after saving a use could hide its job identifier and suppress renewal after the server refuses it.	-
+apps/mobile/src/material/reconciliation.test.ts#14	keep	yes	A failed pack deletion could discard recorded adjustments despite rollback or leave them visible after cleanup succeeds.	-
+apps/mobile/src/material/reconciliation.test.ts#15	keep	yes	An incomplete pack for an unscheduled job could strand a recorded adjustment with no cached pack to supplement.	-
+apps/mobile/src/material/reconciliation.test.ts#16	keep	yes	A failed reconciliation read or write could mark refusal refresh complete and permanently hide updated server quantities.	-
+apps/mobile/src/photos/backup-rules.test.ts#1	keep	yes	Resolving the wrong XML resource after APK path shortening could inspect unrelated rules and miss exposure of local photos.	-
+apps/mobile/src/photos/backup-rules.test.ts#2	keep	yes	Rejecting valid restricted backup rules could block Android verification even when both transfer paths exclude private files.	-
+apps/mobile/src/photos/backup-rules.test.ts#3	keep	yes	Ignoring missing sections, implicit inclusion or unsafe storage domains could let customer files leave through cloud backup or device transfer.	-
+apps/mobile/src/photos/clean-jpeg.test.ts#1	keep	yes	Stopping metadata removal at the first scan could leak location data, while rewriting pixels could damage the upright evidence.	-
+apps/mobile/src/photos/clean-jpeg.test.ts#2	keep	yes	Accepting truncated segments, missing scan endings or empty JPEG shells could replace recoverable camera output with an unusable photo.	-
+apps/mobile/src/photos/clean-jpeg.test.ts#3	keep	yes	Allowing all application segments could leak previews and comments, while dropping or reordering ICC segments could distort photo colors.	-
+apps/mobile/src/photos/image-type.test.ts#1	keep	yes	Loosening signature matching could admit videos as evidence, while narrowing it could reject valid phone photos or PNG signatures.	-
+apps/mobile/src/photos/image-type.test.ts#2	keep	yes	Renaming converted images could leave misleading extensions, strip meaningful dotted text or exceed the document name limit and block registration.	-
+apps/mobile/src/photos/photos.test.ts#1	keep	yes	A conversion failure could send an unredacted original or leave an oversized converted file stored as uploadable evidence.	-
+apps/mobile/src/photos/photos.test.ts#2	keep	yes	Reporting a photo saved without matching file and metadata could lose offline evidence or leave an unprotected camera copy behind.	-
+apps/mobile/src/photos/photos.test.ts#3	keep	yes	File or database exhaustion could strand a partial copy, delete the retry source or duplicate the row on a second save.	-
+apps/mobile/src/photos/photos.test.ts#4	keep	yes	Incorrect size and signature checks could store empty files or video as photos, or reject an image exactly at the limit.	-
+apps/mobile/src/photos/photos.test.ts#5	keep	yes	Registration could attribute a photo to the wrong worker, job or capture time, duplicate the document or retain private copies.	-
+apps/mobile/src/photos/photos.test.ts#6	keep	yes	Starting transfer before persisting uploading status could cause duplicate transmission after interruption.	-
+apps/mobile/src/photos/photos.test.ts#7	keep	yes	Restarting around ticket issuance, byte transfer or registration could lose the photo, duplicate registration or retransmit bytes already received.	-
+apps/mobile/src/photos/photos.test.ts#8	keep	yes	A failed deletion after registration could strand the private copy or cause another registration when the app restarts.	-
+apps/mobile/src/photos/photos.test.ts#9	keep	yes	An expired upload address could strand a valid photo instead of renewing the ticket for the same document.	-
+apps/mobile/src/photos/photos.test.ts#10	keep	yes	Persistent storage failures could cause endless transfers or prevent the queued photo from recovering when the worker returns.	-
+apps/mobile/src/photos/photos.test.ts#11	keep	yes	Missing remote bytes during registration could trigger an immediate upload loop or leave the photo permanently unregistered.	-
+apps/mobile/src/photos/photos.test.ts#12	keep	yes	A missing local file could silently disappear from the queue or prevent the next intact photo from reaching the server.	-
+apps/mobile/src/photos/photos.test.ts#13	keep	yes	A refused ticket or registration could discard the original evidence, lose its reason or block an unrelated upload.	-
+apps/mobile/src/photos/photos.test.ts#14	keep	yes	Always retrying the same two broken transfers first could starve every subsequent photo across repeated connections.	-
+apps/mobile/src/photos/photos.test.ts#15	keep	yes	Stopping after a single transfer exception could prevent the next valid photo from arriving during the same connection.	-
+apps/mobile/src/photos/photos.test.ts#16	keep	yes	Filename truncation or invalid characters could produce unregistrable documents or replace a legitimate emoji unnecessarily.	-
+apps/mobile/src/photos/photos.test.ts#17	keep	yes	A legacy filename containing a null character could block subsequent photos or disappear instead of remaining visible as rejected.	-
+apps/mobile/src/photos/photos.test.ts#18	keep	yes	Treating an existing registration as a terminal conflict could strand the photo or upload its bytes again.	-
+apps/mobile/src/photos/photos.test.ts#19	keep	yes	Starting a send while already backgrounded could transmit private job photos outside an active app visit.	-
+apps/mobile/src/photos/photos.test.ts#20	keep	yes	A different worker could send or view an offline photo after sign-out, or its owner could lose it upon returning.	-
+apps/mobile/src/photos/photos.test.ts#21	keep	yes	A queued registration could complete under the next worker’s session or vanish before the original uploader returns.	-
+apps/mobile/src/photos/photos.test.ts#22	keep	yes	A transient file read failure could permanently stop the photo, block others or prevent recovery after storage becomes readable.	-
+apps/mobile/src/photos/photos.test.ts#23	keep	yes	A stalled upload could monopolize the queue if cancellation relied on the phone’s wall clock or waited for native completion.	-
+apps/mobile/src/photos/photos.test.ts#24	keep	yes	A transfer surviving sign-out could register the original worker’s photo after someone else takes over the phone.	-
+apps/mobile/src/photos/photos.test.ts#25	keep	yes	A mandatory update could leave a transfer running and allow its late success to register evidence from a blocked session.	-
+apps/mobile/src/photos/photos.test.ts#26	keep	yes	Losing membership could trigger unauthorized transmission or erase the worker’s only saved photo.	-
+apps/mobile/src/photos/photos.test.ts#27	keep	yes	A job-specific denial could leave the photo retrying silently or delete it instead of recording the access refusal.	-
+apps/mobile/src/photos/photos.test.ts#28	keep	yes	Cleanup scoped to the current user could erase another worker’s pending file or leave unreferenced private copies on disk.	-
+apps/mobile/src/photos/photos.test.ts#29	keep	yes	Removing the registration condition from storage cleanup could delete the sole database record of an unsent photo.	-
+apps/mobile/src/photos/photos.test.ts#30	keep	yes	Treating an inaccessible database as empty could delete the only remaining copy of an offline photo.	-
+apps/mobile/src/photos/photos.test.ts#31	keep	yes	A busy camera cache could leave an original on disk after registration or trigger repeat registration when the session is restored.	-
+apps/mobile/src/photos/photos.test.ts#32	keep	yes	Validating ticket shape alone could send customer photo bytes to another document’s destination or under the wrong media type.	-
+apps/mobile/src/photos/photos.test.ts#33	keep	yes	A status response naming another registered document could cause cleanup to delete this photo’s only copy.	-
+apps/mobile/src/photos/photos.test.ts#34	keep	yes	Backgrounding during ticket acquisition could start a transfer after the app closes or prevent it from resuming on return.	-
+apps/mobile/src/photos/photos.test.ts#35	keep	yes	Enforcing an update at save time could lose a photo already taken, while omitting the capture guard could admit new photos.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#1	keep	yes	Startup cleanup could leave unclaimed customer pictures in the picker cache after app termination, lost access, sign-out or a user switch.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#2	keep	yes	Restarting after Android camera termination could erase recoverable evidence or leave duplicate originals after its report imports the picture.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#3	keep	yes	Cleanup based only on the current session could delete another worker’s recoverable Android camera output.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#4	keep	yes	Applying Android recovery rules on iOS could leave a private image cached indefinitely despite no recovery path.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#5	keep	yes	Cleanup between picker handoff and report import could erase the only source before either platform finishes saving it.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#6	keep	yes	A revoked report’s former picker claim could preserve customer photos on the phone after access ends.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#7	keep	yes	Deleting a report could leave its unclaimed camera output in the picker cache.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#8	keep	yes	Comparing full paths could delete a retryable import under an alternate iPhone path or leave the original after explicit discard.	-
+apps/mobile/src/photos/picker-leftovers.test.ts#9	keep	yes	Treating a locked database as proof of no claim could destroy recoverable photos, while skipping later cleanup could retain private files.	-
