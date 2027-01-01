@@ -365,7 +365,7 @@ declare
   v_versions tid[];
   v_name constant jsonb := '{"name":"North","_expected":{"name":"Badsanierung"}}';
   v_customer constant jsonb := '{"client_id":"26104150-0000-0000-0000-000000000021",
-    "_expected":{"client_id":"26104150-0000-0000-0000-000000000020",
+    "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020",
     "site_id":null,"contact_id":"26104150-0000-0000-0000-000000000031"}}';
 begin
   -- A colleague clears the site without sending opening values.
@@ -408,13 +408,19 @@ begin
   if v_versions is null or pg_temp.project_versions() is distinct from v_versions then
     raise exception 'a repeated customer edit wrote the project or its job';
   end if;
-  -- A colleague chooses a site of the new customer. The repeat keeps it.
-  v_project := pg_temp.edit_project('{"site_id":"26104150-0000-0000-0000-000000000032"}');
-  if pg_temp.edit_project(v_customer) is distinct from v_project then
-    raise exception 'a repeated customer edit removed the site chosen since';
+  -- A colleague chooses a site of the new customer. The same edit now differs from what is stored.
+  perform pg_temp.edit_project('{"site_id":"26104150-0000-0000-0000-000000000032"}');
+  v_versions := pg_temp.project_versions();
+  perform pg_temp.expect_refusal('a customer edit without a site after a colleague chose one',
+    format('select pg_temp.edit_project(%L)', v_customer), 'project_changed');
+  perform pg_temp.expect_refusal('an unassigned customer without opened values after a colleague chose a site',
+    'select pg_temp.edit_project(''{"client_id":null}'')', 'site_requires_client');
+  if v_versions is null or pg_temp.project_versions() is distinct from v_versions then
+    raise exception 'a refused customer edit removed the site chosen since';
   end if;
   -- A colleague restores the previous customer without its contact. The repeat is no longer one.
-  perform pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000020"}');
+  perform pg_temp.edit_project(
+    '{"client_id":"26104150-0000-0000-0000-000000000020","site_id":null,"contact_id":null}');
   perform pg_temp.expect_refusal('a repeated customer edit after a colleague restored the previous customer',
     format('select pg_temp.edit_project(%L)', v_customer), 'project_changed');
   perform pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000021"}');

@@ -48,10 +48,6 @@ begin
     if v_expected is not null and not app_private.shows_same_values(
       to_jsonb(v_project), to_jsonb(jsonb_populate_record(v_project, v_expected))
     ) then raise exception 'project_changed'; end if;
-    -- Another customer takes the site and contact away. Decide it under the lock: a repeat keeps the new customer's own.
-    if p_changes ? 'client_id' and (p_changes ->> 'client_id')::uuid is distinct from v_project.client_id then
-      p_changes := '{"site_id":null,"contact_id":null}'::jsonb || p_changes;
-    end if;
     v_project := public.update_project_with_jobs(p_organization_id, p_project_id, p_changes);
   end if;
 

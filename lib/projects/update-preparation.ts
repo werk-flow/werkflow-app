@@ -12,13 +12,17 @@ import type { updateProjectArgumentsSchema } from './action-schemas';
 type ProjectUpdateChanges = z.output<typeof updateProjectArgumentsSchema>['input'];
 
 /** The project columns the edit changes, as `update_shown_project` takes them. */
-function projectChangeColumns(input: ProjectUpdateChanges): Record<string, unknown> | null {
+function projectChangeColumns(
+  input: ProjectUpdateChanges,
+  customer: { clientChanged: boolean; resultingSiteId: string | null; resultingContactId: string | null },
+): Record<string, unknown> | null {
   const updateData: Record<string, unknown> = {};
   if (input.name !== undefined) updateData.name = input.name.trim();
   if (input.description !== undefined) updateData.description = input.description?.trim() || null;
   if (input.clientId !== undefined) updateData.client_id = input.clientId || null;
-  if (input.siteId !== undefined) updateData.site_id = input.siteId || null;
-  if (input.contactId !== undefined) updateData.contact_id = input.contactId || null;
+  if (input.siteId !== undefined || customer.clientChanged) updateData.site_id = customer.resultingSiteId;
+  if (input.contactId !== undefined || customer.clientChanged)
+    updateData.contact_id = customer.resultingContactId;
   if (input.projectNumber !== undefined) updateData.project_number = input.projectNumber?.trim() || null;
   if (input.plannedStartDate !== undefined) updateData.planned_start_date = input.plannedStartDate || null;
   if (input.plannedEndDate !== undefined) updateData.planned_end_date = input.plannedEndDate || null;
@@ -51,12 +55,12 @@ export async function prepareProjectUpdate(
   if (!existing) return { success: false, error: 'project_not_found' };
 
   const resultingClientId = input.clientId !== undefined ? input.clientId || null : existing.client_id;
-  const clientChanged = resultingClientId !== existing.client_id;
+  const openedClientId =
+    input.expected?.clientId === undefined ? existing.client_id : input.expected.clientId;
   // Check before validating the site and contact against a different customer.
   if (
-    input.expected?.clientId !== undefined &&
-    existing.client_id !== input.expected.clientId &&
-    (input.clientId === undefined || clientChanged)
+    existing.client_id !== openedClientId &&
+    (input.clientId === undefined || resultingClientId !== existing.client_id)
   ) {
     return { success: false, error: 'project_changed' };
   }
@@ -70,7 +74,8 @@ export async function prepareProjectUpdate(
     if (!client) return { success: false, error: 'client_not_found' };
   }
 
-  // A customer change takes the previous customer's site and contact away (update_shown_project).
+  // Another customer than the form opened with takes that customer's site and contact away. A repeat sends the same.
+  const clientChanged = resultingClientId !== openedClientId;
   const resultingSiteId =
     input.siteId !== undefined ? input.siteId || null : clientChanged ? null : existing.site_id;
   const resultingContactId =
@@ -89,7 +94,7 @@ export async function prepareProjectUpdate(
     }
   }
 
-  const updateData = projectChangeColumns(input);
+  const updateData = projectChangeColumns(input, { clientChanged, resultingSiteId, resultingContactId });
 
   return updateData ? { success: true, changes: updateData } : { success: false, error: 'no_changes' };
 }

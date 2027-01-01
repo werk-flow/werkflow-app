@@ -57,7 +57,7 @@ test('a site or contact edit compares the customer and a customer edit compares 
   const client = editProjectUpdateInput(opened, { ...draft, clientId: 'none', siteId: '' });
   expect(site).toEqual({ siteId: '', expected: { clientId, siteId } });
   expect(contact).toEqual({ contactId, expected: { clientId, contactId: null } });
-  expect(client).toEqual({ clientId: '', expected: { clientId, siteId, contactId: null } });
+  expect(client).toEqual({ clientId: '', siteId: '', expected: { clientId, siteId, contactId: null } });
   for (const input of [site, contact, client]) {
     expect(updateProjectArgumentsSchema.safeParse({ projectId, input }).success).toBe(true);
   }
