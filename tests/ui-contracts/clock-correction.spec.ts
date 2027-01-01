@@ -126,6 +126,23 @@ for (const role of ['employee', 'admin'] as const) {
   });
 }
 
+test('a kept day that ended during its break is filed unchanged, with that break last', async ({ page }) => {
+  const form = await openCorrection(page, 'employee', [
+    ['start', '2026-11-09T06:00:00.000Z'],
+    ['switch', '2026-11-09T11:00:00.000Z'],
+    ['end', '2026-11-09T11:30:00.000Z'],
+  ]);
+  await expectActivities(form, ['Arbeit', '07:00', '12:00'], ['Pause', '12:00', '12:30']);
+  expect(await file(page, form)).toMatchObject({
+    proposedFacts: [
+      fact('clock_in', '2026-11-09T06:00:00.000Z', 'work'),
+      fact('break_start', '2026-11-09T11:00:00.000Z', 'break'),
+      fact('clock_out', '2026-11-09T11:30:00.000Z', 'break'),
+    ],
+  });
+  expect(await unsentOnDevice(page)).toEqual([]);
+});
+
 test('a kept change of job keeps both jobs', async ({ page }) => {
   const form = await openCorrection(page, 'admin', [
     ['start', '2026-11-09T06:00:00.000Z', workOn(JOB_A)],

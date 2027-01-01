@@ -39,6 +39,8 @@ export type CorrectionTimelineRow = {
   travelRole: TimeTravelRole;
   standbyContext: TimeStandbyContext;
   internalType: TimeInternalActivity;
+  /** A kept session ended during this break, as the live clock allows: it needs no activity after it. */
+  endsSession: boolean;
 };
 
 export type TimelineRowErrors = { kind?: string; start?: string; end?: string };
@@ -67,6 +69,7 @@ export function newTimelineRow(
     travelRole: 'unspecified',
     standbyContext: 'unspecified',
     internalType: 'internal_work',
+    endsSession: false,
     ...values,
   };
 }
@@ -116,8 +119,9 @@ function resolveRowTimes(dateIso: string, rows: readonly CorrectionTimelineRow[]
 
 /**
  * The timeline's segments, or an error per row: every time set and in
- * order, a break only between two activities that it adjoins, and no more
- * than 24 hours from the first start to the last end.
+ * order, a break only between two activities that it adjoins (or last, where
+ * a kept session ended in it), and no more than 24 hours from the first start
+ * to the last end.
  */
 export function resolveCorrectionTimeline(
   dateIso: string,
@@ -129,11 +133,13 @@ export function resolveCorrectionTimeline(
     const before = segments.find((segment) => segment.row.key === rows[index - 1]?.key);
     const current = segments.find((segment) => segment.row.key === row.key);
     const after = segments.find((segment) => segment.row.key === rows[index + 1]?.key);
+    const adjoinsNext =
+      (row.endsSession && index === rows.length - 1) ||
+      (after?.row.kind !== 'break' && after?.startedAt.getTime() === current?.endedAt.getTime());
     const adjoins =
       before?.row.kind !== 'break' &&
-      after?.row.kind !== 'break' &&
       before?.endedAt.getTime() === current?.startedAt.getTime() &&
-      after?.startedAt.getTime() === current?.endedAt.getTime();
+      adjoinsNext;
     const rowErrors = errors[index];
     if (!adjoins && rowErrors && !rowErrors.start && !rowErrors.end)
       rowErrors.kind = 'Eine Pause liegt direkt zwischen zwei Tätigkeiten.';
@@ -266,7 +272,7 @@ export type KeptClockEvent = Pick<UnsentTimeEvent, 'operationId' | 'capturedAt' 
 /** The fields of a row that hold a kept activity with its job and details. */
 function keptActivity(
   selection: TimeActivitySelection | null,
-): Partial<Omit<CorrectionTimelineRow, 'key' | 'start' | 'end' | 'endsNextDay'>> {
+): Partial<Omit<CorrectionTimelineRow, 'key' | 'start' | 'end' | 'endsNextDay' | 'endsSession'>> {
   if (!selection) return {};
   const { kind } = selection;
   switch (kind) {
@@ -294,13 +300,18 @@ function keptActivity(
  * the last with an empty end when none was kept. An end kept alone fills the end of an empty row.
  * Times have no seconds, so an activity left within its minute has none to file and gets no row.
  * `startKey` names the row of the kept start: while the timeline holds it, edited or not, a request
- * records the session. It is null when the timeline can't show the session, which then starts empty.
+ * records the session. It is null when the timeline can't show the session, which then starts empty:
+ * with too many activities, or with a tap in the first pass of the repeated autumn hour, which a typed
+ * time can't name.
  */
 export function timelineRowsFromKeptEvents(
   events: readonly KeptClockEvent[],
   newKey: () => string,
 ): { rows: CorrectionTimelineRow[]; startKey: string | null } {
   const minuteOf = (event: KeptClockEvent): number => Math.floor(Date.parse(event.capturedAt) / 60_000);
+  const readsBack = (event: KeptClockEvent): boolean =>
+    parseBerlinDateTimeInput(formatBerlinLocalDateTime(event.capturedAt))?.getTime() ===
+    minuteOf(event) * 60_000;
   const rows = events.flatMap((event, index) => {
     const { operationId, capturedAt, action, selection } = event;
     if (action === 'end')
@@ -314,11 +325,12 @@ export function timelineRowsFromKeptEvents(
         end: next ? berlinWallTime(next.capturedAt) : '',
         endsNextDay:
           next !== undefined && formatBerlinLocalDate(next.capturedAt) !== formatBerlinLocalDate(capturedAt),
+        endsSession: next?.action === 'end',
       }),
     ];
   });
   const first = rows[0];
-  return first && rows.length <= MAX_TIMELINE_ROWS
+  return first && rows.length <= MAX_TIMELINE_ROWS && events.every(readsBack)
     ? { rows, startKey: first.key }
     : { rows: [newTimelineRow(newKey())], startKey: null };
 }

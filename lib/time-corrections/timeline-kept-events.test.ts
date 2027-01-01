@@ -130,6 +130,48 @@ describe('the rows of a session a phone kept without signal', () => {
     ]);
   });
 
+  test('a day that ended during its break is filed with that break and its captured end', () => {
+    const { rows, startKey } = rowsOf(
+      ['start', '2026-11-09T06:00:00.000Z', WORK],
+      ['switch', '2026-11-09T10:00:00.000Z', BREAK],
+      ['end', '2026-11-09T10:30:00.000Z', null],
+    );
+    expect(startKey).toBe('tap-0');
+    expect(filed('2026-11-09', rows)).toEqual([
+      ['clock_in', '2026-11-09T06:00:00.000Z', 'work'],
+      ['break_start', '2026-11-09T10:00:00.000Z', 'break'],
+      ['clock_out', '2026-11-09T10:30:00.000Z', 'break'],
+    ]);
+  });
+
+  test('only the break that ended the session may stand last, and only after an activity', () => {
+    const { rows } = rowsOf(
+      ['start', '2026-11-09T06:00:00.000Z', WORK],
+      ['switch', '2026-11-09T10:00:00.000Z', BREAK],
+      ['end', '2026-11-09T10:30:00.000Z', null],
+    );
+    const later = newTimelineRow('later', { start: '12:00', end: '13:00' });
+    const added = rows.map((row) => ({ ...row, endsSession: false }));
+    for (const refused of [[...rows, later], added, rows.slice(1)])
+      expect(resolveCorrectionTimeline('2026-11-09', refused).valid).toBe(false);
+  });
+
+  test('a tap in the first pass of the repeated autumn hour starts empty, so no hour is lost', () => {
+    const night = (start: string) =>
+      rowsOf(
+        ['start', start, WORK],
+        ['switch', '2026-10-25T01:30:00.000Z', WORK_ON_JOB],
+        ['end', '2026-10-25T03:00:00.000Z', null],
+      );
+    expect(night('2026-10-25T00:15:00.000Z')).toEqual({ rows: [newTimelineRow('empty')], startKey: null });
+    expect(filed('2026-10-25', night('2026-10-24T23:30:00.000Z').rows).map(([, at]) => at)).toEqual([
+      '2026-10-24T23:30:00.000Z',
+      '2026-10-25T01:30:00.000Z',
+      '2026-10-25T01:30:00.000Z',
+      '2026-10-25T03:00:00.000Z',
+    ]);
+  });
+
   test('a session with more activities than a timeline holds starts empty and names no kept start', () => {
     const quarterHours = (count: number) =>
       Array.from({ length: count }, (_, index): Tap => {
