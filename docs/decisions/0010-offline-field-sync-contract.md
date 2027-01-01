@@ -780,3 +780,9 @@ Decided by the E16 lead for werk-flow/werkflow-planning#1556. It applies [the ru
 - **A deleted first record.** Its own verdict is unknown, because a newer version may have reinterpreted that field (invariant 8). So the first event that stays becomes a note, and nothing behind it is sent. Only a stop that waits in the secure store with another reason proves that the record was no time of a wrong clock; then the chain goes on.
 - **A record that stays.** The phone cannot mark it as a note. So a deletion that would take notes, or an unreadable first record that may be one, and leave an unreadable record fails whole. Deleting everything at once works.
 - **Why a note, not a refusal.** The clock's „Löschen“ names the whole chain, so only a tap made while its question is open stays. As a note it still shows its time, and the person files the right one and deletes it.
+
+## Amendment 2027-01-01: a stop the browser cannot save in the time outbox
+
+Decided for werk-flow/werkflow-planning#1555. This extends [the rule for a device whose clock is wrong](#amendment-2026-12-24-a-time-event-of-a-device-whose-clock-is-wrong-is-not-recorded) to cover a failed write.
+
+If IndexedDB refuses a stop, the browser keeps the operation, person and organization ids, outcome and code in localStorage, never a time. Every outbox reader applies the stop to its event. The next successful change to that chain stores the verdict with the event or applies the person's retry or deletion. Only then does the browser remove the stop from localStorage. A later answer never replaces a stored `device_clock_wrong`. If localStorage also refuses the write, the open page holds the stop. Closing the page before the outbox saves it loses the stop.

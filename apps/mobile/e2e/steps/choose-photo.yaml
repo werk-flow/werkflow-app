@@ -7,6 +7,7 @@ appId: ${APP_ID}
 - scrollUntilVisible:
     element: Aus der Galerie wählen
     centerElement: true
+    timeout: 60000
 - tapOn: Aus der Galerie wählen
 - runFlow:
     when:

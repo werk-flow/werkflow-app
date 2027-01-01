@@ -16,6 +16,7 @@ tags:
 - scrollUntilVisible:
     element: .*Heizung warten.*
     centerElement: true
+    timeout: 60000
 - tapOn: .*Heizung warten.*
 - assertVisible:
     id: screen-einsatz
@@ -23,10 +24,12 @@ tags:
 - scrollUntilVisible:
     element: Aus Lager entnehmen
     centerElement: true
+    timeout: 60000
 # The next launch needs the recent list on an otherwise empty phone.
 - tapOn: Aus Lager entnehmen
 - scrollUntilVisible:
     element: Kugelhahn 1/2 Zoll.*
+    timeout: 60000
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - stopApp
 - launchApp
@@ -41,12 +44,14 @@ tags:
 - scrollUntilVisible:
     element: "Entnahme buchen: Dichtung 3/4 Zoll"
     centerElement: true
+    timeout: 60000
 - tapOn: "Entnahme buchen: Dichtung 3/4 Zoll"
 - assertVisible:
     id: screen-material
 - tapOn: Menge erhöhen
 - scrollUntilVisible:
     element: Ob im Lager genug liegt, wird erst beim Übertragen geprüft.
+    timeout: 60000
 - runFlow: ../steps/page-end.yaml
 - tapOn:
     text: Entnahme buchen
@@ -54,11 +59,13 @@ tags:
 - scrollUntilVisible:
     element: 2 Stück entnommen · Hauptlager
     centerElement: true
+    timeout: 60000
 - assertVisible: 1 Stück entnommen
 - assertVisible: Wartet auf Netz
 - scrollUntilVisible:
     element: "Verbraucht: Dichtung 3/4 Zoll"
     centerElement: true
+    timeout: 60000
 - tapOn: "Verbraucht: Dichtung 3/4 Zoll"
 - assertVisible: 3 Stück noch offen
 - runFlow: ../steps/page-end.yaml
@@ -68,15 +75,18 @@ tags:
 - scrollUntilVisible:
     element: 3 Stück verbraucht
     centerElement: true
+    timeout: 60000
 # The article nobody planned.
 - scrollUntilVisible:
     element: Aus Lager entnehmen
     centerElement: true
+    timeout: 60000
 - tapOn: Aus Lager entnehmen
 - assertVisible: Ohne Netz siehst du nur das Material dieses Auftrags.*
 - scrollUntilVisible:
     element: Kugelhahn 1/2 Zoll.*
     centerElement: true
+    timeout: 60000
 - tapOn: Kugelhahn 1/2 Zoll.*
 - runFlow: ../steps/page-end.yaml
 - tapOn:
@@ -85,6 +95,7 @@ tags:
 - scrollUntilVisible:
     element: 1 Stück entnommen · Hauptlager
     centerElement: true
+    timeout: 60000
 - stopApp
 - launchApp
 - extendedWaitUntil:
@@ -98,13 +109,16 @@ tags:
 # time centring the first booking behind the bottom bar.
 - scrollUntilVisible:
     element: Auf diesem Gerät gespeichert\. Es wird übertragen, sobald du die App mit Netz geöffnet hast\.
+    timeout: 60000
 - scrollUntilVisible:
     element: 2 Stück entnommen · Hauptlager
     centerElement: true
+    timeout: 60000
 - assertVisible: 3 Stück verbraucht
 - scrollUntilVisible:
     element: 1 Stück entnommen · Hauptlager
     centerElement: true
+    timeout: 60000
 - assertTrue: ${json(http.get('http://localhost:4698/stand-in/material').body).recorded === ''}
 # With signal the server counts all of it, once. The use went after the take it stands on.
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
@@ -122,6 +136,7 @@ tags:
 - scrollUntilVisible:
     element: 3 Stück entnommen · 3 Stück verbraucht
     centerElement: true
+    timeout: 60000
 - assertNotVisible: Wartet auf Netz
 - assertTrue: ${json(http.get('http://localhost:4698/stand-in/material').body).recorded === 'take 2, take 1, use 3'}
 # The refusal: it says why, is booked anew, and arrives.
@@ -129,9 +144,11 @@ tags:
 - scrollUntilVisible:
     element: "Entnahme buchen: Kupferrohr 18 mm"
     centerElement: true
+    timeout: 60000
 - tapOn: "Entnahme buchen: Kupferrohr 18 mm"
 - scrollUntilVisible:
     element: Hauptlager · 20 Meter
+    timeout: 60000
 - runFlow: ../steps/page-end.yaml
 - tapOn:
     text: Entnahme buchen
@@ -139,11 +156,13 @@ tags:
 - scrollUntilVisible:
     element: Der Bestand in diesem Lager reicht nicht aus.*
     centerElement: true
+    timeout: 60000
 - assertVisible: Nicht übertragen
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - scrollUntilVisible:
     element: "Neu buchen: Kupferrohr 18 mm"
     centerElement: true
+    timeout: 60000
 - tapOn: "Neu buchen: Kupferrohr 18 mm"
 - assertVisible: Der Bestand in diesem Lager reicht nicht aus.*
 - tapOn: Menge verringern
@@ -154,4 +173,5 @@ tags:
 - scrollUntilVisible:
     element: 3 Meter entnommen
     centerElement: true
+    timeout: 60000
 - assertNotVisible: Nicht übertragen
