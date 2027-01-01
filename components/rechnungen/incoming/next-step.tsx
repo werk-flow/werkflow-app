@@ -125,6 +125,8 @@ function useInvoiceWrite(
   const [draft, setDraft] = useState<OpenReason | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<Attempt[]>([]);
+  // Until a newer version arrives, the page offers no other change beside a lost answer.
+  const waiting = unconfirmed.some((item) => item.version === record.version);
   const { saved, begin } = useDecisionVisit();
   const locked = isPending || savingDay;
   const credit = useInvoiceCredits(record, organizationId, task, locked, credits, begin);
@@ -169,7 +171,7 @@ function useInvoiceWrite(
     saved,
     locked,
     approve: () => decide('approve', record),
-    unconfirmed: unconfirmed.some((item) => item.version === record.version),
+    unconfirmed: waiting,
     credit,
     approving: isPending && !opened && !credit.dialog && !credit.assigning,
     dialog: opened && (
@@ -178,7 +180,7 @@ function useInvoiceWrite(
         initialReason={opened.reason}
         pending={isPending}
         error={error}
-        step={error && isReopeningRefusal(error) ? reopening : null}
+        step={error && isReopeningRefusal(error) && !waiting ? reopening : null}
         close={() => setOpened(null)}
         review={(reason) => {
           setDraft({ ...opened, reason });

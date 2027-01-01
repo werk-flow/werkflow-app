@@ -195,6 +195,23 @@ test('closing after a lost answer offers the entry again only from a newer read'
   await expect(button(page, 'Zahlung erfassen')).toBeEnabled();
 });
 
+test('a refused reopening names no step while an earlier answer is missing', async ({ page }) => {
+  await open(page, { unseen: true, note: true }, 'none');
+  await button(page, 'Weitere Aktionen').click();
+  await page.getByRole('menuitem', { name: 'Wieder öffnen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Grund').fill('Falsch');
+  await button(page, 'Wieder öffnen').click();
+  await answerHeldWrite(page, 'lost');
+  await dialog.getByLabel('Grund').fill('Falscher Beleg');
+  await button(page, 'Wieder öffnen').click();
+  await expectHeldWrite(page, 'reopen', 'reopen');
+  await refresh(page, { unseen: false });
+  await answerHeldWrite(page, 'credit_note_in_use');
+  // The lost attempt hides every menu, so the step would lead nowhere.
+  await expect(dialog.getByRole('alert')).toHaveText('Diese Gutschrift ist einer Rechnung zugeordnet.');
+});
+
 test('a failed history read keeps the last rows without their menus and retries there', async ({ page }) => {
   await open(page);
   await expect(menus(page)).toHaveCount(3);
