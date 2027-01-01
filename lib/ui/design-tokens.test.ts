@@ -1,5 +1,6 @@
 // Rule test: theme tokens agree across platforms and cannot change the web app's layout.
-// check:changed scans app/**/*.css packages/design-tokens/tokens.css
+// check:changed scans {app,components,hooks,lib}/**/*.css
+// check:changed scans packages/design-tokens/tokens.css
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -61,7 +62,7 @@ function isShadow(value: string): boolean {
 // The skeleton sweep measures one theme. Follow aliases across stylesheets so even a
 // colour token that invalidates a layout declaration in just one theme fails here.
 test('a colour scheme can change only colour and shadow tokens outside layout calculations', () => {
-  const css = [...new Bun.Glob('app/**/*.css').scanSync({ cwd: root })]
+  const css = [...new Bun.Glob('{app,components,hooks,lib}/**/*.css').scanSync({ cwd: root })]
     .map((file) => readFileSync(join(root, file), 'utf8'))
     .join('\n');
   const sheet = parse(css);
@@ -71,6 +72,8 @@ test('a colour scheme can change only colour and shadow tokens outside layout ca
   sheet.walkAtRules((rule) => {
     if (!/prefers-color-scheme/i.test(rule.params) && !(rule.name === 'variant' && rule.params === 'dark'))
       return;
+    // A conditional import and a named variant hold no declaration here, so nothing could judge them.
+    if (!rule.nodes) offenders.add(rule.toString());
     rule.walkAtRules((nested) => {
       if (!nested.nodes) offenders.add(nested.toString());
     });
