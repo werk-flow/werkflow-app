@@ -226,13 +226,13 @@ const saved = { success: true, leistungId: ownLeistungId, updatedAt: stamp };
 const descriptionEdit = { ...edit, leistungId: ownLeistungId };
 
 // Both attempts lose a race. A third would write the description.
-current.updated_at = '2026-11-01T08:00:00.000000+00:00';
+current.updated_at = '2026-11-01T07:59:59.999999+00:00';
 world.beforeNextWrite = () => {
   current.tax_rate_basis_points = 700;
-  current.updated_at = '2026-11-01T08:00:00.000001+00:00';
+  current.updated_at = '2026-11-01T08:00:00.000000+00:00';
   world.beforeNextWrite = () => {
     current.tax_rate_basis_points = 0;
-    current.updated_at = '2026-11-01T08:00:00.000002+00:00';
+    current.updated_at = '2026-11-01T08:00:00.000001+00:00';
   };
 };
 assert.deepEqual(await updateLeistung(descriptionEdit), { success: false, error: 'leistung_changed' });
@@ -242,7 +242,7 @@ assert.equal(current.description, '');
 // A competing write changes the same field after the first comparison. The second one refuses.
 world.beforeNextWrite = () => {
   current.description = 'Text eines Kollegen';
-  current.updated_at = '2026-11-01T08:00:00.000003+00:00';
+  current.updated_at = '2026-11-01T08:00:00.000002+00:00';
 };
 assert.deepEqual(await updateLeistung(descriptionEdit), { success: false, error: 'leistung_changed' });
 assert.equal(current.description, 'Text eines Kollegen');
