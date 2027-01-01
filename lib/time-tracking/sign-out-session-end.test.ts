@@ -52,6 +52,8 @@ async function runFixture(): Promise<void> {
   };
   // Each transition the sign-out sends, answered as the database ends it.
   const transitions: Record<string, unknown>[] = [];
+  const endOrder: string[] = [];
+  let sessionRefused = false;
   // An empty HTTP 404 on the open sessions: neither rows nor an error.
   let sessionsMissing = false;
   // The end of a day that an entry holds open, saved as the database does. `beforeEnd` runs after the day was read.
@@ -97,9 +99,16 @@ async function runFixture(): Promise<void> {
     rpc: (name: string, args: Record<string, unknown> = {}) => {
       if (name === 'read_time_correction_applications')
         return createInMemoryAdmin({ applications: corrections }).from('applications').select('*');
+      endOrder.push(name);
       if (name === 'insert_sign_out_clock_out') return Promise.resolve({ ...saveEnd(args), count: null });
       assert.equal(name, 'transition_time_activity');
       transitions.push(args);
+      if (sessionRefused)
+        return Promise.resolve({
+          data: null,
+          error: { code: 'P0001', message: 'time_transition_working_other_org' },
+          count: null,
+        });
       return Promise.resolve({ data: { outcome: 'ended', version: 4 }, error: null, count: null });
     },
   });
@@ -170,6 +179,7 @@ async function runFixture(): Promise<void> {
     tables.time_entries = [...alsoRecorded, entryAt('clock_in', '2026-03-04T06:00:00.000Z')];
     corrections = [];
     endCalls.length = 0;
+    endOrder.length = 0;
     beforeEnd = meanwhile;
     const answer = await clockOutBeforeSignOut();
     const ends = (tables.time_entries ?? []).filter((row) => row.entry_type === 'clock_out');
@@ -290,12 +300,46 @@ async function runFixture(): Promise<void> {
     { answer: incomplete, ends: 0, calls: 1 },
     'another refusal is not tried again',
   );
+
+  const session = openSession(sessions.twoHours, 2 * HOUR_MS, 'open');
+  tables.time_sessions = [session];
+  const both = await signOutOfOpenDay(() => {});
+  assert.deepEqual(
+    endOrder,
+    ['insert_sign_out_clock_out', 'transition_time_activity'],
+    'the other organization must close its day before the session can end',
+  );
+  assert.ok(both.answer.success);
+  assert.deepEqual(both.answer.clockedOutOrgIds.sort(), [session.organization_id, entryOrg].sort());
+
+  const refuseEntry = () => ({ code: 'WFP01', message: 'period_closed' });
+  assert.deepEqual((await signOutOfOpenDay(refuseEntry)).answer, incomplete);
+  assert.deepEqual(
+    endOrder,
+    ['insert_sign_out_clock_out', 'transition_time_activity'],
+    'sign-out still tries to end the session when the other organization refuses the entry',
+  );
+  sessionRefused = true;
+  assert.deepEqual(
+    (await signOutOfOpenDay(refuseEntry)).answer,
+    { ...incomplete, failedOrgIds: [entryOrg, session.organization_id] },
+    'sign-out names both organizations when neither end succeeds',
+  );
+
+  sessionRefused = false;
+  tables.time_sessions = [{ ...session, organization_id: entryOrg }];
+  assert.deepEqual((await signOutOfOpenDay(() => {})).answer, ended);
+  assert.deepEqual(
+    endOrder,
+    ['transition_time_activity', 'insert_sign_out_clock_out'],
+    'the session must see its own open entry to mark the overlap for review',
+  );
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {
   await runFixture();
 } else {
-  test('sign-out ends each session once, by recovery after 24 hours, and an entry-only day with one end', async () => {
+  test("sign-out ends other organizations' entries before the session and its own entry after it", async () => {
     const child = Bun.spawn([process.execPath, import.meta.path], {
       cwd: `${import.meta.dir}/../..`,
       env: { ...process.env, [FIXTURE_FLAG]: '1' },
