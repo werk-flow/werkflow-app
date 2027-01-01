@@ -1,0 +1,122 @@
+tests/ui-contracts/accounting-month.spec.ts#1	keep	yes	Open findings, a failed or stale month or missing accounts could still offer the closing, or hide what blocks it.	-
+tests/ui-contracts/accounting-month.spec.ts#2	keep	yes	A reversal with an earlier number could open the edit of today's customer account and change the wrong one.	-
+tests/ui-contracts/accounting-month.spec.ts#3	keep	yes	Customer numbers: a refused or taken batch must keep the typed numbers, resend the same input and refuse numbers out of range.	-
+tests/ui-contracts/accounting-month.spec.ts#4	keep	yes	The DATEV name repair must keep the draft across a refresh and send the other stored details and version unchanged.	-
+tests/ui-contracts/accounting-month.spec.ts#5	keep	yes	Address and number repair must send only the changed part with the stored VAT id, postcode, city and country.	-
+tests/ui-contracts/accounting-month.spec.ts#6	keep	yes	A lost answer must retry the same closing with the same fingerprint; a changed month must be checked again first.	-
+tests/ui-contracts/accounting-month.spec.ts#7	keep	yes	The first closing must open its own handover and appear as ready in the list, never as still open.	-
+tests/ui-contracts/accounting-months.spec.ts#1	delete	no	Only the pixel position of the tabs for one or no open month; no amount, state or action depends on it.	tests/ui-contracts/accounting-months.spec.ts#7 at 375 (same tabs, loading against loaded); a shift for other summary lengths: nothing, accepted
+tests/ui-contracts/accounting-months.spec.ts#2	keep	yes	Amounts, state, replaced handover and the link of each row must belong to the right month and batch.	-
+tests/ui-contracts/accounting-months.spec.ts#3	keep	yes	A late document, a draft and a rejected handover of one month must stay separate rows with their own state.	-
+tests/ui-contracts/accounting-months.spec.ts#4	keep	yes	Missing accounts must lead to the setup; a month still running must not ask for accounts.	-
+tests/ui-contracts/accounting-months.spec.ts#5	keep	yes	After a failed refresh old sums stay but are locked and marked until a retry succeeds.	-
+tests/ui-contracts/accounting-months.spec.ts#6	delete	no	Only a tolerance of 8 pixels for the note below the list while loading; no amount, state or action depends on it.	nothing, accepted
+tests/ui-contracts/accounting-months.spec.ts#7	keep	yes	A failed first read must say so and recover by retry, never show an empty accounting list or an old summary.	-
+tests/ui-contracts/accounting-months.spec.ts#8	delete	no	Checks the exact breakpoint 767 against 768; another breakpoint shows the same rows in the other form.	tests/ui-contracts/accounting-months.spec.ts#2 (list at 375, table at 1280)
+tests/ui-contracts/calendar.spec.ts#1	keep	yes	The channel must stay filtered to the own organization, and rows of another organization or unused tables must read nothing.	-
+tests/ui-contracts/calendar.spec.ts#2	keep	no	A clock event during a full refresh could replace it with a window read and leave the board old.	-
+tests/ui-contracts/calendar.spec.ts#3	keep	no	After a failed board read the next clock event must read the whole board again; afterwards it reads only the window.	-
+tests/ui-contracts/calendar.spec.ts#4	delete	no	The same window-only read after a clock change is the last step of the failed-board case.	tests/ui-contracts/calendar.spec.ts#3 (last clock change: board and queue counts stay)
+tests/ui-contracts/calendar.spec.ts#5	keep	no	A colleague's moved visit in one batch with time rows could be missed on the board and both lists.	-
+tests/ui-contracts/calendar.spec.ts#6	delete	no	A reconnect gives the same empty table hint as a hold; reading only the window for it fails the hold case too.	lib/realtime/read-cause.test.ts#6 (reconnect) and tests/ui-contracts/calendar.spec.ts#13 (empty hint reads everything)
+tests/ui-contracts/calendar.spec.ts#7	delete	no	Waiting while typing and the full read after a hold are both shown by other cases on the same code path.	tests/ui-contracts/calendar.spec.ts#15 (event waits while typing), #13 (full read after the hold), lib/realtime/read-cause.test.ts#7
+tests/ui-contracts/calendar.spec.ts#8	keep	no	The refresh button could be answered by a running window-only read, so board and lists stay old.	-
+tests/ui-contracts/calendar.spec.ts#9	keep	no	A failed list of undated jobs could stay failed because the parked list of the same request succeeded.	-
+tests/ui-contracts/calendar.spec.ts#10	keep	no	Each clock event could restart the first queue read, so on a busy day the parked list never arrives.	-
+tests/ui-contracts/calendar.spec.ts#11	keep	no	After a save the calendar could wait forever for the replaced queue request and miss every later change.	-
+tests/ui-contracts/calendar.spec.ts#12	delete	no	Same line as the failed undated list: a failed queue gives up its ownership and the next clock event reads again.	tests/ui-contracts/calendar.spec.ts#9; the running first read: #10
+tests/ui-contracts/calendar.spec.ts#13	keep	no	A time-only answer that arrives while typing is dropped; without the full catch-up the calendar stays old.	-
+tests/ui-contracts/calendar.spec.ts#14	keep	no	One save touching several tables could cost one calendar read per table or start before the 150 ms pause.	-
+tests/ui-contracts/calendar.spec.ts#15	keep	no	A colleague's change could move the calendar under the person typing, or never arrive afterwards.	-
+tests/ui-contracts/calendar.spec.ts#16	keep	no	A read already running when typing starts has its own hold branch; it could still move the calendar.	-
+tests/ui-contracts/calendar.spec.ts#17	keep	no	The parked list has its own hold branch; without it the list moves while somebody types.	-
+tests/ui-contracts/calendar.spec.ts#18	keep	no	The Parkplatz notes have their own reader and hold branch; without it they change while somebody types.	-
+tests/ui-contracts/calendar.spec.ts#19	keep	no	A hold that starts on focus instead of typing would freeze the calendar whenever a field has the focus.	-
+tests/ui-contracts/calendar.spec.ts#20	keep	no	A search keeps the focus; if it held live changes the searched list would stay frozen.	-
+tests/ui-contracts/calendar.spec.ts#21	keep	no	A read during the gap must not count as recovery, or changes after it stay invisible after reconnecting.	-
+tests/ui-contracts/calendar.spec.ts#22	delete	no	A failed read in the gap is weaker than the successful one that must already not count as recovery.	tests/ui-contracts/calendar.spec.ts#21 (read in the gap still catches up), #39 (a failed window read recovers)
+tests/ui-contracts/calendar.spec.ts#23	delete	no	A catch-up starting a new read beside a running one and ignoring the late answer is shown by the readiness case.	tests/ui-contracts/calendar.spec.ts#25 and lib/calendar/window-read-plan.test.ts#4 (older start reads again)
+tests/ui-contracts/calendar.spec.ts#24	keep	no	After a long absence the calendar must catch up once; each short glance elsewhere must not read again.	-
+tests/ui-contracts/calendar.spec.ts#25	keep	no	Changes between joining the channel and database readiness have no event; without this catch-up they stay invisible.	-
+tests/ui-contracts/calendar.spec.ts#26	keep	yes	Late events of the previous organization could trigger reads or a refresh after switching organizations.	-
+tests/ui-contracts/calendar.spec.ts#27	keep	no	Navigation, refresh or events during a save could overwrite the optimistic change with an old answer.	-
+tests/ui-contracts/calendar.spec.ts#28	keep	no	A save in the day view could shrink the loaded week or mark a day read as the whole week.	-
+tests/ui-contracts/calendar.spec.ts#29	keep	no	When the server render delivered only part of the datasets, the client must still read the rest or stay stuck loading.	-
+tests/ui-contracts/calendar.spec.ts#30	keep	yes	After an organization switch the old settlement read could run or show data of the previous organization.	-
+tests/ui-contracts/calendar.spec.ts#31	keep	no	After quick navigation the answer for the earlier range could replace the one on screen.	-
+tests/ui-contracts/calendar.spec.ts#32	keep	no	Returning to a loaded day could be overwritten by the answer for the other day.	-
+tests/ui-contracts/calendar.spec.ts#33	keep	no	Cancelling a catch-up by navigating back could lose the colleague's change that it was reading.	-
+tests/ui-contracts/calendar.spec.ts#34	keep	yes	A late answer of the previous organization could show its jobs in the new organization.	-
+tests/ui-contracts/calendar.spec.ts#35	delete	no	The quiet cancelled read and the visible current failure run through one check that two other cases prove.	tests/ui-contracts/calendar.spec.ts#36 (cancelled failure stays quiet), #39 (current failure counts and keeps the data)
+tests/ui-contracts/calendar.spec.ts#36	keep	no	A read started before the save could put the old plan back over the optimistic change or report a false failure.	-
+tests/ui-contracts/calendar.spec.ts#37	keep	no	Finishing one save twice, or a failed one, could release another running save and overwrite its change.	-
+tests/ui-contracts/calendar.spec.ts#38	delete	no	The registry checkbox in a label; keyboard and label use of this filter are already proved on the real calendar.	tests/ui-contracts/calendar-day-filter.spec.ts#1 (Space) and tests/audit/wave-1/a1-kalender.spec.ts "A1-21/A1-24" (label hides and shows again)
+tests/ui-contracts/calendar.spec.ts#39	keep	no	A failed window read must keep the last data and be reported, and a removed closure day must disappear after recovery.	-
+tests/ui-contracts/calendar.spec.ts#40	keep	no	The link between the save echo and the live read: without it every visit move reads the calendar twice.	-
+tests/ui-contracts/calendar.spec.ts#41	delete	no	An event during a save and the read after it become one read in the general save case too; the echo rule has unit tests.	tests/ui-contracts/calendar.spec.ts#27 and lib/realtime/save-echoes.test.ts#4
+tests/ui-contracts/calendar.spec.ts#42	keep	no	An echo filter that covers too much would hide a colleague's change that arrives during the settlement read.	-
+tests/ui-contracts/calendar.spec.ts#43	delete	no	Another row in the same millisecond is a pure rule with unit tests; the filter in the calendar is shown by the previous case.	lib/realtime/save-echoes.test.ts#2, lib/planning/occurrence-save-echo.test.ts#2, tests/ui-contracts/calendar.spec.ts#42
+tests/ui-contracts/client-relations.spec.ts#1	delete	no	Return of the row and the reason in its section run through the shared toggle that two other cases prove.	tests/ui-contracts/client-relations.spec.ts#10 (Ansprechpartner: row back, reason in its section), #6 (pending row locked, other group free)
+tests/ui-contracts/client-relations.spec.ts#2	keep	no	The customer page has its own work list; sorting, state tabs, reset and opening a project's jobs are tested only here.	-
+tests/ui-contracts/client-relations.spec.ts#3	keep	no	The loading view of the work section could lose its tabs or tools and push the list down; the page audit skips these parts.	-
+tests/ui-contracts/client-relations.spec.ts#4	keep	no	A failed refresh could drop the list and filter or close the open creation dialog with its input.	-
+tests/ui-contracts/client-relations.spec.ts#5	delete	no	Only the height of one heading between 320 and 375 pixels while loading.	nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#6	keep	no	An accepted archive could jump back to the active rows when the refreshed page arrives.	-
+tests/ui-contracts/client-relations.spec.ts#7	keep	yes	Saving an opened contact or site missing from the list could create a second one instead of updating it.	-
+tests/ui-contracts/client-relations.spec.ts#8	keep	yes	A site save could send untouched fields and put an old door code back over a colleague's new one.	-
+tests/ui-contracts/client-relations.spec.ts#9	keep	yes	A contact save could send untouched fields and take the main contact mark back from a colleague's choice.	-
+tests/ui-contracts/client-relations.spec.ts#10	keep	no	A refused archive during a failed refresh could lose the row or hide its reason inside the locked list.	-
+tests/ui-contracts/client-relations.spec.ts#11	keep	no	A failed refresh or the next read could empty the open editor and lose the typed notes.	-
+tests/ui-contracts/client-relations.spec.ts#12	keep	no	An invalid stored address must be marked and focused before sending, and an empty one must stay allowed.	-
+tests/ui-contracts/client-relations.spec.ts#13	delete	no	Exact pixel layout of the shared field pair in two dialogs.	nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#14	delete	no	The shared dialog returns the focus; both dialogs use it in the same way, and three ways to close end in one callback.	tests/ui-contracts/client-relations.spec.ts#16 (Escape returns to the opener) and tests/ui-contracts/controls.spec.ts "a dialog, a confirmation and a sheet opened from state ..."
+tests/ui-contracts/client-relations.spec.ts#15	delete	no	An old message would stay beside the new choice until the next save; saving still works and nothing is lost.	nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#16	keep	no	A taken site number must mark and focus its field and keep the reason until the number changes.	-
+tests/ui-contracts/client-relations.spec.ts#17	delete	no	Checks colour and border of a shared dialog action and that a list has no form.	components/shared/dialog-layout.tsx owns the action style; a wrong style: nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#18	keep	no	Changing views inside the role dialog removes the focused control; without its own focus code keyboard users lose their place.	-
+tests/ui-contracts/client-relations.spec.ts#19	delete	no	Two errors at once: losing the first one only means that the next save names it again.	tests/ui-contracts/client-relations.spec.ts#18 (invalid holder gets focus); losing the older message: nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#20	keep	no	Escape during a running save could drop it unseen; the refusal must stand at its date.	-
+tests/ui-contracts/client-relations.spec.ts#21	keep	yes	After a scheduled handover the action could end the current owner instead of the coming one.	-
+tests/ui-contracts/client-relations.spec.ts#22	keep	no	Without the first day the office would take a coming invoice recipient for the current one.	-
+tests/ui-contracts/client-relations.spec.ts#23	keep	no	After a saved role end the focus must reach the next action and the save must be announced.	-
+tests/ui-contracts/client-relations.spec.ts#24	keep	no	Without the refreshed roles the dialog could report success and show the old roles as saved.	-
+tests/ui-contracts/client-relations.spec.ts#25	keep	no	Unknown roles could look like none, so the office would enter a second holder; the retry must bring them back.	-
+tests/ui-contracts/entry-details.spec.ts#1	keep	yes	The deletion of recorded time could confirm before the server accepted it.	-
+tests/ui-contracts/entry-details.spec.ts#2	keep	yes	A refused deletion of recorded time must say why and that nothing changed.	-
+tests/ui-contracts/entry-details.spec.ts#3	keep	no	In the narrow form digits of a recorded time could wrap or be cut off, so the wrong time is read.	-
+tests/ui-contracts/entry-details.spec.ts#4	keep	yes	An open break could count wrongly in the break time or the working time of the block.	-
+tests/ui-contracts/entry-details.spec.ts#5	keep	no	The links from a time entry to person and job must lead to the right page and close the dialog.	-
+tests/ui-contracts/entry-details.spec.ts#6	keep	yes	An employee could get a link to the office page about a person that their role may not open.	-
+tests/ui-contracts/entry-details.spec.ts#7	keep	yes	While an approval waits, leaving or a second change could start and the outcome would be lost.	-
+tests/ui-contracts/entry-details.spec.ts#8	keep	yes	Approving or rejecting could cover a time that somebody changed after the details opened.	-
+tests/ui-contracts/entry-details.spec.ts#9	keep	no	The pressed button leaves the dialog; without its own focus code keyboard users lose their place.	-
+tests/ui-contracts/entry-details.spec.ts#10	keep	yes	A refused save could lose the typed working times or leave the old reason standing.	-
+tests/ui-contracts/entry-details.spec.ts#11	keep	yes	The sum of several breaks could be wrong or missing beside the recorded time.	-
+tests/ui-contracts/entry-details.spec.ts#12	delete	no	Counts border lines between two breaks; pure decoration.	nothing, accepted
+tests/ui-contracts/entry-details.spec.ts#13	keep	yes	On a phone the decisions about submitted hours could be cut off, or a deletion offered beside them.	-
+tests/ui-contracts/entry-details.spec.ts#14	keep	yes	A block in a closed month could still offer a change or not say why it stands.	-
+tests/ui-contracts/request-edit.spec.ts#1	keep	yes	An edit could send hidden or untouched fields and overwrite what a colleague changed meanwhile.	-
+tests/ui-contracts/request-edit.spec.ts#2	keep	yes	Removing the callback must be sent as an explicit empty value; an unchanged form must write nothing.	-
+tests/ui-contracts/request-edit.spec.ts#3	delete	no	Checks the wording of one refusal; without it a general reason appears, and the kept draft is shown elsewhere.	tests/ui-contracts/request-edit.spec.ts#4 (refusal keeps the draft), lib/testing/fixtures/request-action-boundaries.ts (the code); the exact wording: nothing, accepted
+tests/ui-contracts/request-edit.spec.ts#4	keep	yes	A conflict could be overwritten by pressing again, or the draft lost; reopening must show the colleague's values.	-
+tests/ui-contracts/time-approvals.spec.ts#1	keep	yes	The approval could be confirmed before the server accepted it.	-
+tests/ui-contracts/time-approvals.spec.ts#2	keep	yes	The working time in the details could ignore an added break or differ from the saved one.	-
+tests/ui-contracts/time-approvals.spec.ts#3	keep	yes	A refused review could make the card disappear or look approved.	-
+tests/ui-contracts/time-approvals.spec.ts#4	keep	yes	A person no longer responsible could see a confirmation of a review that was refused.	-
+tests/ui-contracts/time-approvals.spec.ts#5	keep	yes	After losing the responsibility the card could stay until a manual refresh and be decided again.	-
+tests/ui-contracts/time-approvals.spec.ts#6	keep	yes	A refused change request could disappear or look approved.	-
+tests/ui-contracts/time-approvals.spec.ts#7	keep	yes	A refused time correction could disappear or look released.	-
+tests/ui-contracts/time-approvals.spec.ts#8	keep	yes	Approving all could cover hours that changed since the list was shown.	-
+tests/ui-contracts/time-approvals.spec.ts#9	keep	yes	A decision on one card could cover a time that changed since it was shown.	-
+tests/ui-contracts/time-approvals.spec.ts#10	keep	yes	The confirmation with its reason could vanish when the read leaves only one session.	-
+tests/ui-contracts/time-approvals.spec.ts#11	keep	yes	A retry of approving all could include hours the person never confirmed.	-
+tests/ui-contracts/time-approvals.spec.ts#12	keep	yes	Moving a block to another day could leave its break behind or count the block too long.	-
+tests/ui-contracts/time-approvals.spec.ts#13	keep	yes	A clock-out at midnight could be saved on the wrong day.	-
+tests/ui-contracts/time-approvals.spec.ts#14	keep	yes	With two jobs a decision could cover only part of the submitted entries, or show the wrong hours per job.	-
+tests/ui-contracts/time-approvals.spec.ts#15	keep	yes	After a failed read of the details a submitted time could no longer be opened for checking.	-
+tests/ui-contracts/time-approvals.spec.ts#16	keep	yes	The open details could show old hours while the decision covers the new ones.	-
+tests/ui-contracts/time-approvals.spec.ts#17	keep	yes	A refresh could replace the typed time, or send the new versions and overwrite a colleague's change.	-
+tests/ui-contracts/time-approvals.spec.ts#18	keep	yes	A split into two jobs could drop the open edit or send it with versions the person never saw.	-
+tests/ui-contracts/time-approvals.spec.ts#19	keep	yes	When the clock-out disappears the form could confirm an end that was never sent.	-
+tests/ui-contracts/time-approvals.spec.ts#20	keep	yes	An emptied queue could close the open edit and lose the typed time.	-
+tests/ui-contracts/time-approvals.spec.ts#21	keep	yes	Saving an edit whose card is gone could lock or remove the card of another person.	-
