@@ -395,4 +395,22 @@ for (const stored of [[], depositLines]) {
   const page = await renderTree(() => InvoicePage({ params: Promise.resolve({ invoiceId: ownInvoiceId }) }));
   const editor = page.find((element) => element.type === InvoiceDraft);
   assert.equal(field(editor, 'props', 'title'), 'Anzahlungsrechnung');
+  assert.deepEqual(
+    field(editor, 'props', 'invoice', 'lines'),
+    stored.length
+      ? [
+          {
+            name: 'Anzahlung 30 % gemäß Angebot ANG-2037-001',
+            description: '',
+            quantity: '1',
+            unit: 'flat_rate',
+            unitPriceCents: 3001,
+            priceQuantity: 1,
+            taxRateBasisPoints: 1900,
+            netCents: 3001,
+            source: null,
+          },
+        ]
+      : [],
+  );
 }

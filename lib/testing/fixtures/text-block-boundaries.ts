@@ -80,6 +80,7 @@ for (const kind of ['einleitung', 'position'] as const) {
     query: 'Wartung',
   });
   assert.equal(world.rpcCalls.at(-1)?.args.p_kind, kind);
+  assert.equal(world.rpcCalls.at(-1)?.args.p_search, 'Wartung');
   assert.ok(result.success);
   assert.equal(result.options[0]?.description, 'Brenner reinigen.');
 }

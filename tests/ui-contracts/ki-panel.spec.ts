@@ -48,6 +48,8 @@ test('a note proposed to an employee waits in the reopened panel with both its b
     .getByRole('dialog', { name: 'WerkFlow KI', exact: true })
     .getByRole('region', { name: 'Vorschlag: Merken' });
   await expect(card.getByText('Kurze Antworten, bitte.')).toBeVisible();
+  await expect(card.getByText('Entfällt', { exact: true })).toBeVisible();
+  await expect(card.getByText('Ausführliche Antworten, bitte.')).toBeVisible();
   await expect(card.getByText('noch nicht gemerkt')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Merken', exact: true })).toBeEnabled();
   await expect(card.getByRole('button', { name: 'Ändern', exact: true })).toBeEnabled();

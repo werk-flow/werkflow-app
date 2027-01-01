@@ -11,7 +11,8 @@ import type { JobServerReads } from '@/components/auftraege/job-detail/use-job-r
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { composeReadiness } from '@/lib/dispatch/readiness';
 import type { JobWithDetails } from '@/lib/jobs/types';
-import { extraOfferWork, type OfficeOrderExtra } from '@/lib/orders/extra-types';
+import { extraOfferWork } from '@/lib/orders/extra-types';
+import { unpriced } from '@/lib/testing/fixtures/reported-extra';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
@@ -56,29 +57,6 @@ function withMaterialUnread(readiness: WorkLifecycleSnapshot['readiness']) {
     dimensions: readiness.dimensions.map((check) => (check.key === 'material' ? unread : check)),
   };
 }
-
-const unpriced: OfficeOrderExtra = {
-  id: '95500000-0000-4000-8000-000000000901',
-  artifactId: '95500000-0000-4000-8000-000000000902',
-  version: 1,
-  leadState: 'reported',
-  decision: 'open',
-  priceStatus: 'unpriced',
-  amountCents: null,
-  createdAt: '2026-12-02T08:00:00Z',
-  revisionNumber: 1,
-  title: 'Ventil',
-  changeDescription: 'Ventil tauschen',
-  requestedBy: 'Erika Muster',
-  authorizationState: 'requested',
-  authorizedBy: null,
-  authorizationChannel: null,
-  authorizedOn: null,
-  priceBasis: null,
-  scheduleImpact: null,
-  events: [],
-  offers: [],
-};
 
 function orderSections(jobId: string, failed: boolean, ordered: boolean) {
   const work = { targetType: 'job', targetId: jobId } as const;

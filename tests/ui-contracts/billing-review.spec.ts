@@ -48,12 +48,25 @@ test('the time warning precedes the empty state and disappears when all time is 
   await expect(link).toHaveCount(0);
 });
 
-for (const label of ['Ohne Ende', 'Ohne Freigabe', 'Beides und eine Stunde']) {
+for (const [label, warning] of [
+  ['Ohne Ende', 'Eine Zeitbuchung ist hier nicht dabei: Sie hat noch kein Ende.'],
+  ['Ohne Freigabe', 'Eine Zeitbuchung ist hier nicht dabei: Sie wartet noch auf Freigabe.'],
+  ['Beides und eine Stunde', '2 Zeitbuchungen sind hier nicht dabei: 1 ohne Ende, 1 noch ohne Freigabe.'],
+] as const) {
   test(`a half-billed Festpreis keeps the time section for ${label}`, async ({ page }) => {
     await openContractFixture(page, 'billing-review');
     await page.getByRole('button', { name: label, exact: true }).click();
     await expect(row(page, 'Festpreis: Spülkasten tauschen')).toContainText('Offen 240,00 €');
-    await expect(page.getByRole('region', { name: 'Arbeitszeit und Fahrtzeit' })).toBeVisible();
+    const time = page.getByRole('region', { name: 'Arbeitszeit und Fahrtzeit' });
+    await expect(time).toBeVisible();
+    await expect(time.getByText(warning)).toBeVisible();
+    const link = time.getByRole('link', { name: 'Zeiten im Auftrag ansehen' });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', '/auftraege/AUF-2026-031');
+    if (label === 'Beides und eine Stunde') {
+      const approved = time.getByRole('group', { name: 'Arbeitszeit · Lena Monteurin' });
+      await expect(approved.getByText(/Freigegeben 1 Std\b/)).toBeVisible();
+    }
     await expect(page.getByRole('main').locator('[data-slot="section-error"]')).toHaveCount(0);
   });
 }

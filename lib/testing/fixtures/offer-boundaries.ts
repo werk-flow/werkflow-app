@@ -535,7 +535,14 @@ for (const skontoTier of [null, chosen]) {
   assert.equal(field(state, 'title'), 'Heizungstausch');
   const decision = field(state, 'main', '0', 'state', 'content');
   assert.ok(isValidElement(decision) && decision.type === OfferDecision);
-  assert.match(renderToStaticMarkup(decision), /Auftragsumfang/);
+  const markup = renderToStaticMarkup(decision);
+  assert.match(markup, /Auftragsumfang/);
+  assert.match(
+    markup,
+    skontoTier
+      ? /Skonto für Anzahlung: 5 % Skonto bei 50 % Anzahlung/
+      : /Skonto für Anzahlung: Keine Stufe angekreuzt/,
+  );
 }
 const extraWork = { kind: 'job', workId: ownClientId, number: 'A-1', title: 'Bad', projectNumber: null };
 const pricedExtra = {
@@ -704,4 +711,18 @@ assert.deepEqual(
     packageSource: null,
   },
   'a stored cost above the editor limit did not load',
+);
+
+// On a priced draft the KI entry belongs in the header, outside the empty editor's starting choices.
+const { OfferKi, OfferKiButton } = await import('@/components/angebote/offer-ki');
+process.env.AI_ORGANIZATION_IDS = ORGANIZATION_A;
+const pricedDraft = await renderTree(
+  () => OfferPage({ params: Promise.resolve({ offerId: ownOfferId }) }),
+  new Set([OfferDraft]),
+);
+const ki = pricedDraft.find((element) => element.type === OfferKi);
+assert.equal(field(ki, 'props', 'offer', 'empty'), false);
+assert.ok(
+  pricedDraft.some((element) => element.type === OfferKiButton),
+  'priced draft lost its KI button',
 );

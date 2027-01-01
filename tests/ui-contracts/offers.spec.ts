@@ -395,7 +395,7 @@ test('text blocks fill the introduction and the saved position keeps its descrip
     await list.locator('..').getByRole('textbox').fill('Wartung');
     await expect
       .poll(() => page.evaluate(() => window.optionContract.requests.at(-1)))
-      .toMatchObject({ purpose, query: 'Wartung' });
+      .toMatchObject({ kind: 'offer-text-blocks', purpose, query: 'Wartung' });
     await page.evaluate((body) => {
       const { requests, resolve } = window.optionContract;
       resolve(requests.length - 1, [{ value: 'block', label: 'Wartung', description: body }]);
@@ -416,6 +416,13 @@ test('text blocks fill the introduction and the saved position keeps its descrip
   await expect(description).toHaveValue('Brenner reinigen.');
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(description).toHaveValue('Brenner reinigen.');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-offer-content');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    expectedContentVersion: 2,
+    sections: [{ positions: [{ description: 'Brenner reinigen.', unitPriceCents: 45000 }] }],
+  });
 });
 
 for (const width of [375, 1280]) {

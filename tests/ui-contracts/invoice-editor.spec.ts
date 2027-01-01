@@ -55,6 +55,14 @@ for (const deposit of ['empty', 'prefilled'] as const) {
     }, deposit);
     await openContractFixture(page, 'invoice-editor');
     await expect(page.getByRole('heading', { name: 'Positionen', exact: true })).toBeVisible();
+    if (deposit === 'empty') {
+      await expect(page.getByRole('main').getByText(/^Noch keine Positionen\./)).toBeVisible();
+    } else {
+      await expect(page.getByRole('textbox', { name: 'Bezeichnung' })).toHaveValue(
+        'Anzahlung 30 % gemäß Angebot ANG-2037-001',
+      );
+      await expect(page.getByRole('textbox', { name: 'Einzelpreis netto' })).toHaveValue('30,01');
+    }
   });
 }
 
