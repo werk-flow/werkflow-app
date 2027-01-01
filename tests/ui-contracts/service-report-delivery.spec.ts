@@ -241,5 +241,11 @@ test('the field’s problem is read with the note about an earlier email, and a 
   await expect(recipient).toHaveAccessibleDescription(/Gib eine E-Mail-Adresse ein.*ist unklar/);
   // An upright phone shows the note too, not only its screen reader text.
   await page.setViewportSize({ width: 375, height: 667 });
-  await expect(dialog.getByText('Frag am besten beim Kunden nach', { exact: false })).toBeVisible();
+  const warning = dialog.getByText('Frag am besten beim Kunden nach', { exact: false });
+  await expect(warning).toBeVisible();
+  // Text for screen readers alone is one pixel high and still counts as visible.
+  const lines = await warning.evaluate(
+    (element) => element.clientHeight / Number.parseFloat(getComputedStyle(element).lineHeight),
+  );
+  expect(lines, 'the note is not readable').toBeGreaterThanOrEqual(1);
 });
