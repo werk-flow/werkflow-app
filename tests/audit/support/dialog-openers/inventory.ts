@@ -550,6 +550,21 @@ function seededRowActionsButton(context: SurfaceContext) {
   return leistungRowActionsButton(leistungRow(context.page, seededLeistungName(context)));
 }
 
+/** The next step only this stage offers: it proves the stage where „Weitere Aktionen“ stands on several. */
+const STAGE_STEPS = { offen: 'Annahme erfassen', angenommen: 'In Arbeit übernehmen' } as const;
+
+/** A rare step of a decided-on offer, in its menu „Weitere Aktionen“. */
+async function offerDecisionMenuItem(
+  context: SurfaceContext,
+  stage: Extract<OfferDecisionStage, 'offen' | 'angenommen'>,
+  name: string,
+): Promise<Locator> {
+  return openMenuItem(
+    await offerDecisionButton(context, stage, 'Weitere Aktionen'),
+    context.page.getByRole('menuitem', { name, exact: true }),
+  );
+}
+
 /**
  * A decision step's button on a sent offer of the stage, as on the offer an
  * acceptance set opened; else on the world's offer of that stage.
@@ -559,8 +574,11 @@ async function offerDecisionButton(
   stage: Extract<OfferDecisionStage, 'offen' | 'angenommen'>,
   name: string,
 ): Promise<Locator> {
-  const button = page.getByRole('main').getByRole('button', { name, exact: true });
-  if (/\/angebote\/[0-9a-f-]{36}$/.test(page.url()) && (await button.count()) === 1) return button;
+  const main = page.getByRole('main');
+  const button = main.getByRole('button', { name, exact: true });
+  const stageStep = main.getByRole('button', { name: STAGE_STEPS[stage], exact: true });
+  const onOffer = /\/angebote\/[0-9a-f-]{36}$/.test(page.url());
+  if (onOffer && (await stageStep.count()) === 1 && (await button.count()) === 1) return button;
   const offerId = await surfaceFixture(world, `commercial.offer-decision-${stage}`, () =>
     seedDecidedOffer(
       world,
@@ -571,6 +589,12 @@ async function offerDecisionButton(
   await page.goto(`/angebote/${offerId}`);
   return button;
 }
+
+/** The menu that holds an offer's rare steps, and on a phone „Bearbeiten“ too. */
+const offerMenuButton = ({ page }: SurfaceContext): Locator =>
+  page.getByRole('main').getByRole('button', { name: 'Weitere Aktionen', exact: true });
+const offerReviseButton = ({ page }: SurfaceContext): Locator =>
+  page.getByRole('main').getByRole('button', { name: 'Bearbeiten', exact: true });
 
 export const COMMERCIAL_OPENERS = {
   'commercial.credit-expect': creditOpener('expect'),
@@ -622,13 +646,21 @@ export const COMMERCIAL_OPENERS = {
   },
   'commercial.offer-revision': {
     // The audit world's offer is a draft: „Bearbeiten“ of a sent one starts its next revision.
-    trigger: async ({ page, world }) => {
+    trigger: async (context) => {
+      const { page, world } = context;
       const offerId = await surfaceFixture(world, 'commercial.offer-revision', () =>
         seedRevisedOffer(world, 'Layout Angebot gesendet', 'sent'),
       );
       await page.goto(`/angebote/${offerId}`);
-      return page.getByRole('main').getByRole('button', { name: 'Bearbeiten', exact: true });
+      await expect(offerMenuButton(context)).toBeVisible();
+      const button = offerReviseButton(context);
+      if (await button.isVisible()) return button;
+      return openMenuItem(
+        offerMenuButton(context),
+        page.getByRole('menuitem', { name: 'Bearbeiten', exact: true }),
+      );
     },
+    returnFocus: (context) => offerReviseButton(context).or(offerMenuButton(context)).first(),
     layer: (page) => page.getByRole('alertdialog', { name: /^Revision \d+ bearbeiten\?$/ }),
   },
   'commercial.offer-acceptance': {
@@ -636,15 +668,18 @@ export const COMMERCIAL_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: /^Annahme von Revision \d+ erfassen$/ }),
   },
   'commercial.offer-rejection': {
-    trigger: (context) => offerDecisionButton(context, 'offen', 'Ablehnung erfassen'),
+    trigger: (context) => offerDecisionMenuItem(context, 'offen', 'Ablehnung erfassen'),
+    returnFocus: offerMenuButton,
     layer: (page) => page.getByRole('dialog', { name: 'Ablehnung erfassen', exact: true }),
   },
   'commercial.offer-withdrawal': {
-    trigger: (context) => offerDecisionButton(context, 'offen', 'Zurückziehen'),
+    trigger: (context) => offerDecisionMenuItem(context, 'offen', 'Zurückziehen'),
+    returnFocus: offerMenuButton,
     layer: (page) => page.getByRole('dialog', { name: 'Angebot zurückziehen', exact: true }),
   },
   'commercial.offer-acceptance-withdrawal': {
-    trigger: (context) => offerDecisionButton(context, 'angenommen', 'Annahme zurücknehmen'),
+    trigger: (context) => offerDecisionMenuItem(context, 'angenommen', 'Annahme zurücknehmen'),
+    returnFocus: offerMenuButton,
     layer: (page) => page.getByRole('dialog', { name: 'Annahme zurücknehmen', exact: true }),
   },
   'commercial.offer-conversion': {

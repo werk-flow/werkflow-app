@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
-import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import { updateInstructionItemDetails } from '@/lib/jobs/instruction-items-actions';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { generateDraftId } from './job-instruction-draft-id';
@@ -30,6 +30,12 @@ type InstructionItemKind = JobInstructionItemWithDetails['itemKind'];
 type InstructionRequirementState = JobInstructionItemWithDetails['requirementState'];
 type InstructionEvidenceDraft = JobInstructionItemWithDetails['evidenceRequirements'][number] & {
   sortOrder: number;
+};
+
+const NOT_SAVED = 'Die Schrittdetails konnten nicht gespeichert werden.';
+const SAVE_DETAILS_ERROR_MESSAGES = {
+  instruction_dependency_cycle: 'Abhängigkeiten dürfen keinen Kreis bilden.',
+  instruction_item_details_stale: CHANGED_MEANWHILE,
 };
 
 export function InstructionItemDetailsDialog({
@@ -70,9 +76,9 @@ export function InstructionItemDetailsDialog({
         predecessorItemIds: predecessorIds,
       });
       if (result.success) onSaved(result.item);
-      else setError(saveDetailsFailureMessage(result.error));
+      else setError(describeFailure(result.error, SAVE_DETAILS_ERROR_MESSAGES, NOT_SAVED));
     } catch {
-      setError('Die Schrittdetails konnten nicht gespeichert werden.');
+      setError(NOT_SAVED);
     }
   }
   return (
@@ -122,12 +128,6 @@ function shownDetailsOf(item: JobInstructionItemWithDetails) {
     predecessorItemIds: item.predecessors.map((entry) => entry.id),
     fulfillmentIds: item.evidenceRequirements.flatMap((entry) => entry.fulfillment?.id ?? []),
   };
-}
-
-function saveDetailsFailureMessage(code: string): string {
-  if (code === 'instruction_dependency_cycle') return 'Abhängigkeiten dürfen keinen Kreis bilden.';
-  if (code === 'instruction_item_details_stale') return CHANGED_MEANWHILE;
-  return 'Die Schrittdetails konnten nicht gespeichert werden.';
 }
 
 function InstructionItemGroupField({
@@ -256,7 +256,8 @@ function InstructionItemEvidenceFields({
                 id: generateDraftId(),
                 description: '',
                 documentCategory: 'photo',
-                sortOrder: current.length,
+                // The list's length can be taken: an entry keeps its place when one before it is removed.
+                sortOrder: Math.max(-1, ...current.map((entry) => entry.sortOrder)) + 1,
               },
             ])
           }

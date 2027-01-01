@@ -1,0 +1,32 @@
+{
+  "screens": ["buero-angebot-entwurf", "buero-angebot-positionen"],
+  "files": [
+    "app/(app)/angebote/[offerId]/page.tsx",
+    "components/angebote/offer-draft.tsx",
+    "components/angebote/offer-draft-frame.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": {
+      "rows": ["header", "fields"],
+      "nested": {
+        "fields": {
+          "pattern": "form",
+          "rows": ["fields", "actions"],
+          "components": { "actions": ["button"] }
+        }
+      }
+    },
+    "1280": {
+      "rows": ["header", "fields"],
+      "nested": {
+        "fields": {
+          "pattern": "form",
+          "rows": ["fields", "actions"],
+          "components": { "actions": ["button"] }
+        }
+      }
+    }
+  },
+  "note": "The draft keeps the path and the title of its record above one form."
+}

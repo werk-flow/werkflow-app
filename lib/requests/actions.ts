@@ -32,6 +32,7 @@ import { rowWriteResultFor } from '@/lib/supabase/write-refusal';
 import { blankableUuidSchema, createJobInputSchema } from '@/lib/jobs/action-schemas';
 import { createProjectInputSchema } from '@/lib/projects/action-schemas';
 import { Constants, type Json } from '@werkflow/database-types';
+import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { captureUsage } from '@/lib/usage-statistics/capture';
 import { isUuid, uuidSchema } from '@/lib/validation/uuid';
@@ -613,8 +614,10 @@ export async function reopenClientRequest(rawRequestId: string): Promise<ClientR
 
 // The refusals of the conversion functions on top of the work creation ones.
 const CONVERSION_REFUSALS = [
+  'not_authorized',
   'request_not_found',
   'already_converted',
+  'attempt_changed',
   'standalone_job_only',
   'client_required',
 ];
@@ -623,9 +626,11 @@ const CONVERSION_REFUSALS = [
 // One call creates the work, marks the request converted under its lock,
 // carries the request's documents into the work as second links (same bytes,
 // no copies) with their audit events and records the history row, or
-// changes nothing; a concurrent conversion waits and refuses. A retry under
-// `attemptKey` answers with the work the first conversion made; another
-// target or key is refused.
+// changes nothing; a concurrent conversion waits and refuses. An unchanged
+// retry under `attemptKey` answers with the work the first conversion made; a
+// changed one, another target or another key is refused. `sent` is what the
+// retry is compared by: the form's input without the approvals, which answer
+// the assessment each press makes anew.
 export async function convertRequestToJob(
   rawRequestId: string,
   rawInput: CreateJobInput,
@@ -642,10 +647,10 @@ export async function convertRequestToJob(
     const auth = await requireManagerAndRequest(requestId);
     if (!auth.success) return auth;
     const { orgId, userId, admin } = auth.context;
-    const { request } = auth;
+    const sent = toJson({ ...input, assignmentApproval: undefined, planningApproval: undefined });
 
-    if (!isEditableStatus(request.status)) {
-      return await convertedWorkOf(admin, request, 'job', attemptKey);
+    if (!isEditableStatus(auth.request.status)) {
+      return await convertedWorkOf(admin, 'job', { orgId, userId, requestId, attemptKey, sent });
     }
 
     // A conversion creates new work; existing work takes a request through
@@ -665,14 +670,15 @@ export async function convertRequestToJob(
 
     // One transaction: the job with its team and its visit's assessment, and the converted request, or nothing.
     const { data, error } = await admin.rpc(
-      'convert_client_request_to_job_with_visit_assessment',
-      rpcArgs('convert_client_request_to_job_with_visit_assessment', {
+      'convert_client_request_to_job_once',
+      rpcArgs('convert_client_request_to_job_once', {
         ...assessed.arguments,
         p_organization_id: orgId,
         p_actor_id: userId,
         p_request_id: requestId,
         p_visit_assessment: assessed.planAssessment,
         p_attempt_key: attemptKey ?? null,
+        p_sent: sent,
       }),
     );
     if (error) {
@@ -710,10 +716,10 @@ export async function convertRequestToProject(
     const auth = await requireManagerAndRequest(requestId);
     if (!auth.success) return auth;
     const { orgId, userId, admin } = auth.context;
-    const { request } = auth;
+    const sent = toJson(input);
 
-    if (!isEditableStatus(request.status)) {
-      return await convertedWorkOf(admin, request, 'project', attemptKey);
+    if (!isEditableStatus(auth.request.status)) {
+      return await convertedWorkOf(admin, 'project', { orgId, userId, requestId, attemptKey, sent });
     }
 
     if (!input.clientId) {
@@ -721,14 +727,15 @@ export async function convertRequestToProject(
     }
 
     const { data, error } = await admin.rpc(
-      'convert_client_request_to_project',
-      rpcArgs('convert_client_request_to_project', {
+      'convert_client_request_to_project_once',
+      rpcArgs('convert_client_request_to_project_once', {
         p_organization_id: orgId,
         p_actor_id: userId,
         p_request_id: requestId,
         p_project: projectCreationColumns(input),
         p_template_version_id: input.templateVersionId || null,
         p_attempt_key: attemptKey ?? null,
+        p_sent: sent,
       }),
     );
     if (error) {

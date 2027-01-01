@@ -1,5 +1,5 @@
 import type { TimeStop, WaitingStops } from '@/outbox/time-stop';
-import { createRefusals, type Refusal } from '@/store/refusals';
+import { createRefusals, type MembershipList, type Refusal } from '@/store/refusals';
 import type { Binding } from '@/session/session';
 import { createQueue } from '@/store/queue';
 import { z } from '@werkflow/contracts/zod';
@@ -341,6 +341,17 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
       { userId, organizationId }: Pick<Binding, 'userId' | 'organizationId'>,
       documentId?: string,
     ) => rememberRefusal({ userId, organizationId, documentId, since: new Date().toISOString() }),
+    /** Stops what a person has unsent in each organization that a confirmed list of theirs does not name. */
+    revokeUnlisted: ({
+      userId,
+      memberships,
+    }: Pick<MembershipList, 'userId' | 'memberships'>): Promise<void> => {
+      const list = { userId, memberships, since: new Date().toISOString() };
+      return inTurn(async () => {
+        refusals.compare(list);
+        await run(refusals.apply);
+      });
+    },
     useAfterRefusals: <T>(work: (database: Database) => Promise<T>) =>
       inTurn(() =>
         run(async (database) => {

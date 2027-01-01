@@ -23,7 +23,8 @@ const RECORD_WIDTH = { maxWidth: 'calc(var(--spacing) * 420)' };
  * data as possibly outdated, offers the retry and makes its content inert, so
  * no action runs on data the app knows may be out of date. While current, it
  * renders two plain blocks around the content, so the screen looks the same.
- * `data-stale` marks the region for tests; `aria-busy` stays off because the
+ * `data-stale` marks the region for tests, `data-slot="stale-notice"` its notice for the focus of a dialog that
+ * closes over it (components/ui/return-focus.ts); `aria-busy` stays off because the
  * region is not loading.
  */
 export function StaleRegion({
@@ -57,6 +58,7 @@ export function StaleRegion({
   const box = stale && notice !== null && (
     <div
       ref={noticeRef}
+      data-slot="stale-notice"
       role="status"
       className={cn(
         'mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-panel px-3 py-2 text-sm text-muted-foreground',

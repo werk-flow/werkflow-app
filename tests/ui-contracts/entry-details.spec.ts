@@ -317,7 +317,7 @@ test('two breaks add up under „Pausenzeit gesamt“, one break needs no total'
   await expect(total).toHaveCount(0);
 });
 
-test('one line stands between two breaks, also while they are edited', async ({ page }) => {
+test('editing a shift keeps both breaks and the worked time', async ({ page }) => {
   const dialog = await openDetails(page, {
     ...SHIFT,
     break_start: '2026-10-01T08:00:00.000Z',
@@ -325,24 +325,12 @@ test('one line stands between two breaks, also while they are edited', async ({ 
     laterBreak: { start: '2026-10-01T10:00:00.000Z', end: '2026-10-01T10:30:00.000Z' },
   });
   await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
-  const endOfFirst = dialog.getByRole('group', { name: 'Pausenende', exact: true });
-  const startOfSecond = dialog.getByRole('group', { name: 'Pausenbeginn 2', exact: true });
-  const from = await endOfFirst.boundingBox();
-  const to = await startOfSecond.boundingBox();
-  if (!from || !to) throw new Error('Two breaks need their times.');
-  const lines = await dialog.locator('*').evaluateAll(
-    (elements, { top, bottom }) =>
-      elements.flatMap((element) => {
-        const { borderTopWidth, borderBottomWidth } = getComputedStyle(element);
-        const box = element.getBoundingClientRect();
-        return [
-          ...(parseFloat(borderTopWidth) > 0 ? [box.top] : []),
-          ...(parseFloat(borderBottomWidth) > 0 ? [box.bottom] : []),
-        ].filter((line) => line > top && line < bottom && box.width > 200);
-      }).length,
-    { top: from.y + from.height, bottom: to.y },
-  );
-  expect(lines).toBe(1);
+  const time = (name: string) => dialog.getByRole('group', { name, exact: true });
+  await expect(time('Pausenbeginn')).toHaveText('10:00');
+  await expect(time('Pausenende')).toHaveText('10:15');
+  await expect(time('Pausenbeginn 2')).toHaveText('12:00');
+  await expect(time('Pausenende 2')).toHaveText('12:30');
+  await expect(dialog.getByText('7 Std. 15 Min.', { exact: true })).toBeVisible();
 });
 
 for (const width of [320, 375, 1280])

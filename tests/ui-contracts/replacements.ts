@@ -81,7 +81,7 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve(
       {
         filter:
-          /^(?:@\/lib\/offers\/(?:send-|decision-)?actions|@\/lib\/orders\/actions|@\/lib\/invoices\/line-source-actions|@\/lib\/price-catalog\/(?:package|text-block)-actions|next\/navigation)$/,
+          /^(?:@\/lib\/offers\/(?:send-|decision-)?actions|@\/lib\/orders\/actions|@\/lib\/invoices\/line-source-actions|@\/lib\/price-catalog\/(?:package|text-block)-actions|@\/hooks\/use-realtime-router-refresh|next\/navigation)$/,
       },
       (args) => {
         if (
@@ -92,6 +92,7 @@ export const contractReplacements: BunPlugin = {
           (args.path === '@/lib/orders/actions' && args.importer.endsWith('offer-conversion-dialog.tsx')) ||
           args.importer.endsWith('create-offer-dialog.tsx') ||
           args.importer.endsWith('offer-article-picker.tsx') ||
+          args.importer.endsWith('offer-steps.tsx') ||
           args.importer.endsWith('offer-sending.tsx')
         )
           return { path: join(import.meta.dir, 'offers-service-boundaries.ts') };
@@ -457,7 +458,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('billing-row.tsx') ||
         args.importer.endsWith('service-list-rows.tsx') ||
         args.importer.endsWith('/service/maintenance-lists.tsx') ||
-        /\/offers-(?:list|rows)\.tsx$/.test(args.importer) ||
+        /\/offer(?:s-list|s-rows|-revisions)\.tsx$/.test(args.importer) ||
         args.importer.endsWith('work-handover-next-step.tsx') ||
         args.importer.endsWith('work-handover-section.tsx') ||
         args.importer.endsWith('page-header.tsx') ||

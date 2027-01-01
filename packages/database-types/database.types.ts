@@ -23493,6 +23493,61 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      convert_client_request_to_job_once: {
+        Args: {
+          p_actor_id: string;
+          p_assessed_for_date?: string;
+          p_attempt_key: string;
+          p_coverage_fingerprint?: string;
+          p_coverage_snapshot?: Json;
+          p_job?: Json;
+          p_organization_id: string;
+          p_override_reason?: string;
+          p_record_assessment?: boolean;
+          p_request_id: string;
+          p_requirements_snapshot?: Json;
+          p_selected_employee_record_ids?: string[];
+          p_selected_user_ids?: string[];
+          p_sent: Json;
+          p_team_source_id?: string;
+          p_template_assessment?: boolean;
+          p_template_version_id?: string;
+          p_visit_assessment?: Json;
+        };
+        Returns: {
+          actual_completion_date: string | null;
+          client_id: string | null;
+          contact_id: string | null;
+          created_at: string;
+          created_by: string;
+          description: string | null;
+          estimated_duration_minutes: number | null;
+          execution_state:
+            | Database["public"]["Enums"]["work_execution_state"]
+            | null;
+          execution_version: number;
+          id: string;
+          job_number: string | null;
+          location: string | null;
+          organization_id: string;
+          planned_date: string | null;
+          planned_time: string | null;
+          planned_working_minutes: number | null;
+          priority: Database["public"]["Enums"]["job_priority"];
+          project_id: string | null;
+          site_id: string | null;
+          source_number: string | null;
+          status: Database["public"]["Enums"]["job_status"];
+          title: string;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "jobs";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       convert_client_request_to_job_with_visit_assessment: {
         Args: {
           p_actor_id: string;
@@ -23602,6 +23657,44 @@ export type Database = {
           p_project: Json;
           p_request_id: string;
           p_template_version_id: string;
+        };
+        Returns: {
+          client_id: string | null;
+          contact_id: string | null;
+          created_at: string;
+          created_by: string;
+          description: string | null;
+          execution_override_reason: string | null;
+          execution_state_override:
+            | Database["public"]["Enums"]["work_execution_state"]
+            | null;
+          execution_version: number;
+          id: string;
+          name: string;
+          organization_id: string;
+          planned_end_date: string | null;
+          planned_start_date: string | null;
+          project_number: string | null;
+          site_id: string | null;
+          status_override: Database["public"]["Enums"]["project_status"] | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "projects";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      convert_client_request_to_project_once: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+          p_project?: Json;
+          p_request_id: string;
+          p_sent: Json;
+          p_template_version_id?: string;
         };
         Returns: {
           client_id: string | null;
@@ -30104,6 +30197,19 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      set_off_shown_supplier_credit: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_credit_note_id: string;
+          p_expected_credit_cents: number;
+          p_expected_open_cents: number;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
       };
       set_off_supplier_credit: {
         Args: {

@@ -42,7 +42,6 @@ export async function readInBackground(...args: Parameters<typeof readFixture>) 
       : { success: true, address: 'Musterweg 1', lead: window.workLead ?? 'Kim Muster' };
   }
 
-  if (kind === 'next-project-number') return { success: true, projectNumber: 'P1' };
   if (kind === 'project-details')
     return {
       success: true,

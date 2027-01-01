@@ -1,6 +1,7 @@
 -- Two sessions on supplier invoices at once (werk-flow/werkflow-planning#1063). The second call of each pair
 -- reaches the first one's lock before the first commits, then answers from what the first left. Payments of a supplier
--- invoice take the same lock (werk-flow/werkflow-planning#1065), and people who assign suppliers wait for each other
+-- invoice take the same lock (werk-flow/werkflow-planning#1065), set-offs of a credit refuse what another one changed
+-- (werk-flow/werkflow-planning#1589), and people who assign suppliers wait for each other
 -- (werk-flow/werkflow-planning#1328).
 \connect postgres supabase_admin
 begin;
@@ -41,7 +42,7 @@ begin
     'customer_facing', now(), actor);
   insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, size_bytes, uploaded_by)
   select ('10631000-0000-4000-8000-000000000' || n)::uuid, org, org || '/' || n, 'beleg.pdf', 'Beleg ' || n, 10, actor
-  from generate_series(101, 107) n;
+  from generate_series(101, 109) n;
 end $$
 $setup$);
 
@@ -82,7 +83,10 @@ declare
     '10631000-0000-4000-8000-000000000010', %L, gen_random_uuid(), %L, %s, '2037-01-15')::text$q$;
   enter constant text := $q$select public.record_open_item_payment('10631000-0000-4000-8000-000000000001',
     '10631000-0000-4000-8000-000000000010', %L, null, %L, %L, %s, '2037-01-15', %s)::text$q$;
+  set_off constant text := $q$select public.set_off_shown_supplier_credit('10631000-0000-4000-8000-000000000001',
+    '10631000-0000-4000-8000-000000000010', %L, %L, %L, %s, %s, %s)::text$q$;
   key constant uuid := '10631000-0000-4000-8000-000000000901';
+  set_off_key constant uuid := '10631000-0000-4000-8000-000000000903';
   link constant text := $q$insert into public.document_links (organization_id, document_id, job_id, created_by)
     values ('10631000-0000-4000-8000-000000000010', '10631000-0000-4000-8000-000000000%s',
       '10631000-0000-4000-8000-000000000050', '10631000-0000-4000-8000-000000000001') returning id::text$q$;
@@ -96,6 +100,8 @@ declare
     '{"kind":"invoice","invoice_number":"R %1$s","supplier_name":"%3$s"%4$s}')::text$q$;
   answer text;
   invoice uuid;
+  credit uuid;
+  owed uuid;
   step text;
 begin
   answer := pg_temp.race(format(register, 101, 'R 1'), format(register, 102, 'R 1'));
@@ -175,6 +181,45 @@ begin
     raise exception 'a repeated key must answer the saved entry: %', answer;
   end if;
 
+  -- A credit note of 119 and an invoice of 119. Two people set off 50, each from a page that shows both amounts in full.
+  -- The second is refused and counts after a fresh read (werk-flow/werkflow-planning#1589).
+  select id into strict credit from dblink('supplier_first',
+    replace(format(register, 108, 'R 108'), '"kind":"invoice"', '"kind":"credit_note"')) as registered(id uuid);
+  select id into strict owed from dblink('supplier_first', format(register, 109, 'R 109')) as registered(id uuid);
+  perform * from dblink('supplier_first', format(decide, credit, 'approve')) as approved(version text);
+  perform * from dblink('supplier_first', format(decide, owed, 'approve')) as approved(version text);
+  answer := pg_temp.race(format(set_off, set_off_key, credit, owed, 50, 119, 119),
+    format(set_off, gen_random_uuid(), credit, owed, 50, 119, 119));
+  if answer is distinct from 'ERROR:  open_amount_changed' then
+    raise exception 'a set-off from an outdated page must be refused: %', answer;
+  end if;
+  perform * from dblink('supplier_second', format(set_off, gen_random_uuid(), credit, owed, 50, 69, 69)) as fresh(id text);
+  -- The answer to the first set-off was lost, and both amounts have changed since.
+  select again.id into answer from dblink('supplier_second', format(set_off, set_off_key, credit, owed, 50, 119, 119))
+    as again(id text);
+  if answer is distinct from (select id from dblink('supplier_first', format(
+      'select id::text from public.supplier_credit_set_offs where attempt_key = %L', set_off_key)) as saved(id text)) then
+    raise exception 'a repeated set-off must answer the saved entry: %', answer;
+  end if;
+  -- One outdated amount is enough, the credit or what is open on the invoice. 19 are left on both.
+  answer := pg_temp.race(format(enter, gen_random_uuid(), credit, 'refund', 4, -19),
+    format(set_off, gen_random_uuid(), credit, owed, 10, 19, 19));
+  if answer is distinct from 'ERROR:  open_amount_changed' then
+    raise exception 'a set-off that met a refund of the credit must be refused: %', answer;
+  end if;
+  answer := pg_temp.race(format(enter, gen_random_uuid(), owed, 'payment', 4, 19),
+    format(set_off, gen_random_uuid(), credit, owed, 10, 15, 19));
+  if answer is distinct from 'ERROR:  open_amount_changed' then
+    raise exception 'a set-off that met a payment of the invoice must be refused: %', answer;
+  end if;
+  -- One press sent twice at once: the second waits for the first and answers the same entry.
+  step := format(set_off, '10631000-0000-4000-8000-000000000904', credit, owed, 15, 15, 15);
+  answer := pg_temp.race(step, step);
+  if answer is distinct from (select id from dblink('supplier_first', $q$select id::text from public.supplier_credit_set_offs
+      where attempt_key = '10631000-0000-4000-8000-000000000904'$q$) as saved(id text)) then
+    raise exception 'one set-off sent twice at once must answer the one entry: %', answer;
+  end if;
+
   -- Two people assign one new supplier to two invoices at once, each in their own spelling.
   perform * from dblink('supplier_first', format(unassigned, 105, '')) as registered(id text);
   perform * from dblink('supplier_first', format(unassigned, 106, '')) as registered(id text);
@@ -201,7 +246,8 @@ begin
 
   -- Under another isolation level a wait would end with the old snapshot and miss what the first session left.
   foreach step in array array[format(register, 102, 'R 9'), format(link, 102), format(decide, invoice, 'reopen'),
-    format(pay, invoice, 'payment', 1), format(enter, gen_random_uuid(), invoice, 'payment', 1, 0)] loop
+    format(pay, invoice, 'payment', 1), format(enter, gen_random_uuid(), invoice, 'payment', 1, 0),
+    format(set_off, gen_random_uuid(), credit, owed, 1, 0, 0)] loop
     perform dblink_exec('supplier_second', 'begin isolation level repeatable read');
     perform * from dblink('supplier_second', step, false) as refused(value text);
     answer := split_part(dblink_error_message('supplier_second'), E'\n', 1);

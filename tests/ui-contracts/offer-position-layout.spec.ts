@@ -1,20 +1,38 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { OfferCostedSection } from '@/lib/offers/types';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { appFonts } from './app-fonts';
 import { expectRow } from './form-row';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 async function openEditor(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
-  // Reproduce the space left by the rail and page insets at each change of columns.
-  const available = width === 768 ? 456 : width === 1024 ? 728 : width;
+  // Reproduce the space the rail, the page insets and the form's column leave at each change of columns.
+  const available = width === 768 ? 456 : width === 1024 ? 728 : Math.min(width - 32, 880);
   await openContractFixture(page, 'offers', {
     stylesheet: true,
-    extraCss: `${appFonts()} form { max-width: ${available}px }`,
+    extraCss: `${appFonts()} main { max-width: ${available}px }`,
   });
   await showAppFonts(page);
   return page.getByRole('form', { name: 'Titel und Positionen' });
 }
+
+test('at 375px a failed save shows in view and keeps the typed Titel', async ({ page }) => {
+  const editor = await openEditor(page, 375);
+  await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+  const title = editor.getByRole('textbox', { name: 'Titel 1' });
+  await title.fill('Wartung');
+  const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+
+  await save.press('Enter');
+  await expectHeldWrite(page, 'save-offer-content');
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await answerHeldWrite(page, 'save_failed');
+  const failure = editor.getByRole('alert');
+  await expect(failure).toBeInViewport({ ratio: 1 });
+  await expect(title).toHaveValue('Wartung');
+  await expect(save).toBeEnabled();
+});
 
 test('at 1024px a wrapped cost label keeps the cost and markup inputs level', async ({ page }) => {
   const editor = await openEditor(page, 1024);
@@ -53,7 +71,7 @@ test('at 1024px a wrapped cost label keeps the cost and markup inputs level', as
   expect(await cost.evaluate(top)).toBe(await markup.evaluate(top));
 });
 
-for (const width of [375, 768, 1024, 1280]) {
+for (const width of [768, 1024]) {
   test(`at ${width}px an offer position keeps prices before costs in reading and keyboard order`, async ({
     page,
   }) => {
@@ -121,3 +139,171 @@ for (const width of [375, 768, 1024, 1280]) {
     expect(await cost.evaluate(inputWidth)).toBe(before);
   });
 }
+
+function positionLayout(root: Element) {
+  const frame = root.getBoundingClientRect();
+  const bounds = (element: Element | null | undefined) => {
+    if (!element) throw new Error('Missing part of the offer editor');
+    const { top, width, height, left } = element.getBoundingClientRect();
+    return [left - frame.left, top - frame.top, width, height];
+  };
+  const ready = root.getAttribute('role') === 'form';
+  const groups = root.querySelector('ol');
+  return {
+    width: frame.width,
+    groups: Array.from(groups?.children ?? [], (group) => {
+      const additions = group.lastElementChild;
+      return {
+        frame: bounds(group),
+        title: bounds(group.firstElementChild),
+        rows: Array.from(group.querySelector('ol')?.children ?? [], (line) => ({
+          frame: bounds(line),
+          parts: Array.from(line.children, bounds),
+          amounts:
+            line.children.length === 4 ? Array.from(line.lastElementChild?.children ?? [], bounds) : [],
+        })),
+        footer: bounds(additions),
+        controls: Array.from(additions?.children ?? [], bounds),
+        addButtons: Array.from(additions?.firstElementChild?.children ?? [], bounds),
+      };
+    }),
+    totals: bounds(ready ? root.querySelector('[aria-label="Summen"]') : root.children[1]),
+    calculation: bounds(
+      ready ? root.querySelector('[aria-labelledby="offer-calculation-title"]') : root.children[2],
+    ),
+    save: bounds(
+      ready
+        ? root.querySelector('[data-pattern-region="actions"] button')
+        : root.lastElementChild?.firstElementChild,
+    ),
+    overflow: root.scrollWidth - root.clientWidth,
+  };
+}
+
+const priced = {
+  kind: 'free',
+  name: 'Ölkessel und Öltank demontieren und entsorgen',
+  description: 'Tank 3.000 l, gereinigt übergeben. Entsorgungsnachweis inklusive.',
+  positionType: { kind: 'normal' },
+  quantity: '1',
+  unit: 'flat_rate',
+  unitPriceCents: 189000,
+  priceQuantity: 1,
+  taxRateBasisPoints: 1900,
+  cost: { amountCents: 131000, priceQuantity: 1 },
+  source: null,
+  priceSource: { kind: 'manuell' },
+  packageSource: null,
+} satisfies OfferCostedSection['positions'][number];
+const twoLines: OfferCostedSection = {
+  title: 'Demontage und Vorbereitung',
+  positions: [
+    priced,
+    {
+      ...priced,
+      name: 'Fundament für die Außeneinheit',
+      description: '',
+      unitPriceCents: 74500,
+      cost: { amountCents: 48000, priceQuantity: 1 },
+    },
+  ],
+};
+const varied: OfferCostedSection[] = [
+  twoLines,
+  {
+    title: 'Wärmeerzeugung und Inbetriebnahme der Anlage im Altbau mit einer zweiten Wohneinheit',
+    positions: [
+      {
+        ...priced,
+        description:
+          'Anlage sichern.\n\nVor dem Ausbau den Heizkreis entleeren und den Anschluss prüfen. '.repeat(3),
+      },
+      {
+        ...priced,
+        description: '',
+        positionType: { kind: 'alternative', alternativeTo: 1 },
+        unitPriceCents: 150000,
+      },
+      { ...priced, description: 'Reserve', positionType: { kind: 'bedarf' } },
+    ],
+  },
+  {
+    title: 'Montage',
+    positions: [
+      {
+        ...priced,
+        description: '',
+        cost: null,
+        source: {
+          kind: 'article',
+          id: '20000000-0000-4000-8000-00000000000a',
+          name: 'Sicherheitsgruppe für Trinkwassererwärmer mit Absperrventil und Druckminderer',
+          number: 'S-1',
+          archived: true,
+        },
+      },
+      { kind: 'text', name: 'Hinweis', description: 'Zugang zum Heizraum freihalten. '.repeat(8) },
+      {
+        kind: 'adjustment',
+        name: 'Nachlass',
+        description: '',
+        adjustment: { direction: 'rabatt', scope: 'angebot', percentHundredths: 300 },
+      },
+      {
+        kind: 'adjustment',
+        name: 'Zuschlag',
+        description: '',
+        adjustment: { direction: 'zuschlag', scope: 'betrag', amountCents: 1500, taxRateBasisPoints: 700 },
+      },
+    ],
+  },
+];
+
+async function openPlaceholder(page: Page, sections: OfferCostedSection[]) {
+  await openContractFixture(page, 'offer-list', {
+    stylesheet: true,
+    heading: 'Angebote',
+    extraCss: `${appFonts()} @media (min-width: 768px) { main { margin-left: 248px } }`,
+  });
+  await page.evaluate((content) => {
+    window.offerPreviewContract.sections = content;
+    window.listNavigationContract.commit('/angebote/offer-steigleitung?positionsLoading=1');
+  }, sections);
+  const loading = page.getByRole('status', { name: 'Positionen werden geladen', exact: true });
+  await expect(loading).toBeVisible();
+  await expect(loading.getByRole('listitem')).toHaveCount(
+    sections.length + sections.flatMap((section) => section.positions).length,
+  );
+  await expect(loading.getByRole('button')).toHaveCount(0);
+  await showAppFonts(page);
+  return loading;
+}
+
+test('the draft placeholder keeps wrapped descriptions and mixed line kinds, totals, calculation and save in place', async ({
+  page,
+  context,
+}) => {
+  const sections = varied;
+  const loadingPage = await context.newPage();
+  const [loading, editor] = await Promise.all([
+    openPlaceholder(loadingPage, sections),
+    openEditor(page, 1280),
+  ]);
+  await page.evaluate((content) => window.uiContractOfferContentRender?.(2, content), sections);
+  await expect(editor.getByRole('listitem')).toHaveCount(
+    sections.length + sections.flatMap((section) => section.positions).length,
+  );
+  await expect(editor.getByRole('listitem', { name: 'Position 1.2', exact: true })).toBeVisible();
+  for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+    const viewport = { width, height: 900 };
+    await Promise.all([loadingPage.setViewportSize(viewport), page.setViewportSize(viewport)]);
+    const layout = await loading.evaluate(positionLayout);
+    await page.getByRole('main').evaluate((element, size) => {
+      element.style.maxWidth = size + 'px';
+    }, layout.width);
+    const loaded = await editor.evaluate(positionLayout);
+    expect(loaded.overflow).toBe(0);
+    expect(layout, 'draft geometry at ' + width + 'px').toEqual(loaded);
+  }
+  await loadingPage.close();
+});

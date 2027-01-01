@@ -167,9 +167,9 @@ function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
-      // The offer contract answers the preview PDF at Playwright's network boundary.
+      // The offer contracts answer the preview PDF at Playwright's network boundary.
       if (
-        window.uiContractFixture === 'offers' &&
+        (window.uiContractFixture === 'offers' || window.uiContractFixture === 'offer-list') &&
         typeof input === 'string' &&
         input.startsWith('/api/angebote/vorschau?') &&
         (init?.method ?? 'GET') === 'GET'

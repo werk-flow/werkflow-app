@@ -518,7 +518,7 @@ export async function expectWork(device: DeviceStore, records: Records, version:
         lineId: row.line_id,
         state: row.state,
         reason: row.reason,
-        lost: version >= 10 && 'lost_at' in row && row.lost_at !== null,
+        lostAt: version >= 10 && 'lost_at' in row ? row.lost_at : null,
       })),
     );
     expect(await createOutcomeStore(device).read({ userId, organizationId })).toEqual<unknown>(

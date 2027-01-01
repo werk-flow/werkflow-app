@@ -5,6 +5,7 @@ import { gpsPhoto } from './gps-photo.fixture';
 
 const cache = 'file:///cache';
 const scratch = cache + '/ImageManipulator';
+const pickerFolder = cache + '/ImagePicker';
 const temporary = scratch + '/render.jpg';
 const cacheFiles = new Set<string>();
 let fault = '';
@@ -12,7 +13,8 @@ let fault = '';
 class CacheFile {
   readonly uri: string;
   constructor(parent: string | CacheDirectory, name?: string) {
-    this.uri = typeof parent === 'string' ? parent : cache + '/' + name;
+    const folder = typeof parent !== 'string' && parent.uri === pickerFolder ? pickerFolder : cache;
+    this.uri = typeof parent === 'string' ? parent : folder + '/' + name;
   }
   get exists() {
     return fault !== 'locked' && cacheFiles.has(this.uri);
@@ -21,7 +23,7 @@ class CacheFile {
     return { uri: cache };
   }
   get name() {
-    return this.uri.slice(cache.length + 1);
+    return this.uri.slice(this.uri.lastIndexOf('/') + 1);
   }
   private written?: number;
   create() {
@@ -52,10 +54,10 @@ class CacheDirectory {
     readonly name: string,
   ) {}
   get exists() {
-    return this.parent.uri + '/' + this.name === scratch;
+    return [scratch, pickerFolder].includes(this.uri);
   }
   list() {
-    return [...cacheFiles].filter((uri) => uri.startsWith(scratch + '/')).map((uri) => new CacheFile(uri));
+    return [...cacheFiles].filter((uri) => uri.startsWith(this.uri + '/')).map((uri) => new CacheFile(uri));
   }
 }
 mock.module('expo-file-system/legacy', () => ({
@@ -87,6 +89,14 @@ mock.module('expo-image-manipulator', () => ({
     }),
   },
 }));
+mock.module('expo-image-picker', () => ({
+  getPendingResultAsync: async () => null,
+  launchCameraAsync: async () => ({ assets: [] }),
+  launchImageLibraryAsync: async () => ({ assets: [] }),
+  requestCameraPermissionsAsync: async () => ({ granted: true }),
+  UIImagePickerPreferredAssetRepresentationMode: {},
+}));
+const { pickForReport } = await import('./phone-picker');
 const { phonePhotoFiles } = await import('./phone-photo-files');
 
 for (const failure of ['reject', 'short', 'stat', 'busy', 'read']) {
@@ -180,5 +190,27 @@ test('the protected JPEG copy must have the complete rendered size', async () =>
       await expect(keep()).rejects.toThrow('The saved photo is incomplete.');
   } finally {
     fault = '';
+  }
+});
+
+test("only the picker's own folder is listed for the clean-up, and not while the picker writes there", async () => {
+  const left = pickerFolder + '/left.jpeg';
+  const others = [cache + '/other.jpeg', temporary];
+  for (const uri of [left, ...others]) cacheFiles.add(uri);
+  try {
+    let whileOpen: string[] | undefined;
+    await pickForReport(
+      async () => {
+        whileOpen = await phonePhotoFiles.pickerFiles();
+        return 'failed';
+      },
+      async () => true,
+      () => true,
+      async () => undefined,
+    );
+    expect(whileOpen).toEqual([]);
+    expect(await phonePhotoFiles.pickerFiles()).toEqual([left]);
+  } finally {
+    for (const uri of [left, ...others]) cacheFiles.delete(uri);
   }
 });

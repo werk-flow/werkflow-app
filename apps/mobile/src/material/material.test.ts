@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bu
 import { createOutboxStore } from '../outbox/outbox-store';
 import { createUnsentWork } from '../outbox/unsent-work';
 import { meOf, OTHER_ORGANIZATION } from '../session/fixtures';
+import { refusal } from '../material-messages';
 import { anna, ben, JOB, quiet } from '../photos/fixtures';
 import { app, LAGER, LINE, newMaterialPhone, offlinePhone, PIPE, SEAL } from './fixtures';
 
@@ -178,6 +179,30 @@ test('each code of the server stays on the phone until its person decides', asyn
     await online();
     expect(held()).toEqual([`return refused ${code}`]);
   }
+});
+
+test('a booking stopped with its person’s access names the day in Berlin on which the phone deletes it', async () => {
+  // In Berlin it is the 25th already.
+  const lostAt = new Date('2026-12-24T23:30:00.000Z');
+  setSystemTime(lostAt);
+  const { begin, save, phone, client, signIn, store, comeBack } = await offlinePhone();
+  for (const action of ['take', 'use', 'return'] as const) await save(begin(action));
+  phone.material.offline = false;
+  phone.server.members.delete(anna.userId);
+  await client.checkAccess();
+  await quiet();
+  phone.server.members.add(anna.userId);
+  await signIn('anna');
+
+  const lost = await store.read(anna);
+  expect(lost.map(({ action }) => action)).toEqual(['take', 'use', 'return']);
+  for (const booking of lost) expect(refusal(booking)).toContain('am 01.01.2027 von diesem Gerät gelöscht');
+  setSystemTime(new Date('2026-12-31T22:59:59.999Z'));
+  await comeBack();
+  expect(await store.read(anna)).toHaveLength(3);
+  setSystemTime(new Date('2026-12-31T23:30:00.000Z'));
+  await comeBack();
+  expect(await store.read(anna)).toEqual([]);
 });
 
 test('a stored booking whose note the database cannot hold is refused, stays readable and holds nothing back', async () => {

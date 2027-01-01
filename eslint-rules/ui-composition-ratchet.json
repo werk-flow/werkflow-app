@@ -1,13 +1,5 @@
 {
   "boxes": [
-    "components/angebote/editor/offer-content-editor.tsx:5d830fa8e4c19d15:1",
-    "components/angebote/offer-ai-draft-label.tsx:6c733d370e0bdfb0:1",
-    "components/angebote/offer-decision.tsx:6c733d370e0bdfb0:1",
-    "components/angebote/offer-decision.tsx:6c733d370e0bdfb0:2",
-    "components/angebote/offer-decision.tsx:6c733d370e0bdfb0:3",
-    "components/angebote/offer-extra-note.tsx:6c733d370e0bdfb0:1",
-    "components/angebote/offers-skeleton.tsx:07fff82136845d20:1",
-    "components/angebote/offers-skeleton.tsx:6c733d370e0bdfb0:1",
     "components/auftraege/artifacts/work-artifact-action-panel.tsx:44188650cbe94f18:1",
     "components/auftraege/artifacts/work-artifact-action-panel.tsx:44188650cbe94f18:2",
     "components/auftraege/artifacts/work-artifact-customer-decision.tsx:44188650cbe94f18:1",

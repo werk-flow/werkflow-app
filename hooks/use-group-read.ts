@@ -1,8 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { StaleRegion } from '@/components/shared/stale-region';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 
 /** A refresh whose answer never comes gives the button back after this time. */
@@ -29,7 +28,7 @@ export function useRouteRetry() {
 
 type GroupRead<T> = {
   shown: T | null;
-  stale: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
+  stale: { stale: boolean; onRetry: () => Promise<void> };
 };
 
 /** `useGroupRead` for a page whose reads share one retry. */

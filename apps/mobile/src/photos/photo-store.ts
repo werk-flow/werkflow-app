@@ -67,6 +67,9 @@ const rowsSchema = z.array(
 const sources = z.array(z.object({ source: z.string() }));
 export const schedulePhotoCleanup = (database: Database, source: string): Promise<void> =>
   database.run('INSERT OR IGNORE INTO photo_cleanup (source) VALUES (?)', [source]);
+/** The report that can still take back what Android's camera or picker left. An older app may have left several claims. */
+export const AWAITS_PICKER = `WITH claims AS (SELECT * FROM reports WHERE json_valid(form) AND json_extract(form, '$.picking') = 1)
+  SELECT 1 FROM claims WHERE state = 'draft' AND (SELECT count(*) FROM claims) = 1`;
 const namesSchema = z.array(z.object({ document_id: z.string(), state: z.string() }));
 
 const move = async (
@@ -114,6 +117,9 @@ export function createPhotoStore(device: DeviceStore) {
     discard: (source: string) => device.use((database) => schedulePhotoCleanup(database, source)),
     discarded: (source: string) =>
       device.use((database) => database.run('DELETE FROM photo_cleanup WHERE source = ?', [source])),
+    /** Whether anybody's report can still take back a picture. A refusal that waits is applied first. */
+    awaitsPicker: () =>
+      device.useAfterRefusals(async (database) => Boolean(await database.first(AWAITS_PICKER))),
     maySend: (owner: Owner, id: string) =>
       device.useAfterRefusals((database) => maySendPhoto(database, owner, id)),
     /** Remember the original in the same transaction that takes responsibility for the clean copy. */
