@@ -142,13 +142,24 @@ export interface ConvertRequestForm {
   handleSubmit: (event: React.FormEvent) => Promise<void>;
 }
 
-/** The number field, prefilled with the next free job or project number while the dialog is open. */
+/**
+ * The number field, prefilled with the next free job or project number while
+ * the dialog is open. After `keepNumber` no suggestion changes it until
+ * `takeSuggestions` or the next attempt: a repeated press sends what the first one sent.
+ */
 function useSuggestedConversionNumber(
   open: boolean,
   target: ConversionTarget,
-): { number: string; setNumber: (number: string) => void } {
+  attemptKey: string,
+): {
+  number: string;
+  setNumber: (number: string) => void;
+  keepNumber: () => void;
+  takeSuggestions: () => void;
+} {
   const [number, setNumber] = useState('');
   const lastSuggestedNumberRef = useRef('');
+  const keptForAttemptRef = useRef<string | null>(null);
   // Each opening starts empty, so the fresh suggestion fills the field like the
   // other fields reset; a target switch while open keeps a number the user typed.
   const [wasOpen, setWasOpen] = useState(open);
@@ -163,17 +174,30 @@ function useSuggestedConversionNumber(
   useSuggestedRecordNumber(
     target === 'job' ? 'next-job-number' : 'next-project-number',
     open && target !== 'offer',
-    (suggestion) =>
+    (suggestion) => {
+      if (keptForAttemptRef.current === attemptKey) return;
       setNumber((current) => {
         if (current && current !== lastSuggestedNumberRef.current) {
           return current;
         }
         lastSuggestedNumberRef.current = suggestion;
         return suggestion;
-      }),
+      });
+    },
   );
 
-  return { number, setNumber };
+  return {
+    number,
+    setNumber,
+    // Sets the number again as it was rendered, over a suggestion React has queued but not yet shown.
+    keepNumber: () => {
+      keptForAttemptRef.current = attemptKey;
+      setNumber(number);
+    },
+    takeSuggestions: () => {
+      keptForAttemptRef.current = null;
+    },
+  };
 }
 
 /** The editable conversion fields; the number lives in useSuggestedConversionNumber. */
@@ -361,6 +385,19 @@ function useConversionTarget(
   return { target, changeTarget };
 }
 
+/**
+ * Runs `start` each time the dialog opens, during render and never in an
+ * effect. Keyed on open and the request's id only: Realtime refreshes replace
+ * the request object with equal content, and a refill would wipe the user's
+ * in-dialog edits.
+ */
+function useEachOpening(open: boolean, requestId: string, start: () => void): void {
+  const [startedFor, setStartedFor] = useState({ open: false, requestId });
+  if (open === startedFor.open && requestId === startedFor.requestId) return;
+  setStartedFor({ open, requestId });
+  if (open) start();
+}
+
 /** Form state of the conversion dialog: prefill, number suggestion, validation and submit. */
 export function useConvertRequestForm({
   request,
@@ -382,25 +419,18 @@ export function useConvertRequestForm({
   const { run: runConvert, isPending: isLoading } = usePendingTask();
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
-  // One conversion per opening: a retry after a lost answer returns its work.
+  // One conversion per opening: an unchanged retry after a lost answer returns its work, a changed one is refused.
   const { attemptKey, renewAttemptKey } = useAttemptKey();
 
-  // Prefill from the request each time the dialog opens, during render and
-  // never in an effect. Keyed on open and request.id only: Realtime refreshes
-  // replace the request object with equal content, and a refill would wipe the
-  // user's in-dialog edits.
-  const [prefilledFor, setPrefilledFor] = useState({ open: false, requestId: request.id });
-  if (open !== prefilledFor.open || request.id !== prefilledFor.requestId) {
-    setPrefilledFor({ open, requestId: request.id });
-    if (open) {
-      prefill();
-      setError(null);
-      setAttempted(false);
-      renewAttemptKey();
-    }
-  }
+  useEachOpening(open, request.id, () => {
+    prefill();
+    setError(null);
+    setAttempted(false);
+    renewAttemptKey();
+  });
 
-  const { number, setNumber } = useSuggestedConversionNumber(open, target);
+  const numberField = useSuggestedConversionNumber(open, target, attemptKey);
+  const { number, setNumber } = numberField;
 
   const fieldErrors = conversionFieldErrors(target, fields.title, number, fields.clientId);
 
@@ -412,6 +442,7 @@ export function useConvertRequestForm({
 
     setAttempted(true);
     if (focusFirstInvalidField(fieldErrors)) return;
+    numberField.keepNumber();
 
     await runConvert(async () => {
       try {
@@ -443,7 +474,10 @@ export function useConvertRequestForm({
     target,
     // The message belongs to the target whose save failed.
     setTarget: (nextTarget) => {
-      if (nextTarget !== target) setError(null);
+      if (nextTarget !== target) {
+        setError(null);
+        numberField.takeSuggestions();
+      }
       changeTarget(nextTarget);
     },
     number,

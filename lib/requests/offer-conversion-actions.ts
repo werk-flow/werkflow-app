@@ -46,9 +46,9 @@ const offerConversionResult = rowWriteResultFor(
  * `clientId` the dialog showed, at the chosen Objekt and
  * Ansprechpartner, carries the recipient the office chose on the request,
  * marks the request converted, links its documents to the offer and records
- * the request history, or refuses and changes nothing. A retry under
- * `attemptKey` answers with the first offer; any other second conversion is
- * refused.
+ * the request history, or refuses and changes nothing. An unchanged retry
+ * under `attemptKey` answers with the first offer; a changed one and any other
+ * second conversion are refused.
  */
 export async function convertRequestToOffer(
   rawRequestId: string,

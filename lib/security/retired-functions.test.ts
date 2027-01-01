@@ -28,6 +28,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   close_time_period_p1_23_base: 'close_time_period',
   close_time_session_for_member_removal: 'remove_member_with_time_capture',
   convert_client_request_to_job: 'convert_client_request_to_job_with_visit_assessment',
+  convert_client_request_to_job_with_visit_assessment: 'convert_client_request_to_job_once',
+  convert_client_request_to_project: 'convert_client_request_to_project_once',
   create_maintenance_plan: 'create_maintenance_plan_with_due_work',
   create_organization_with_id: 'create_organization_from_subscription',
   delete_organization: 'delete_organization_with_files',

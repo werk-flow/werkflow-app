@@ -1,8 +1,7 @@
 // Actual Anfragen actions over the in-memory database: only managers pass,
 // a request of another organization is unreachable, the caller match lookup
 // never lists another organization's customer, invalid input writes nothing,
-// a caller who matches a customer is promoted only after a confirmation, and
-// a request converts exactly once.
+// and a caller who matches a customer is promoted only after a confirmation.
 import assert from 'node:assert/strict';
 import {
   CALLER_ID,
@@ -672,121 +671,6 @@ assert.deepEqual(await actions.promoteCallerToClient(racedRequestId, { createDes
   error: 'promote_failed',
 });
 assert.equal(tableRows(world, 'clients').length, 8);
-
-// A conversion is one call of convert_client_request_to_project with
-// server-resolved values only; the stub applies the claim and its history row
-// as the SQL tests prove them (supabase/tests/work_creation_writes.sql,
-// request_retry_results.sql). A converted request answers a retry under the
-// conversion's attempt key with its project and refuses any other conversion,
-// both before any call.
-const convertedProjectId = '90000000-0000-4000-8000-0000000000c1';
-const conversionKey = '61000000-0000-4000-8000-000000000003';
-world.rpcCalls.length = 0;
-world.revalidations.length = 0;
-world.rpc = ({ name, args }) => {
-  if (name !== 'convert_client_request_to_project')
-    return { data: null, error: { message: 'unexpected call' } };
-  Object.assign(requestById(String(args.p_request_id)), {
-    status: 'umgewandelt',
-    converted_project_id: convertedProjectId,
-    converted_by: args.p_actor_id,
-  });
-  world.tables.client_request_events?.push({
-    organization_id: args.p_organization_id,
-    request_id: args.p_request_id,
-    event_type: 'converted',
-    event_payload: {
-      target: 'project',
-      projectId: convertedProjectId,
-      projectNumber: 'P-2026-001',
-      attemptKey: args.p_attempt_key,
-    },
-  });
-  return { data: { id: convertedProjectId, project_number: 'P-2026-001' }, error: null };
-};
-const converted = await actions.convertRequestToProject(
-  openRequestId,
-  { name: ' Heizungstausch ', clientId: secondClientId, projectNumber: 'P-2026-001' },
-  conversionKey,
-);
-assert.deepEqual(converted, {
-  success: true,
-  target: 'project',
-  projectId: convertedProjectId,
-  projectNumber: 'P-2026-001',
-});
-assert.deepEqual(world.rpcCalls, [
-  {
-    name: 'convert_client_request_to_project',
-    args: {
-      p_organization_id: ORGANIZATION_A,
-      p_actor_id: CALLER_ID,
-      p_request_id: openRequestId,
-      p_project: {
-        name: 'Heizungstausch',
-        description: null,
-        client_id: secondClientId,
-        site_id: null,
-        contact_id: null,
-        project_number: 'P-2026-001',
-        planned_start_date: null,
-        planned_end_date: null,
-      },
-      p_template_version_id: null,
-      p_attempt_key: conversionKey,
-    },
-  },
-]);
-// The page waits for the render each conversion brings, also when a retry only repeats the answer.
-assert.equal(world.revalidations.length, 1);
-world.revalidations.length = 0;
-const retriedConversion = { name: 'Heizungstausch', clientId: secondClientId, projectNumber: 'P-2026-002' };
-assert.deepEqual(
-  await actions.convertRequestToProject(openRequestId, retriedConversion, conversionKey),
-  converted,
-);
-assert.deepEqual(world.revalidations, [`/anfragen/${openRequestId}`]);
-for (const refused of [
-  actions.convertRequestToProject(openRequestId, retriedConversion),
-  actions.convertRequestToProject(openRequestId, retriedConversion, '61000000-0000-4000-8000-000000000009'),
-  actions.convertRequestToJob(
-    openRequestId,
-    { title: 'Heizungstausch', clientId: secondClientId },
-    conversionKey,
-  ),
-])
-  assert.deepEqual(await refused, { success: false, error: 'already_converted' });
-assert.equal(world.rpcCalls.length, 1);
-assert.equal(world.revalidations.length, 1);
-assert.deepEqual(await actions.updateClientRequest(openRequestId, summaryEdit), {
-  success: false,
-  error: 'request_not_editable',
-});
-// A conversion that lost the race under the lock, or a refused work step,
-// keeps its code; any other failure is create_failed.
-const racedConversionId = '60000000-0000-4000-8000-000000000008';
-world.tables.client_requests?.push(requestRow(racedConversionId, ORGANIZATION_A));
-for (const refusal of ['already_converted', 'project_number_taken', 'work_template_version_unavailable']) {
-  world.rpc = () => ({ data: null, error: { message: refusal } });
-  assert.deepEqual(
-    await actions.convertRequestToProject(racedConversionId, {
-      name: 'Projekt',
-      clientId,
-      projectNumber: 'P-2026-003',
-    }),
-    { success: false, error: refusal },
-  );
-}
-world.rpc = () => ({ data: null, error: { message: 'history refused' } });
-assert.deepEqual(
-  await actions.convertRequestToProject(racedConversionId, {
-    name: 'Projekt',
-    clientId,
-    projectNumber: 'P-2026-003',
-  }),
-  { success: false, error: 'create_failed' },
-);
-assert.equal(tableRows(world, 'projects').length, 0);
 
 // The number generator is asked for the caller's organization; a database failure is a stable code.
 world.rpcCalls.length = 0;

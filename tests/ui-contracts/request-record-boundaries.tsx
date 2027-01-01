@@ -33,6 +33,9 @@ declare global {
   interface Window {
     /** What the page's next read answers. */
     uiContractRequestRead: RequestReadAnswer;
+    /** Set before the project target opens: its number suggestion then waits for `uiContractSuggestProjectNumber`. */
+    uiContractHoldProjectNumber?: boolean;
+    uiContractSuggestProjectNumber?: (projectNumber: string) => void;
   }
 }
 
@@ -107,6 +110,10 @@ function readRequest(): RequestDetailRead {
 /** What the request's dialogs read: the next job number, and no other choices. */
 export function readRequestFormContract(kind: string, input: unknown): unknown {
   if (kind === 'next-job-number') return { success: true, jobNumber: 'A-2026-0101' };
+  if (kind === 'next-project-number' && window.uiContractHoldProjectNumber)
+    return new Promise((resolve) => {
+      window.uiContractSuggestProjectNumber = (projectNumber) => resolve({ success: true, projectNumber });
+    });
   if (kind === 'next-project-number') return { success: true, projectNumber: 'P-2026-0101' };
   if (kind === 'client-relations') return { success: true, sites: [], contacts: [] };
   if (kind === 'service-client-option')
@@ -169,11 +176,17 @@ export async function convertRequestToJob(
   return { success: true, target: 'job', jobId: 'contract-job', jobNumber: 'A-2026-0101' };
 }
 
-/** The contract converts into a job; the other targets share its key and its dialog. */
-export async function convertRequestToProject(): Promise<ConvertRequestResult> {
-  return unexpectedWrite();
+export async function convertRequestToProject(
+  requestId: string,
+  input: object,
+  attemptKey: string,
+): Promise<ConvertRequestResult> {
+  const error = await answerOf('convertRequestToProject', { requestId, ...input, attemptKey });
+  if (error !== null) return { success: false, error };
+  return { success: true, target: 'project', projectId: 'contract-project', projectNumber: 'P-2026-0101' };
 }
 
+/** The contract converts into a job or a project; an offer shares their key and dialog. */
 export async function convertRequestToOffer(): Promise<ConvertRequestToOfferResult> {
   return unexpectedWrite();
 }
