@@ -1,10 +1,3 @@
-declare global {
-  interface Window {
-    /** The Navigation API. Older browsers lack it. */
-    readonly navigation?: EventTarget;
-  }
-}
-
 /** Several settings pages can take turns using one body. Its positions go away with the body. */
 const places = new WeakMap<HTMLElement, Map<string, number>>();
 
@@ -40,7 +33,7 @@ export function keepPlace(body: HTMLElement, gone: readonly HTMLElement[]): () =
   };
   // The browser reports a scroll with the next frame. A person who leaves before that would come back to an
   // older place, so a navigation reads it too, while the address and the page are still the old ones. A body
-  // that has just come back is not placed yet.
+  // that has just come back is not placed yet. Older browsers lack `navigation`, whatever its type says.
   const leave = (): void => {
     if (shown) remember();
   };

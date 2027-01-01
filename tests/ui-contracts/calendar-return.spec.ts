@@ -35,7 +35,7 @@ for (const role of ['admin', 'employee'] as const) {
     test(`the ${role}'s ${width} px week stands where the person left it after every return from a job`, async ({
       page,
     }) => {
-      const { visit, openAndReturn } = await openWeek(page, role, width);
+      const { openAndReturn } = await openWeek(page, role, width);
       await openAndReturn('A-1', 'Wartung 10. früh');
       // The router sorts the hidden pages anew from the second departure on.
       await openAndReturn('A-2', 'Wartung 10. früh');
