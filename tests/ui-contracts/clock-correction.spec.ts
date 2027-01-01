@@ -236,7 +236,7 @@ test('a session with only a start and an end opens the plain form for an Admin',
   ]);
   await expect(form.getByRole('group', { name: 'Einstempeln' })).toHaveText('07:00');
   await expect(form.getByRole('group', { name: 'Ausstempeln' })).toHaveText('16:00');
-  await expect(form.getByRole('combobox', { name: /^Mitarbeiter/ })).toBeVisible();
+  await expect(form.getByRole('combobox', { name: /^Mitarbeiter/ })).toContainText('Erika Muster');
   await expect(form.getByRole('region', { name: 'Ablauf des Tages' })).toHaveCount(0);
   await form.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expectHeldWrite(page, 'manual-entry');
