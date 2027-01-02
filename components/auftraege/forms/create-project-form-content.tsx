@@ -5,8 +5,7 @@ import type { EmbeddedFormState } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { updateJob } from '@/lib/jobs/actions';
-import { pickedProjectJobs, syncProjectJobLinks } from '@/lib/jobs/project-job-links';
+import { pickedProjectJobs } from '@/lib/jobs/project-job-links';
 import { createProject, type CreateProjectInput } from '@/lib/projects/actions';
 import { type Job, type Project } from '@/lib/jobs/types';
 import { useDraftClient, type ClientSelectItem } from '../shared/client-select-with-create';
@@ -19,6 +18,7 @@ import {
 import { useCreateProjectForm, type CreateProjectForm } from './use-create-project-form';
 import {
   CREATE_PROJECT_ERROR_MESSAGES,
+  linkJobsToProject,
   projectCreatedBanner,
   type CreateProjectSubmission,
 } from './create-project-submission';
@@ -126,11 +126,7 @@ function useCreateProjectSubmit(
           return;
         }
 
-        const { linkedJobIds, failedJobIds } = await syncProjectJobLinks({
-          projectId: result.project.id,
-          selected,
-          updateJob,
-        });
+        const { linkedJobIds, failedJobIds } = await linkJobsToProject(result.project.id, selected);
         showBanner(projectCreatedBanner(failedJobIds.length));
         resetForm();
         await onSuccess?.({ project: result.project, linkedJobIds });

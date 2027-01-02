@@ -5,8 +5,7 @@ import { useCallback, useState } from 'react';
 import type { useBanner } from '@/components/ui/banner';
 import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import { useServerAction } from '@/hooks/use-server-action';
-import { syncProjectJobLinks } from '@/lib/jobs/project-job-links';
-import { createJob, updateJob } from '@/lib/jobs/actions';
+import { createJob } from '@/lib/jobs/actions';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { createProject } from '@/lib/projects/actions';
 import type { AssignmentApproval, AssignmentEvaluation } from '@/lib/qualifications/types';
@@ -21,6 +20,7 @@ import { CREATE_JOB_ERROR_MESSAGES, type CreateJobSubmission } from '../forms/cr
 import { isPlanningWarning, type RetryWithPlanningApproval } from '../forms/planning-warning-result';
 import {
   CREATE_PROJECT_ERROR_MESSAGES,
+  linkJobsToProject,
   projectCreatedBanner,
   type CreateProjectSubmission,
 } from '../forms/create-project-submission';
@@ -86,11 +86,10 @@ function useAuftraegeProjectCreate({
           );
           return;
         }
-        const { linkedJobIds, failedJobIds } = await syncProjectJobLinks({
-          projectId: result.project.id,
-          selected: submission.selected,
-          updateJob,
-        });
+        const { linkedJobIds, failedJobIds } = await linkJobsToProject(
+          result.project.id,
+          submission.selected,
+        );
         discardProject(tempId);
         noteConfirmed(tempId, result.project.id);
         handleProjectCreated({ project: result.project, linkedJobIds });

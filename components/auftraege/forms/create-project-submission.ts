@@ -1,4 +1,5 @@
-import type { PickedProjectJob } from '@/lib/jobs/project-job-links';
+import { updateJob } from '@/lib/jobs/actions';
+import { syncProjectJobLinks, type PickedProjectJob } from '@/lib/jobs/project-job-links';
 import type { CreateProjectInput } from '@/lib/projects/actions';
 
 export const CREATE_PROJECT_ERROR_MESSAGES = {
@@ -18,6 +19,13 @@ export type CreateProjectSubmission = {
   input: CreateProjectInput;
   selected: PickedProjectJob[];
 };
+
+export function linkJobsToProject(
+  projectId: string,
+  selected: PickedProjectJob[],
+): ReturnType<typeof syncProjectJobLinks> {
+  return syncProjectJobLinks({ projectId, selected, updateJob });
+}
 
 // Partially failed job links must stay visible (no-silent-failure rule);
 // the project itself exists at this point.
