@@ -11,6 +11,30 @@ import { answerReads } from './background-read-boundaries';
 const OFFER_ID = '98400000-0000-4000-8000-000000000001';
 const HOUR = 3_600_000;
 
+declare global {
+  interface Window {
+    /** The next read of the sends holds a colleague's email. */
+    uiContractOfferResent?: boolean;
+  }
+}
+
+const COLLEAGUES_EMAIL = {
+  id: '98400000-0000-4000-8000-000000000602',
+  channel: 'email',
+  state: 'sent',
+  recipient: 'post@lindenhof.example',
+  subject: 'Angebot ANG-2037-0007 – Haustechnik Sonnenberg GmbH',
+  note: '',
+  attempts: 1,
+  failureCode: null,
+  outcomeUnknown: false,
+  createdAt: '2037-11-26T09:30:00.000Z',
+  sentAt: '2037-11-26T09:30:05.000Z',
+  createdBy: 'Nina Muster',
+  retryFrom: null,
+  retryUntil: null,
+};
+
 /** The revision that replaced each revision the fixture shows, as the server reads it. */
 const REPLACED_BY: Readonly<Record<number, number | null>> = { 1: 2, 2: null, 4: 5 };
 
@@ -20,8 +44,10 @@ function readOfferRevisionDeliveryContract(input: unknown): unknown {
     success: true,
     delivery: {
       list: {
-        total: 1,
+        total: window.uiContractOfferResent ? 2 : 1,
+        attempts: window.uiContractOfferResent ? 2 : 1,
         entries: [
+          ...(window.uiContractOfferResent ? [COLLEAGUES_EMAIL] : []),
           {
             id: '98400000-0000-4000-8000-000000000601',
             channel: 'email',

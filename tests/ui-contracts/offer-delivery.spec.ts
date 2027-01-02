@@ -89,3 +89,55 @@ test('a stale page’s newest revision turns read-only when its read names a lat
     page.getByRole('region', { name: 'Veraltete Seite' }).getByRole('button', { name: 'Versand ansehen' }),
   ).toBeVisible();
 });
+
+test('an offer a colleague sent meanwhile shows that send and goes out again only after a deliberate press', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'offer-delivery');
+  await page
+    .getByRole('region', { name: 'Aktuelle Seite' })
+    .getByRole('button', { name: 'Versenden' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Angebot versenden' });
+  const open = dialog.getByRole('button', { name: 'Per E-Mail senden' });
+  const changed = dialog.getByText(/^Bei diesem Versuch wurde nichts versendet oder vermerkt\./);
+  await open.click();
+  const text = dialog.getByLabel('Nachricht');
+  await text.fill('Anbei unser Angebot.');
+  await dialog.getByRole('button', { name: 'Senden', exact: true }).dblclick();
+  await page.evaluate(() => {
+    window.uiContractOfferResent = true;
+  });
+  await answerHeldWrite(page, 'deliveries_changed');
+  await expect(changed).toBeVisible();
+  await expect(dialog.getByText('E-Mail an post@lindenhof.example')).toBeVisible();
+  await expect(open, 'the refused press left the focus on the dialog').toBeFocused();
+
+  await open.click();
+  await expect(text, 'the refusal dropped the typed email').toHaveValue('Anbei unser Angebot.');
+  await dialog.getByRole('button', { name: 'Trotzdem senden' }).click();
+  const inputs = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+  expect(inputs).toMatchObject([
+    { shownAttempts: 1, text: 'Anbei unser Angebot.' },
+    { shownAttempts: 2, text: 'Anbei unser Angebot.' },
+  ]);
+});
+
+test('an offer sent between its list and the email step returns to the list first', async ({ page }) => {
+  await openContractFixture(page, 'offer-delivery');
+  await page
+    .getByRole('region', { name: 'Aktuelle Seite' })
+    .getByRole('button', { name: 'Versenden' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Angebot versenden' });
+  const open = dialog.getByRole('button', { name: 'Per E-Mail senden' });
+  await expect(open).toBeEnabled();
+  await page.evaluate(() => {
+    window.uiContractOfferResent = true;
+  });
+  await open.click();
+  await expect(dialog.getByText('E-Mail an post@lindenhof.example')).toBeVisible();
+  await expect(dialog.getByLabel('Empfänger')).toHaveCount(0);
+  await open.click();
+  await expect(dialog.getByRole('button', { name: 'Trotzdem senden' })).toBeEnabled();
+});

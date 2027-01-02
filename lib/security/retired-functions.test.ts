@@ -141,6 +141,10 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build records a supplier payment through it without the amount its page showed; record_open_item_payment replaced it (werk-flow/werkflow-planning#1587), so drop it in the first migration after the next production release',
   set_off_supplier_credit:
     'an app build from before set_off_shown_supplier_credit sets a credit off through it without the amounts its page showed (werk-flow/werkflow-planning#1589); drop it in the first migration after the production release that ships that function',
+  request_document_delivery:
+    'the deployed production build sends a document through it, without the attempts its page showed; request_shown_document_delivery replaced it and still calls it (werk-flow/werkflow-planning#1586), so move its body in there, the seeds in tests/audit/support to that function, and drop it in the first migration after the next production release',
+  record_manual_delivery:
+    'the deployed production build records a send by post through it, without the attempts its page showed; record_shown_manual_delivery replaced it and still calls it (werk-flow/werkflow-planning#1586), so move its body in there, the seeds in tests/audit/support to that function, and drop it in the first migration after the next production release',
   renew_employee_capability:
     'the deployed production build still calls it; drop it in the first migration after the next production release',
 };

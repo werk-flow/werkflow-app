@@ -44,7 +44,7 @@ async function issuedOriginal(
 }
 
 /** Sends the issued invoice's original to one recipient, once per filled form. */
-// separate-writes: outside-system — request_document_delivery records the delivery as sending before the mail goes out, and settle_document_delivery records the answer after it; an unsettled delivery can be sent again under the same key.
+// separate-writes: outside-system — request_shown_document_delivery records the delivery as sending before the mail goes out, and settle_document_delivery records the answer after it; an unsettled delivery can be sent again under the same key.
 export async function sendInvoiceEmail(
   rawInput: z.input<typeof sendInvoiceEmailSchema>,
 ): Promise<DeliveryOutcome> {
@@ -61,6 +61,7 @@ export async function sendInvoiceEmail(
       recipient: input.recipient,
       emailSubject: input.subject,
       text: input.text,
+      shownAttempts: input.shownAttempts,
     });
   } catch (error) {
     logError('sendInvoiceEmail: unexpected error', error);
@@ -104,6 +105,7 @@ export async function markInvoiceSentManually(
       subject: { kind: 'invoice', id: input.invoiceId },
       documentId: target.documentId,
       note: input.note,
+      shownAttempts: input.shownAttempts,
     });
   } catch (error) {
     logError('markInvoiceSentManually: unexpected error', error);

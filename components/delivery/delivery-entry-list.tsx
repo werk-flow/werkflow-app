@@ -199,13 +199,29 @@ function DeliveryRow({
   );
 }
 
+/** Deliveries as rows. Without a `host` they are read-only: no row offers a retry. */
+export function DeliveryEntries({
+  entries,
+  host,
+}: {
+  entries: readonly DeliveryEntry[];
+  host: RowHost | null;
+}) {
+  const clockEnd = lastClockChange(entries, host !== null);
+  const now = useMountedWallClockTick(60_000, clockEnd !== null, clockEnd);
+  return (
+    <ul className="divide-y">
+      {entries.map((entry) => (
+        <DeliveryRow key={entry.id} entry={entry} now={now} host={host} />
+      ))}
+    </ul>
+  );
+}
+
 /** What the empty list of sends says: what, why, and the next step. */
 export type DeliveryEmptyCopy = { title: string; reason: string; nextStep: string };
 
-/**
- * The newest sends, or the empty state, and how many the list leaves out.
- * Without a `host` the list is read-only: no row offers a retry.
- */
+/** The newest sends, or the empty state, and how many the list leaves out. */
 export function DeliveryEntryList({
   list,
   empty,
@@ -216,18 +232,12 @@ export function DeliveryEntryList({
   host: RowHost | null;
 }) {
   const hidden = list.total - list.entries.length;
-  const clockEnd = lastClockChange(list.entries, host !== null);
-  const now = useMountedWallClockTick(60_000, clockEnd !== null, clockEnd);
   return (
     <>
       {list.entries.length === 0 ? (
         <EmptyState size="compact" title={empty.title} reason={empty.reason} nextStep={empty.nextStep} />
       ) : (
-        <ul className="divide-y">
-          {list.entries.map((entry) => (
-            <DeliveryRow key={entry.id} entry={entry} now={now} host={host} />
-          ))}
-        </ul>
+        <DeliveryEntries entries={list.entries} host={host} />
       )}
       {hidden > 0 && (
         <p className="text-sm text-muted-foreground">

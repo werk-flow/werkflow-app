@@ -142,20 +142,27 @@ const payloadOf = (delivery: Delivery, claimed: boolean) => ({
   contentType: 'application/pdf',
   contentHash,
 });
+/** The attempts of the document, as its page reads them (list_document_deliveries). */
+const attemptsNow = () =>
+  deliveries
+    .filter((delivery) => delivery.organizationId === ORGANIZATION_A)
+    .reduce((sum, delivery) => sum + delivery.attempt, 0);
 world.rpc = ({ name, args }) => {
   if (name === 'consume_rate_limit') return { data: true, error: null };
   if (args.p_organization_id !== ORGANIZATION_A) return refused('not_authorized');
   if (name === 'list_document_deliveries') {
     assert.deepEqual([args.p_subject_kind, args.p_subject_id], ['service_report', reportId]);
-    return { data: { total: 0, rows: [] }, error: null };
+    return { data: { total: 0, attempts: 0, rows: [] }, error: null };
   }
-  if (name === 'request_document_delivery' || name === 'record_manual_delivery') {
+  if (name === 'request_shown_document_delivery' || name === 'record_shown_manual_delivery') {
     if (args.p_subject_kind !== 'service_report' || args.p_subject_id !== reportId) {
       return refused('service_report_not_found');
     }
     if (args.p_document_id !== documentId) return refused('document_not_found');
     const earlier = deliveries.find((delivery) => delivery.attemptKey === args.p_attempt_key);
-    if (name === 'record_manual_delivery') return { data: earlier?.id ?? crypto.randomUUID(), error: null };
+    if (!earlier && args.p_shown_attempts !== attemptsNow()) return refused('deliveries_changed');
+    if (name === 'record_shown_manual_delivery')
+      return { data: earlier?.id ?? crypto.randomUUID(), error: null };
     if (earlier) return { data: payloadOf(earlier, false), error: null };
     const delivery: Delivery = {
       id: crypto.randomUUID(),
@@ -218,7 +225,15 @@ const syncTable = () => {
 const mailsOf = (deliveryId: string) =>
   memoryOutbox.messages().filter((mail) => mail.idempotencyKey === `document-delivery/${deliveryId}`);
 const send = (attemptKey: string, extra: Record<string, unknown> = {}) =>
-  sendServiceReportEmail({ reportId, attemptKey, recipient, subject: mailSubject, text: mailText, ...extra });
+  sendServiceReportEmail({
+    reportId,
+    attemptKey,
+    recipient,
+    subject: mailSubject,
+    text: mailText,
+    shownAttempts: attemptsNow(),
+    ...extra,
+  });
 const callsNamed = (name: string) => world.rpcCalls.filter((call) => call.name === name);
 
 // A field worker reaches nothing.
@@ -233,7 +248,13 @@ await assertRefused(
     ],
     [
       'markServiceReportSentManually',
-      () => markServiceReportSentManually({ reportId, attemptKey: crypto.randomUUID(), note: '' }),
+      () =>
+        markServiceReportSentManually({
+          reportId,
+          attemptKey: crypto.randomUUID(),
+          shownAttempts: 0,
+          note: '',
+        }),
     ],
     ['getServiceReportDelivery', () => getServiceReportDelivery({ reportId })],
   ],
@@ -253,6 +274,7 @@ await assertRefused(
         markServiceReportSentManually({
           reportId: foreignReportId,
           attemptKey: crypto.randomUUID(),
+          shownAttempts: 0,
           note: '',
         }),
     ],
@@ -276,7 +298,7 @@ assert.equal(memoryOutbox.messages().length, 0, 'a refused call sent a mail');
 // „Versand“: the report's sends from E2c's reader, and the job's Ansprechpartner as recipient.
 const read = await getServiceReportDelivery({ reportId });
 assert.ok(read.success, JSON.stringify(read));
-assert.deepEqual(read.delivery.list, { total: 0, entries: [] });
+assert.deepEqual(read.delivery.list, { total: 0, attempts: 0, entries: [] });
 assert.equal(read.delivery.defaults?.recipient, recipient);
 assert.equal(read.delivery.defaults?.subject, mailSubject);
 assert.match(
@@ -306,7 +328,7 @@ assert.deepEqual(await send(pressKey, { documentId: foreignDocumentId }), {
   state: 'sent',
   failureCode: null,
 });
-const requests = callsNamed('request_document_delivery');
+const requests = callsNamed('request_shown_document_delivery');
 assert.equal(requests.length, 2);
 for (const { args } of requests) {
   assert.deepEqual(
@@ -326,6 +348,20 @@ assert.equal(mail.replyTo, 'buero@sonnenberg.example');
 assert.deepEqual(
   mail.attachments?.map((attachment) => [attachment.filename, [...attachment.content]]),
   [['Servicebericht A-2037-0042.pdf', [...pdf]]],
+);
+// A dialog from before that send: a new press is refused, by email or by hand, and sends nothing.
+assert.deepEqual(await send(crypto.randomUUID(), { shownAttempts: 0 }), {
+  success: false,
+  error: 'deliveries_changed',
+});
+assert.deepEqual(
+  await markServiceReportSentManually({
+    reportId,
+    attemptKey: crypto.randomUUID(),
+    shownAttempts: 0,
+    note: '',
+  }),
+  { success: false, error: 'deliveries_changed' },
 );
 assert.equal(memoryOutbox.messages().length, 1);
 
@@ -362,11 +398,16 @@ assert.equal(mailsOf(failed.id).length, 1, 'the retry did not send exactly once'
 world.rpcCalls.length = 0;
 const before = memoryOutbox.messages().length;
 assert.deepEqual(
-  await markServiceReportSentManually({ reportId, attemptKey: crypto.randomUUID(), note: 'per Post' }),
+  await markServiceReportSentManually({
+    reportId,
+    attemptKey: crypto.randomUUID(),
+    shownAttempts: attemptsNow(),
+    note: 'per Post',
+  }),
   { success: true },
 );
 assert.deepEqual(
-  callsNamed('record_manual_delivery').map(({ args }) => [
+  callsNamed('record_shown_manual_delivery').map(({ args }) => [
     args.p_subject_kind,
     args.p_subject_id,
     args.p_document_id,

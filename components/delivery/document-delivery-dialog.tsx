@@ -10,6 +10,11 @@ import {
 } from '@/components/delivery/delivery-entry-list';
 import { DeliveryRowSkeleton } from '@/components/delivery/delivery-row-skeleton';
 import { MailFields, mailErrors, sendBanner, waitingField } from '@/components/delivery/mail-fields';
+import {
+  useDeliverySteps,
+  type DeliveryRead,
+  type ShownSends,
+} from '@/components/delivery/use-delivery-steps';
 import { openerId, useStepFocus, type Step } from '@/components/delivery/use-step-focus';
 import { FormBody } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
@@ -23,6 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SectionError } from '@/components/ui/section-error';
@@ -54,10 +60,16 @@ const RECORD_FAILED = 'Der Versand konnte nicht vermerkt werden. Bitte versuche 
 type SendOutcome = ActionResult<{ state: DeliveryState; failureCode: string | null }>;
 
 /** The host's send of its document, bound to it: one filled form under one attempt key. */
-type SendEmail = (input: DeliveryMailDefaults & { attemptKey: string }) => Promise<SendOutcome>;
+type SendEmail = (
+  input: DeliveryMailDefaults & { attemptKey: string; shownAttempts: number },
+) => Promise<SendOutcome>;
 
 /** The host's record of a send by post or by hand, bound to its document. */
-type RecordManual = (input: { attemptKey: string; note: string }) => Promise<ActionResult>;
+type RecordManual = (input: {
+  attemptKey: string;
+  note: string;
+  shownAttempts: number;
+}) => Promise<ActionResult>;
 
 export type DocumentDeliveryHost = {
   /** The dialog's title, such as „Servicebericht versenden“. */
@@ -107,6 +119,7 @@ function EmailStep({
   form,
   setForm,
   attempt,
+  sends,
   sentBefore,
   onDone,
   onBack,
@@ -116,6 +129,7 @@ function EmailStep({
   form: DeliveryMailDefaults;
   setForm: (form: DeliveryMailDefaults) => void;
   attempt: PayloadAttemptKey;
+  sends: ShownSends;
   /** What the recipient may already have. It scrolls with the fields, so a short screen keeps room for them. */
   sentBefore: string | null;
   /** The send's answer: one that went out closes the dialog, a failure returns to the sends. */
@@ -133,8 +147,9 @@ function EmailStep({
     if (focusFirstInvalidField(mailErrors(form))) return;
     setError(null);
     const attemptKey = attempt.keyFor(mailPayload(form));
-    const result = await run({ attemptKey, ...form }).catch(() => null);
+    const result = await run({ attemptKey, shownAttempts: sends.attempts, ...form }).catch(() => null);
     if (!result) return setError(SEND_FAILED);
+    if (!result.success && result.error === 'deliveries_changed') return sends.onRefused();
     if (!result.success) return setError(describeFailure(result.error, host.failures, SEND_FAILED));
     attempt.settle();
     showBanner(sendBanner(result, host.documentName, form.recipient.trim()));
@@ -160,7 +175,7 @@ function EmailStep({
           },
         ],
         onSubmit: () => void submit(),
-        submit: { label: 'Senden', pending: isPending },
+        submit: { label: sends.again ? 'Trotzdem senden' : 'Senden', pending: isPending },
         error,
       }}
     />
@@ -187,12 +202,14 @@ function ManualStep({
   host,
   action,
   note,
+  sends,
   onDone,
   onBack,
 }: {
   host: DocumentDeliveryHost;
   action: StepAction<RecordManual>;
   note: NoteDraft;
+  sends: ShownSends;
   onDone: () => void;
   onBack: () => void;
 }): ReactElement {
@@ -202,8 +219,11 @@ function ManualStep({
   const submit = async () => {
     setError(null);
     const attemptKey = note.attempt.keyFor(note.value.trim());
-    const result = await run({ attemptKey, note: note.value }).catch(() => null);
+    const result = await run({ attemptKey, shownAttempts: sends.attempts, note: note.value }).catch(
+      () => null,
+    );
     if (!result) return setError(RECORD_FAILED);
+    if (!result.success && result.error === 'deliveries_changed') return sends.onRefused();
     if (!result.success) return setError(describeFailure(result.error, host.failures, RECORD_FAILED));
     showBanner({ variant: 'success', message: `${host.documentName} ist als manuell versendet vermerkt.` });
     onDone();
@@ -233,14 +253,15 @@ function ManualStep({
           },
         ],
         onSubmit: () => void submit(),
-        submit: { label: 'Als versendet markieren', pending: isPending },
+        submit: {
+          label: sends.again ? 'Trotzdem vermerken' : 'Als versendet markieren',
+          pending: isPending,
+        },
         error,
       }}
     />
   );
 }
-
-type DeliveryRead = ReturnType<typeof useClientRead<ActionResult<{ delivery: DeliveryView }>>>;
 
 /**
  * The sends of the document, or its read's skeleton, and the ways to send
@@ -253,6 +274,7 @@ function OverviewStep({
   retry,
   retrying,
   recordsManual,
+  changed,
   onClose,
   onStep,
 }: {
@@ -261,6 +283,8 @@ function OverviewStep({
   retry: RetryDelivery;
   retrying: boolean;
   recordsManual: boolean;
+  /** A send was refused, or its step closed again, because of sends the office had not seen. */
+  changed: boolean;
   onClose: () => void;
   onStep: (step: Step) => void;
 }): ReactElement {
@@ -270,6 +294,9 @@ function OverviewStep({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <DialogBody className="space-y-3 pb-5" aria-busy={read.loading || undefined}>
+        {changed && (
+          <ErrorText>{describeFailure('deliveries_changed', host.failures, SEND_FAILED)}</ErrorText>
+        )}
         {read.failure && <SectionError failure={read.failure} />}
         {open && delivery && !delivery.defaults && !read.failure && (
           <SectionError
@@ -382,7 +409,6 @@ export function DocumentDeliveryDialog({
   manual?: RecordManual;
   onClose: () => void;
 }): ReactElement {
-  const [step, setStep] = useState<Step>('overview');
   const { draft, setDraft, emailAttempt, noteDraft } = useDeliveryDrafts();
   // Each prop is called inside its owner hook, so its press shows pending in its first frame.
   const sending = useServerAction((input: Parameters<SendEmail>[0]) => send(input));
@@ -396,19 +422,10 @@ export function DocumentDeliveryDialog({
     failureMessage: (code) => describeFailure(code, host.failures, host.loadFailure),
   });
   const delivery = read.data?.delivery;
-  // Success closes the dialog and its Banner confirms; a failed email returns to the sends,
-  // where „Erneut senden“ repeats it.
-  const sent = (state: DeliveryState) => {
-    if (state !== 'failed') return onClose();
-    setStep('overview');
-    read.reload();
-  };
-  const back = () => setStep('overview');
-  // The email step reads the sends again, so its note of an earlier email includes another session's.
-  const openStep = (next: Step) => {
-    setStep(next);
-    if (next === 'email') read.reload();
-  };
+  const steps = useDeliverySteps(read);
+  const { step } = steps;
+  // Success closes the dialog and its Banner confirms.
+  const sent = (state: DeliveryState) => (state === 'failed' ? steps.onFailed() : onClose());
   const pending = sending.isPending || recording.isPending || retrying.isPending;
   // The email step opens on a current read of the sends, so its note of an earlier email is current too.
   const defaults = !read.loading && !read.failure ? delivery?.defaults : null;
@@ -432,12 +449,20 @@ export function DocumentDeliveryDialog({
             form={draft ?? defaults}
             setForm={setDraft}
             attempt={emailAttempt}
+            sends={steps.sends}
             sentBefore={priorEmailAdvice(delivery?.list.entries ?? [])}
             onDone={sent}
-            onBack={back}
+            onBack={steps.back}
           />
         ) : shown === 'manual' ? (
-          <ManualStep host={host} action={recording} note={noteDraft} onDone={onClose} onBack={back} />
+          <ManualStep
+            host={host}
+            action={recording}
+            note={noteDraft}
+            sends={steps.sends}
+            onDone={onClose}
+            onBack={steps.back}
+          />
         ) : (
           <OverviewStep
             host={host}
@@ -445,8 +470,9 @@ export function DocumentDeliveryDialog({
             retry={retrying.run}
             retrying={retrying.isPending}
             recordsManual={manual !== undefined}
+            changed={steps.changed}
             onClose={onClose}
-            onStep={openStep}
+            onStep={steps.openStep}
           />
         )}
       </DialogContent>

@@ -83,6 +83,12 @@ begin
       or has_column_privilege(v_role, 'public.document_deliveries', 'note', 'SELECT')
       or has_function_privilege(v_role,
         'public.request_document_delivery(uuid,uuid,uuid,text,uuid,uuid,text,text,text,text,text,text)', 'EXECUTE')
+      or has_function_privilege(v_role,
+        'public.request_shown_document_delivery(uuid,uuid,uuid,text,uuid,uuid,text,text,text,text,text,text,bigint)',
+        'EXECUTE')
+      or has_function_privilege(v_role,
+        'public.record_shown_manual_delivery(uuid,uuid,uuid,text,uuid,uuid,text,bigint)', 'EXECUTE')
+      or has_function_privilege(v_role, 'app_private.refuse_unseen_deliveries(uuid,text,uuid,bigint)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.retry_document_delivery(uuid,uuid,uuid,integer)', 'EXECUTE')
       or has_function_privilege(v_role,
         'public.settle_document_delivery(uuid,uuid,integer,text,text,text)', 'EXECUTE')
@@ -438,6 +444,91 @@ begin
 end;
 $$;
 
+-- A page names the attempts it showed (werk-flow/werkflow-planning#1586). The invoice has four deliveries by now.
+-- Refused, and nothing recorded: one attempt too few, one too many, none named, by email and by hand, and a send
+-- of another organization's invoice. The list names the number that passes, beyond its limit too.
+create function pg_temp.shown_request(p_attempt uuid, p_shown bigint, p_subject text default 'Rechnung RE-1',
+  p_actor uuid default '38070000-0000-4000-8000-000000000002', p_org uuid default '38070000-0000-4000-8000-000000000010')
+returns jsonb language sql as $$
+  select public.request_shown_document_delivery(p_actor, p_org, p_attempt, 'invoice', pg_temp.id('invoice'),
+    '38070000-0000-4000-8000-000000000301', 'erika.musterfrau@example.com', p_subject, 'Guten Tag.',
+    'Haustechnik Sonnenberg GmbH', '"Haustechnik Sonnenberg GmbH" <rechnung@werkflow.example>', null, p_shown)
+$$;
+create function pg_temp.shown_manual(p_attempt uuid, p_shown bigint, p_note text default 'per Bote')
+returns uuid language sql as $$
+  select public.record_shown_manual_delivery('38070000-0000-4000-8000-000000000002',
+    '38070000-0000-4000-8000-000000000010', p_attempt, 'invoice', pg_temp.id('invoice'),
+    '38070000-0000-4000-8000-000000000301', p_note, p_shown)
+$$;
+create function pg_temp.attempts(p_limit integer default 50) returns bigint language sql as $$
+  select (public.list_document_deliveries('38070000-0000-4000-8000-000000000010', 'invoice', pg_temp.id('invoice'),
+    p_limit) ->> 'attempts')::bigint
+$$;
+do $$
+declare
+  v_attempts bigint := (select sum(attempts) from public.document_deliveries where invoice_id = pg_temp.id('invoice'));
+begin
+  if pg_temp.attempts() is distinct from v_attempts or pg_temp.attempts(1) is distinct from v_attempts
+    or v_attempts <= 4 then
+    raise exception 'the list names % of % attempts', pg_temp.attempts(), v_attempts;
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal(label, statement, 'deliveries_changed')
+from (values
+  ('an email from a page with one attempt too few',
+   'select pg_temp.shown_request(gen_random_uuid(), pg_temp.attempts() - 1)'),
+  ('an email from a page with one attempt too many',
+   'select pg_temp.shown_request(gen_random_uuid(), pg_temp.attempts() + 1)'),
+  ('an email that names no attempts', 'select pg_temp.shown_request(gen_random_uuid(), null)'),
+  ('a manual record from a page with one attempt too few',
+   'select pg_temp.shown_manual(gen_random_uuid(), pg_temp.attempts() - 1)'),
+  ('a manual record that names no attempts', 'select pg_temp.shown_manual(gen_random_uuid(), null)')
+) as cases(label, statement);
+select pg_temp.expect_refusal('another organization''s invoice with its real attempts', $sql$
+  select pg_temp.shown_request(gen_random_uuid(), 0, 'Rechnung RE-1', '38070000-0000-4000-8000-000000000004',
+    '38070000-0000-4000-8000-000000000011')
+$sql$, 'invoice_not_found');
+select pg_temp.expect_refusal('a field worker', $sql$
+  select pg_temp.shown_request(gen_random_uuid(), pg_temp.attempts(), 'Rechnung RE-1',
+    '38070000-0000-4000-8000-000000000003')
+$sql$, 'not_authorized');
+-- The page's own number passes. Its repeat answers the same delivery although a later one went out since, and the
+-- key of a refused press is free again. A repeat with other content is refused.
+do $$
+declare
+  v_before bigint := pg_temp.attempts();
+  v_first jsonb := pg_temp.shown_request('38070000-0000-4000-8000-000000000411', v_before);
+  v_manual uuid;
+  v_again jsonb;
+begin
+  begin
+    v_manual := pg_temp.shown_manual('38070000-0000-4000-8000-000000000412', v_before);
+    raise exception 'a manual record passed a page from before the email';
+  exception when others then
+    if sqlerrm <> 'deliveries_changed' then raise; end if;
+  end;
+  v_manual := pg_temp.shown_manual('38070000-0000-4000-8000-000000000412', v_before + 1);
+  v_again := pg_temp.shown_request('38070000-0000-4000-8000-000000000411', v_before);
+  if (v_first ->> 'claimed')::boolean is distinct from true or (v_again ->> 'claimed')::boolean is distinct from false
+    or v_again ->> 'deliveryId' is distinct from v_first ->> 'deliveryId'
+    or pg_temp.shown_manual('38070000-0000-4000-8000-000000000412', v_before + 1) is distinct from v_manual
+    or pg_temp.attempts() is distinct from v_before + 2 then
+    raise exception 'a repeated press answered % and left % attempts', v_again, pg_temp.attempts();
+  end if;
+  -- A colleague's retry counts like a new send.
+  perform public.settle_document_delivery('38070000-0000-4000-8000-000000000010', (v_first ->> 'deliveryId')::uuid, 1,
+    'failed', null, 'email_provider_503');
+  perform public.retry_document_delivery('38070000-0000-4000-8000-000000000002',
+    '38070000-0000-4000-8000-000000000010', (v_first ->> 'deliveryId')::uuid, 1);
+end;
+$$;
+select pg_temp.expect_refusal('an email from a page from before a retry',
+  'select pg_temp.shown_request(gen_random_uuid(), pg_temp.attempts() - 1)', 'deliveries_changed');
+select pg_temp.expect_refusal('the same key with another subject',
+  'select pg_temp.shown_request(''38070000-0000-4000-8000-000000000411'', pg_temp.attempts(), ''Rechnung RE-2'')',
+  'attempt_changed');
+
 -- An unknown outcome stays on the delivery: an attempt without the
 -- provider's answer, then a retry that fails before the provider (the
 -- original unreadable), still lists the delivery as unknown; a taken-over
@@ -641,6 +732,23 @@ begin
     or (public.list_document_deliveries('38070000-0000-4000-8000-000000000011', 'offer_revision',
         pg_temp.id('revision 2'), 50) ->> 'total')::integer is distinct from 0 then
     raise exception 'the revisions list each other''s deliveries, or another organization reads them';
+  end if;
+end;
+$$;
+
+-- A dialog opened before revision 2's send is refused; one that shows it sends again.
+create function pg_temp.shown_offer(p_shown bigint) returns jsonb language sql as $$
+  select public.request_shown_document_delivery('38070000-0000-4000-8000-000000000002',
+    '38070000-0000-4000-8000-000000000010', gen_random_uuid(), 'offer_revision', pg_temp.id('revision 2'),
+    '38070000-0000-4000-8000-000000000702', 'erika.musterfrau@example.com', 'Angebot ANG-1', 'Guten Tag.',
+    'Haustechnik Sonnenberg GmbH', '"Haustechnik Sonnenberg GmbH" <angebot@werkflow.example>', null, p_shown)
+$$;
+select pg_temp.expect_refusal('an offer from a dialog from before its send', 'select pg_temp.shown_offer(0)',
+  'deliveries_changed');
+do $$
+begin
+  if (pg_temp.shown_offer(1) ->> 'claimed')::boolean is distinct from true then
+    raise exception 'an offer from a current dialog was not claimed';
   end if;
 end;
 $$;
