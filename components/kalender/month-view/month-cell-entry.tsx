@@ -2,7 +2,7 @@
 
 import { CalendarMonthVisit, CalendarMonthWorkBlock } from '@/components/shared/calendar-month';
 import { isStartedOccurrence } from '@/lib/calendar/board';
-import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
+import { formatRecordedMinute } from '@/lib/calendar/drag-math';
 import type { MonthCellItem } from '@/lib/calendar/month-cell-items';
 import {
   createSessionFromCalendarBlock,
@@ -109,7 +109,7 @@ function monthBlockLine(
 ): React.JSX.Element {
   const movable = draggable && canManage && !item.block.isOpen;
   const what = isAdminOrManager ? item.name : 'Arbeitszeit';
-  const time = `${formatMinutesOfDay(item.startMinutes)}–${item.block.isOpen ? 'jetzt' : formatMinutesOfDay(item.endMinutes)}`;
+  const time = `${formatRecordedMinute(item.startMinutes)}–${item.block.isOpen ? 'jetzt' : formatRecordedMinute(item.endMinutes)}`;
   const label = `${what} ${time}`;
   const workTime = blockWorkTime(item.block, nowTick, organizationSettings);
   return (

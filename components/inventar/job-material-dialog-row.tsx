@@ -1,6 +1,6 @@
 'use client';
 
-import { parseDecimalInput } from '@/lib/ui/decimal';
+import { useEffect } from 'react';
 import { X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -8,47 +8,34 @@ import { Field } from '@/components/ui/field';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
-import type { InventoryLocation, InventoryPickerOption } from '@/lib/inventory/types';
+import type { InventoryPickerOption } from '@/lib/inventory/types';
 import {
   formatInventoryQuantity,
   getInventoryUnitLabel,
   INVENTORY_ITEM_TYPE_LABELS,
 } from '@/lib/inventory/types';
+import { parseDecimalInput } from '@/lib/ui/decimal';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { cn } from '@/lib/utils';
-import {
-  getLocationOptions,
-  type MaterialDialogMode,
-  type MaterialDialogRow,
-} from './job-material-dialog-model';
+import type { getLocationOptions, MaterialDialogMode, MaterialDialogRow } from './job-material-dialog-model';
 
 type MaterialDialogRowCardProps = {
   row: MaterialDialogRow;
   /** Undefined when the catalog page no longer holds the row's item. */
   item: InventoryPickerOption | undefined;
-  locations: InventoryLocation[];
+  locationOptions: ReturnType<typeof getLocationOptions>;
+  stockUnknown: boolean;
   mode: MaterialDialogMode;
   canRemove: boolean;
+  quantityError: { message: string } | null;
+  canReportShortage: boolean;
   onChange: (patch: Partial<MaterialDialogRow>) => void;
   onRemove: () => void;
 };
 
 /** One selected position of the material dialog: quantity, location, note and its effect. */
-export function MaterialDialogRowCard({
-  row,
-  item,
-  locations,
-  mode,
-  canRemove,
-  onChange,
-  onRemove,
-}: MaterialDialogRowCardProps) {
-  const locationOptions = getLocationOptions(item, locations, mode);
-  const unitLabel = item ? getInventoryUnitLabel(item.unit) : '';
-  const effectQuantity = item
-    ? formatInventoryQuantity(parseDecimalInput(row.quantity), item.unit)
-    : row.quantity;
-  const fieldIdPrefix = `material-row-${row.key}`;
-
+export function MaterialDialogRowCard(props: MaterialDialogRowCardProps) {
+  const { item, canRemove, onRemove, mode, locationOptions, stockUnknown, canReportShortage } = props;
   return (
     <div className="rounded-md border bg-background p-3">
       <div className="mb-3 flex items-start justify-between gap-3">
@@ -72,41 +59,76 @@ export function MaterialDialogRowCard({
         )}
       </div>
 
-      <div className="space-y-3">
-        <Field label="Menge" htmlFor={`${fieldIdPrefix}-quantity`} required>
-          <QuantityStepper
-            value={row.quantity}
-            onChange={(value) => onChange({ quantity: value })}
-            unitLabel={unitLabel}
-            min={0}
+      {mode === 'take' && !locationOptions.length ? (
+        <p className="text-sm">
+          {stockUnknown ? (
+            'Der Bestand ist unbekannt. Lade die Lager erneut.'
+          ) : (
+            <>
+              Kein Lager hat diesen Artikel auf Vorrat.{' '}
+              {canReportShortage
+                ? 'Hält dich das auf, füge unter „Blocker & Parkplatz“ einen Blocker mit dem Grund „Material“ hinzu.'
+                : 'Sag im Büro Bescheid.'}
+            </>
+          )}
+        </p>
+      ) : (
+        <MaterialRowFields {...props} />
+      )}
+    </div>
+  );
+}
+
+function MaterialRowFields({
+  row,
+  item,
+  mode,
+  locationOptions,
+  onChange,
+  quantityError,
+}: MaterialDialogRowCardProps) {
+  const unitLabel = item ? getInventoryUnitLabel(item.unit) : '';
+  const effectQuantity = item
+    ? formatInventoryQuantity(parseDecimalInput(row.quantity), item.unit)
+    : row.quantity;
+  const fieldIdPrefix = `material-row-${row.key}`;
+  const quantityId = `${fieldIdPrefix}-quantity`;
+  useEffect(() => {
+    if (quantityError) focusFirstInvalidField({ [quantityId]: quantityError.message });
+  }, [quantityError, quantityId]);
+
+  return (
+    <div className="space-y-3">
+      <Field label="Menge" htmlFor={quantityId} required error={quantityError?.message}>
+        <QuantityStepper
+          value={row.quantity}
+          onChange={(value) => onChange({ quantity: value })}
+          unitLabel={unitLabel}
+          min={0}
+        />
+      </Field>
+      {mode !== 'use' && (
+        <Field
+          label="Lager"
+          htmlFor={`${fieldIdPrefix}-location`}
+          required={mode === 'take' || mode === 'return'}
+        >
+          <SearchableSelect
+            options={locationOptions}
+            value={row.locationId}
+            onChange={(value) => onChange({ locationId: value })}
+            placeholder={mode === 'plan' || mode === 'edit' ? 'Nicht festgelegt' : 'Lager wählen'}
+            searchPlaceholder="Lager suchen …"
+            emptyMessage="Kein Lager gefunden"
+            allowNone={mode === 'plan' || mode === 'edit'}
+            noneLabel="Nicht festgelegt"
           />
         </Field>
-        {mode !== 'use' && (
-          <Field
-            label="Lager"
-            htmlFor={`${fieldIdPrefix}-location`}
-            required={mode === 'take' || mode === 'return'}
-          >
-            <SearchableSelect
-              options={locationOptions.map((location) => ({
-                value: location.id,
-                label: location.label,
-              }))}
-              value={row.locationId}
-              onChange={(value) => onChange({ locationId: value })}
-              placeholder={mode === 'plan' || mode === 'edit' ? 'Nicht festgelegt' : 'Lager wählen'}
-              searchPlaceholder="Lager suchen …"
-              emptyMessage="Kein Lager gefunden"
-              allowNone={mode === 'plan' || mode === 'edit'}
-              noneLabel="Nicht festgelegt"
-            />
-          </Field>
-        )}
-        <Field label="Notiz" htmlFor={`${fieldIdPrefix}-notes`}>
-          <Textarea value={row.notes} onChange={(event) => onChange({ notes: event.target.value })} />
-        </Field>
-        <MaterialRowEffect mode={mode} effectQuantity={effectQuantity} />
-      </div>
+      )}
+      <Field label="Notiz" htmlFor={`${fieldIdPrefix}-notes`}>
+        <Textarea value={row.notes} onChange={(event) => onChange({ notes: event.target.value })} />
+      </Field>
+      <MaterialRowEffect mode={mode} effectQuantity={effectQuantity} />
     </div>
   );
 }

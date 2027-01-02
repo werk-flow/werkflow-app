@@ -553,7 +553,12 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
         exact: true,
       }),
     ).toBeVisible();
-    await applyDialog.getByRole('checkbox').click();
+    const confirmation = applyDialog.getByRole('checkbox');
+    await expect(confirmation).toBeFocused();
+    await applySubmit.click();
+    await expect(confirmation).toBeFocused();
+    await confirmation.click();
+    await expect(applyDialog.getByText(apply.confirmAdditional)).toHaveCount(0);
     await applySubmit.click();
     await expect(applyDialog).toHaveCount(0);
     const additional = await getAppliedWorkTemplateState(world.orgId, { jobNumber });

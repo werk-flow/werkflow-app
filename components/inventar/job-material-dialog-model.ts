@@ -36,7 +36,7 @@ export type MaterialDialogState = {
   mode: MaterialDialogMode;
   rows: MaterialDialogRow[];
   search: string;
-  error: string | null;
+  error: { message: string; quantityKey?: string | undefined } | null;
   /** A take opened on a line hides the catalog until „Weiteres Material“ opens it. */
   catalogOpen: boolean;
 };
@@ -81,6 +81,7 @@ export function getActionErrorMessage(error: string, mode: MaterialDialogMode): 
     location_required: 'Bitte wähle ein Lager mit Bestand aus.',
     stock_would_go_negative:
       'Der Bestand in diesem Lager reicht nicht aus. Wähle eine kleinere Menge oder ein anderes Lager.',
+    stock_reserved: 'Ein Teil des Bestands ist reserviert. Wähle eine kleinere Menge oder ein anderes Lager.',
     return_exceeds_taken:
       'Du kannst nur zurücklegen, was für diese Position entnommen und noch nicht verbraucht oder zurückgelegt wurde.',
     material_unit_changed:
@@ -134,39 +135,28 @@ function getDefaultLocationId(
   mode: MaterialDialogMode,
   fallbackLocationId?: string | null,
 ): string {
-  if (fallbackLocationId) return fallbackLocationId;
   if (mode === 'take') {
-    return item.stockByLocation.find((stock) => stock.quantityOnHand > 0)?.locationId ?? '';
+    const options = getLocationOptions(item, locations, mode);
+    return options.find((option) => option.value === fallbackLocationId)?.value ?? options[0]?.value ?? '';
   }
-  return item.stockByLocation[0]?.locationId ?? locations[0]?.id ?? '';
+  return fallbackLocationId || item.stockByLocation[0]?.locationId || locations[0]?.id || '';
 }
 
 export function getLocationOptions(
   item: InventoryPickerOption | undefined,
   locations: InventoryLocation[],
   mode: MaterialDialogMode,
-): Array<{ id: string; label: string }> {
+): Array<{ value: string; label: string }> {
   if (!item) return [];
-  if (mode === 'take') {
-    return item.stockByLocation
-      .filter((stock) => stock.quantityOnHand > 0)
-      .map((stock) => ({
-        id: stock.locationId,
-        label: `${stock.locationName} · ${formatInventoryQuantity(stock.quantityOnHand, item.unit)}`,
-      }));
-  }
-
-  if (mode === 'plan' || mode === 'edit') {
-    const stockLocations = item.stockByLocation.map((stock) => ({
-      id: stock.locationId,
+  const stockLocations = item.stockByLocation
+    .filter((stock) => mode !== 'take' || stock.quantityOnHand > 0)
+    .map((stock) => ({
+      value: stock.locationId,
       label: `${stock.locationName} · ${formatInventoryQuantity(stock.quantityOnHand, item.unit)}`,
     }));
-    return stockLocations.length > 0
-      ? stockLocations
-      : locations.map((location) => ({ id: location.id, label: location.name }));
-  }
-
-  return locations.map((location) => ({ id: location.id, label: location.name }));
+  if (mode === 'take' || ((mode === 'plan' || mode === 'edit') && stockLocations.length))
+    return stockLocations;
+  return locations.map((location) => ({ value: location.id, label: location.name }));
 }
 
 export function buildDialogRow(
@@ -367,14 +357,14 @@ export function materialEditEcho(
 /** Checks the dialog rows before booking; the first failing rule names the error code. */
 export function validateDialogRows(
   dialog: MaterialDialogState,
-): { ok: true; rows: ValidatedMaterialRow[] } | { ok: false; error: string } {
+): { ok: true; rows: ValidatedMaterialRow[] } | { ok: false; error: string; quantityKey?: string } {
   if (dialog.rows.length === 0) return { ok: false, error: 'item_required' };
 
   const validatedRows: ValidatedMaterialRow[] = [];
   for (const row of dialog.rows) {
     const quantity = parseDecimalInput(row.quantity);
     if (!row.itemId) return { ok: false, error: 'item_required' };
-    if (quantity <= 0) return { ok: false, error: 'quantity_required' };
+    if (quantity <= 0) return { ok: false, error: 'quantity_required', quantityKey: row.key };
     if ((dialog.mode === 'take' || dialog.mode === 'return') && !row.locationId) {
       return { ok: false, error: 'location_required' };
     }

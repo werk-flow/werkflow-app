@@ -177,6 +177,19 @@ describe('the words beside the ring', () => {
     expect(words.split(note)).toHaveLength(2);
   });
 
+  test('only overtime days label regular hours separately, even without an activity breakdown', () => {
+    if (!todayTarget) throw new Error('Missing daily target');
+    const work = { ...idle, todayMinutes: 255, workMinutes: 255 };
+    expect(renderHero(false, todayTarget, work)).toContain('>Arbeitszeit</dt>');
+    const saturday = { ...todayTarget, targetMinutes: 0 };
+    const plain = renderHero(false, saturday, work).replace(/<[^>]*>/g, '');
+    expect(plain).toContain('Reguläre Arbeitszeit0 Min.');
+    expect(plain).toContain('Überstunden heute4 Std. 15 Min.');
+    expect(plain).not.toContain('Gesamt 4 Std.');
+    const trip = renderHero(false, saturday, { ...work, workMinutes: 225, travelMinutes: 30 });
+    expect(trip.replace(/<[^>]*>/g, '')).toContain('Reguläre Arbeitszeit0 Min.Gesamt 4 Std. 15 Min.');
+  });
+
   // Each part is one unbreakable piece with the dot behind it, so a wrapped line never begins with a dot.
   test('the parts of the working time end with their dot', () => {
     const html = renderHero(false, todayTarget, {

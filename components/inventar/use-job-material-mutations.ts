@@ -164,11 +164,18 @@ function showUseEcho(
   return used;
 }
 
+const QUANTITY_ERRORS = [
+  'stock_would_go_negative',
+  'stock_reserved',
+  'quantity_required',
+  'use_exceeds_taken',
+  'return_exceeds_taken',
+];
+
 /** What a dialog save touches besides the bookings: the dialog, the list echo and the banner. */
 type DialogSaveContext = MaterialContext & {
   markLines: () => number;
   setDialog: Dispatch<SetStateAction<MaterialDialogState | null>>;
-  updateDialogError: (error: string, mode: MaterialDialogMode) => void;
   showBanner: ReturnType<typeof useBanner>['showBanner'];
   lines: OptimisticMaterialLines;
   pickerItems: InventoryPickerOption[];
@@ -184,7 +191,6 @@ async function saveDialogRows(
   {
     markLines,
     setDialog,
-    updateDialogError,
     showBanner,
     lines,
     pickerItems,
@@ -196,7 +202,13 @@ async function saveDialogRows(
   const since = markLines();
   const validation = validateDialogRows(dialog);
   if (!validation.ok) {
-    updateDialogError(validation.error, dialog.mode);
+    setDialog({
+      ...dialog,
+      error: {
+        message: getActionErrorMessage(validation.error, dialog.mode),
+        quantityKey: validation.quantityKey,
+      },
+    });
     return null;
   }
 
@@ -235,10 +247,11 @@ async function saveDialogRows(
       // back in the dialog with the reason; saved rows stay.
       const rows =
         mode === 'plan' ? [entry.row, ...dialog.rows.slice(rowIndex + 1)] : dialog.rows.slice(rowIndex);
+      const quantityKey = QUANTITY_ERRORS.includes(result.error) ? entry.row.key : undefined;
       lines.revert(
         echoes.slice(rowIndex).flatMap((echo) => (echo ? [echo.id] : [])),
         getActionErrorMessage(result.error, mode),
-        (error) => setDialog({ ...dialog, rows, error }),
+        (message) => setDialog({ ...dialog, rows, error: { message, quantityKey } }),
       );
       return rowIndex > 0 ? { lineIds: [], since } : null;
     }
@@ -322,10 +335,6 @@ export function useJobMaterialMutations({
     },
   });
 
-  function updateDialogError(error: string, mode: MaterialDialogMode) {
-    setDialog((current) => (current ? { ...current, error: getActionErrorMessage(error, mode) } : current));
-  }
-
   function handleDialogSave() {
     if (!dialog) return;
 
@@ -336,7 +345,6 @@ export function useJobMaterialMutations({
       saveDialogRows(dialog, {
         markLines,
         setDialog,
-        updateDialogError,
         showBanner,
         lines,
         pickerItems,
@@ -344,7 +352,10 @@ export function useJobMaterialMutations({
         jobId,
         projectId,
       }),
-    ).catch(() => updateDialogError('unexpected_error', dialog.mode));
+    ).catch(() => {
+      const message = getActionErrorMessage('unexpected_error', dialog.mode);
+      setDialog((current) => current && { ...current, error: { message } });
+    });
   }
 
   function handleDelete(lineId: string) {
