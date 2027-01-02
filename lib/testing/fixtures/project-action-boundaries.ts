@@ -273,7 +273,8 @@ assert.deepEqual(await actions.createProject({ ...validProject, clientId: 'not-a
 });
 assert.deepEqual(await actions.updateProject(projectId, {}), { success: false, error: 'no_changes' });
 for (const projectNumber of ['', ' ', null]) {
-  assert.deepEqual(await actions.updateProject(projectId, { projectNumber }), {
+  // A client can send null, which the input type leaves out.
+  assert.deepEqual(await Reflect.apply(actions.updateProject, null, [projectId, { projectNumber }]), {
     success: false,
     error: 'project_number_required',
   });
