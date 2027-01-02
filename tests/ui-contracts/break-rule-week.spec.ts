@@ -32,6 +32,10 @@ function dayBar(page: Page, region: string, day: string) {
     .getByLabel(new RegExp(`^${day}: Anwesenheit`));
 }
 
+function mondayBarLabel(workMinutes: number, overtimeMinutes: number) {
+  return `Mo: Anwesenheit ${formatDuration(600)}, Arbeitszeit ${formatDuration(workMinutes)}, Pause ${formatDuration(0)}, Überstunden ${formatDuration(overtimeMinutes)}`;
+}
+
 for (const region of ['Zeiterfassung', 'Mitarbeiter']) {
   test(`${region}: a break rule switched on midweek leaves Monday's numbers as they were`, async ({
     page,
@@ -39,10 +43,7 @@ for (const region of ['Zeiterfassung', 'Mitarbeiter']) {
     await mountBreakRuleWeek(page);
 
     // Monday ran under manual breaks: ten hours present, no break deducted.
-    await expect(dayBar(page, region, 'Mo')).toHaveAttribute(
-      'aria-label',
-      `Mo: Anwesenheit ${formatDuration(600)}, Arbeitszeit ${formatDuration(480)}, Pause ${formatDuration(0)}, Überstunden ${formatDuration(120)}`,
-    );
+    await expect(dayBar(page, region, 'Mo')).toHaveAttribute('aria-label', mondayBarLabel(480, 120));
     // Tuesday ran under the new rule: its thirty minutes are deducted.
     await expect(dayBar(page, region, 'Di')).toHaveAttribute(
       'aria-label',
@@ -167,7 +168,7 @@ test('Zeiterfassung: a retry replaces the running week read, and a failed replac
   const region = 'Zeiterfassung live';
   const week = page.getByRole('region', { name: region, exact: true });
   // Eight hours a day: Monday's ten hours owe two hours of overtime.
-  const mondayAgainstEightHours = `Mo: Anwesenheit ${formatDuration(600)}, Arbeitszeit ${formatDuration(480)}, Pause ${formatDuration(0)}, Überstunden ${formatDuration(120)}`;
+  const mondayAgainstEightHours = mondayBarLabel(480, 120);
   await expect(dayBar(page, region, 'Mo')).toHaveAttribute('aria-label', mondayAgainstEightHours);
 
   // The next targets read answers six hours a day and waits at the server.
@@ -196,3 +197,38 @@ test('Zeiterfassung: a retry replaces the running week read, and a failed replac
   await expect(week.getByLabel('Wochenstand')).toHaveText('aktuell');
   await expect(dayBar(page, region, 'Mo')).toHaveAttribute('aria-label', mondayAgainstEightHours);
 });
+
+for (const { scope, button, seeded } of [
+  { scope: 'organization', button: 'Organisation wechseln', seeded: true },
+  { scope: 'person', button: 'Andere Person', seeded: false },
+]) {
+  test(`Zeiterfassung: after a change of ${scope}, a failed read uses only the new week targets`, async ({
+    page,
+  }) => {
+    await mountBreakRuleWeek(page);
+    const region = 'Zeiterfassung live';
+    const week = page.getByRole('region', { name: region, exact: true });
+    const monday = dayBar(page, region, 'Mo');
+    await expect(monday).toHaveAttribute('aria-label', mondayBarLabel(480, 120));
+
+    await page.evaluate(() => {
+      window.breakRuleWeekContract.targetHours = null;
+    });
+    await week.getByRole('button', { name: button }).click();
+    await expect(week.getByLabel('Sollstand')).toHaveText('letzter Stand');
+    await expect(monday).toHaveAttribute(
+      'aria-label',
+      seeded ? mondayBarLabel(360, 240) : mondayBarLabel(600, 0),
+    );
+    if (seeded) await expect(week).toContainText(`Soll: ${formatDuration(30 * 60)}`);
+    else await expect(week).not.toContainText('Soll:');
+
+    await page.evaluate(() => {
+      window.breakRuleWeekContract.targetHours = 7;
+    });
+    await week.getByRole('button', { name: 'Woche neu laden' }).click();
+    await expect(week.getByLabel('Sollstand')).toHaveText('aktuell');
+    await expect(week).toContainText(`Soll: ${formatDuration(35 * 60)}`);
+    await expect(monday).toHaveAttribute('aria-label', mondayBarLabel(420, 180));
+  });
+}
