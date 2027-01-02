@@ -54,7 +54,7 @@ function isDueActionKind(value: string): value is MaintenanceDueActionKind {
 
 function isActionOffered(kind: MaintenanceDueActionKind, due: MaintenanceDueItem): boolean {
   if (kind === 'create_visit') return due.status === 'open';
-  if (kind === 'schedule') return due.status === 'visit_created' && !due.planningOccurrenceId;
+  if (kind === 'schedule') return due.status === 'visit_created' && !due.hasScheduledVisit;
   return (kind !== 'complete' && kind !== 'visit_missed') || due.status === 'visit_created';
 }
 

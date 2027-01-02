@@ -11,6 +11,7 @@ import type {
   ServiceManagerContext as ManagerContext,
 } from '@/lib/service-cases/manager-context';
 import type { Tables } from '@werkflow/database-types';
+import { JOB_VISITS_EMBED } from '@/lib/jobs/visit-schedule';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -245,12 +246,15 @@ function toMaintenancePlanItem(
   };
 }
 
+type VisitJob = { number: string | null; hasScheduledVisit: boolean };
+
 function toMaintenanceDueItem(
   due: Tables<'maintenance_due_work'>,
   plan: MaintenancePlanItem,
-  jobNumbers: Map<string, string>,
+  visitJobs: Map<string, VisitJob>,
   today: string,
 ): MaintenanceDueItem {
+  const visitJob = due.job_id ? visitJobs.get(due.job_id) : undefined;
   return {
     id: due.id,
     planId: due.maintenance_plan_id,
@@ -264,8 +268,8 @@ function toMaintenanceDueItem(
     windowEndDate: due.window_end_date,
     status: due.status,
     jobId: due.job_id,
-    jobNumber: due.job_id ? (jobNumbers.get(due.job_id) ?? null) : null,
-    planningOccurrenceId: due.planning_occurrence_id,
+    jobNumber: visitJob?.number ?? null,
+    hasScheduledVisit: visitJob?.hasScheduledVisit ?? false,
     scopeOutcome: due.scope_outcome,
     completedOn: due.completed_on,
     exceptionReason: due.exception_reason,
@@ -566,8 +570,10 @@ export async function readMaintenanceWorkspace(
     readInBatches(jobIds, (batch) =>
       admin
         .from('jobs')
-        .select('id, job_number')
+        .select(`id, job_number, ${JOB_VISITS_EMBED}`)
         .eq('organization_id', organizationId)
+        .eq('scheduled_visits.organization_id', organizationId)
+        .eq('scheduled_visits.status', 'scheduled')
         .in('id', [...batch]),
     ),
   ]);
@@ -581,8 +587,12 @@ export async function readMaintenanceWorkspace(
   });
   if (!planData) return LOAD_FAILED;
   const { items: planItems, lookups } = planData;
-  const jobNumbers = new Map(
-    jobResult.data.flatMap((job) => (job.job_number ? [[job.id, job.job_number] as const] : [])),
+  // The calendar plans, moves and cancels visits without the due item, so the job's own visits decide.
+  const visitJobs = new Map(
+    jobResult.data.map((job) => [
+      job.id,
+      { number: job.job_number, hasScheduledVisit: (job.scheduled_visits[0]?.count ?? 0) > 0 },
+    ]),
   );
   return {
     success: true,
@@ -593,7 +603,7 @@ export async function readMaintenanceWorkspace(
       }),
       dueWork: dueRows.flatMap((row) => {
         const plan = planItems.get(row.maintenance_plan_id);
-        return plan ? [toMaintenanceDueItem(row, plan, jobNumbers, today)] : [];
+        return plan ? [toMaintenanceDueItem(row, plan, visitJobs, today)] : [];
       }),
       coverages: coverageRows.map((coverage) => toMaintenanceCoverageItem(coverage, lookups, today)),
       totals: {

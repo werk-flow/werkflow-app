@@ -29,7 +29,7 @@ const due: MaintenanceDueItem = {
   status: 'open',
   jobId: null,
   jobNumber: null,
-  planningOccurrenceId: null,
+  hasScheduledVisit: false,
   scopeOutcome: null,
   completedOn: null,
   exceptionReason: null,
@@ -56,7 +56,7 @@ export const DUE: MaintenanceDueItem[] = [
     status: 'visit_created',
     jobId: id(14),
     jobNumber: 'AUF-2037-10043',
-    planningOccurrenceId: id(15),
+    hasScheduledVisit: true,
     overdue: false,
   },
 ];

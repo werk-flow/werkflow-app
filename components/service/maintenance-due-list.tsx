@@ -87,7 +87,7 @@ function MaintenanceDueRowActions({ due, isBusy, onDueActionClick }: DueRowProps
         >
           Auftrag anlegen
         </Button>
-      ) : !due.planningOccurrenceId ? (
+      ) : !due.hasScheduledVisit ? (
         <Button
           type="button"
           size="sm"
