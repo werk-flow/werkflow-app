@@ -394,13 +394,15 @@ function useDateSegmentDraftWrites({
     report(buildDateFromSegments(nextSegments.day, nextSegments.month, nextSegments.year));
   };
 
-  const handleCalendarSelect = (date: Date | undefined) => {
+  const handleCalendarSelect = (selection: Date | undefined | 'clear') => {
     // The focus comes back first: it starts the draft anew, and the picked day is an edit of that draft.
     containerRef.current?.focus();
-    if (date) {
+    // DayPicker sends undefined for a second press on the selected day. Only the clear button removes it.
+    if (selection !== undefined) {
+      const date = selection === 'clear' ? undefined : selection;
       draftSegmentsRef.current = draftSegmentsFor(date);
+      report(date);
     }
-    report(date);
     clearBuffer();
     setOpen(false);
   };

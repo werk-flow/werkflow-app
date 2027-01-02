@@ -75,6 +75,9 @@ export function useRowPreview<T, Opener extends HTMLElement = HTMLButtonElement>
   };
 }
 
+/** What the rows of a list need of its preview. */
+export type RowPreview<T> = Pick<ReturnType<typeof useRowPreview<T>>, 'current' | 'opener' | 'preview'>;
+
 /** The control in a table row that opens the preview by keyboard; plain words where no preview fits. */
 export function PreviewOpener<Entry extends { id: string }>({
   entry,
@@ -84,7 +87,7 @@ export function PreviewOpener<Entry extends { id: string }>({
   children,
 }: {
   entry: Entry;
-  preview: ReturnType<typeof useRowPreview<Entry>>;
+  preview: RowPreview<Entry>;
   /** Names the record, after „Vorschau:“. It holds the words the button shows. */
   label: string;
   className?: string;

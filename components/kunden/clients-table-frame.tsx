@@ -2,7 +2,7 @@
 
 import type { ComponentProps } from 'react';
 import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
-import { ListResultSkeleton } from '@/components/shared/list-result-frame';
+import { ListPreviewSkeleton, ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   ColumnsTableHeader,
@@ -25,14 +25,18 @@ type Content = ComponentProps<typeof ListContentFrame<CustomerListView>>;
 export function CustomerResults({
   tabs,
   search,
+  detail,
   ...content
 }: Pick<Content, 'results' | 'resetKey'> & {
+  detail?: Content['detail'] | undefined;
   pagination?: Content['pagination'];
   tabs: { loading: true } | { value: CustomerListView; onChange: (value: CustomerListView) => void };
   search:
     | { loading: true }
     | Omit<Extract<Content['search'], { value: string }>, 'label' | 'placeholder' | 'refresh'>;
 }) {
+  // While the list loads, its preview already has its place.
+  const beside = 'loading' in search ? <ListPreviewSkeleton /> : detail;
   return (
     <ListContentFrame
       tabs={{ label: 'Kunden anzeigen', items: VIEWS, ...tabs }}
@@ -42,6 +46,7 @@ export function CustomerResults({
         refresh: 'Tabelle aktualisieren',
         ...search,
       }}
+      {...(beside && { detail: beside })}
       {...content}
     />
   );

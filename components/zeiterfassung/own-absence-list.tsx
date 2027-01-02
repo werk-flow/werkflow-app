@@ -7,10 +7,21 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow } from '@/components/ui/list-row';
 
 /** The person's own entries of one absence, under the panel that starts a new one. */
-export function OwnAbsenceList({ title, children }: { title: string; children: ReactNode }) {
+export function OwnAbsenceList({
+  title,
+  toggle,
+  children,
+}: {
+  title: string;
+  toggle?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="mt-4">
-      <SectionTitle fact>{title}</SectionTitle>
+      <div className="flex items-center justify-between gap-1">
+        <SectionTitle fact>{title}</SectionTitle>
+        {toggle}
+      </div>
       <ul className="divide-y">{children}</ul>
     </div>
   );
@@ -44,7 +55,10 @@ export function OwnAbsenceRow({
           </span>
           {status}
         </div>
-        <div className="min-w-0 flex-1 basis-40 text-xs text-muted-foreground wrap-anywhere">
+        <div
+          className="min-w-0 flex-1 text-xs text-muted-foreground wrap-anywhere"
+          style={{ flexBasis: 'calc(var(--spacing) * 36)' }}
+        >
           <p>{children}</p>
           {notes?.map((note) => (
             <p key={note} className="mt-1">

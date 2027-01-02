@@ -533,10 +533,10 @@ test('a refused holder still gets focus when the required change date is cleared
   await answerHeldWrite(page, 'holder_unchanged');
   const refusal = dialog.getByText('Dieser Kunde hat die Rolle bereits.');
   await expect(refusal).toBeVisible();
-  await dialog.getByRole('button', { name: 'Kalender öffnen' }).click();
-  await page.getByRole('gridcell', { selected: true }).getByRole('button').click();
+  await dialog.getByRole('group', { name: 'Gültig ab' }).dispatchEvent('contract-missing-date');
   await save.click();
   await expect(dialog.getByText('Bitte gib ein Datum an.')).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(1);
   await expect(refusal).toBeVisible();
   await expect(holder).toBeFocused();
 });

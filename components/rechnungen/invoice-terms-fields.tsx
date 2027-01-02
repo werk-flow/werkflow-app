@@ -45,6 +45,7 @@ function ServicePeriodFields({ form, onChange, errors, disabled }: Props) {
       <Field
         density="form"
         label="Leistungsdatum"
+        required={Boolean(form.serviceEnd)}
         htmlFor={TERM_FIELD_IDS.serviceStart}
         description="Bei einem Zeitraum der erste Tag."
         error={errors[TERM_FIELD_IDS.serviceStart]}

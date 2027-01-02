@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import type { ReactElement, ReactNode } from 'react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
 import { sectionTitleProps } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
@@ -29,7 +29,14 @@ export function jobSectionHeading({
    */
   refreshing?: string | false;
   action?:
-    | { label: string; icon: LucideIcon; onClick: () => void; pending?: boolean; disabled?: boolean }
+    | {
+        label: string;
+        icon: LucideIcon;
+        onClick: () => void;
+        pending?: boolean;
+        disabled?: boolean;
+        intent?: Pick<ComponentProps<typeof Button>, 'onPointerMove' | 'onPointerDown' | 'onFocus'>;
+      }
     | undefined;
   /** Names the heading as the place focus goes to when the last entry below it is gone. */
   focusKey?: string;
@@ -63,6 +70,7 @@ export function jobSectionHeading({
               flushStart
               pending={action.pending ?? false}
               disabled={action.disabled ?? false}
+              {...action.intent}
               onClick={action.onClick}
             >
               <action.icon aria-hidden />

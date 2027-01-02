@@ -6,14 +6,14 @@ import { Field } from '@/components/ui/field';
 import { PasswordInput } from '@/components/ui/password-input';
 import type { StoredSecret } from '@/lib/wholesaler-access/connection-input';
 import { formatGermanDate } from '@/lib/utils';
+import { ReplacedSecret, StoredValue } from './wholesaler-connection-parts';
 
 /** What the form does with one write-only secret on save. */
 export type SecretDraft = { kind: 'keep' } | { kind: 'set'; value: string } | { kind: 'remove' };
 
 type SecretFieldProps = {
   id: string;
-  label: string;
-  description: string;
+  text: { label: string; description: string };
   stored: StoredSecret | null;
   draft: SecretDraft;
   onDraftChange: (draft: SecretDraft) => void;
@@ -29,10 +29,10 @@ type SecretFieldProps = {
 export function WholesalerSecretField(props: SecretFieldProps) {
   const focusOnShowRef = useRef(false);
   if (!props.stored || props.draft.kind === 'set')
-    return <SecretInput {...props} focusOnShowRef={focusOnShowRef} />;
+    return <SecretInput secret={props} focusOnShowRef={focusOnShowRef} />;
   return (
     <StoredSecretRow
-      {...props}
+      secret={props}
       stored={props.stored}
       onReplace={() => {
         // The button leaves with the click; the empty field takes the focus.
@@ -44,79 +44,77 @@ export function WholesalerSecretField(props: SecretFieldProps) {
 }
 
 function SecretInput({
-  id,
-  label,
-  description,
-  stored,
-  draft,
-  onDraftChange,
-  error,
-  disabled,
+  secret: { id, text, stored, draft, onDraftChange, error, disabled },
   focusOnShowRef,
-}: SecretFieldProps & { focusOnShowRef: React.RefObject<boolean> }) {
+}: {
+  secret: SecretFieldProps;
+  focusOnShowRef: React.RefObject<boolean>;
+}) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!focusOnShowRef.current) return;
     focusOnShowRef.current = false;
     input.current?.focus();
   }, [focusOnShowRef]);
+  const field = (
+    <PasswordInput
+      ref={input}
+      id={id}
+      autoComplete="new-password"
+      value={draft.kind === 'set' ? draft.value : ''}
+      onChange={(event) =>
+        onDraftChange(
+          event.target.value === '' && !stored
+            ? { kind: 'keep' }
+            : { kind: 'set', value: event.target.value },
+        )
+      }
+      disabled={disabled}
+    />
+  );
   return (
-    <Field label={label} htmlFor={id} description={description} error={error}>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1">
-          <PasswordInput
-            ref={input}
-            id={id}
-            autoComplete="new-password"
-            value={draft.kind === 'set' ? draft.value : ''}
-            onChange={(event) =>
-              onDraftChange(
-                event.target.value === '' && !stored
-                  ? { kind: 'keep' }
-                  : { kind: 'set', value: event.target.value },
-              )
-            }
-            disabled={disabled}
-          />
-        </div>
-        {stored && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onDraftChange({ kind: 'keep' })}
-            disabled={disabled}
-          >
-            Nicht ersetzen
-          </Button>
-        )}
-      </div>
+    <Field density="form" label={text.label} htmlFor={id} description={text.description} error={error}>
+      {stored ? (
+        <ReplacedSecret
+          input={field}
+          back={
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onDraftChange({ kind: 'keep' })}
+              disabled={disabled}
+            >
+              Nicht ersetzen
+            </Button>
+          }
+        />
+      ) : (
+        field
+      )}
     </Field>
   );
 }
 
 function StoredSecretRow({
-  id,
-  label,
+  secret: { text, draft, onDraftChange, removable, disabled },
   stored,
-  draft,
-  onDraftChange,
-  removable,
-  disabled,
   onReplace,
-}: SecretFieldProps & { stored: StoredSecret; onReplace: () => void }) {
+}: {
+  secret: SecretFieldProps;
+  stored: StoredSecret;
+  onReplace: () => void;
+}) {
   const removing = draft.kind === 'remove';
   return (
-    <div className="grid min-w-0 gap-2" role="group" aria-labelledby={`${id}-label`}>
-      <p id={`${id}-label`} className="text-sm font-medium">
-        {label}
-      </p>
-      <p className="text-sm text-muted-foreground wrap-anywhere">
-        {removing
+    <StoredValue
+      label={text.label}
+      value={
+        removing
           ? 'Wird beim Speichern entfernt.'
-          : `Gespeichert am ${formatGermanDate(stored.setAt)} von ${stored.setByName}`}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {removing ? (
+          : `Gespeichert am ${formatGermanDate(stored.setAt)} von ${stored.setByName}`
+      }
+      actions={
+        removing ? (
           <Button
             type="button"
             variant="outline"
@@ -141,8 +139,8 @@ function StoredSecretRow({
               </Button>
             )}
           </>
-        )}
-      </div>
-    </div>
+        )
+      }
+    />
   );
 }

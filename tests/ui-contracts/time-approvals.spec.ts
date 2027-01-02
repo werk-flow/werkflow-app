@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { timeInput, typeIntoTimeInput } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { addSecondSession } from './time-approval-support';
 
@@ -35,18 +36,16 @@ test('the details opened from a time-entry card name one working time, also with
   await dialog.getByRole('button', { name: 'Pause hinzufügen', exact: true }).click();
   await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 7 Std. 30 Min.');
   await expect(dialog.getByText('7 Std. 30 Min.', { exact: true })).toBeVisible();
-  await dialog.getByRole('group', { name: 'Pausenbeginn' }).focus();
-  for (const key of ['1', '2', 'ArrowRight', '0', '0']) await page.keyboard.press(key);
-  await dialog.getByRole('group', { name: 'Pausenende' }).focus();
-  for (const key of ['1', '2', 'ArrowRight', '3', '0']) await page.keyboard.press(key);
+  await typeIntoTimeInput(dialog, timeInput(dialog, 'Pausenbeginn'), '1200');
+  await typeIntoTimeInput(dialog, timeInput(dialog, 'Pausenende'), '1230');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expectHeldWrite(page, 'save-entry-block');
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
   await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
   await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 7 Std. 30 Min.');
-  await expect(dialog.getByRole('group', { name: 'Pausenbeginn' })).toHaveText('12:00');
-  await expect(dialog.getByRole('group', { name: 'Pausenende' })).toHaveText('12:30');
+  await expect(timeInput(dialog, 'Pausenbeginn')).toHaveValue('12:00');
+  await expect(timeInput(dialog, 'Pausenende')).toHaveValue('12:30');
 });
 
 test('a refused time-entry review comes back and says that nothing changed', async ({ page }) => {
@@ -326,12 +325,11 @@ test('the form of a card shows the break of its block and moves it along to anot
   page,
 }) => {
   const dialog = await openBlockWithBreak(page);
-  const field = (name: string) => dialog.getByRole('group', { name, exact: true });
-  await expect(field('Pausenbeginn')).toHaveText('12:00');
-  await expect(field('Pausenende')).toHaveText('12:30');
+  await expect(timeInput(dialog, 'Pausenbeginn')).toHaveValue('12:00');
+  await expect(timeInput(dialog, 'Pausenende')).toHaveValue('12:30');
   await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 7 Std. 30 Min.');
 
-  await field('Datum des Arbeitsblocks').focus();
+  await dialog.getByRole('group', { name: 'Datum des Arbeitsblocks', exact: true }).focus();
   await page.keyboard.press('ArrowUp');
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expectHeldWrite(page, 'save-entry-block');
@@ -368,12 +366,12 @@ test('a pending clock-out alone stays on the day it closes when typed at midnigh
   await page.getByTestId(`pending-session-${id}`).getByRole('button', { name: 'Bearbeiten' }).click();
   const dialog = page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
   const day = dialog.getByRole('group', { name: 'Datum des Arbeitsblocks' });
-  const end = dialog.getByRole('group', { name: 'Arbeitsende' });
-  await expect(end).toHaveText('23:30');
+  const end = timeInput(dialog, 'Arbeitsende');
+  await expect(end).toHaveValue('23:30');
   await end.focus();
   for (const key of ['0', 'ArrowRight', '0']) await page.keyboard.press(key);
   await day.focus();
-  await expect(end).toHaveText('00:00');
+  await expect(end).toHaveValue('00:00');
   await expect.soft(day).toHaveText('15.07.2026');
   await page.keyboard.press('ArrowUp');
   await expect.soft(day).toHaveText('16.07.2026');
@@ -463,10 +461,10 @@ test('open approval details follow a changed clock-out and a break outside the s
 
 async function editEnd(page: Page) {
   const dialog = await openBlockWithBreak(page);
-  const end = dialog.getByRole('group', { name: 'Arbeitsende' });
+  const end = timeInput(dialog, 'Arbeitsende');
   await end.focus();
   for (const key of ['1', '7']) await page.keyboard.press(key);
-  await expect(end).toHaveText('17:00');
+  await expect(end).toHaveValue('17:00');
   return { dialog, end };
 }
 
@@ -481,7 +479,7 @@ async function refuseEditedEnd(page: Page, dialog: Locator) {
   await expect(dialog.getByRole('alert')).toContainText(
     'Dieser Eintrag wurde gerade von jemand anderem geändert.',
   );
-  await expect(dialog.getByRole('group', { name: 'Arbeitsende' })).toHaveText('17:00');
+  await expect(timeInput(dialog, 'Arbeitsende')).toHaveValue('17:00');
 }
 
 test('open approval edits keep the typed time and the versions from opening across a refresh', async ({
@@ -490,7 +488,7 @@ test('open approval edits keep the typed time and the versions from opening acro
   const { dialog, end } = await editEnd(page);
   await changeClockOut(page);
   await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.detailReads)).toBe(2);
-  await expect(end).toHaveText('17:00');
+  await expect(end).toHaveValue('17:00');
   await refuseEditedEnd(page, dialog);
 });
 
@@ -504,7 +502,7 @@ test('an edit survives a split into two jobs and sends the opening versions', as
   });
   await refreshQueue(page);
   await expect(page.getByTestId(/^pending-session-/)).toContainText('Heizung');
-  await expect(end).toHaveText('17:00');
+  await expect(end).toHaveValue('17:00');
   await refuseEditedEnd(page, dialog);
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(dialog).toHaveCount(0);
@@ -539,7 +537,7 @@ test('an empty queue keeps only the edit until cancellation', async ({ page }) =
       .getByText('Alle Anträge sind bearbeitet; neue erscheinen hier sofort.'),
   ).toBeVisible();
   await expect(page.getByTestId(/^pending-session-/)).toHaveCount(0);
-  await expect(end).toHaveText('17:00');
+  await expect(end).toHaveValue('17:00');
   await refuseEditedEnd(page, dialog);
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(dialog).toHaveCount(0);
@@ -558,7 +556,7 @@ test('another session stays actionable after a removed submission finishes savin
   const card = page.getByTestId('pending-session-elsewhere');
   await expect(card).toContainText('Alex Test');
   await expect(page.getByTestId(/^pending-session-/)).toHaveCount(1);
-  await expect(end).toHaveText('17:00');
+  await expect(end).toHaveValue('17:00');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expectHeldWrite(page, 'save-entry-block');
   await answerHeldWrite(page, null);

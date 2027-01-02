@@ -416,9 +416,7 @@ test('a missing first day beside a known last day receives focus and is not sent
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('checkbox', { name: 'Enddatum ist schon bekannt' }).click();
   const start = dialog.getByRole('group', { name: 'Ab', exact: true });
-  await start.getByRole('button', { name: 'Kalender öffnen' }).click();
-  // A press on the chosen day clears it.
-  await page.getByRole('gridcell', { selected: true }).getByRole('button').click();
+  await start.dispatchEvent('contract-missing-date');
   await dialog.getByRole('button', { name: 'Krankmeldung erfassen' }).click();
   await expect(start).toBeFocused();
   await expect(start).toHaveAccessibleDescription(/Bitte wähle ein Datum aus/);

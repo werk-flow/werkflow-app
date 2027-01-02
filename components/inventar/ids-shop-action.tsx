@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import type { PurchaseOrderTarget } from '@/lib/inventory/order-schemas';
+import { materialSelectionIntent } from './lazy-material-selection-dialog';
 
 // Only Admin and Büro open it, so its module downloads on the first intent.
 const IdsShopDialog = lazyDialog(() => import('./ids-shop-dialog').then((mod) => mod.IdsShopDialog));
@@ -49,7 +50,11 @@ export function IdsShopAction({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={take.onClick} disabled={take.disabled || take.pending}>
+            <DropdownMenuItem
+              {...materialSelectionIntent}
+              onSelect={take.onClick}
+              disabled={take.disabled || take.pending}
+            >
               <PackagePlus /> Aus Lager entnehmen
             </DropdownMenuItem>
             {target && (

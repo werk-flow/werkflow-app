@@ -81,6 +81,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
     [
       'invoice-draft',
       'invoice-editor',
+      'list-previews',
       'invoice-sends',
       'invoice-return',
       'invoice-settings',
@@ -123,6 +124,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'organization',
       'organization-',
       'personnel-settings',
+      'wholesaler-settings',
     ],
     ['personnel', 'standalone'],
   ],
@@ -141,6 +143,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'field-record-sections',
       'drift-fonts',
       'whole-height',
+      'section-count',
       'skeleton-geometry',
       'foundation',
       'list-row-fill',

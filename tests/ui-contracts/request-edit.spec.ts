@@ -18,6 +18,9 @@ test('saving only the summary omits hidden caller fields and both untouched Berl
 }) => {
   await openRequest(page, { read: 'customer', stylesheet: true });
   const dialog = await edit(page);
+  await expect(dialog.getByRole('group', { name: 'Eingangsdatum' })).toHaveAccessibleDescription(
+    'Pflichtfeld',
+  );
   await dialog.getByLabel('Anliegen').fill(' Kessel bleibt kalt ');
   await refreshRequest(page, 'changed-caller');
   await dialog.getByRole('button', { name: 'Speichern' }).click();

@@ -2,8 +2,8 @@
 
 import { Archive, ArchiveRestore, Euro, Pencil } from 'lucide-react';
 
-import { CatalogPhoneRow, CatalogRows, type RowPreview } from '@/components/angebote/catalog-rows';
-import { PreviewOpener } from '@/components/shared/list-preview';
+import { CatalogPhoneRow, CatalogRows } from '@/components/angebote/catalog-rows';
+import { PreviewOpener, type RowPreview } from '@/components/shared/list-preview';
 import { ArchivedPill, RowNameButton, type ArchivableRowActions } from '@/components/shared/archivable-row';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -62,21 +62,16 @@ function LeistungTableRow({
           <RowNameButton name={entry.name} onOpen={() => actions.onOpenPrices(entry)} />
           {entry.archived && <ArchivedPill />}
         </div>
-        <div className="truncate text-xs text-muted-foreground" title={entry.description || undefined}>
+        <div className="flex gap-1 text-xs text-muted-foreground" title={entry.description || undefined}>
           <PreviewOpener
             entry={entry}
             preview={preview}
             label={`${entry.leistungNumber} ${entry.name}`}
-            className="tabular-nums"
+            className="max-w-full shrink-0 truncate tabular-nums"
           >
             {entry.leistungNumber}
           </PreviewOpener>
-          {entry.description && (
-            <>
-              {' · '}
-              <span>{entry.description}</span>
-            </>
-          )}
+          {entry.description && <span className="truncate">· {entry.description}</span>}
         </div>
       </TableCell>
       <TableCell>{LEISTUNG_KIND_LABELS[entry.kind]}</TableCell>

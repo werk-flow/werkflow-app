@@ -237,9 +237,7 @@ test.describe('the dialog of one account', () => {
   }) => {
     await fillReason(page);
     await hours(page).fill('+1:00');
-    await dateGroup(page).getByRole('button', { name: 'Kalender öffnen' }).click();
-    // Picking the selected day again empties the date.
-    await page.getByRole('gridcell', { selected: true }).getByRole('button').click();
+    await dateGroup(page).dispatchEvent('contract-missing-date');
     await kind(page, 'Korrektur').click();
     await expect(dateGroup(page)).toBeFocused();
     await expect(dateGroup(page)).toHaveAttribute('data-invalid', 'true');

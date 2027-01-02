@@ -306,7 +306,7 @@ test('a compact switch focuses every kind of control, and Escape returns to the 
   const pencil = (field: string) => facts.getByRole('button', { name: `${field} bearbeiten` });
   for (const [field, control] of [
     ['Datum', facts.getByRole('group', { name: 'Datum' }).getByRole('group')],
-    ['Uhrzeit', facts.getByRole('group', { name: 'Uhrzeit' }).getByRole('group')],
+    ['Uhrzeit', facts.getByRole('group', { name: 'Uhrzeit' }).getByRole('textbox')],
     ['Art', facts.getByRole('combobox')],
   ] as const) {
     await pencil(field).press('Enter');

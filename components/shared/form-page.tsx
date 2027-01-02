@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, type ComponentProps, type ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { AREA_COLUMN, PageBody, PageShell } from '@/components/shared/page-shell';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -43,6 +43,41 @@ export function FormLayout(props: ComponentProps<typeof FormBody>) {
   );
 }
 
+/** The page of `FormGroupsLayout` for groups that each hold a state of their own (`FormGroup`). */
+export function FormGroupsPage({ header, children }: { header: Header; children: ReactNode }) {
+  return (
+    <FormPage header={header}>
+      <div data-pattern-region="fields">{children}</div>
+    </FormPage>
+  );
+}
+
+/** One group of a page, below its line. `covered`: an earlier group shows the notice of the read they share. */
+export function FormGroup({
+  first,
+  covered = false,
+  ...group
+}: ComponentProps<typeof FormGroupBody> & { first: boolean; covered?: boolean }) {
+  const { stale: read } = group;
+  return (
+    <>
+      {!first && <Separator className="not-first:mt-7.5" />}
+      <div id={group.id} data-slot="form-group" className="min-w-0 not-first:mt-7.5">
+        {/* Keep the wrapper mounted across failed refreshes so the draft survives. */}
+        <StaleRegion
+          stale={read?.stale ?? false}
+          onRetry={read?.onRetry ?? (async () => undefined)}
+          {...(covered && { notice: null })}
+          // Below its notice the group keeps a section's distance.
+          className="not-first:mt-7.5"
+        >
+          <FormGroupBody {...group} />
+        </StaleRegion>
+      </div>
+    </>
+  );
+}
+
 /**
  * A page of forms that save on their own, one below the other. `primary` names the form a visitor comes
  * for: it alone has the filled button, and without it the page has none.
@@ -67,35 +102,27 @@ export function FormGroupsLayout<const Id extends string>({
 }) {
   const last = stale?.through ? groups.findIndex((group) => group.id === stale.through) : groups.length - 1;
   return (
-    <FormPage header={header}>
-      <div data-pattern-region="fields">
-        {groups.map((group, index) => {
-          const shared = stale?.stale && index <= last ? stale : undefined;
-          const read = shared ?? group.stale;
-          return (
-            <Fragment key={group.id}>
-              {index > 0 && <Separator className="not-first:mt-7.5" />}
-              <div id={group.id} data-slot="form-group" className="min-w-0 not-first:mt-7.5">
-                {/* Keep the wrapper mounted across failed refreshes so the draft survives. */}
-                <StaleRegion
-                  stale={read?.stale ?? false}
-                  onRetry={read?.onRetry ?? (async () => undefined)}
-                  // The first group shows the notice for all the shared read holds.
-                  {...(shared && index > 0 && { notice: null })}
-                >
-                  <FormGroupBody {...group} stale={read} primary={group.id === primary} />
-                </StaleRegion>
-              </div>
-            </Fragment>
-          );
-        })}
-        {children && (
-          <>
-            <Separator className="not-first:mt-7.5" />
-            <div className="min-w-0 not-first:mt-7.5">{children}</div>
-          </>
-        )}
-      </div>
-    </FormPage>
+    <FormGroupsPage header={header}>
+      {groups.map((group, index) => {
+        const shared = stale?.stale && index <= last ? stale : undefined;
+        return (
+          <FormGroup
+            key={group.id}
+            {...group}
+            first={index === 0}
+            stale={shared ?? group.stale}
+            // The first group shows the notice for all the shared read holds.
+            covered={Boolean(shared) && index > 0}
+            primary={group.id === primary}
+          />
+        );
+      })}
+      {children && (
+        <>
+          <Separator className="not-first:mt-7.5" />
+          <div className="min-w-0 not-first:mt-7.5">{children}</div>
+        </>
+      )}
+    </FormGroupsPage>
   );
 }

@@ -26,26 +26,14 @@ interface ClientContactRowProps {
   onEditContact: (contact: ClientContact) => void;
 }
 
-function ClientContactRow({
+/** What a contact does and how to reach them. Each press checks the contact's preference first. */
+export function ContactLines({
   contact,
   site,
-  isPendingRow,
   onRequestContact,
-  isCheckingContact,
-  onEditContact,
-}: ClientContactRowProps) {
-  // Each press checks the contact's preference first.
-
+}: Pick<ClientContactRowProps, 'contact' | 'site' | 'onRequestContact'>) {
   return (
-    <FactItem>
-      <FactName
-        name={contact.name}
-        pending={isPendingRow(contact.id)}
-        editLabel="Ansprechpartner bearbeiten"
-        onEdit={() => onEditContact(contact)}
-      >
-        <InlinePending active={isCheckingContact(contact.id)} label="Kontaktvorgaben werden geprüft" />
-      </FactName>
+    <>
       <FactWords
         words={[
           contact.isPrimary && 'Hauptkontakt',
@@ -77,6 +65,29 @@ function ClientContactRow({
         </FactLine>
       )}
       {contact.notes && <FactWords words={[contact.notes]} />}
+    </>
+  );
+}
+
+function ClientContactRow({
+  contact,
+  site,
+  isPendingRow,
+  onRequestContact,
+  isCheckingContact,
+  onEditContact,
+}: ClientContactRowProps) {
+  return (
+    <FactItem>
+      <FactName
+        name={contact.name}
+        pending={isPendingRow(contact.id)}
+        editLabel="Ansprechpartner bearbeiten"
+        onEdit={() => onEditContact(contact)}
+      >
+        <InlinePending active={isCheckingContact(contact.id)} label="Kontaktvorgaben werden geprüft" />
+      </FactName>
+      <ContactLines contact={contact} site={site} onRequestContact={onRequestContact} />
     </FactItem>
   );
 }

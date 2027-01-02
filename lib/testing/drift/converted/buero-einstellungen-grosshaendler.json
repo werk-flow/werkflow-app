@@ -1,0 +1,15 @@
+{
+  "screens": ["buero-einstellungen-grosshaendler"],
+  "files": [
+    "app/(app)/einstellungen/grosshaendler/page.tsx",
+    "components/loading-states/wholesaler-settings-skeleton.tsx",
+    "components/settings/wholesaler-connection-flags.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": { "rows": ["header", "fields"], "components": { "fields": ["list-row", "badge"] } },
+    "1280": { "rows": ["header", "fields"], "components": { "fields": ["list-row", "badge"] } },
+    "1920": { "rows": ["header", "fields"], "components": { "fields": ["list-row", "badge"] } }
+  },
+  "note": "Büro reads whether a login is stored and has nothing to save, so the page has no actions."
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { oversizedMessage } from '@/lib/documents/format';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 
 import { ErrorText } from '@/components/ui/error-text';
@@ -435,7 +436,7 @@ export function DocumentBatchUploadDialog({
         <>
           {oversizedCount > 0 && !queue.hasStarted && (
             <ErrorText className="rounded-md border border-destructive-line bg-destructive-soft px-3 py-2">
-              {oversizedCount} Datei(en) sind größer als 50 MB und werden nicht hochgeladen.
+              {oversizedMessage(oversizedCount)}
             </ErrorText>
           )}
           {!queue.isRunning && queue.rows.some(isRetryableUploadRow) && guard.feedback}

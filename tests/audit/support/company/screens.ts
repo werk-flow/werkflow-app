@@ -243,6 +243,14 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Strang 3 tauschen und spülen'],
     empty: [...NOTHING_HOLDS_UP, NO_JOB_DOCUMENTS],
   },
+  {
+    id: 'employee-projekt',
+    role: 'employee',
+    route: '/auftraege/projekt/[projectNumber]',
+    at: project('007'),
+    shows: [/AUF-\d{4}-103 · Trinkwasserstränge Haus 3 erneuern/],
+    empty: [...NOTHING_HOLDS_UP, 'Noch keine Arbeitsnachweise erfasst'],
+  },
   ...(['admin', 'buero'] as const).map((role) => ({
     id: `${role}-automationen`,
     role,
@@ -506,6 +514,12 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/zeiterfassung/einstellungen',
     shows: ['Gilt heute'],
+  },
+  {
+    id: 'buero-zeiterfassung-einstellungen',
+    role: 'buero',
+    route: '/zeiterfassung/einstellungen',
+    shows: ['Aleksandra Wojciechowska'],
   },
   {
     id: 'admin-ki-auftrag',
@@ -861,6 +875,12 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: [/ki-admin-/],
   },
   {
+    id: 'employee-einstellungen-sicherheit',
+    role: 'employee',
+    route: '/einstellungen/konto-sicherheit',
+    shows: [/ki-employee-/],
+  },
+  {
     id: 'admin-einstellungen-organisation',
     role: 'admin',
     route: '/einstellungen/organisation',
@@ -890,14 +910,43 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/einstellungen/mitarbeiter',
     shows: ['Neu im Kundendienst', /Vertreten durch Konrad Kirsch/],
-    // Only the leave approval has a substitute.
+    // Only the leave approval and the work reports have a substitute.
     empty: ['Keine Vertretung eingetragen'],
+  },
+  {
+    id: 'employee-einstellungen-mitarbeiter',
+    role: 'employee',
+    route: '/einstellungen/mitarbeiter',
+    shows: [/Vertretung für Karla Kirsch/],
   },
   {
     id: 'admin-einstellungen-auftraege',
     role: 'admin',
     route: '/einstellungen/auftraege-projekte',
     shows: ['Golden Test SHK Kirsch & Kirsch Wasser und Wärme'],
+  },
+  {
+    id: 'employee-einstellungen-auftraege',
+    role: 'employee',
+    route: '/einstellungen/auftraege-projekte',
+    shows: ['Golden Test SHK Kirsch & Kirsch Wasser und Wärme'],
+  },
+  // Nordrohr has a login and Westrohr has none.
+  {
+    id: 'admin-einstellungen-grosshaendler',
+    role: 'admin',
+    route: '/einstellungen/grosshaendler',
+    shows: [/Großhandel Nordrohr\s*Zugang eingerichtet/, /Großhandel Westrohr\s*Nicht eingerichtet/],
+    holds: ['sonnenberg', '40711'],
+  },
+  {
+    id: 'buero-einstellungen-grosshaendler',
+    role: 'buero',
+    route: '/einstellungen/grosshaendler',
+    shows: [
+      /Großhandel Nordrohr\s*Zugang eingerichtet: ja/,
+      /Großhandel Westrohr\s*Zugang eingerichtet: nein/,
+    ],
   },
   {
     id: 'admin-einstellungen-datenexport',
@@ -939,8 +988,6 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
   '/einstellungen/kunden': NO_OPTIONS,
   '/einstellungen/buchhaltung':
     'The accountant mapping of the company stands for its month list and holds no accounts. The accounting settings contract supplies a version with accounts.',
-  '/einstellungen/grosshaendler':
-    'It lists the wholesalers the deployment offers, and the test deployment offers none.',
   '/einstellungen/abonnement-abrechnung':
     'Its next payment is an answer of Stripe, and no test reaches Stripe, so the region only ever shows its failure.',
   '/login': NO_COMPANY,

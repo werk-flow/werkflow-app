@@ -1,6 +1,9 @@
 import type { CalendarBoardRow } from '@/lib/calendar/board';
+import { boardMemberId, rowOwnsJob, type BoardPeople, type SchoolCalendarEntry } from './board-model';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import type { CalendarJob } from '@/lib/jobs/types';
+import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
+import type { VacationCalendarEntry } from '@/lib/vacation/calendar-actions';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
 /**
@@ -12,6 +15,36 @@ export type MemberScope = {
   currentUserId: string;
   selectedMemberIds: readonly string[] | null;
 };
+
+// A person can be outside the loaded employment window. Only the explicit
+// „Alle“ and „Keine“ buttons reset a selection containing such people.
+export function toggleMember(selected: string[] | null, visible: string[], id: string): string[] | null {
+  const current = selected ?? visible;
+  if (current.includes(id)) return current.filter((value) => value !== id);
+  const next = [...current, id];
+  return next.length === visible.length && visible.every((value) => next.includes(value)) ? null : next;
+}
+
+type BoardSelection = {
+  rows: CalendarBoardRow[];
+  vacation: VacationCalendarEntry[];
+  sickness: SicknessCalendarEntry[];
+  school: SchoolCalendarEntry[];
+};
+
+/** The day rows and the month’s absence bars use the same personnel records. */
+export function scopedBoard(data: BoardSelection, selected: readonly string[] | null): BoardSelection {
+  if (!selected) return data;
+  const rows = data.rows.filter((row) => selected.includes(boardMemberId(row.employeeRecordId, row.userId)));
+  const records = new Set(rows.map((row) => row.employeeRecordId));
+  const visible = (entry: { employeeRecordId: string }) => records.has(entry.employeeRecordId);
+  return {
+    rows,
+    vacation: data.vacation.filter(visible),
+    sickness: data.sickness.filter(visible),
+    school: data.school.filter(visible),
+  };
+}
 
 /** Recorded time is drawn only while working hours are switched on. */
 export function scopedEntries(
@@ -38,30 +71,39 @@ export function scopedMembers<Member extends { user_id: string }>(
 export function scopedJobs(
   jobs: CalendarJob[],
   showJobs: boolean,
-  scope: MemberScope & { view: CalendarNavigationView },
+  scope: MemberScope & { view: CalendarNavigationView; people: BoardPeople },
 ): CalendarJob[] {
   // The week hides cards after computing planned hours for the same people.
   if (!showJobs && scope.view !== 'week') return [];
   if (!scope.isManager) return jobs.filter((job) => job.assignedUserIds.includes(scope.currentUserId));
-  return selectedOrUnassigned(jobs, scope.selectedMemberIds);
+  return selectedOrUnassigned(jobs, scope.selectedMemberIds, scope.people);
 }
 
 /** The Parkplatz belongs to managers; unassigned parked jobs stay visible under every selection. */
 export function scopedParkedJobs(
   parkedJobs: CalendarJob[],
-  scope: Pick<MemberScope, 'isManager' | 'selectedMemberIds'>,
+  scope: Pick<MemberScope, 'isManager' | 'selectedMemberIds'> & { people: BoardPeople; todayIso: string },
 ): CalendarJob[] {
   if (!scope.isManager) return [];
-  return selectedOrUnassigned(parkedJobs, scope.selectedMemberIds);
+  return selectedOrUnassigned(parkedJobs, scope.selectedMemberIds, scope.people, scope.todayIso);
 }
 
-function selectedOrUnassigned(jobs: CalendarJob[], selected: readonly string[] | null): CalendarJob[] {
-  return selected
-    ? jobs.filter(
-        (job) =>
-          job.assignedUserIds.length === 0 || job.assignedUserIds.some((userId) => selected.includes(userId)),
-      )
-    : jobs;
+function selectedOrUnassigned(
+  jobs: CalendarJob[],
+  selected: readonly string[] | null,
+  people: BoardPeople,
+  parkedToday?: string,
+): CalendarJob[] {
+  if (!selected) return jobs;
+  const ids = new Set(selected);
+  return jobs.filter((job) => {
+    if (job.assignedUserIds.some((id) => ids.has(id))) return true;
+    const records = job.assignedEmployeeRecordIds;
+    if (records?.some((id) => ids.has(boardMemberId(id, people.get(id)?.userId ?? null)))) return true;
+    // An undated parked job uses today's availability regardless of the week on screen.
+    const dated = parkedToday && !job.plannedDate ? { ...job, plannedDate: parkedToday } : job;
+    return rowOwnsJob({ key: 'unassigned', kind: 'unassigned', row: null }, dated, people);
+  });
 }
 
 /** The teams on the board, once each, in German name order. */

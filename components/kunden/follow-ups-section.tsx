@@ -11,7 +11,7 @@ import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { TextLink } from '@/components/ui/text-link';
 import { isFollowUpOverdue } from '@/lib/customer-relationships/resolution';
-import type { ClientFollowUp } from '@/lib/customer-relationships/types';
+import type { ClientFollowUp, DueFollowUp } from '@/lib/customer-relationships/types';
 import { FOLLOW_UP_LIST_ID } from './use-follow-up-editor';
 import { formatBerlinDateTime } from '@/lib/utils';
 
@@ -65,7 +65,7 @@ export function FollowUpsSection(props: FollowUpsSectionProps) {
 }
 
 /** The signs a follow-up carries wherever it stands: late, or without a person who can do it. */
-export function FollowUpMarkers({ followUp }: { followUp: ClientFollowUp }) {
+export function FollowUpMarkers({ followUp }: { followUp: DueFollowUp }) {
   return (
     <>
       {isFollowUpOverdue(followUp.dueAt, followUp.status) && <Marker name="overdue">Überfällig</Marker>}
@@ -75,7 +75,7 @@ export function FollowUpMarkers({ followUp }: { followUp: ClientFollowUp }) {
 }
 
 /** „Anna Büro · fällig 10.12.2026, 16:00“ */
-export function followUpDueText(followUp: ClientFollowUp): string {
+export function followUpDueText(followUp: DueFollowUp): string {
   return `${followUp.ownerName} · fällig ${formatBerlinDateTime(followUp.dueAt)}`;
 }
 

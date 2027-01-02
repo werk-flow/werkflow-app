@@ -1,0 +1,32 @@
+{
+  "screens": ["admin-einstellungen-grosshaendler"],
+  "files": [
+    "app/(app)/einstellungen/grosshaendler/page.tsx",
+    "components/loading-states/wholesaler-settings-skeleton.tsx",
+    "components/settings/wholesaler-connection-list.tsx",
+    "components/settings/wholesaler-connection-card.tsx",
+    "components/settings/wholesaler-connection-secret.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "badge", "input"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "badge", "input"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "badge", "input"]
+      }
+    }
+  },
+  "note": "Each wholesaler's login saves on its own, so its button stands in fields, below its own form."
+}

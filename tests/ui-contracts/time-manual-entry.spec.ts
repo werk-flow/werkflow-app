@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { timeInput, typeIntoTimeInput } from '../golden/support/steps/shared';
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -18,17 +19,15 @@ async function openTypedForm(page: Page, failures: string[]): Promise<Locator> {
   }, failures);
   await page.getByRole('button', { name: 'Zeit nachtragen', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Zeit nachtragen', exact: true });
-  await dialog.getByRole('group', { name: 'Einstempeln' }).focus();
-  await page.keyboard.type('0730');
-  await dialog.getByRole('group', { name: 'Ausstempeln' }).focus();
-  await page.keyboard.type('1100');
+  await typeIntoTimeInput(dialog, timeInput(dialog, 'Einstempeln'), '0730');
+  await typeIntoTimeInput(dialog, timeInput(dialog, 'Ausstempeln'), '1100');
   await expectTypedTimes(dialog);
   return dialog;
 }
 
 async function expectTypedTimes(dialog: Locator): Promise<void> {
-  await expect(dialog.getByRole('group', { name: 'Einstempeln' })).toHaveText('07:30');
-  await expect(dialog.getByRole('group', { name: 'Ausstempeln' })).toHaveText('11:00');
+  await expect(timeInput(dialog, 'Einstempeln')).toHaveValue('07:30');
+  await expect(timeInput(dialog, 'Ausstempeln')).toHaveValue('11:00');
 }
 
 function save(dialog: Locator): Promise<void> {
@@ -60,7 +59,7 @@ test('a future start refused in start-only mode shows the reason in the form and
   const dialog = await openTypedForm(page, []);
   await dialog.getByRole('combobox', { name: 'Art des Eintrags' }).click();
   await page.getByRole('option', { name: 'Nur Einstempeln' }).click();
-  await expect(dialog.getByRole('group', { name: 'Ausstempeln' })).toHaveCount(0);
+  await expect(timeInput(dialog, 'Ausstempeln')).toHaveCount(0);
   await save(dialog);
   await expectHeldWrite(page, 'manual-entry');
   await answerHeldWrite(page, 'future_start_without_end');
@@ -70,7 +69,7 @@ test('a future start refused in start-only mode shows the reason in the form and
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(dialog.getByRole('group', { name: 'Einstempeln' })).toHaveText('07:30');
+  await expect(timeInput(dialog, 'Einstempeln')).toHaveValue('07:30');
 });
 
 test('a second press reads the Berlin day again and saves the Berlin times', async ({ page }) => {
@@ -105,7 +104,7 @@ test('a second press reads the Berlin day again and saves the Berlin times', asy
 
 test('Enter in a time field saves the form once, also while the key is held', async ({ page }) => {
   const dialog = await openTypedForm(page, []);
-  await expect(dialog.getByRole('group', { name: 'Ausstempeln' })).toBeFocused();
+  await expect(timeInput(dialog, 'Ausstempeln')).toBeFocused();
   await page.keyboard.down('Enter');
   await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');

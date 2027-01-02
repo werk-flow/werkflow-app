@@ -13,6 +13,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { TextLink } from '@/components/ui/text-link';
 import { useClientRead } from '@/hooks/use-client-read';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { PurchaseOrderTarget } from '@/lib/inventory/order-schemas';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -57,6 +58,7 @@ export function IdsShopDialog({
     failureMessage: 'Die Großhändler konnten nicht geladen werden.',
   });
   const connected = choices.data?.wholesalers.filter((wholesaler) => wholesaler.connected) ?? null;
+  const noticeHeight = useOrderNoticeHeight(Boolean(choices.failure));
   const close = () => onOpenChange(false);
   const form = useShopForm({ open, wholesalers: connected ?? [], target, locations, onOpened: close });
   return (
@@ -70,10 +72,14 @@ export function IdsShopDialog({
         choices.failure || connected?.length === 0
           ? {
               kind: 'ready',
-              content: choices.failure ? (
-                <SectionError failure={choices.failure} />
-              ) : (
-                <NoConnection isAdmin={activeOrg ? canAdminister(activeOrg.role) : false} />
+              content: (
+                <div style={{ minHeight: target ? undefined : noticeHeight }}>
+                  {choices.failure ? (
+                    <SectionError failure={choices.failure} />
+                  ) : (
+                    <NoConnection isAdmin={activeOrg ? canAdminister(activeOrg.role) : false} />
+                  )}
+                </div>
               ),
               ...(!choices.failure && { secondaryActions: [{ label: 'Schließen', onClick: close }] }),
             }
@@ -108,6 +114,16 @@ function loadingForm(asksTarget: boolean): EmbeddedFormState {
     sections: [{ fields }],
     submit: { label: SUBMIT_LABEL },
   };
+}
+
+/** Match the order form. Its footer buttons sit side by side from sm, the two target fields from md. */
+function useOrderNoticeHeight(failed: boolean) {
+  const footerRow = useMediaQuery('(min-width: 40rem)');
+  const fieldRow = useMediaQuery('(min-width: 48rem)');
+  const body = fieldRow ? 40.25 : footerRow ? 65.125 : 79.25;
+  // A failed read has no footer, so the message holds its space too.
+  const footer = footerRow ? 17.25 : 19.25;
+  return `calc(var(--spacing) * ${failed ? body + footer : body})`;
 }
 
 function NoConnection({ isAdmin }: { isAdmin: boolean }) {

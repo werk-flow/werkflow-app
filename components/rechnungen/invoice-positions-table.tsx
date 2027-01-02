@@ -1,9 +1,8 @@
 import { ListRow } from '@/components/ui/list-row';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { formatScreenEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
-import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { draftAmountsOrNull } from '@/lib/invoices/amounts';
-import { quantityInput } from '@/lib/invoices/draft-form';
+import { billedQuantity } from '@/lib/invoices/billed-quantity';
 import type { InvoiceDetail } from '@/lib/invoices/types';
 import { InvoiceLineSourceNote } from './invoice-line-source-note';
 import { InvoicePositionsHeader } from './invoice-positions-skeleton';
@@ -13,12 +12,6 @@ type Line = InvoiceDetail['lines'][number];
 
 /** A long description leaves the figures beside the name. */
 const TOP = { verticalAlign: 'top' } as const;
-
-/** „3,5 Std“ */
-function billedQuantity(line: Line): string {
-  const unit = INVENTORY_UNITS.find((entry) => entry.code === line.unit)?.shortLabel ?? line.unit;
-  return `${quantityInput(line.quantity)} ${unit}`;
-}
 
 /** „74,00 €“, or „134,50 € je 100“ where the price stands for several units. */
 function billedPrice(line: Line): string {

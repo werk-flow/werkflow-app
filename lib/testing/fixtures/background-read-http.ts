@@ -241,6 +241,7 @@ mock.module('@/lib/inventory/supplier-catalog-search', () => ({
   searchSupplierCatalog: seam('supplier-catalog-search'),
 }));
 mock.module('@/lib/clients/actions', () => ({ getClientRelations: seam('client-relations') }));
+mock.module('@/lib/clients/preview-read', () => ({ getCustomerPreview: seam('customer-preview') }));
 mock.module('@/lib/documents/actions', () => ({
   getAttachableDocuments: seam('attachable-documents'),
   getMaintenanceCoverageDocuments: seam('maintenance-coverage-documents'),
@@ -310,6 +311,7 @@ mock.module('@/lib/service-reports/page-actions', () => ({
 mock.module('@/lib/invoices/delivery-actions', () => ({
   getInvoiceDeliveryDefaults: seam('invoice-delivery-defaults'),
 }));
+mock.module('@/lib/invoices/preview-read', () => ({ readInvoicePreview: seam('invoice-preview') }));
 mock.module('@/lib/offers/delivery-read', () => ({
   getOfferRevisionDelivery: seam('offer-revision-delivery'),
 }));
@@ -557,10 +559,12 @@ const inputs: Record<string, unknown> = {
   'offer-revision-delivery': { offerId: jobId, revision: 2 },
   'offer-preview': { offerId: jobId },
   'invoice-delivery-defaults': { invoiceId: jobId },
+  'invoice-preview': { invoiceId: jobId },
   'published-work-templates': { targetType: 'project' },
   'work-template-preview': { versionId: jobId, targetType: 'job', jobId },
   'approved-artifact-actions': { targetType: 'job', targetId: jobId },
   'client-relations': { clientId: jobId },
+  'customer-preview': { clientId: jobId },
   'site-billing-recipient': { siteId: jobId },
   'attachable-documents': { targetType: 'job', targetId: jobId, searchQuery: 'Plan', category: 'all' },
   'inventory-picker-page': { search: '', exactItemId: jobId },
@@ -607,6 +611,7 @@ const inputs: Record<string, unknown> = {
 const readerArguments: Record<string, unknown> = {
   'offer-preview': jobId,
   'invoice-delivery-defaults': jobId,
+  'invoice-preview': jobId,
   'completed-maintenance-visits': { page: 2 },
   'organization-member-options': organizationId,
   'profiles-by-ids': [jobId],
@@ -650,6 +655,7 @@ const readerArguments: Record<string, unknown> = {
   'published-work-templates': 'project',
   'assignment-team-options': undefined,
   'client-relations': jobId,
+  'customer-preview': jobId,
   'site-billing-recipient': jobId,
   'inventory-picker-page': ['', jobId],
   'job-inventory-picker-options': [jobId, 'Rohr', jobId],

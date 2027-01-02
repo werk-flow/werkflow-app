@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { timeInput } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import type { RecordedWorkBlock } from './time-approval-boundaries';
 
@@ -25,12 +26,15 @@ async function editBlock(page: Page, block: RecordedWorkBlock): Promise<Locator>
   return dialog;
 }
 
-const field = (dialog: Locator, name: string): Locator => dialog.getByRole('group', { name, exact: true });
+const field = (dialog: Locator, name: string): Locator =>
+  name === 'Datum des Arbeitsblocks'
+    ? dialog.getByRole('group', { name, exact: true })
+    : timeInput(dialog, name);
 
 async function expectShown(dialog: Locator, day: string, times: readonly string[]): Promise<void> {
   await expect(field(dialog, 'Datum des Arbeitsblocks')).toHaveText(day);
   for (const [index, name] of ['Arbeitsbeginn', 'Pausenbeginn', 'Pausenende', 'Arbeitsende'].entries())
-    await expect(field(dialog, name)).toHaveText(times[index] ?? '');
+    await expect(field(dialog, name)).toHaveValue(times[index] ?? '');
 }
 
 async function typeInto(page: Page, group: Locator, keys: readonly string[]): Promise<void> {
@@ -110,7 +114,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
       await end.blur();
       await typeInto(page, end, ['0', 'ArrowRight', '0']);
       await end.blur();
-      await expect(end).toHaveText('00:00');
+      await expect(end).toHaveValue('00:00');
       await typeInto(page, end, ['2', '3', '3', '0']);
       expect(await save(page, dialog)).toEqual({ clock_out: '2026-07-15T21:30:00.000Z' });
     });
@@ -181,7 +185,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
     for (const { hour, recordedAt, at0230 } of REPEATED_HOURS) {
       test(`02:20 in the ${hour} repeated hour changed to 02:30 keeps its hour`, async ({ page }) => {
         const dialog = await editBlock(page, repeatedHourBlock(recordedAt));
-        await expect(field(dialog, 'Pausenbeginn')).toHaveText('02:20');
+        await expect(field(dialog, 'Pausenbeginn')).toHaveValue('02:20');
         // Over 01:20, which exists only as summer time.
         await typeInto(page, field(dialog, 'Pausenbeginn'), ['ArrowDown', 'ArrowUp', 'ArrowRight', '3', '0']);
         expect(await save(page, dialog)).toEqual({ break_start: at0230 });
@@ -234,11 +238,11 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
       });
       const end = field(dialog, 'Arbeitsende');
       await typeInto(page, end, ['2']);
-      await expect(end).toHaveText('02:30');
+      await expect(end).toHaveValue('02:30');
       await end.blur();
-      await expect(end).toHaveText('03:30');
+      await expect(end).toHaveValue('03:30');
       await typeInto(page, end, ['2', '1']);
-      await expect(end).toHaveText('21:30');
+      await expect(end).toHaveValue('21:30');
       expect(await save(page, dialog)).toEqual({ clock_out: '2026-03-29T19:30:00.000Z' });
     });
 
@@ -297,7 +301,7 @@ test('a calendar edit keeps the original end and versions when a refresh splits 
   const end = field(dialog, 'Arbeitsende');
   await typeInto(page, end, ['ArrowRight', '4', '5']);
   await readBlock(page, { ...SUMMER_BLOCK, jobAfterBreak: 'new-job', version: '2026-10-02T08:00:00Z' });
-  await expect(end).toHaveText('15:45');
+  await expect(end).toHaveValue('15:45');
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expectHeldWrite(page, 'save-entry-block');
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
@@ -308,7 +312,7 @@ test('a calendar edit keeps the original end and versions when a refresh splits 
   await expect(dialog.getByRole('alert')).toContainText(
     'Dieser Eintrag wurde gerade von jemand anderem geändert.',
   );
-  await expect(end).toHaveText('15:45');
+  await expect(end).toHaveValue('15:45');
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Arbeitsende', { exact: true })).toHaveCount(0);

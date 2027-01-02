@@ -169,6 +169,7 @@ function useManualEntryForm({
     needsReason: form.needsReason,
     reason: form.reason,
     closedPeriods,
+    keptEvents: form.keptEvents,
     timelineRef,
     onSuccess,
   });

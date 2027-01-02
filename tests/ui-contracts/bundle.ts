@@ -80,6 +80,8 @@ function bundleOptions(fixtures: readonly string[]) {
       'process.env.NODE_ENV': JSON.stringify('production'),
       'process.env.NEXT_PUBLIC_SUPABASE_URL': JSON.stringify(CONTRACT_SUPABASE_URL),
       'process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(CONTRACT_SUPABASE_PUBLISHABLE_KEY),
+      // Two offered wholesalers; only the first asks for a password (next.config.ts).
+      'process.env.WERKFLOW_WHOLESALER_PASSWORD_FIELDS': JSON.stringify('10'),
       'process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA': JSON.stringify('contract-build'),
     },
     plugins: [contractReplacements, appSource],

@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 import { materialRowLocation, materialRowQuantity } from '../../golden/support/steps/inventory';
 import { settledBeforeTimeout } from '../../golden/support/steps/interaction';
-import { retryDialogTransaction } from '../../golden/support/steps/shared';
+import { retryDialogTransaction, timeInput } from '../../golden/support/steps/shared';
 import {
   lifecycleAction,
   lifecycleState,
@@ -135,6 +135,6 @@ export async function moveCalendarBlockToMember(
   }
 }
 
-export function clockOutTimeGroup(dialog: Locator): Locator {
-  return dialog.getByRole('group', { name: 'Arbeitsende', exact: true });
+export function clockOutTimeInput(dialog: Locator): Locator {
+  return timeInput(dialog, 'Arbeitsende');
 }

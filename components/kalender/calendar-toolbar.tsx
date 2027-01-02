@@ -10,7 +10,6 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { ParkplatzButton } from './parkplatz-button';
 import { CalendarViewTabs } from './calendar-view-tabs';
 import { BoardToolbar } from './board/board-toolbar';
-import type { CalendarMember } from './members';
 import { useSetDialogs } from './calendar-open-dialogs';
 import type { CalendarPanels } from './use-calendar-overlays';
 import type { CalendarViewScope } from './use-calendar-view-scope';
@@ -21,7 +20,6 @@ type CalendarToolbarProps = {
   viewState: CalendarViewState;
   viewScope: CalendarViewScope;
   panels: CalendarPanels;
-  members: CalendarMember[];
   isAdminOrManager: boolean;
   phone: boolean;
   undated: UndatedQueue | undefined;
@@ -38,7 +36,6 @@ export function CalendarToolbar({
   viewState,
   viewScope,
   panels,
-  members,
   isAdminOrManager,
   phone,
   undated,
@@ -102,7 +99,7 @@ export function CalendarToolbar({
           onHelp={() => setDialogs({ helpOpen: true })}
           board={board}
           phone={phone}
-          members={isAdminOrManager ? members : []}
+          members={isAdminOrManager ? viewScope.filterMembers : []}
           showWorkingHours={viewState.showWorkingHours}
           onShowWorkingHoursChange={viewState.setShowWorkingHours}
         />

@@ -93,6 +93,12 @@ export type ClientFollowUp = {
   cancelledAt: string | null;
 };
 
+/** What a follow-up says where nobody edits it: what is due, when, and who does it. */
+export type DueFollowUp = Pick<
+  ClientFollowUp,
+  'id' | 'title' | 'note' | 'ownerName' | 'ownerIsActiveManager' | 'dueAt' | 'status'
+>;
+
 const COMMUNICATION_CHANNELS = ['phone', 'email', 'sms', 'letter', 'in_person'] as const;
 export type CommunicationChannel = (typeof COMMUNICATION_CHANNELS)[number];
 

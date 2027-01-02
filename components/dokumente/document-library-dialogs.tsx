@@ -1,5 +1,6 @@
 'use client';
 
+import { uploadFailureMessage } from '@/lib/documents/format';
 import type { ReactNode } from 'react';
 
 import { DocumentConfirmDialog } from './document-confirm-dialog';
@@ -38,7 +39,7 @@ export function DocumentLibraryDialogs({
         allowFolderCreation={library.canUseUploadActions}
         onComplete={(failedCount) => {
           if (failedCount > 0) {
-            mutations.showFeedback('error', `${failedCount} Datei(en) konnten nicht hochgeladen werden.`);
+            mutations.showFeedback('error', uploadFailureMessage(failedCount));
           }
           upload.resetFileInputs();
         }}

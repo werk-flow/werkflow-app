@@ -92,7 +92,12 @@ describe('board rows', () => {
       groupBoardRows({ rows, includeUnassigned: false, memberUserIds: ['u2'], teamIds: [] }).flatMap(
         (group) => group.rows.map((entry) => entry.key),
       ),
-    ).toEqual(['r2', 'r3']);
+    ).toEqual(['r2']);
+    expect(
+      groupBoardRows({ rows, includeUnassigned: false, memberUserIds: ['record:r3'], teamIds: [] }).flatMap(
+        (group) => group.rows.map((entry) => entry.key),
+      ),
+    ).toEqual(['r3']);
     expect(
       groupBoardRows({ rows, includeUnassigned: false, memberUserIds: null, teamIds: ['t-heizung'] }).flatMap(
         (group) => group.rows.map((entry) => entry.key),

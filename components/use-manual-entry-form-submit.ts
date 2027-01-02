@@ -68,7 +68,6 @@ export type ManualEntrySuccess = (entries: TimeEntry[], filed: FiledManualTime) 
 type ManualEntrySubmitInput = ManualEntryFormValues & {
   activeOrgId: string | null;
   isAdmin: boolean;
-  currentUserId: string | null;
   canAssignJob: boolean;
   selectedJobId: string;
   /** The timeline of own time that needs a reason; null until its section loaded. */

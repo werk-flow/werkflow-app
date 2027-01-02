@@ -5,7 +5,7 @@ import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { usePayloadAttemptKey, type PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CircleAlert } from 'lucide-react';
 
 import { Field } from '@/components/ui/field';
@@ -51,8 +51,9 @@ function isAllowedContactHref(channel: PendingContact['channel'], href: string):
  */
 async function checkContact(
   clientId: string,
-  input: Pick<PendingContact, 'contactId' | 'channel'>,
+  input: Pick<PendingContact, 'contactId' | 'channel' | 'href'>,
 ): Promise<{ warnings: CommunicationWarningCode[] } | { failure: string }> {
+  if (!isAllowedContactHref(input.channel, input.href)) return { failure: CONTACT_LINK_INVALID };
   const result = await evaluateCustomerCommunicationGuidance(clientId, {
     contactId: input.contactId,
     channel: input.channel,
@@ -67,8 +68,8 @@ interface RecordExceptionAndContactInput {
   pendingContact: PendingContact;
   reason: string;
   attempt: PayloadAttemptKey;
-  /** Closes the guard right before the contact link opens. */
-  onContacting: () => void;
+  /** Closes the guard right before the contact link opens. False once the customer left the screen: no link opens then. */
+  onContacting: () => boolean;
 }
 
 /** Documents the reasoned exception, then opens the contact link. Answers why it did not, for the open guard. */
@@ -92,8 +93,7 @@ async function recordExceptionAndContact({
   const href = pendingContact.href;
   if (!isAllowedContactHref(channel, href)) return CONTACT_LINK_INVALID;
   attempt.settle();
-  onContacting();
-  loadDocument(href);
+  if (onContacting()) loadDocument(href);
   return null;
 }
 
@@ -144,6 +144,18 @@ function ContactGuardWarningsAndReason({
   );
 }
 
+/** False once the customer left the screen: a late answer then calls nobody, as another one may stand there. */
+function useShown() {
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  return shown;
+}
+
 export function useCommunicationContactGuard({ clientId }: { clientId: string }) {
   const { showBanner } = useBanner();
   const [pendingContact, setPendingContact] = useState<PendingContact | null>(null);
@@ -157,14 +169,12 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
   // spinner beside that contact so the click visibly did something. The
   // customer's own number and e-mail stand on two lines, each with its channel as id.
   const { run: runCheck, isBusy: isCheckingContact } = useBusyIds();
+  const shown = useShown();
 
   function requestContact(input: Omit<PendingContact, 'warnings'>) {
-    if (!isAllowedContactHref(input.channel, input.href)) {
-      showBanner({ variant: 'error', message: CONTACT_LINK_INVALID });
-      return;
-    }
     void runCheck(input.contactId ?? input.channel, async () => {
       const checked = await checkContact(clientId, input);
+      if (!shown.current) return;
       if ('failure' in checked) {
         showBanner({ variant: 'error', message: checked.failure });
         return;
@@ -191,7 +201,10 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
         pendingContact,
         reason,
         attempt,
-        onContacting: () => setPendingContact(null),
+        onContacting: () => {
+          setPendingContact(null);
+          return shown.current;
+        },
       });
       setException((current) => ({ ...current, failure }));
     });

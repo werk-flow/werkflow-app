@@ -82,7 +82,7 @@ async function saveStep(
   return { success: true, item, ...(isTick && { tickedAt: step?.updatedAt }) };
 }
 
-// The instruction list's server actions. The contracts only add, tick, edit and move a step,
+// The instruction list's server actions. The contracts only add, tick, edit, move and delete a step,
 // so any other call is a contract failure rather than a silent network stand-in.
 function unexpectedCall(name: string): never {
   throw new Error(`${name} is not part of the instruction hydration contract`);
@@ -105,7 +105,10 @@ export async function createJobInstructionItem(input: {
 export const createProjectInstructionItem = (): never => unexpectedCall('createProjectInstructionItem');
 export const updateJobInstructionItemContent = (input: { itemId: string; content: string }) =>
   saveStep('updateJobInstructionItemContent', input);
-export const deleteJobInstructionItem = (): never => unexpectedCall('deleteJobInstructionItem');
+export async function deleteJobInstructionItem(input: { itemId: string }) {
+  const error = await holdWrite('deleteJobInstructionItem', input);
+  return error === null ? { success: true } : { success: false, error };
+}
 export const toggleJobInstructionItemCompletion = (input: { itemId: string; isCompleted: boolean }) =>
   saveStep('toggleJobInstructionItemCompletion', input);
 export async function reorderJobInstructionItems(input: { jobId: string; itemIds: string[] }) {

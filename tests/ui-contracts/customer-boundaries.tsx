@@ -17,8 +17,9 @@ import { customerListViewSchema } from '@/lib/clients/list-page';
 import type { ClientContact } from '@/lib/clients/types';
 import type { CustomerRelationshipBundle } from '@/lib/customer-relationships/types';
 import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
-import type { Client, Job, ProjectWithDetails } from '@/lib/jobs/types';
+import type { Client, ProjectWithDetails } from '@/lib/jobs/types';
 import { parseListPage } from '@/lib/ui/list-pagination';
+import { workJob, workRecord } from './list-preview-data';
 import { useSearchParams } from './list-navigation-service-boundaries';
 
 const organizationId = '10000000-0000-4000-8000-000000000001';
@@ -227,34 +228,6 @@ export function CustomerMenuEditContractFixture(): React.JSX.Element {
   );
 }
 
-const workRecord = {
-  organizationId,
-  clientId: customerContractRow('').id,
-  description: null,
-  executionVersion: 0,
-  siteId: null,
-  contactId: null,
-  createdBy: 'contract-admin',
-  createdAt: '',
-  updatedAt: '',
-};
-const workJob = (id: string, title: string, values: Partial<Job> = {}): Job => ({
-  ...workRecord,
-  id,
-  title,
-  projectId: null,
-  jobNumber: `AUF-${id}`,
-  status: 'nicht_bearbeitet',
-  executionState: 'not_started',
-  priority: 'mittel',
-  plannedDate: null,
-  plannedTime: null,
-  estimatedDurationMinutes: null,
-  plannedWorkingMinutes: null,
-  actualCompletionDate: null,
-  location: null,
-  ...values,
-});
 const WORK_PROJECT: ProjectWithDetails = {
   ...workRecord,
   id: 'contract-project',
