@@ -1,3 +1,4 @@
+import { JOB_IS_PARKED } from '@werkflow/copy/action-messages';
 import { expect, test, type Page } from '@playwright/test';
 import type { MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
 import { switchScheme } from '@/lib/testing/scheme';
@@ -496,6 +497,10 @@ test('Enter plans a due item exactly once, and a lost answer keeps the choice fo
   const [first, second] = await sentWrites(page);
   // The same retry key: a save whose answer was lost is not made twice.
   expect(second?.input).toEqual(first?.input);
+  await answerHeldWrite(page, 'planning_job_parked');
+  await expect(dialog.getByText(JOB_IS_PARKED)).toBeVisible();
+  await hours.press('Enter');
+  await expectHeldWrite(page, 'schedule-visit', 'schedule-visit', 'schedule-visit');
   await answerHeldWrite(page, null);
   await expect(dialog).toBeHidden();
 });

@@ -30,6 +30,10 @@ export const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
 export const CHANGED_MEANWHILE =
   'Jemand hat die Angaben inzwischen geändert. Lade die Seite neu und trag deine Änderung noch einmal ein.';
 
+/** A parked job takes no date of its own; it goes back into the schedule from the Parkplatz. */
+export const JOB_IS_PARKED =
+  'Der Auftrag ist geparkt. Im Parkplatz legst du mit „Einplanen am …“ den Termin fest.';
+
 /** The chosen person has no current access, so they cannot take over a record. */
 export const ASSIGNEE_UNAVAILABLE =
   'Diese Person kann aktuell nicht als zuständig ausgewählt werden. Wähle eine andere.';

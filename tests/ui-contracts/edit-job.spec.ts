@@ -1,4 +1,4 @@
-import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, JOB_IS_PARKED } from '@werkflow/copy/action-messages';
 import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -75,6 +75,12 @@ test('a title edit sends only the title with the one the dialog opened with, and
     ),
   ).toBeVisible();
   await expect(title).toHaveValue('Heizkörper spülen');
+
+  // Somebody parked the job meanwhile.
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update-job', 'update-job');
+  await answerHeldWrite(page, 'planning_job_parked');
+  await expect(dialog.getByText(JOB_IS_PARKED)).toBeVisible();
 });
 
 test('a save without changes closes the dialog and hands the page no job to wait for', async ({ page }) => {

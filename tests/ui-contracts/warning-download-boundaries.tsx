@@ -40,6 +40,8 @@ declare global {
       createdNumbers: string[];
       /** The job belongs to a project, which a route refresh brings with a colleague's customer. */
       inProject?: boolean;
+      /** The job is parked, so the server refuses each edit of its schedule. */
+      parked?: boolean;
     };
   }
 }
@@ -117,6 +119,7 @@ export async function updateJob(
   { assignmentApproval, planningApproval, ...changes }: Approvals & Partial<typeof job>,
 ): Promise<UpdateJobResult> {
   (contract().edits ??= []).push(changes);
+  if (contract().parked) return { success: false, error: 'planning_job_parked' };
   return refusal({ assignmentApproval, planningApproval }) ?? { success: true, job: { ...job, ...changes } };
 }
 
