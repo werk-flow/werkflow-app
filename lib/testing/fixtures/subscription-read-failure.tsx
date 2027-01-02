@@ -20,6 +20,7 @@ for (const [modulePath, exportName] of [
   ['@/components/ui/banner', 'BannerProvider'],
   ['@/components/ui/open-dialog-context', 'OpenDialogProvider'],
   ['@/components/sidebar/app-shell', 'AppShell'],
+  ['@/components/shared/record-navigation', 'RecordNavigation'],
   ['@/components/clock-fab', 'ClockFAB'],
   ['@/components/active-jobs-provider', 'ActiveJobsProvider'],
   ['@/components/clock-state-provider', 'ClockStateProvider'],
@@ -174,7 +175,7 @@ assert.ok(
 const shell = await render(() => providers);
 const reserve = propsOf(shell, 'AppShell')?.children;
 assert.ok(isValidElement<{ children: ReactNode }>(reserve), 'the shell holds the clock dock reserve');
-assert.equal(reserve.props.children, 'Authorized page content');
+assert.equal(propsOf(reserve, 'RecordNavigation')?.children, 'Authorized page content');
 assert.equal(reads.get('werkflow_subscriptions'), 1, 'only the upgrade page read the subscription');
 assert.deepEqual(redirects, []);
 

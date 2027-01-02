@@ -19,6 +19,7 @@ for (const [modulePath, exportName] of [
   ['@/components/ui/banner', 'BannerProvider'],
   ['@/components/ui/open-dialog-context', 'OpenDialogProvider'],
   ['@/components/sidebar/app-shell', 'AppShell'],
+  ['@/components/shared/record-navigation', 'RecordNavigation'],
   ['@/components/clock-fab', 'ClockFAB'],
   ['@/components/active-jobs-provider', 'ActiveJobsProvider'],
   ['@/components/clock-state-provider', 'ClockStateProvider'],
@@ -110,7 +111,10 @@ assert.ok(pageScope, 'the layout scopes the page content');
 assert.equal(pageScope.organizationId, organizationId, 'the page scope is keyed by the active organization');
 const reserve = propsByName.get('AppShell')?.children;
 assert.ok(isValidElement<{ children: ReactNode }>(reserve), 'the shell holds the clock dock reserve');
-assert.equal(reserve.props.children, 'Authorized page content');
+const navigation = reserve.props.children;
+assert.ok(isValidElement<{ children: ReactNode }>(navigation));
+assert.equal(navigation.type, leaves.get('RecordNavigation'));
+assert.equal(navigation.props.children, 'Authorized page content');
 // An organization WerkFlow has released neither WerkFlow KI nor the automations to gets no sidebar entry of
 // them, and the prop stays absent: its route payloads carry nothing of either (werk-flow/werkflow-planning#530).
 const shellProps = propsByName.get('AppShell');

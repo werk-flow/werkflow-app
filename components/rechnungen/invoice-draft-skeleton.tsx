@@ -7,7 +7,7 @@ import { FormBody } from '@/components/shared/form-body';
 import { FormPair } from '@/components/shared/form-pair';
 import { ToolsPlaceholder } from '@/components/shared/record-actions';
 import { RecordFormFrame } from '@/components/shared/record-form-frame';
-import { useRecordPreview } from '@/components/shared/record-title';
+import { useRecordPreview } from '@/components/shared/record-navigation';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';

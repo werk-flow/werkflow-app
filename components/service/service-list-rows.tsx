@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { ListPageContent } from '@/components/shared/list-page';
 import type { useRowPreview } from '@/components/shared/list-preview';
-import { useRecordNavigation } from '@/components/shared/record-title';
+import { useRecordNavigation } from '@/components/shared/record-navigation';
 import { PlainButton } from '@/components/ui/plain-button';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';

@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useKeptRecordGuard } from '@/components/shared/kept-record';
+import { useRecordNavigation } from '@/components/shared/record-navigation';
 import { useBanner } from '@/components/ui/banner';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
@@ -14,6 +15,7 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { cancelInvoice } from '@/lib/invoices/cancel-actions';
 import { CANCELLATION_REASON_MAX_LENGTH, cancellationReasonProblem } from '@/lib/invoices/cancel-model';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
+import { invoiceDraftTitle, type InvoiceKind } from '@/lib/invoices/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { IssueFindings } from './invoice-issue';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
@@ -43,7 +45,7 @@ export const CANCEL_MODES = {
 export type CancelMode = keyof typeof CANCEL_MODES;
 
 type CancelDialogProps = {
-  invoice: { id: string; invoiceNumber: string };
+  invoice: { id: string; invoiceNumber: string; kind: InvoiceKind };
   mode: CancelMode;
   /** The invoice page's one key: a retry after closing or switching the mode still names the first request. */
   attemptKey: string;
@@ -53,6 +55,7 @@ type CancelDialogProps = {
 /** The reason, its error after a first press, and the cancel with its banner and next page. */
 function useCancelInvoice({ invoice, mode, attemptKey, onClose }: CancelDialogProps) {
   const router = useRouter();
+  const remember = useRecordNavigation();
   const { showBanner } = useBanner();
   const [reason, setReason] = useState('');
   const [attempted, setAttempted] = useState(false);
@@ -103,7 +106,11 @@ function useCancelInvoice({ invoice, mode, attemptKey, onClose }: CancelDialogPr
       // The action's response already renders this page Storniert, so Back from the draft shows it so,
       // without a pending dialog.
       onClose();
-      if (result.correctionId) router.push(`/rechnungen/${result.correctionId}`);
+      if (result.correctionId) {
+        const href = `/rechnungen/${result.correctionId}`;
+        remember?.(href, invoiceDraftTitle(invoice.kind), 'form');
+        router.push(href);
+      }
     });
   };
   return {

@@ -58,6 +58,7 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/record-groups': 'the standard RecordPage example shows its sections folded into columns',
   'shared/record-loading-frame':
     'it is the empty RecordPage while the office code downloads; the job page contract compares it',
+  'shared/record-navigation': `${DRAWS_NOTHING} it passes the next record's title and loading view to the page`,
   'shared/record-page-frame': 'the page shows it through RecordPage',
   'shared/record-tools-menu': 'the standard RecordPage example shows it at the top right',
   'shared/reload-notice': 'it is a sentence beside an outlined Button, which the page shows',

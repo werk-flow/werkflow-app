@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-import { useRecordNavigation } from '@/components/shared/record-title';
+import { useRecordNavigation } from '@/components/shared/record-navigation';
 import { ListPreview, ListResultRow } from '@/components/shared/list-rows';
 import { StatusPill } from '@/components/ui/badge';
 import { TableCell } from '@/components/ui/table';

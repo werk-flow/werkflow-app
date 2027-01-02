@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ListPageRows } from '@/components/shared/list-page-frame';
 import type { useRowPreview } from '@/components/shared/list-preview';
 import { ListPreview, ListResultRow } from '@/components/shared/list-rows';
-import { useRecordNavigation } from '@/components/shared/record-title';
+import { useRecordNavigation } from '@/components/shared/record-navigation';
 import { Section } from '@/components/shared/section';
 import { InitialsStack } from '@/components/ui/avatar';
 import { PlainButton } from '@/components/ui/plain-button';

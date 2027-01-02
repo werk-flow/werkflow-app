@@ -1,10 +1,11 @@
 import { InvoiceFromStepButton } from '@/components/rechnungen/invoice-from-step-button';
 import { InvoiceStatusBadge } from '@/components/rechnungen/invoice-status-badge';
+import { useRecordNavigation } from '@/components/shared/record-navigation';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Button } from '@/components/ui/button';
 import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type { InvoicedBillingStep, StepInvoice } from '@/lib/invoices/billing-step-lines';
-import { INVOICE_KIND_LABELS } from '@/lib/invoices/types';
+import { INVOICE_KIND_LABELS, invoiceDraftTitle } from '@/lib/invoices/types';
 import { quantityLabel } from '@/lib/orders/billing-form';
 import { thousandthsOf } from '@/lib/orders/billing-quantities';
 import type { BillingStep, BillingStepPosition } from '@/lib/orders/billing-types';
@@ -22,16 +23,24 @@ import {
 export const stepAnchor = (step: BillingStep) => `abrechnungsschritt-${step.number}`;
 
 function StepInvoices({ invoices }: { invoices: readonly StepInvoice[] }) {
+  const remember = useRecordNavigation();
   return (
     <BillingStepInvoices>
-      {invoices.map((invoice) => (
-        <BillingStepInvoice
-          key={invoice.invoiceId}
-          href={`/rechnungen/${invoice.invoiceId}`}
-          name={`${INVOICE_KIND_LABELS[invoice.kind]} ${invoice.invoiceNumber ?? 'ohne Nummer'}`}
-          status={<InvoiceStatusBadge status={invoice.status} submitted={invoice.submitted} />}
-        />
-      ))}
+      {invoices.map((invoice) => {
+        const href = `/rechnungen/${invoice.invoiceId}`;
+        return (
+          <BillingStepInvoice
+            key={invoice.invoiceId}
+            href={href}
+            onNavigate={() => {
+              if (invoice.status === 'entwurf')
+                remember?.(href, invoiceDraftTitle(invoice.kind), invoice.submitted ? 'waiting' : 'form');
+            }}
+            name={`${INVOICE_KIND_LABELS[invoice.kind]} ${invoice.invoiceNumber ?? 'ohne Nummer'}`}
+            status={<InvoiceStatusBadge status={invoice.status} submitted={invoice.submitted} />}
+          />
+        );
+      })}
     </BillingStepInvoices>
   );
 }

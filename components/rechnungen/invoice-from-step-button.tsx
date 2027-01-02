@@ -4,6 +4,7 @@ import { ChevronDown, ReceiptText } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { useRecordNavigation } from '@/components/shared/record-navigation';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -17,6 +18,7 @@ import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { createInvoiceDraftFromStep } from '@/lib/invoices/billing-step-actions';
 import type { OwnStepInvoiceKind, StepInvoice, StepInvoiceKind } from '@/lib/invoices/billing-step-lines';
+import { invoiceDraftTitle } from '@/lib/invoices/types';
 
 const CREATE_FAILED = 'Die Rechnung konnte nicht angelegt werden. Bitte versuche es erneut.';
 
@@ -59,6 +61,7 @@ export function useInvoiceFromStep(kinds: readonly StepInvoiceKind[], invoices: 
   // A press before hydration would run nothing.
   const hydrated = useHydrated();
   const router = useRouter();
+  const remember = useRecordNavigation();
   const [attempt, setAttempt] = useState<{
     kind: StepInvoiceKind;
     key: string;
@@ -96,7 +99,9 @@ export function useInvoiceFromStep(kinds: readonly StepInvoiceKind[], invoices: 
       }
       // The draft opened: a press on the page Back shows is a new one.
       setAttempt(null);
-      router.push(`/rechnungen/${result.invoiceId}`);
+      const href = `/rechnungen/${result.invoiceId}`;
+      remember?.(href, invoiceDraftTitle(kind), 'form');
+      router.push(href);
       return untilPageLeaves();
     });
   };

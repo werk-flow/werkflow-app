@@ -117,6 +117,13 @@ export async function sendInvoiceEmail(
 /** Both refuse with the spec's code; no contract needs them accepted. */
 export async function cancelInvoice(input: { invoiceId: string; reason: string; correct: boolean }) {
   const error = await holdWrite('cancelInvoice', input);
+  if (error === null && input.correct)
+    return {
+      success: true as const,
+      originalFiled: true,
+      stornoNumber: 'RE-2037-102',
+      correctionId: '96000000-0000-4000-8000-000000000103',
+    };
   if (error === 'lost') throw new Error('The answer was lost.');
   return {
     success: false as const,
