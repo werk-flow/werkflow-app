@@ -35,6 +35,8 @@ const section = (page: Page, name: string) => page.getByRole('region', { name, e
 const calls = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
 const menus = (page: Page) => page.getByRole('main').getByRole('button', { name: 'Aktionen öffnen' });
 async function start(page: Page, region: string) {
+  // Sections above that still load move the row when they arrive, which closes its open menu.
+  await expect(page.getByRole('main').getByRole('status', { name: /geladen/ })).toHaveCount(0);
   await section(page, region).getByRole('listitem').getByRole('button', { name: 'Aktionen öffnen' }).click();
   await page.getByRole('menuitem', { name: 'Zurücknehmen' }).click();
   return page.getByRole('dialog');
