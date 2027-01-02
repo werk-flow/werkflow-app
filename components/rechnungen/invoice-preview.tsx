@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TextLink } from '@/components/ui/text-link';
 import { useLiveView } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { serviceDates } from '@/lib/invoices/issued-terms';
 import type { InvoicePreview as PreviewData } from '@/lib/invoices/preview-read';
 import type { InvoiceListEntry } from '@/lib/invoices/types';
@@ -59,7 +59,7 @@ function PreviewPositions({
                     <p className="font-semibold">{position.name}</p>
                     <p className="text-muted-foreground tabular-nums">{billedQuantity(position)}</p>
                   </div>
-                  <span className="shrink-0 tabular-nums">{formatEuroCents(position.netCents)}</span>
+                  <span className="shrink-0 tabular-nums">{formatScreenEuroCents(position.netCents)}</span>
                 </li>
               ))}
             </ol>
@@ -106,7 +106,7 @@ function InvoicePreviewDetails({ entry }: { entry: InvoiceListEntry }) {
   const recipient = preview ? preview.recipientName : listedRecipient;
   const own = [
     ...(recipient ? [{ id: 'recipient', label: 'Rechnung an', value: recipient }] : []),
-    { id: 'gross', label: 'Brutto', value: formatEuroCents((preview ?? entry).grossCents) },
+    { id: 'gross', label: 'Brutto', value: formatScreenEuroCents((preview ?? entry).grossCents) },
   ];
   if (!preview && !view.isLoading)
     return (
