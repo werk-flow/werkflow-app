@@ -15,7 +15,7 @@ import {
   type DeliveryRead,
   type ShownSends,
 } from '@/components/delivery/use-delivery-steps';
-import { openerId, useStepFocus, type Step } from '@/components/delivery/use-step-focus';
+import { CHANGED_ID, openerId, useStepFocus, type Step } from '@/components/delivery/use-step-focus';
 import { FormBody } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { Button, BUTTON_WIDTH } from '@/components/ui/button';
@@ -149,7 +149,11 @@ function EmailStep({
     const attemptKey = attempt.keyFor(mailPayload(form));
     const result = await run({ attemptKey, shownAttempts: sends.attempts, ...form }).catch(() => null);
     if (!result) return setError(SEND_FAILED);
-    if (!result.success && result.error === 'deliveries_changed') return sends.onRefused();
+    if (!result.success && result.error === 'deliveries_changed') {
+      // An untouched form too: the sends are read again, and the next press must not go to another recipient.
+      setForm(form);
+      return sends.onRefused();
+    }
     if (!result.success) return setError(describeFailure(result.error, host.failures, SEND_FAILED));
     attempt.settle();
     showBanner(sendBanner(result, host.documentName, form.recipient.trim()));
@@ -295,7 +299,9 @@ function OverviewStep({
     <div className="flex min-h-0 flex-1 flex-col">
       <DialogBody className="space-y-3 pb-5" aria-busy={read.loading || undefined}>
         {changed && (
-          <ErrorText>{describeFailure('deliveries_changed', host.failures, SEND_FAILED)}</ErrorText>
+          <div id={CHANGED_ID} tabIndex={-1} className="outline-none">
+            <ErrorText>{describeFailure('deliveries_changed', host.failures, SEND_FAILED)}</ErrorText>
+          </div>
         )}
         {read.failure && <SectionError failure={read.failure} />}
         {open && delivery && !delivery.defaults && !read.failure && (

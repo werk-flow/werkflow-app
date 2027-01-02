@@ -13,7 +13,7 @@ const HOUR = 3_600_000;
 
 declare global {
   interface Window {
-    /** The next read of the sends holds a colleague's email. */
+    /** The next read of the sends holds a colleague's email, and the customer has another address since. */
     uiContractOfferResent?: boolean;
   }
 }
@@ -67,7 +67,7 @@ function readOfferRevisionDeliveryContract(input: unknown): unknown {
         ],
       },
       defaults: {
-        recipient: 'einkauf@lindenhof.example',
+        recipient: window.uiContractOfferResent ? 'neu@lindenhof.example' : 'einkauf@lindenhof.example',
         subject: 'Angebot ANG-2037-0007 – Haustechnik Sonnenberg GmbH',
         text: 'Guten Tag,\n\nanbei unser Angebot ANG-2037-0007.',
       },

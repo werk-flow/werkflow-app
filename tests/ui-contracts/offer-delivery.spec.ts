@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
-import { answerHeldWrite, openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // „Versenden“ on a sent offer's revisions (components/angebote/offer-revision-delivery.tsx):
 // the newest revision takes an email, which closes the dialog, and a retry; a revision a later one
@@ -111,7 +111,6 @@ test('an offer a colleague sent meanwhile shows that send and goes out again onl
   await answerHeldWrite(page, 'deliveries_changed');
   await expect(changed).toBeVisible();
   await expect(dialog.getByText('E-Mail an post@lindenhof.example')).toBeVisible();
-  await expect(open, 'the refused press left the focus on the dialog').toBeFocused();
 
   await open.click();
   await expect(text, 'the refusal dropped the typed email').toHaveValue('Anbei unser Angebot.');
@@ -121,6 +120,42 @@ test('an offer a colleague sent meanwhile shows that send and goes out again onl
     { shownAttempts: 1, text: 'Anbei unser Angebot.' },
     { shownAttempts: 2, text: 'Anbei unser Angebot.' },
   ]);
+});
+
+test('an Enter held through the refusal sends nothing, and the untouched email keeps its recipient', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'offer-delivery');
+  await page
+    .getByRole('region', { name: 'Aktuelle Seite' })
+    .getByRole('button', { name: 'Versenden' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Angebot versenden' });
+  const open = dialog.getByRole('button', { name: 'Per E-Mail senden' });
+  const recipient = dialog.getByLabel('Empfänger');
+  await open.click();
+  await expect(recipient).toBeFocused();
+  await page.keyboard.down('Enter');
+  await expectHeldWrite(page, 'sendOfferRevisionEmail');
+  await page.evaluate(() => {
+    window.uiContractOfferResent = true;
+  });
+  await answerHeldWrite(page, 'deliveries_changed');
+  await expect(dialog.locator('#delivery-changed')).toBeFocused();
+  // Each further `down` of a held key repeats it.
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(recipient, 'the held key opened the email step again').toHaveCount(0);
+
+  await open.click();
+  await expect(recipient).toHaveValue('einkauf@lindenhof.example');
+  await dialog.getByRole('button', { name: 'Trotzdem senden' }).click();
+  await expectHeldWrite(page, 'sendOfferRevisionEmail', 'sendOfferRevisionEmail');
+  const [refused, deliberate] = await page.evaluate(() =>
+    window.uiContractWrites.calls.map((call) => call.input),
+  );
+  expect(deliberate).toEqual({ ...Object(refused), shownAttempts: 2 });
 });
 
 test('an offer sent between its list and the email step returns to the list first', async ({ page }) => {

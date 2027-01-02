@@ -822,8 +822,8 @@ end;
 $$;
 do $$
 begin
-  -- Six invoice deliveries and the two of the offer's revisions.
-  if pg_temp.deliveries_seen_by('38070000-0000-4000-8000-000000000002') is distinct from 8::bigint
+  -- Eight invoice deliveries and the three of the offer's revisions.
+  if pg_temp.deliveries_seen_by('38070000-0000-4000-8000-000000000002') is distinct from 11::bigint
     or pg_temp.deliveries_seen_by('38070000-0000-4000-8000-000000000003') is distinct from 0::bigint
     or pg_temp.deliveries_seen_by('38070000-0000-4000-8000-000000000004') is distinct from 0::bigint then
     raise exception 'a delivery read crossed a role or an organization';
