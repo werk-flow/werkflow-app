@@ -467,13 +467,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
   },
   ...SETTINGS_SECTIONS.map((slug): AppFamily => {
     const path = `/einstellungen/${slug}` as const;
-    const { section, ownsFrame } = getSettingsRoute(path);
+    const { section } = getSettingsRoute(path);
     return {
       id: `einstellungen-${slug}`,
       role: 'admin',
       covers: [path],
       route: fixed(path),
-      heading: ownsFrame ? section.label : 'Einstellungen',
+      heading: section.label,
     };
   }),
   {

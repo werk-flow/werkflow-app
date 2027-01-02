@@ -1,9 +1,7 @@
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 
-// The fixed words of the settings cards. A card and its skeleton
-// (components/loading-states/settings-section-skeletons.tsx) both read them
-// here: the words decide how tall the card is, and they are known before the
-// card's data.
+// The fixed words of the settings groups. A group and its loading screen both read them here: the words
+// decide how tall the group is, and they are known before its data.
 
 export const SETTINGS_CARDS = {
   avatar: {

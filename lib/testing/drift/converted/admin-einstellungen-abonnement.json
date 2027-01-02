@@ -1,0 +1,34 @@
+{
+  "screens": ["admin-einstellungen-abonnement"],
+  "files": [
+    "app/(app)/einstellungen/abonnement-abrechnung/page.tsx",
+    "app/(app)/einstellungen/abonnement-abrechnung/loading.tsx",
+    "components/loading-states/billing-settings-skeleton.tsx",
+    "components/settings/billing/billing-settings.tsx",
+    "components/settings/billing/billing-subscription.tsx",
+    "components/settings/billing/billing-outlook.tsx",
+    "components/settings/billing/billing-invoices.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "list-row", "badge", "separator"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "list-row", "badge", "separator"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "list-row", "badge", "separator"]
+      }
+    }
+  },
+  "note": "Cancelling or resuming is a form of its own, so its button stands in fields, below the state."
+}

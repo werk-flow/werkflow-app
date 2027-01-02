@@ -7,6 +7,7 @@ import {
   SETTINGS_CARDS,
   SETTINGS_FIELDS,
 } from '@/components/settings/settings-card-texts';
+import { SettingsFact, SettingsFacts } from '@/components/settings/settings-facts';
 import { SettingsNote } from '@/components/settings/settings-note';
 import { BUTTON_WIDTH } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -33,21 +34,6 @@ const DELETE_WARNING =
   'Diese Aktion sollte nur genutzt werden, wenn die Organisation wirklich nicht mehr benötigt wird.';
 const SAVE_NOTE = 'Änderungen wirken sich direkt auf alle Mitglieder dieser Organisation aus.';
 
-function OrganizationFact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0 space-y-1">
-      <dt className="text-action font-medium">{label}</dt>
-      <dd className="text-action tabular-nums wrap-anywhere">
-        {typeof children === 'string' || typeof children === 'number' ? (
-          <span className="text-muted-foreground">{children}</span>
-        ) : (
-          (children ?? <Skeleton className="h-5 w-32" />)
-        )}
-      </dd>
-    </div>
-  );
-}
-
 /** The organization at a glance. A fact without its value is still loading. */
 export function OrganizationFacts({
   role,
@@ -55,21 +41,21 @@ export function OrganizationFacts({
   members,
 }: Partial<Record<'role' | 'createdAt' | 'members', ReactNode>>) {
   return (
-    <dl className="grid grid-cols-1 gap-4 sm:gap-x-6 md:grid-cols-2">
-      <OrganizationFact label="Deine Rolle">{role}</OrganizationFact>
-      <OrganizationFact label="Erstellt am">{createdAt}</OrganizationFact>
-      <OrganizationFact label="Mitglieder">{members}</OrganizationFact>
-    </dl>
+    <SettingsFacts>
+      <SettingsFact label="Deine Rolle">{role}</SettingsFact>
+      <SettingsFact label="Erstellt am">{createdAt}</SettingsFact>
+      <SettingsFact label="Mitglieder">{members}</SettingsFact>
+    </SettingsFacts>
   );
 }
 
 /** The name and the code to read, with the words of the Admin's fields. */
 export function OrganizationGeneralFacts({ name, code }: Partial<Record<'name' | 'code', ReactNode>>) {
   return (
-    <dl className="grid grid-cols-1 gap-4 sm:gap-x-6 md:grid-cols-2">
-      <OrganizationFact label={SETTINGS_FIELDS.organizationName.label}>{name}</OrganizationFact>
-      <OrganizationFact label={SETTINGS_FIELDS.organizationCode.label}>{code}</OrganizationFact>
-    </dl>
+    <SettingsFacts>
+      <SettingsFact label={SETTINGS_FIELDS.organizationName.label}>{name}</SettingsFact>
+      <SettingsFact label={SETTINGS_FIELDS.organizationCode.label}>{code}</SettingsFact>
+    </SettingsFacts>
   );
 }
 

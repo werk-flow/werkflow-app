@@ -523,7 +523,7 @@ export const DIALOG_INVENTORY = {
         { route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.onboarding-template' },
       ],
     },
-  'components/settings/billing/billing-subscription-card.tsx#BillingSubscriptionCard|Abo kündigen?': {
+  'components/settings/billing/billing-subscription.tsx#BillingSubscription|Abo kündigen?': {
     audits: [
       { route: '/einstellungen/abonnement-abrechnung', role: 'admin', opener: 'settings.billing-cancel' },
     ],

@@ -12,7 +12,7 @@ import { seedCustomers } from './customers';
 import { seedEvidence } from './evidence';
 import { seedKnowledge } from './knowledge';
 import { seedPeople } from './people';
-import type { CompanyRecords, CompanySeed } from './records';
+import { COMPANY_NAME, type CompanyRecords, type CompanySeed } from './records';
 import { seedReports } from './reports';
 import { seedSales } from './sales';
 import { seedService } from './service';
@@ -50,10 +50,9 @@ export async function seedCompany(world: TestWorld, records: CompanyRecords): Pr
     records,
   };
   records.add('user', 'kim', users.employee.id);
-  // The cleanup finds an organization of a test run by the first words of its name.
   await seed.admin
     .from('organizations')
-    .update({ name: 'Golden Test SHK Kirsch & Kirsch Wasser und Wärme' })
+    .update({ name: COMPANY_NAME })
     .eq('id', organizationId)
     .throwOnError();
   await together(seedPeople(seed), seedCustomers(seed));

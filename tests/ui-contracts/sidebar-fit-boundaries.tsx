@@ -4,6 +4,7 @@ import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountingMonthFixture } from './accounting-month-fixture';
+import { BillingRoute } from './billing-settings-fixture';
 import { WholesalerRoute } from './wholesaler-settings-fixture';
 import { MaintenanceContractFixture } from './maintenance-contract-boundaries';
 import { AccountSecuritySettings } from '@/components/settings/account-security-settings';
@@ -23,8 +24,6 @@ import { ProfileSettings } from '@/components/settings/profile-settings-form';
 import { SettingsFrame } from '@/components/settings/settings-frame';
 import { SettingsLoadError } from '@/components/settings/settings-load-error';
 import { SettingsWithoutOptions } from '@/components/settings/settings-without-options';
-import { FileInput } from '@/components/ui/file-input';
-import { Input } from '@/components/ui/input';
 import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import { getSettingsRoute } from '@/lib/settings/sections';
 import { OrganizationProvider } from '@/components/organization/organization-context';
@@ -54,7 +53,7 @@ declare global {
     accountingState?: 'saved' | 'failed' | 'empty' | 'loading';
     sidebarTasksOpen?: boolean;
     sidebarSettings?: 'section' | 'loading';
-    /** After a navigation, a page with its own frame shows its loading file until the spec calls this. */
+    /** After a navigation, a page shows its loading file until the spec calls this. */
     sidebarSettingsLoaded?: () => void;
     /** The membership read of the settings failed. */
     sidebarSettingsFailed?: boolean;
@@ -304,39 +303,28 @@ function AccountRoute() {
 
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
-  const { section, ownsFrame, knowledge } = getSettingsRoute(path);
+  const { section, knowledge } = getSettingsRoute(path);
   if (window.sidebarSettingsFailed) return <SettingsLoadError />;
-  if (ownsFrame && section.slug === 'konto-sicherheit')
-    return loading ? <AccountSecuritySkeleton /> : <AccountRoute />;
+  if (section.slug === 'konto-sicherheit') return loading ? <AccountSecuritySkeleton /> : <AccountRoute />;
   if (section.slug === 'buchhaltung') return loading ? <AccountingSettingsSkeleton /> : <AccountingFixture />;
   if (knowledge) return <KnowledgeFixture organizationId={ORGANIZATION} loading={loading} />;
-  if (ownsFrame && section.slug === 'organisation')
+  if (section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
-  if (ownsFrame && section.slug === 'mitarbeiter')
-    return loading ? <PersonnelSettingsSkeleton /> : <PersonnelRoute />;
-  if (ownsFrame && section.slug === 'profil')
-    return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
-  if (ownsFrame && section.slug === 'zeiterfassung')
-    return loading ? <TimeSettingsSkeleton /> : <TimeRoute />;
-  if (ownsFrame && section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;
+  if (section.slug === 'mitarbeiter') return loading ? <PersonnelSettingsSkeleton /> : <PersonnelRoute />;
+  if (section.slug === 'profil') return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
+  if (section.slug === 'zeiterfassung') return loading ? <TimeSettingsSkeleton /> : <TimeRoute />;
+  if (section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;
   if (section.slug === 'grosshaendler') return <WholesalerRoute loading={loading} />;
   if (!section.implemented) return <SettingsWithoutOptions slug={section.slug} loading={loading} />;
-  if (ownsFrame && loading) return <JobPreferencesSkeleton />;
-  if (section.slug === 'auftraege-projekte')
-    return (
-      <JobPreferences
-        organizationId={ORGANIZATION}
-        organizationName="Musterbetrieb Haustechnik GmbH"
-        columns={['nr', 'bezeichnung']}
-        lookahead={window.sidebarFitRole === 'admin' ? { days: 14 } : null}
-      />
-    );
+  if (section.slug === 'abonnement-abrechnung') return <BillingRoute loading={loading} />;
+  if (loading) return <JobPreferencesSkeleton />;
   return (
-    <>
-      <Input aria-label="Vorname" />
-      <div style={{ height: 1600 }} />
-      <FileInput buttonLabel="Datei auswählen" fileName={null} onSelect={() => undefined} />
-    </>
+    <JobPreferences
+      organizationId={ORGANIZATION}
+      organizationName="Musterbetrieb Haustechnik GmbH"
+      columns={['nr', 'bezeichnung']}
+      lookahead={window.sidebarFitRole === 'admin' ? { days: 14 } : null}
+    />
   );
 }
 

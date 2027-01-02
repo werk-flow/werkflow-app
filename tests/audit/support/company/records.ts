@@ -28,6 +28,9 @@ export class CompanyRecords {
   }
 }
 
+/** The cleanup finds an organization of a test run by the first words of its name. */
+export const COMPANY_NAME = 'Golden Test SHK Kirsch & Kirsch Wasser und Wärme';
+
 /** What each area of the seed gets. */
 export type CompanySeed = {
   admin: ReturnType<typeof createAdminClient>;

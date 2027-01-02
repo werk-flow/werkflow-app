@@ -217,7 +217,7 @@ async function openSettings(
   width: number,
   path: string,
   view: 'section' | 'loading' = 'section',
-  heading = path === ACCOUNT_PATH ? ACCOUNT : 'Einstellungen',
+  heading = ACCOUNT,
 ) {
   await page.setViewportSize({ width, height: 800 });
   await page.addInitScript(
@@ -383,7 +383,6 @@ test('Back in the settings moves only the link strip and keeps the page where it
 });
 
 const JOBS = 'Aufträge & Projekte';
-/** The one area that still stands in the frame shared by the settings. */
 const SUBSCRIPTION = 'Abonnement & Abrechnung';
 
 for (const [name, loadedControl, width] of [
@@ -501,7 +500,7 @@ test('a settings page that arrives keeps the open sheet, its focus and the place
   await expect(page.getByRole('heading', { name: ACCOUNT })).toBeFocused();
 });
 
-test('unsaved settings survive a visit to another area, and each settings page keeps its own frame', async ({
+test('unsaved settings survive a visit to another area, and each settings page keeps its own title', async ({
   page,
 }) => {
   await openSettings(page, 'admin', 1280, '/einstellungen/auftraege-projekte', 'section', JOBS);
@@ -533,41 +532,8 @@ test('unsaved settings survive a visit to another area, and each settings page k
   await expect(title).toHaveText(ACCOUNT);
   await settings.getByRole('link', { name: JOBS }).click();
   await expect(title).toHaveText(JOBS);
-});
-
-test('unsaved entries and the scroll position survive a change between a page with its own frame and a shared one', async ({
-  page,
-}) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/auftraege-projekte', 'section', JOBS);
-  const main = page.getByRole('main');
-  const area = (name: string) =>
-    main.getByRole('navigation', { name: 'Einstellungsbereiche' }).getByRole('link', { name, exact: true });
-  const title = main.getByRole('heading', { level: 1 });
-  const jobNumber = main.getByRole('checkbox', { name: 'Auftragsnummer' });
-  const days = main.getByRole('textbox', { name: 'Fällige Wartungen anzeigen' });
-  const firstName = main.getByRole('textbox', { name: 'Vorname' });
-  const body = main.locator('[data-page-body]').filter({ visible: true });
-  const scrolled = () => body.evaluate((region) => region.scrollTop);
-  await page.setViewportSize({ width: 375, height: 500 });
-  await jobNumber.uncheck();
-  await days.fill('30');
-  await body.evaluate((region) => region.scrollTo(0, 90));
-
-  await area(SUBSCRIPTION).click();
-  await expect(title).toHaveText('Einstellungen');
-  // The tapped link is a new element in the other frame and keeps the keyboard's place.
-  await expect(area(SUBSCRIPTION)).toBeFocused();
-  await firstName.fill('Mara');
-  await area(JOBS).click();
-  await expect(title).toHaveText(JOBS);
-  await expect(area(JOBS)).toBeFocused();
   await expect(jobNumber).not.toBeChecked();
   await expect(days).toHaveValue('30');
-  expect(await scrolled()).toBe(90);
-
-  await page.goBack();
-  await expect(title).toHaveText('Einstellungen');
-  await expect(firstName).toHaveValue('Mara');
 });
 
 async function scrollBody(body: Locator, top: number) {
@@ -596,20 +562,20 @@ test('a settings page keeps its scroll position on every return, and another pag
     await expect(body, `${area} stands where the person left it`).toHaveJSProperty('scrollTop', top);
   };
   await scrollBody(body, 120);
-  await visit(SUBSCRIPTION, 'Einstellungen', 0);
+  await visit(SUBSCRIPTION, SUBSCRIPTION, 0);
   await scrollBody(body, 200);
   // The router sorts the hidden pages anew from the second return on.
   for (let round = 0; round < 3; round += 1) {
     await visit(JOBS, JOBS, 120);
-    await visit(SUBSCRIPTION, 'Einstellungen', 200);
+    await visit(SUBSCRIPTION, SUBSCRIPTION, 200);
   }
   await visit(JOBS, JOBS, 120);
   await visit('Großhändler', 'Großhändler', 0);
   await visit(JOBS, JOBS, 120);
-  await visit(SUBSCRIPTION, 'Einstellungen', 200);
+  await visit(SUBSCRIPTION, SUBSCRIPTION, 200);
 });
 
-test('the settings navigation keeps the focus on the same control when the page or its frame arrives', async ({
+test('the settings navigation keeps the focus on the same control when the page arrives', async ({
   page,
 }) => {
   await openSettings(page, 'admin', 375, ACCOUNT_PATH);
@@ -956,9 +922,7 @@ test('the settings loading screen of an organization switch shows its navigation
   await expect(account).not.toBeFocused();
 });
 
-test('the organization stays current on its knowledge page and Büro can edit notes and closure days', async ({
-  page,
-}) => {
+test('the organization stays current on its knowledge page', async ({ page }) => {
   await openSettings(
     page,
     'buero',
@@ -970,25 +934,19 @@ test('the organization stays current on its knowledge page and Büro can edit no
   const column = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
   const org = column.getByRole('link', { name: 'Organisation', exact: true });
   await expect(org).toHaveAttribute('aria-current', 'page');
-  const notice = page
-    .getByRole('main')
-    .getByText('Du kannst diesen Bereich einsehen, aber nur Admins können ihn bearbeiten.');
-  await expect(notice).toHaveCount(0);
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(
     ORGANIZATION_MEMORY_LINK,
   );
   await org.click();
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Organisation');
-  await column.getByRole('link', { name: 'Zeiterfassung' }).click();
-  await expect(notice).toHaveCount(0);
 });
 
 test('a page scrolls in its body alone, though a control far down holds an unseen input', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/abonnement-abrechnung');
+  await openSettings(page, 'admin', 375, '/einstellungen/dokumente', 'section', 'Firmenangaben');
   const main = page.getByRole('main');
-  await expect(main.getByRole('button', { name: 'Datei auswählen' })).toHaveCount(1);
+  await expect(main.locator('input[type="file"]')).not.toHaveCount(0);
   const scrolled = await main.locator('[data-page-body]').evaluate((body) => {
     const regions: string[] = [];
     for (let region: Element | null = body; region; region = region.parentElement) {

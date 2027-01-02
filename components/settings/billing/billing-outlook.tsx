@@ -1,11 +1,9 @@
-import type { ReactNode } from 'react';
-
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { formatGermanDate } from '@/lib/utils';
 import { readWerkflowBillingOutlook } from '@/lib/werkflow-billing/billing-page';
 import type { StripePaymentMethodSummary } from '@/lib/werkflow-billing/stripe-subscriptions';
+import { OutlookFacts } from './billing-parts';
 
 const CARD_BRANDS: Readonly<Record<string, string>> = {
   visa: 'Visa',
@@ -35,17 +33,8 @@ function paymentMethodText(method: StripePaymentMethodSummary | null): string {
   }
 }
 
-function OutlookFact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-1">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="text-sm font-medium tabular-nums">{children}</dd>
-    </div>
-  );
-}
-
 /** Stripe's next renewal and the payment method; fails on its own, with a retry. */
-export async function BillingOutlookCard({ organizationId }: { organizationId: string }) {
+export async function BillingOutlook({ organizationId }: { organizationId: string }) {
   const result = await readWerkflowBillingOutlook(organizationId);
   if (!result.success) {
     return (
@@ -54,27 +43,13 @@ export async function BillingOutlookCard({ organizationId }: { organizationId: s
       </RegionLoadError>
     );
   }
-  const { outlook } = result;
-  if (!outlook) return null;
+  const { upcoming = null, paymentMethod = null } = result.outlook ?? {};
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Nächste Zahlung</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <dl className="grid gap-4 sm:grid-cols-2">
-          {outlook.upcoming ? (
-            <>
-              <OutlookFact label="Fällig am">{formatGermanDate(outlook.upcoming.dueAt)}</OutlookFact>
-              <OutlookFact label="Betrag">{formatScreenEuroCents(outlook.upcoming.amountCents)}</OutlookFact>
-            </>
-          ) : (
-            // A cancelled or ended subscription renews no more.
-            <OutlookFact label="Fällig am">Entfällt, WerkFlow bucht nichts mehr ab</OutlookFact>
-          )}
-          <OutlookFact label="Zahlungsart">{paymentMethodText(outlook.paymentMethod)}</OutlookFact>
-        </dl>
-      </CardContent>
-    </Card>
+    <OutlookFacts
+      // A cancelled or ended subscription renews no more.
+      dueAt={upcoming ? formatGermanDate(upcoming.dueAt) : 'Entfällt, WerkFlow bucht nichts mehr ab'}
+      amount={upcoming && formatScreenEuroCents(upcoming.amountCents)}
+      paymentMethod={paymentMethodText(paymentMethod)}
+    />
   );
 }

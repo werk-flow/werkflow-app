@@ -87,7 +87,7 @@ async function inEachOpenView(
       const ready = () =>
         screen.role === 'support'
           ? settled(page)
-          : expectReady(page, opened, screen.dialog ? 'dialog' : 'page', running);
+          : expectReady(page, opened, screen.dialog ? 'dialog' : 'page', running, screen.failed);
       await ready();
       await look({ page, scope: opened, width, scheme, ...(running ? { held: ready } : {}) });
     }
