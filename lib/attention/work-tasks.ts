@@ -181,8 +181,9 @@ function toWorkArtifactTasks(
   for (const artifact of artifacts) {
     if (!artifact.current_revision_id || targets.unavailable(artifact)) continue;
     const revision = revisions.get(artifact.current_revision_id);
-    // A coworker's internal draft yields no task, as its detail readers refuse it.
-    if (!revision || isHiddenCoworkerDraft(context, artifact, revision)) continue;
+    if (!revision || artifact.status === 'voided') continue;
+    const live = { status: artifact.status, voided_as_draft: false };
+    if (isHiddenCoworkerDraft(context, live, revision)) continue;
     const job = artifact.job_id ? jobs.get(artifact.job_id) : undefined;
     const project = artifact.project_id ? projects.get(artifact.project_id) : undefined;
     const targetLabel = workTargetLabel(job, project);

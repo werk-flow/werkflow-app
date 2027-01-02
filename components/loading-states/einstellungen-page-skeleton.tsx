@@ -4,8 +4,8 @@ import type { ReactElement } from 'react';
 import { usePathname } from 'next/navigation';
 
 import { useOrganization } from '@/components/organization/organization-context';
-import { SettingsPlaceholder } from '@/components/settings/settings-placeholder';
 import { SettingsShell } from '@/components/settings/settings-shell';
+import { SettingsWithoutOptions } from '@/components/settings/settings-without-options';
 import { getSettingsHref, getSettingsRoute, type SettingsSectionSlug } from '@/lib/settings/sections';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -21,15 +21,8 @@ import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-set
 import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
 import { TimeSettingsSkeleton } from './time-settings-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
-import { EmptyRegionSkeleton, WholesalerSettingsSkeleton } from './settings-section-skeletons';
+import { WholesalerSettingsSkeleton } from './settings-section-skeletons';
 import { KiOrganizationMemorySkeleton } from './ki-memory-skeleton';
-
-/** An area without options yet. */
-const PLACEHOLDER = (
-  <EmptyRegionSkeleton className="rounded-lg border bg-card">
-    <SettingsPlaceholder />
-  </EmptyRegionSkeleton>
-);
 
 /** The billing page's next payment: due date, amount and payment method (components/settings/billing/). */
 export function BillingOutlookSkeleton(): ReactElement {
@@ -99,10 +92,10 @@ const SECTION_SKELETONS = {
   mitarbeiter: () => <PersonnelSettingsSkeleton />,
   'auftraege-projekte': () => <JobPreferencesSkeleton />,
   buchhaltung: () => <AccountingSettingsSkeleton />,
-  kunden: () => PLACEHOLDER,
+  kunden: () => <SettingsWithoutOptions slug="kunden" loading />,
   datenexport: () => <OrganizationExportSkeleton />,
-  kalender: () => PLACEHOLDER,
-  dashboard: () => PLACEHOLDER,
+  kalender: () => <SettingsWithoutOptions slug="kalender" loading />,
+  dashboard: () => <SettingsWithoutOptions slug="dashboard" loading />,
   zeiterfassung: () => <TimeSettingsSkeleton />,
 } as const satisfies Record<SettingsSectionSlug, (known: KnownBeforeLoad) => ReactElement>;
 

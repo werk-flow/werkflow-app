@@ -1,17 +1,14 @@
 import type { WorkArtifactActionRow, WorkArtifactRevisionRow, WorkArtifactRow } from './types';
 
-/**
- * A coworker's internal draft, which only its author, Admin and Büro read. The
- * database refuses the coworker's review request for it as well.
- */
+/** Only the author and the office read an internal draft, even after it is voided. */
 export function isHiddenCoworkerDraft(
   viewer: { userId: string; isManagerOrAbove: boolean },
-  artifact: Pick<WorkArtifactRow, 'status'>,
+  artifact: Pick<WorkArtifactRow, 'status' | 'voided_as_draft'>,
   currentRevision: Pick<WorkArtifactRevisionRow, 'visibility' | 'created_by'>,
 ): boolean {
   return (
     !viewer.isManagerOrAbove &&
-    artifact.status === 'draft' &&
+    (artifact.status === 'draft' || artifact.voided_as_draft) &&
     currentRevision.visibility === 'internal_only' &&
     currentRevision.created_by !== viewer.userId
   );

@@ -165,7 +165,9 @@ mock.module('@/lib/data/cached', () => ({
 }));
 mock.module('@/lib/usage-statistics/capture', () => ({ captureUsage: () => {} }));
 const logged = spyOn(console, 'error').mockImplementation(() => undefined);
-const { getWorkArtifactDetail, saveWorkArtifact } = await import('@/lib/work-artifacts/actions');
+const { getWorkArtifactDetail, getWorkArtifacts, saveWorkArtifact } = await import(
+  '@/lib/work-artifacts/actions'
+);
 
 function reset(): void {
   current = seed();
@@ -327,6 +329,42 @@ for (const [artifactId, isLead, expected] of [
   const opened = await getWorkArtifactDetail(artifactId);
   if (expected === 'lead') assert.equal(opened.success && opened.artifact.leadReadOnly, true);
   else assert.deepEqual(opened, refused(expected));
+}
+// A void keeps the current revision's audience, including for a lead without an assignment.
+for (const isLead of [false, true]) {
+  reset();
+  leads = isLead;
+  const jobId = isLead ? coworkerJob : ownJob;
+  const submittedThenVoided = id(3, 8);
+  current.work_artifacts = [
+    report(hiddenDraft, { job_id: jobId, status: 'voided', voided_as_draft: true }),
+    report(submittedThenVoided, { job_id: jobId, status: 'voided', voided_as_draft: false }),
+  ];
+  current.work_artifact_revisions = [
+    revision(hiddenDraft, { visibility: 'internal_only' }),
+    revision(submittedThenVoided, { visibility: 'internal_only' }),
+  ];
+  current.work_artifact_actions = (['review_requested', 'voided'] as const).map((action_type, index) => ({
+    id: id(9, index + 1),
+    ...inA,
+    artifact_id: submittedThenVoided,
+    revision_id: revision(submittedThenVoided).id,
+    action_type,
+  }));
+  const listed = await getWorkArtifacts(onJob(jobId));
+  assert.ok(listed.success);
+  assert.deepEqual(
+    listed.artifacts.map((artifact) => artifact.id),
+    [submittedThenVoided],
+    'only the report voided after submission belongs in the list',
+  );
+  assert.deepEqual(await getWorkArtifactDetail(hiddenDraft), refused('not_authorized'));
+  const opened = await getWorkArtifactDetail(submittedThenVoided);
+  assert.deepEqual(
+    opened.success && opened.artifact.revisions.map((shown) => shown.id),
+    [revision(submittedThenVoided).id],
+    'the report voided after submission keeps its content readable',
+  );
 }
 // Not even the office opens a report whose work belongs to another organization.
 signInAs(world, 'buero');
