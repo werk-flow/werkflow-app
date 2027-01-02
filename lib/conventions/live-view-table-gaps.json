@@ -60,8 +60,6 @@
   "components/inventar/job-materials-section.tsx::useJobMaterialLines::fieldView": [
     "employee_records",
     "inventory_categories",
-    "inventory_items",
-    "inventory_locations",
     "job_assignments",
     "jobs",
     "organization_members",

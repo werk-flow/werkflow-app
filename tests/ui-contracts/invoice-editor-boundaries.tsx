@@ -247,12 +247,24 @@ const LONG_NUMBERS: InvoiceListEntry[] = [
 /** The invoice list with an ordinary row; the button adds rows with long invoice numbers. */
 export function InvoiceListContractFixture(): React.JSX.Element {
   const [long, setLong] = useState(false);
+  const [listed, setListed] = useState(LISTED);
   const query = parseInvoiceListQuery(Object.fromEntries(useSearchParams()));
-  const entries = query.status === 'storniert' ? [] : long ? [LISTED, ...LONG_NUMBERS] : [LISTED];
+  const entries = query.status === 'storniert' ? [] : long ? [listed, ...LONG_NUMBERS] : [listed];
   return (
     <main className="px-4">
       <h1>Komponentenverträge</h1>
       <button onClick={() => setLong(true)}>Lange Nummern zeigen</button>
+      <button
+        onClick={() =>
+          setListed(({ updatedAt }) => ({
+            ...LISTED,
+            recipientName: 'Umbenannte Hausverwaltung',
+            updatedAt: new Date(Date.parse(updatedAt) + 60_000).toISOString(),
+          }))
+        }
+      >
+        Rechnung ändern
+      </button>
       <BannerProvider>
         <InvoicesContent
           isAdmin

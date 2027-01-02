@@ -3,7 +3,7 @@ import 'server-only';
 import type { ActionResult } from '@/lib/action-result';
 import type { ClientManagerContext } from '@/lib/clients/manager-access';
 import { logReadFailure } from '@/lib/data/read-request-cache';
-import type { ManagerAssigneeOption } from '@/lib/members/manager-assignees';
+import { getManagerAssigneeOptions, type ManagerAssigneeOption } from '@/lib/members/manager-assignees';
 import type { Database } from '@werkflow/database-types';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { customerJobHref, firstRelation, profileName } from './relationship-labels';
@@ -12,10 +12,14 @@ import {
   toFollowUpSourceType,
   toFollowUpStatus,
   type ClientFollowUp,
+  type DueFollowUp,
   type FollowUpSourceType,
 } from './types';
 
 type FollowUpRow = Database['public']['Tables']['client_follow_ups']['Row'];
+
+/** The owner of a follow-up who is no longer in the organization. */
+const FORMER_OWNER = 'Ehemalige Zuständigkeit';
 
 type SourceReference = {
   label: string;
@@ -336,10 +340,49 @@ export async function loadFollowUps(
           : null;
       return toClientFollowUp(
         row,
-        ownerNames.get(row.owner_user_id) ?? 'Ehemalige Zuständigkeit',
+        ownerNames.get(row.owner_user_id) ?? FORMER_OWNER,
         canOwn.has(row.owner_user_id),
         source,
       );
     }),
+  };
+}
+
+/** The customer's open follow-up that is due first, without its source; null when none is open. */
+export async function loadNextFollowUp(
+  context: ClientManagerContext,
+  clientId: string,
+): Promise<ActionResult<{ followUp: DueFollowUp | null }>> {
+  const [next, managers] = await Promise.all([
+    context.admin
+      .from('client_follow_ups')
+      .select('id,title,note,due_at,status,owner_user_id')
+      .eq('organization_id', context.orgId)
+      .eq('client_id', clientId)
+      .eq('status', 'open')
+      .order('due_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+    getManagerAssigneeOptions(context.admin, context.orgId),
+  ]);
+  if (next.error) {
+    logReadFailure('loadNextFollowUp: follow-up read failed', next.error);
+    return { success: false, error: 'follow_ups_load_failed' };
+  }
+  if (!managers.success) return managers;
+  if (!next.data) return { success: true, followUp: null };
+  const { due_at: dueAt, owner_user_id: ownerId, status, ...followUp } = next.data;
+  const ownerNames = await loadOwnerNames(context, [ownerId], managers.options);
+  if (!ownerNames) return { success: false, error: 'owners_load_failed' };
+  return {
+    success: true,
+    followUp: {
+      ...followUp,
+      dueAt,
+      status: toFollowUpStatus(status),
+      ownerName: ownerNames.get(ownerId) ?? FORMER_OWNER,
+      ownerIsActiveManager: managers.options.some((manager) => manager.userId === ownerId),
+    },
   };
 }

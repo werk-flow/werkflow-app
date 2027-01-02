@@ -111,10 +111,10 @@ function dayRowOwnsJob(
 export function deriveDayRows(input: DayRowsInput): DayRow[] {
   const { dateIso } = input;
   const memberByUser = new Map(input.members.map((member) => [member.userId, member]));
-  // A record with a login follows the member scope; one without a login shows under every selection, as on the board.
-  const visibleRows = input.boardRows.filter(
-    (row) => !row.hasLogin || (row.userId !== null && memberByUser.has(row.userId)),
-  );
+  // The manager's board rows already follow the selection, including people missing from memberships.
+  const visibleRows = input.isManager
+    ? input.boardRows
+    : input.boardRows.filter((row) => !row.hasLogin || (row.userId !== null && memberByUser.has(row.userId)));
   const boardPeople = groupBoardRows({
     rows: visibleRows,
     includeUnassigned: false,

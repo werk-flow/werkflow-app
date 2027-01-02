@@ -1,7 +1,8 @@
 import ts from 'typescript';
 import type { DatabaseFunction } from './database-functions';
-import { liveBindingValue, liveLiteralString, liveOption, liveValueDeclaration } from './live-view-program';
+import { liveBindingValue, liveExpression, liveOption, liveValueDeclaration } from './live-view-program';
 import { stringValue, unwrap } from './query-chains';
+import { jobPageShows, type LivePage } from './live-job-pages';
 import { LiveReadArguments } from './live-read-arguments';
 
 type ReadArguments = Array<{ identifier: ts.Identifier; declaration: ts.Declaration }>;
@@ -55,7 +56,7 @@ export class LiveReadDependencies {
   private query(node: ts.CallExpression, tables: Set<string>): void {
     if (!ts.isPropertyAccessExpression(node.expression)) return;
     const method = node.expression.name.text;
-    const value = liveLiteralString(this.checker, node.arguments[0]);
+    const value = stringValue(liveExpression(this.checker, node.arguments[0]));
     if (method === 'from' && value && this.published.has(value)) tables.add(value);
     if (method === 'select' && value) {
       for (const match of value.matchAll(/\b([a-z_][a-z_0-9]*)(?:![a-z_0-9]+)*\s*\(/g)) {
@@ -102,15 +103,21 @@ export class LiveReadDependencies {
     return entry.arguments[1];
   }
 
-  private direct(root: ts.Node, serverOnly: boolean): ReadEdges {
-    const cache = serverOnly ? this.serverCache : this.readCache;
-    const cached = cache.get(root);
+  private direct(root: ts.Node, serverOnly: boolean, hidden?: ReadonlySet<ts.Node>): ReadEdges {
+    // Only the split page itself has different edges for each audience.
+    const cache =
+      hidden && root.getSourceFile().fileName.endsWith('/page.tsx')
+        ? undefined
+        : serverOnly
+          ? this.serverCache
+          : this.readCache;
+    const cached = cache?.get(root);
     if (cached) return cached;
     const tables = new Set<string>();
     const calls = new Set<ts.Node>();
     const parameters: ReadArguments = [];
     const follow = (node: ts.Node): void => {
-      if (ts.isTypeNode(node)) return;
+      if (hidden?.has(node) || ts.isTypeNode(node)) return;
       const source = node.getSourceFile();
       if (
         serverOnly &&
@@ -141,18 +148,20 @@ export class LiveReadDependencies {
     };
     follow(root);
     const result = { tables, calls, parameters };
-    cache.set(root, result);
+    cache?.set(root, result);
     return result;
   }
 
-  tables(root: ts.Node, serverOnly = false): Set<string> {
+  tables(root: ts.Node, page?: LivePage): Set<string> {
     const tables = new Set<string>();
     const seen = new Set<ts.Node>();
     const visit = (node: ts.Node): void => {
       if (seen.has(node)) return;
       seen.add(node);
-      const direct = this.direct(node, serverOnly);
-      for (const table of direct.tables) tables.add(table);
+      const direct = this.direct(node, !!page, page?.hidden);
+      for (const table of direct.tables) {
+        if (!page?.role || jobPageShows(page.role, table, node.getSourceFile().fileName)) tables.add(table);
+      }
       for (const call of direct.calls) visit(call);
       for (const parameter of direct.parameters) {
         for (const argument of this.arguments.values(parameter.identifier, parameter.declaration, root))

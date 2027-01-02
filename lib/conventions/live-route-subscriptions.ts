@@ -24,6 +24,7 @@ export function liveRouteRoot(source: ts.SourceFile): ts.Node | undefined {
 export function routeSubscriptions(
   program: ts.Program,
   root: ts.Node,
+  hidden?: ReadonlySet<ts.Node>,
 ): { refreshes: boolean; tables: Set<string> } {
   const checker = program.getTypeChecker();
   const seen = new Set<ts.Node>();
@@ -45,7 +46,7 @@ export function routeSubscriptions(
     visit(ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value.body : value);
   }
   function visit(node: ts.Node): void {
-    if (seen.has(node) || ts.isTypeNode(node) || ts.isFunctionLike(node)) return;
+    if (hidden?.has(node) || seen.has(node) || ts.isTypeNode(node) || ts.isFunctionLike(node)) return;
     seen.add(node);
     const subscription = liveSubscriptionAt(checker, node);
     if (subscription) {

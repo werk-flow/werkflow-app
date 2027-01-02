@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import type { DatabaseFunction } from './database-functions';
+import { fieldOnly, jobPages, subscriptionForRead, type JobAudience } from './live-job-pages';
 import { LiveReadDependencies } from './live-read-dependencies';
 import { liveRouteRoot, routeSubscriptions } from './live-route-subscriptions';
 import { liveSubscriptionAt, liveSubscriptionSite } from './live-subscriptions';
@@ -7,15 +8,27 @@ import { liveOption, liveViewProgram } from './live-view-program';
 import type { SourceHost } from './module-imports';
 import { withoutInnerGroups } from './route-groups';
 
-type LiveTableFinding = { file: string; line: number; hook: string; missing: string[]; site: string };
+type LiveTableFinding = {
+  role: JobAudience | undefined;
+  file: string;
+  line: number;
+  hook: string;
+  missing: string[];
+  site: string;
+};
 
 // Keep the gap keys tied to the source read, even when it signals through another table.
-export function subscriptionForRead(source: string): string {
-  return source === 'profiles' ? 'profile_signals' : source;
-}
-
-function missingLiveSources(sources: ReadonlySet<string>, subscriptions: ReadonlySet<string>): string[] {
-  return [...sources].filter((source) => !subscriptions.has(subscriptionForRead(source))).sort();
+function missingLiveSources(
+  sources: ReadonlySet<string>,
+  subscriptions: ReadonlySet<string>,
+  role?: JobAudience,
+): string[] {
+  return [...sources]
+    .filter((source) => {
+      const event = subscriptionForRead(source, role);
+      return !event || !subscriptions.has(event);
+    })
+    .sort();
 }
 
 function liveViewSources(program: ts.Program): ts.SourceFile[] {
@@ -33,6 +46,32 @@ function stepViewsWithoutVisit(program: ts.Program): string[] {
   };
   liveViewSources(program).forEach(visit);
   return sites;
+}
+
+function routeFindings(program: ts.Program, readers: LiveReadDependencies): LiveTableFinding[] {
+  const findings: LiveTableFinding[] = [];
+  for (const source of program.getSourceFiles()) {
+    if (!/\/page\.tsx$/.test(source.fileName)) continue;
+    const root = liveRouteRoot(source);
+    if (!root) continue;
+    for (const page of jobPages(source)) {
+      const { role, hidden } = page;
+      const coverage = routeSubscriptions(program, root, hidden);
+      if (!coverage.refreshes && !role) continue;
+      const tables = readers.tables(root, page);
+      const missing = missingLiveSources(tables, coverage.tables, role);
+      if (!missing.length) continue;
+      findings.push({
+        file: source.fileName,
+        role,
+        line: 1,
+        hook: 'route',
+        site: withoutInnerGroups(source.fileName),
+        missing,
+      });
+    }
+  }
+  return findings;
 }
 
 /** Tier 2 dependency probe. It reads source only, never the database. */
@@ -72,10 +111,16 @@ export function liveTableProbe(input: {
         if (sites.has(site)) throw new Error(`${site}: give each live view a distinct variable binding`);
         sites.add(site);
         if (!view.read) throw new Error(`${file}: give useLiveView a statically traceable read`);
-        const missing = missingLiveSources(readers.tables(view.read), view.tables);
+        const role =
+          ts.isCallExpression(node) &&
+          fieldOnly(program.getTypeChecker(), liveOption(node.arguments[0], 'enabled'))
+            ? 'employee'
+            : undefined;
+        const missing = missingLiveSources(readers.tables(view.read), view.tables, role);
         if (missing.length)
           findings.push({
             file,
+            role,
             site,
             line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1,
             hook: view.hook,
@@ -86,26 +131,7 @@ export function liveTableProbe(input: {
     });
     return findings;
   }
-  function scanRoutes(): LiveTableFinding[] {
-    const findings: LiveTableFinding[] = [];
-    for (const source of program.getSourceFiles()) {
-      if (!/\/page\.tsx$/.test(source.fileName)) continue;
-      const root = liveRouteRoot(source);
-      if (!root) continue;
-      const coverage = routeSubscriptions(program, root);
-      if (!coverage.refreshes) continue;
-      const missing = missingLiveSources(readers.tables(root, true), coverage.tables);
-      if (!missing.length) continue;
-      findings.push({
-        file: source.fileName,
-        line: 1,
-        hook: 'route',
-        site: withoutInnerGroups(source.fileName),
-        missing,
-      });
-    }
-    return findings;
-  }
+  const scanRoutes = () => routeFindings(program, readers);
   return {
     scan,
     scanRoutes,

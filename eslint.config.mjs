@@ -1696,6 +1696,13 @@ const eslintConfig = defineConfig([
     plugins: { ui: uiRules },
     rules: { 'ui/button-size-owns-height': 'error' },
   },
+  // German count labels also live in shared formatters.
+  {
+    files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}', 'lib/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}', 'lib/testing/**'],
+    plugins: { ui: uiRules },
+    rules: { 'ui/no-placeholder-plural': 'error' },
+  },
   // Hover and selection are two tokens, registry included.
   {
     files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}', 'hooks/**/*.{ts,tsx}', 'lib/**/*.{ts,tsx}'],

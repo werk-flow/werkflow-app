@@ -140,7 +140,11 @@ export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
       components: { ...listControls, results: ['list-row', 'dropdown-menu-trigger'] },
     },
     1280: listDesktop,
-    1920: listDesktop,
+    1920: {
+      ...listDesktop,
+      detailBeside: ['tabs', 'results'],
+      components: { ...listControls, detail: ['button'] },
+    },
   },
   'admin-rechnungen': {
     pattern: 'list-page',
@@ -150,7 +154,11 @@ export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
       components: { ...invoiceControls, header: ['button'], results: ['list-row'] },
     },
     1280: releaseDesktop,
-    1920: releaseDesktop,
+    1920: {
+      ...releaseDesktop,
+      detailBeside: ['figures', 'tools', 'results'],
+      components: { ...invoiceControls, filters: ['button'], detail: ['button', 'badge'] },
+    },
   },
   // Only the admin releases invoices, so the office's list has no line about waiting ones.
   'buero-rechnungen': {
@@ -161,7 +169,11 @@ export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
       components: { ...invoiceControls, header: ['button'], results: ['list-row'] },
     },
     1280: invoiceDesktop,
-    1920: invoiceDesktop,
+    1920: {
+      ...invoiceDesktop,
+      detailBeside: ['tools', 'results'],
+      components: { ...invoiceControls, filters: ['button'], detail: ['button', 'badge'] },
+    },
   },
   'buero-abrechnung-auftrag': {
     pattern: 'record-page',

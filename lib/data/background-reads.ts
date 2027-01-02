@@ -14,6 +14,7 @@ import { getAbsenceAffectedVisits } from '@/lib/calendar/actions';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 import { readCalendarQueues } from '@/lib/calendar/calendar-undated-read';
 import { getClientRelations } from '@/lib/clients/actions';
+import { getCustomerPreview } from '@/lib/clients/preview-read';
 import { getDispatchOverview, getJobDispatchCards, previewDispatchReadiness } from '@/lib/dispatch/actions';
 import { attachableDocumentsInputSchema } from '@/lib/documents/action-schemas';
 import {
@@ -79,6 +80,7 @@ import { getMaintenanceEvidenceOptions, getMaintenanceWorkspace } from '@/lib/ma
 import { getOnCallOverview } from '@/lib/on-call/actions';
 import { getCompletedVisitPage, getServiceReportDelivery } from '@/lib/service-reports/page-actions';
 import { getInvoiceDeliveryDefaults } from '@/lib/invoices/delivery-actions';
+import { readInvoicePreview } from '@/lib/invoices/preview-read';
 import { getOfferRevisionDelivery } from '@/lib/offers/delivery-read';
 import { offerRevisionRefSchema } from '@/lib/offers/delivery-types';
 import { readOfferPreview } from '@/lib/offers/reads';
@@ -346,6 +348,9 @@ export const BACKGROUND_READS = {
   'invoice-delivery-defaults': defineRead(z.object({ invoiceId: uuidSchema }), (input) =>
     getInvoiceDeliveryDefaults(input.invoiceId),
   ),
+  'invoice-preview': defineRead(z.object({ invoiceId: uuidSchema }), (input) =>
+    readInvoicePreview(input.invoiceId),
+  ),
   'offer-revision-delivery': defineRead(offerRevisionRefSchema, (input) => getOfferRevisionDelivery(input)),
   'offer-preview': defineRead(z.object({ offerId: uuidSchema }), (input) => readOfferPreview(input.offerId)),
   'work-templates': defineRead(noInput, () => getWorkTemplates()),
@@ -371,6 +376,10 @@ export const BACKGROUND_READS = {
   ),
   'client-relations': defineRead(z.object({ clientId: uuidSchema }), (input) =>
     getClientRelations(input.clientId),
+  ),
+  // The customer the office's list shows beside itself.
+  'customer-preview': defineRead(z.object({ clientId: uuidSchema }), (input) =>
+    getCustomerPreview(input.clientId),
   ),
   // The Rechnungsempfänger an Einsatzort records, the recipient forms' one-click choice.
   'site-billing-recipient': defineRead(z.object({ siteId: uuidSchema }), (input) =>

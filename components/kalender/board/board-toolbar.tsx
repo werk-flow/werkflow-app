@@ -28,12 +28,12 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { CalendarLayers, CalendarMemberFilter, layerClass } from '../calendar-filters';
-import type { CalendarMember } from '../members';
+import type { CalendarViewScope } from '../use-calendar-view-scope';
 
 type BoardToolbarProps = {
   board: boolean;
   phone: boolean;
-  members: CalendarMember[];
+  members: CalendarViewScope['filterMembers'];
   showWorkingHours: boolean;
   onShowWorkingHoursChange: (show: boolean) => void;
   preferences: CalendarPreferences;

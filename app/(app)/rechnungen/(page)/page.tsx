@@ -25,9 +25,17 @@ async function invoiceList(organizationId: string, searchParams: SearchParams) {
   return { page, query };
 }
 
-async function InvoicesData({ data, isAdmin }: { data: ReturnType<typeof invoiceList>; isAdmin: boolean }) {
+async function InvoicesData({
+  organizationId,
+  data,
+  isAdmin,
+}: {
+  organizationId: string;
+  data: ReturnType<typeof invoiceList>;
+  isAdmin: boolean;
+}) {
   const { page, query } = await data;
-  return <InvoicesContent page={page} query={query} isAdmin={isAdmin} />;
+  return <InvoicesContent key={organizationId} page={page} query={query} isAdmin={isAdmin} />;
 }
 
 export default async function InvoicesPage({
@@ -58,7 +66,7 @@ export default async function InvoicesPage({
         />
       </Suspense>
       <Suspense fallback={<InvoicesListSkeleton />}>
-        <InvoicesData data={data} isAdmin={isAdmin} />
+        <InvoicesData organizationId={membership.orgId} data={data} isAdmin={isAdmin} />
       </Suspense>
     </ListPage>
   );
