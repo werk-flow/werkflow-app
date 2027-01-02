@@ -94,8 +94,8 @@ export function articleFitsUnit(
 
 /** „Einheit passt nicht: Shop liefert Dutzend, Artikel zählt in Stück“. */
 export function unitMismatchMessage(lineUnitLabel: string, articleUnit: string): string {
-  const articleLabel = getInventoryUnitLabel(articleUnit);
-  if (lineUnitLabel === articleLabel || normalizeInventoryUnitInput(lineUnitLabel) === articleUnit)
+  const shopUnit = normalizeInventoryUnitInput(lineUnitLabel);
+  if (shopUnit !== null && shopUnit === normalizeInventoryUnitInput(articleUnit))
     return `Einheit passt nicht: WerkFlow kann „${lineUnitLabel}“ aus dem Shop keiner Einheit des Artikels zuordnen`;
-  return `Einheit passt nicht: Shop liefert ${lineUnitLabel}, Artikel zählt in ${articleLabel}`;
+  return `Einheit passt nicht: Shop liefert ${lineUnitLabel}, Artikel zählt in ${getInventoryUnitLabel(articleUnit)}`;
 }

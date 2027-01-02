@@ -95,12 +95,20 @@ describe('an article counts a line in its own or its reference purchase unit', (
     expect(articleFitsUnit(null, { unit: 'meter', purchaseUnit: null })).toBe(false);
   });
 
-  test('the mark distinguishes different units from an unrecognized shop code for the same unit', () => {
-    expect(unitMismatchMessage('Std.', 'hour')).toBe(
-      'Einheit passt nicht: WerkFlow kann „Std.“ aus dem Shop keiner Einheit des Artikels zuordnen',
+  test.each([
+    ['Std.', 'hour'],
+    ['km', 'Kilometer'],
+    ['Pauschale', 'flat_rate'],
+    ['Packung', 'package'],
+  ])('the mark explains an unassigned shop code when %s means %s', (label, unit) => {
+    expect(unitMismatchMessage(label, unit)).toBe(
+      `Einheit passt nicht: WerkFlow kann „${label}“ aus dem Shop keiner Einheit des Artikels zuordnen`,
     );
-    expect(unitMismatchMessage('Packung', 'package')).toBe(
-      'Einheit passt nicht: WerkFlow kann „Packung“ aus dem Shop keiner Einheit des Artikels zuordnen',
+  });
+
+  test('the mark names both units when the shop unit differs or is unknown', () => {
+    expect(unitMismatchMessage('Std.', 'piece')).toBe(
+      'Einheit passt nicht: Shop liefert Std., Artikel zählt in Stück',
     );
     expect(unitMismatchMessage('Dutzend', 'piece')).toBe(
       'Einheit passt nicht: Shop liefert Dutzend, Artikel zählt in Stück',
