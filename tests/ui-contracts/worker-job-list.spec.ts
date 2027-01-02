@@ -1,6 +1,6 @@
 import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 async function openAssigned(page: Page, project = false) {
   await page.addInitScript((value) => {
@@ -290,13 +290,30 @@ for (const source of ['create', 'edit'])
       expect(await page.evaluate(() => window.uiContractWarnings?.reasons)).toEqual([null]);
     });
   }
-test('stale site creation waits for the current list and keeps the draft', async ({ page }) => {
+async function enterFirstSite(page: Page) {
   const edit = await editWork(page);
   await edit.getByRole('button', { name: 'Einsatzort anlegen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Einsatzort anlegen' });
   const field = dialog.getByRole('textbox', { name: 'Ort', exact: true });
   await field.fill('Berlin');
   const save = dialog.getByRole('button', { name: 'Einsatzort anlegen' });
+  return { edit, dialog, field, save };
+}
+
+test('a newly created site and its address are unsaved changes to the job', async ({ page }) => {
+  const { edit, dialog, save } = await enterFirstSite(page);
+  await save.click();
+  await expectHeldWrite(page, 'create-client-site');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Zurück' }).click();
+  await expect(edit.getByRole('combobox', { name: 'Einsatzort', exact: true })).toHaveText('Hauptstandort');
+  await expect(edit.getByRole('textbox', { name: 'Ort', exact: true })).toHaveValue('Berlin');
+});
+
+test('stale site creation waits for the current list and keeps the draft', async ({ page }) => {
+  const { dialog, field, save } = await enterFirstSite(page);
   await expect(save).toBeEnabled();
   await page.evaluate(() => window.failWorkRead());
   await expect(save).toBeDisabled();
