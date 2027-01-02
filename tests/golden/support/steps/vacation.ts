@@ -119,6 +119,12 @@ export async function typeVacationRange(
 export async function openOwnVacationSection(page: Page): Promise<void> {
   await page.goto('/zeiterfassung');
   await expect(visibleText(page, 'Urlaub & Abwesenheit')).toBeVisible();
+  // The balance button and the history arrive together. A single request needs no disclosure.
+  await expect(requestVacationButton(page)).toBeVisible();
+  const more = page
+    .getByRole('region', { name: 'Urlaub & Abwesenheit' })
+    .getByRole('button', { name: /^Alle \d+ anzeigen(?: · \d+ offen)?$/ });
+  if (await more.isVisible()) await more.click();
 }
 
 export async function createOwnVacationRequestViaDialog(
@@ -164,19 +170,23 @@ export async function expectVacationOverlapRejectedViaDialog(
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
-export async function withdrawOwnPendingVacationRequest(page: Page): Promise<void> {
+export async function withdrawOwnPendingVacationRequest(page: Page, germanDate?: string): Promise<void> {
   await openOwnVacationSection(page);
-  // Exactly one pending request is expected when this step runs. The button's
-  // accessible name carries the request's date range. Success is the button
-  // disappearing — a "Zurückgezogen" text alone would be satisfied by an
-  // older withdrawn request inherited from an earlier spec before the new
-  // withdrawal has actually committed (a race GG-02's full run exposed).
-  const withdrawButton = page.getByRole('button', {
-    name: /^Urlaubsantrag vom .* zurückziehen$/,
-  });
-  await withdrawButton.click();
-  await expect(withdrawButton).toHaveCount(0);
-  await expect(visibleText(page, 'Zurückgezogen')).toBeVisible();
+  const section = page.getByRole('region', { name: 'Urlaub & Abwesenheit' });
+  const rows = section.getByRole('listitem');
+  const target = germanDate ? rows.filter({ hasText: germanDate }) : rows;
+  const withdrawal = /^Urlaubsantrag vom (.+) zurückziehen$/;
+  const withdraw = target.getByRole('button', { name: withdrawal });
+  const label = await withdraw.getAttribute('aria-label');
+  const range = label?.match(withdrawal)?.[1];
+  if (!range) throw new Error('Expected the vacation dates on the withdrawal button');
+  const all = section.getByRole('button', { name: 'Weniger anzeigen' });
+  const expanded = await all.isVisible();
+  await withdraw.click();
+  await expect(withdraw).toHaveCount(0);
+  // A collapsed list would also hide the action. Check the same dates in the open history.
+  if (expanded) await expect(all).toHaveAttribute('aria-expanded', 'true');
+  await expect(rows.filter({ hasText: range }).getByText('Zurückgezogen', { exact: true })).toBeVisible();
 }
 
 export async function openVacationApprovals(page: Page): Promise<void> {

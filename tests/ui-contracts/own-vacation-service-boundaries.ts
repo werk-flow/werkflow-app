@@ -8,10 +8,12 @@ type VacationActions = typeof import('@/lib/vacation/actions');
 
 declare global {
   interface Window {
+    vacationRead?: PromiseWithResolvers<void>;
     uiContractOwnVacation: {
       /** Null: the person has no personnel record. */
       employeeRecordId: string | null;
       requests: VacationRequestListItem[];
+      entitlementDays?: number;
       /** Lets the open count of vacation days answer. */
       count: (() => void) | null;
     };
@@ -51,7 +53,7 @@ export function useOrganization(): { activeOrgId: string } {
 }
 
 function readOwnVacationContract(): Awaited<ReturnType<VacationActions['getOwnVacationOverview']>> {
-  const { employeeRecordId, requests } = window.uiContractOwnVacation;
+  const { employeeRecordId, requests, entitlementDays = null } = window.uiContractOwnVacation;
   return {
     success: true,
     overview: {
@@ -59,8 +61,14 @@ function readOwnVacationContract(): Awaited<ReturnType<VacationActions['getOwnVa
       businessDate: '2026-10-29',
       year: 2026,
       // Without an entitlement the request carries its hint, the longest form there is.
-      balance: { year: 2026, entitlementDays: null, takenDays: 10, pendingDays: 5, remainingDays: null },
-      plannedDays: 0,
+      balance: {
+        year: 2026,
+        entitlementDays,
+        takenDays: 10,
+        pendingDays: requests.length ? 5 : 0,
+        remainingDays: entitlementDays === null ? null : entitlementDays - 10,
+      },
+      plannedDays: entitlementDays && requests.length ? 2 : 0,
       requests: structuredClone(requests),
     },
   };
@@ -78,8 +86,12 @@ export async function withdrawVacationRequest(
 ): ReturnType<VacationActions['withdrawVacationRequest']> {
   const refusal = await holdWrite('withdraw-vacation-request', input);
   if (refusal) return { success: false, error: refusal };
-  const withdrawn = { ...request, status: 'withdrawn' as const };
-  window.uiContractOwnVacation.requests = [withdrawn];
+  const vacation = window.uiContractOwnVacation;
+  vacation.requests = vacation.requests.map((item) =>
+    item.id === input.requestId ? { ...item, status: 'withdrawn' } : item,
+  );
+  const withdrawn = vacation.requests.find((item) => item.id === input.requestId);
+  if (!withdrawn) throw new Error('Expected the withdrawn request in the fixture');
   return { success: true, request: withdrawn };
 }
 
@@ -96,6 +108,9 @@ export async function createVacationRequest(
 }
 
 answerReads({
-  'own-vacation-overview': () => readOwnVacationContract(),
+  'own-vacation-overview': async () => {
+    await window.vacationRead?.promise;
+    return readOwnVacationContract();
+  },
   'vacation-days-preview': () => readVacationDaysContract(),
 });

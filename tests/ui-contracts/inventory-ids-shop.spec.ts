@@ -1,3 +1,4 @@
+import { switchScheme } from '@/lib/testing/scheme';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { IDS_SHOP_JOB_ID, IDS_SHOP_LOCATION_ID } from './ids-shop-target';
 import { openContractFixture } from './open-fixture';
@@ -70,6 +71,17 @@ test('without a stored login Büro learns who sets it up, with no link', async (
   ).toBeVisible();
   await expect(dialog.getByRole('link')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: /^(Im Shop bestellen|Shop öffnen)$/ })).toHaveCount(0);
+});
+
+test('the order sheet keeps its height when no wholesaler is connected', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await switchScheme(page, 'light', { reducedMotion: 'reduce' });
+  const dialog = await openShop(page, { role: 'admin', choices: 'held' }, 'orders');
+  await expect(dialog.locator('form')).toHaveAttribute('aria-busy', 'true');
+  const before = await dialog.boundingBox();
+  await page.evaluate(() => window.releaseShop?.());
+  await expect(dialog.getByText('Kein Großhandelszugang eingerichtet')).toBeVisible();
+  expect(await dialog.boundingBox()).toEqual(before);
 });
 
 test('the choices show a skeleton while they load and a retry when they fail', async ({ page }) => {

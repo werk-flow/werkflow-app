@@ -59,11 +59,13 @@ export function IdsShopDialog({
   const connected = choices.data?.wholesalers.filter((wholesaler) => wholesaler.connected) ?? null;
   const close = () => onOpenChange(false);
   const form = useShopForm({ open, wholesalers: connected ?? [], target, locations, onOpened: close });
+  // Bestellungen asks for a target too. Hold that space even when the read finds no connected shop.
   return (
     <DialogLayout
       open={open}
       onOpenChange={onOpenChange}
       size="md"
+      workspace={!target}
       title="Im Shop bestellen"
       description="Der Shop deines Großhändlers öffnet sich in einem neuen Fenster. Den Warenkorb schickst du von dort an WerkFlow zurück."
       state={

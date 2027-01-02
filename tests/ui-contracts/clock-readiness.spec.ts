@@ -5,6 +5,7 @@ import { expectGone } from '../golden/support/steps/shared';
 import { clockDock, clockStatus } from '../golden/support/steps/time-clock';
 import { CLOCK_ORGANIZATION_ID, OPENED_JOB_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import { CLOCKED_OUT_STATE } from './clock-unsent-support';
+import { appFonts } from './app-fonts';
 import { loadContractBundle } from './open-fixture';
 
 declare global {
@@ -244,6 +245,45 @@ test('a break resumes its job from the hot key and the sheet, and hot keys wait 
   );
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled();
 });
+
+for (const width of [320, 375]) {
+  test(`at ${width}px the break keeps the dock still and identifies both resume choices`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    let state = RESUMED_CLOCK_STATE;
+    await page.route('**/api/time-tracking-state?**', (route) =>
+      route.fulfill({ json: { success: true, state } }),
+    );
+    await mountClock(page, { withStyles: true });
+    await page.addStyleTag({ content: appFonts() });
+    const dock = clockDock(page);
+    await expect(dock.getByRole('button', { name: 'Pause' })).toBeEnabled();
+    await page.evaluate(() => document.fonts.ready);
+    const running = await dock.boundingBox();
+    state = { ...BREAK_CLOCK_STATE, sessionVersion: 9 };
+    await page.getByRole('button', { name: 'Nach dem Speichern aktualisieren' }).click();
+    await expect(dock.getByRole('button', { name: 'Weiter ohne Auftrag' })).toBeEnabled();
+    expect.soft(await dock.boundingBox()).toEqual(running);
+    const labels = await dock.getByRole('button', { name: /^Weiter/ }).evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const words = document.createRange();
+        words.selectNodeContents(button);
+        const box = button.getBoundingClientRect();
+        return {
+          text: button.textContent,
+          fits: [...words.getClientRects()].every(
+            (r) => r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom,
+          ),
+        };
+      }),
+    );
+    expect(labels).toEqual([
+      { text: expect.stringContaining(RESUME_JOB.jobNumber), fits: true },
+      { text: expect.stringContaining('ohne Auftrag'), fits: true },
+    ]);
+  });
+}
 
 test('the clock dock publishes its height for the layout reserve, keeps its button still on a late read, and its hot keys share one row on a phone', async ({
   page,

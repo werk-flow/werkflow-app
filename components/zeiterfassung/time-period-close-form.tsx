@@ -62,8 +62,14 @@ export function TimePeriodCloseForm({
           onClick: handleSubmit,
           pending: isPending,
         },
-        detail: blockerText && !pressedWhileBlocked ? <span role="status">{blockerText}</span> : null,
-        feedback: <ErrorText>{pressedWhileBlocked && blockerText ? blockerText : error}</ErrorText>,
+        detail:
+          blockerText &&
+          (pressedWhileBlocked ? (
+            <ErrorText className="text-action">{blockerText}</ErrorText>
+          ) : (
+            <span role="status">{blockerText}</span>
+          )),
+        feedback: <ErrorText>{error}</ErrorText>,
       }}
     />
   );

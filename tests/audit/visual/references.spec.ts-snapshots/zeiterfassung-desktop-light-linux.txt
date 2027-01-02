@@ -40,6 +40,8 @@ Urlaubsanspruch
 2026
 Kein Urlaubsanspruch hinterlegt. Der Anspruch wird vom Büro in den Beschäftigungs­konditionen gepflegt; Anträge sind trotzdem möglich.
 Urlaub beantragen
+Noch keine Urlaubsanträge
+Hier siehst du, ob dein Urlaub genehmigt ist. Wähle „Urlaub beantragen“.
 Krankmeldung
 Krank oder verhindert?
 Melde deine Abwesenheit mit wenigen Angaben. Ein Enddatum kannst du später nachtragen.

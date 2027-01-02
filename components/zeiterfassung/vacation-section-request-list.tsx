@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+import { EmptyState } from '@/components/ui/empty-state';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -30,10 +32,39 @@ export function OwnVacationRequestList({
   handleWithdraw,
   listError,
 }: OwnVacationRequestListProps) {
+  const [expanded, setExpanded] = useState(false);
+  if (!requests.length)
+    return (
+      <EmptyState
+        title="Noch keine Urlaubsanträge"
+        reason="Hier siehst du, ob dein Urlaub genehmigt ist."
+        nextStep="Wähle „Urlaub beantragen“."
+      />
+    );
+
+  // The read orders by vacation start. Even a recent pending request can be below the preview.
+  const hiddenPending = requests.slice(1).filter((request) => request.status === 'pending').length;
+  const showAll = `Alle ${requests.length} anzeigen` + (hiddenPending ? ` · ${hiddenPending} offen` : '');
   return (
     <>
-      <OwnAbsenceList title="Meine Urlaubsanträge">
-        {requests.map((request) => {
+      <OwnAbsenceList
+        title="Meine Urlaubsanträge"
+        toggle={
+          requests.length > 1 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="shrink-0 px-1"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? 'Weniger anzeigen' : showAll}
+            </Button>
+          )
+        }
+      >
+        {(expanded ? requests : requests.slice(0, 1)).map((request) => {
           const range = formatGermanDateRange(request.startDate, request.endDate);
           return (
             <OwnAbsenceRow
