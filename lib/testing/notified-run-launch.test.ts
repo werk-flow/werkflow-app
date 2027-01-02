@@ -87,7 +87,9 @@ HOME=/manager-home "$@" <&3 3<&- &
   const usesSystemd = process.platform === 'linux' && systemd === 'available';
   expect(run.status, run.stderr).toBe(0);
   expect(run.stdout).toContain(usesSystemd ? `systemd user unit ${unit}` : 'with the detached launcher');
-  expect(run.stdout).toContain(JSON.stringify([realpathSync(directory), value, null, exportedFunction, null]));
+  expect(run.stdout).toContain(
+    JSON.stringify([realpathSync(directory), value, null, exportedFunction, null]),
+  );
   expect(readdirSync(join(runs, id))).not.toContain('environment');
   if (process.platform === 'linux' && systemd !== 'missing') {
     const args = readFileSync(join(directory, 'systemd-arguments'), 'utf8').trimEnd().split('\n');

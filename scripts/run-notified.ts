@@ -35,8 +35,8 @@ import { startUserService } from '../lib/testing/user-service';
 // A transient user service puts the supervisor outside the harness's systemd
 // scope. The fallback launcher exits at once so the detached supervisor also
 // escapes a harness that stops process groups and walks its process tree.
-// It also drops the marker T3 Code sets on macOS: two minutes after a turn ends,
-// T3 kills every process that still carries it, whatever its parent or group.
+// It also drops the marker T3 Code sets on macOS: when T3 closes an idle session,
+// it kills every process that still carries it, whatever its parent or group.
 
 const SESSION_MARKER = 'T3CODE_CLAUDE_CLI';
 const LAUNCH_FLAG = '--launch';
