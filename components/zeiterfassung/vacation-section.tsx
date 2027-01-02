@@ -64,7 +64,7 @@ export function VacationSection() {
   const hasEntitlement = balance?.entitlementDays != null;
 
   return (
-    <AbsenceSection title="Urlaub & Abwesenheit" pending={busy.isBusy(NEW_REQUEST_ID)}>
+    <AbsenceSection title="Urlaub & Abwesenheit" withRequestPreview pending={busy.isBusy(NEW_REQUEST_ID)}>
       <StaleRegion stale={view.isStale} onRetry={view.replace}>
         {/* A failed first read is a failure with retry, never an empty panel. */}
         {loadFailed ? (
@@ -79,7 +79,7 @@ export function VacationSection() {
           />
         )}
 
-        {overview && overview.requests.length > 0 && (
+        {overview && (overview.employeeRecordId || overview.requests.length > 0) && (
           <OwnVacationRequestList
             requests={overview.requests}
             busy={busy}

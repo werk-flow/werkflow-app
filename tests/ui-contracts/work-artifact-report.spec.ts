@@ -56,12 +56,12 @@ test('a draft refuses each date before 1900 at its field and sends nothing', asy
   }
   await draft.click();
   await expect(captured).toBeFocused();
-  await expect(captured).toHaveAccessibleDescription('Bitte wähle ein gültiges Datum.');
+  await expect(captured).toHaveAccessibleDescription('Bitte wähle ein gültiges Datum. Pflichtfeld');
   await expect(nextVisit).toHaveAccessibleDescription('Bitte wähle ein gültiges Datum.');
   expect(await saves()).toEqual([]);
 
   await page.keyboard.type('15112026');
-  await expect(captured).not.toHaveAccessibleDescription('Bitte wähle ein gültiges Datum.');
+  await expect(captured).toHaveAccessibleDescription('Pflichtfeld');
   await draft.click();
   await expect(nextVisit).toBeFocused();
   expect(await saves()).toEqual([]);

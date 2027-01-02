@@ -145,7 +145,7 @@ export function ReleaseQueue({
         }
       >
         <ListPageContent
-          notice={notices && <PressNoticeList notices={notices} />}
+          notice={notices && <PressNoticeList notices={notices} entries={entries ?? []} />}
           results={
             unavailable
               ? { kind: 'ready', content: unavailable }

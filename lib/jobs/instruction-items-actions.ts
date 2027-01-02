@@ -426,7 +426,12 @@ export async function deleteJobInstructionItem(
   );
 
   if (error) {
-    return workWriteFailure('Failed to delete instruction item:', error, ['item_not_found'], 'delete_failed');
+    return workWriteFailure(
+      'Failed to delete instruction item:',
+      error,
+      ['item_not_found', 'instruction_item_was_completed', 'instruction_item_is_referenced'],
+      'delete_failed',
+    );
   }
 
   revalidateInstructionItemPaths();

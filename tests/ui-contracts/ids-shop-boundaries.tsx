@@ -14,6 +14,7 @@ type IdsShopContract = {
 declare global {
   interface Window {
     uiContractIdsShop: IdsShopContract;
+    releaseShop?: (result: WholesalerAccessFlag[] | null) => void;
   }
 }
 
@@ -30,7 +31,13 @@ export function useOrganization(): { activeOrgId: string; activeOrg: { role: 'ad
 function readShopChoicesContract(signal?: AbortSignal): Promise<unknown> {
   const { choices } = window.uiContractIdsShop;
   if (choices === 'held') {
-    return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
+    return new Promise((resolve, reject) => {
+      window.releaseShop = (wholesalers) =>
+        resolve(
+          wholesalers === null ? { success: false, error: 'load_failed' } : { success: true, wholesalers },
+        );
+      signal?.addEventListener('abort', () => reject(signal.reason));
+    });
   }
   if (choices === 'failed') return Promise.resolve({ success: false, error: 'load_failed' });
   return Promise.resolve({ success: true, wholesalers: choices });

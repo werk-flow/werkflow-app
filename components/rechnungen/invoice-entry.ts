@@ -1,4 +1,4 @@
-import { useRecordNavigation } from '@/components/shared/record-title';
+import { useRecordNavigation } from '@/components/shared/record-navigation';
 import {
   INVOICE_KIND_LABELS,
   billsWorkChain,

@@ -152,6 +152,26 @@ test('a refused save keeps the text, marks the field and answers above the butto
   await expect(formFeedback(page)).toHaveCount(0);
 });
 
+test('a service period needs a start until the end is removed', async ({ page }) => {
+  await openDraft(page, 'draft', { width: 375 });
+  const start = page.getByRole('group', { name: 'Leistungsdatum', exact: true });
+  const end = page.getByRole('group', { name: 'Leistung bis', exact: true });
+  const remove = page.getByRole('button', { name: 'Datum entfernen' });
+  await expect(start).toHaveAccessibleDescription(/Pflichtfeld/);
+  await start.getByRole('button').click();
+  await expect(page.getByRole('grid')).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await end.getByRole('button').click();
+  await remove.click();
+  await expect(start).not.toHaveAccessibleDescription(/Pflichtfeld/);
+  await start.getByRole('button').click();
+  await remove.click();
+  await saveButton(page).click();
+  await expectHeldWrite(page, 'saveInvoiceDraft');
+  expect((await writes(page))[0]?.input).toMatchObject({ terms: { serviceStart: null, serviceEnd: null } });
+});
+
 // Amounts are money (Tier 1): the page sends each line, term and source as it was read, plus what was typed.
 test('a save sends every untouched line and term as it was read', async ({ page }) => {
   await openDraft(page, 'draft');
@@ -571,6 +591,107 @@ test('Büro reads who submitted a waiting invoice and gets no step', async ({ pa
   await expect(main(page).getByRole('button')).toHaveCount(0);
   await expect(main(page).getByRole('link', { name: 'Vorschau' })).toHaveCount(0);
 });
+
+const showPath = (page: Page, path: string) =>
+  page.evaluate((href) => window.uiContractDraftPath?.(href), path);
+
+async function followInvoiceLink(page: Page, name: string) {
+  const link = page.getByRole('link', { name, exact: true });
+  const href = await link.getAttribute('href');
+  if (!href) throw new Error('Missing invoice destination');
+  // Next runs onNavigate before the destination replaces this view.
+  await page.evaluate(() =>
+    window.addEventListener('click', (event) => event.preventDefault(), { once: true }),
+  );
+  await link.click();
+  await showPath(page, href);
+  return href;
+}
+
+for (const [label, title] of [
+  ['Alles Offene abrechnen', 'Rechnungsentwurf'],
+  ['Abschlagsrechnung erstellen', 'Abschlagsrechnung'],
+  ['Rechnung erstellen', 'Rechnungsentwurf'],
+] as const) {
+  test(`${label} opens with the draft form before its read answers`, async ({ page }) => {
+    await openDraft(page, 'openers', { heading: 'RE-2037-101' });
+    const service = label === 'Rechnung erstellen';
+    await showPath(page, service ? '/service/faelle/1' : '/auftraege/AUF-1');
+    await page.getByRole('button', { name: label, exact: true }).click();
+    if (service) {
+      await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
+      await expectHeldWrite(page, 'createInvoice');
+    } else if (label === 'Alles Offene abrechnen') {
+      await expectHeldWrite(page, 'saveRemainingBillingStep');
+      await answerHeldWrite(page, null);
+      await expectHeldWrite(page, 'saveRemainingBillingStep', 'createInvoiceDraftFromStep');
+    } else await expectHeldWrite(page, 'createInvoiceDraftFromStep');
+    await answerHeldWrite(page, null);
+    await expect
+      .poll(() => page.evaluate(() => window.uiContractServices.navigation.at(-1)))
+      .toMatch(/^\/rechnungen\//);
+    await page.evaluate(() =>
+      window.uiContractDraftPath?.(window.uiContractServices.navigation.at(-1) ?? ''),
+    );
+    await expect(main(page).getByRole('heading', { name: title, exact: true })).toBeVisible();
+    await expect(main(page).getByText('Zahlungsziel in Tagen')).toBeVisible();
+  });
+}
+
+async function expectWaitingPreview(page: Page, title: string) {
+  await expect(main(page).getByRole('heading', { name: title, exact: true })).toBeVisible();
+  // The disabled action is a placeholder. It holds the button's place without showing its label.
+  const release = await box(nextStep(page).getByText('Freigeben', { exact: true }));
+  expect(release.height).toBeGreaterThan(0);
+}
+
+for (const [label, field] of [
+  ['Rechnung ohne Nummer', 'Zahlungsziel in Tagen'],
+  ['Schlussrechnung ohne Nummer', 'Freigeben'],
+  ['Rechnung RE-2037-101', null],
+] as const) {
+  test(`billing history opens ${label} in its known state`, async ({ page }) => {
+    await openDraft(page, 'openers', { heading: 'RE-2037-101' });
+    await showPath(page, '/auftraege/AUF-1/abrechnung');
+    await followInvoiceLink(page, label);
+    if (field === 'Freigeben') await expectWaitingPreview(page, 'Schlussrechnung');
+    else if (field) await expect(main(page).getByText(field, { exact: true })).toBeVisible();
+    else await expect(main(page).getByRole('heading', { name: 'Versand', exact: true })).toBeVisible();
+  });
+}
+
+test('a correction opens with the draft form before its read answers', async ({ page }) => {
+  await openDraft(page, 'openers', { heading: 'RE-2037-101' });
+  await page.getByRole('button', { name: 'Korrigieren', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('Menge falsch');
+  await dialog.getByRole('button', { name: 'Stornieren und Entwurf anlegen' }).click();
+  await expectHeldWrite(page, 'cancelInvoice');
+  await answerHeldWrite(page, null);
+  await expect(page).toHaveURL(/\/rechnungen\/[^/]+$/);
+  await showPath(page, new URL(page.url()).pathname);
+  await expect(main(page).getByText('Zahlungsziel in Tagen')).toBeVisible();
+  await expect(main(page).getByRole('heading', { name: 'Rechnungsentwurf' })).toBeVisible();
+});
+
+test('a failed release opens the waiting draft only while it is still in the queue', async ({ page }) => {
+  await openDraft(page, 'openers', { heading: 'RE-2037-101' });
+  const href = await followInvoiceLink(page, 'Familie Frühlingsfeld');
+  await expectWaitingPreview(page, 'Rechnungsentwurf');
+  // After leaving and issuing that invoice, opening the same address has no waiting preview.
+  await showPath(page, '/rechnungen');
+  await expect(page.getByRole('link', { name: 'Familie Frühlingsfeld' })).toBeVisible();
+  await showPath(page, href);
+  await expect(main(page).getByRole('heading', { name: 'Versand', exact: true })).toBeVisible();
+});
+
+for (const name of ['Familie Winter', 'Familie Herbst']) {
+  test(`a release notice outside the queue keeps the default invoice view for ${name}`, async ({ page }) => {
+    await openDraft(page, 'openers', { heading: 'RE-2037-101' });
+    await followInvoiceLink(page, name);
+    await expect(main(page).getByRole('heading', { name: 'Versand', exact: true })).toBeVisible();
+  });
+}
 
 for (const width of [375, 768, 1280, 1920]) {
   test(`at ${width} px the loading view holds the waiting record's places`, async ({ page }) => {

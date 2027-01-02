@@ -17,7 +17,6 @@ import { MoreHorizontal } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { MENU_ITEM_CLASS } from '@/components/ui/menu-item';
-import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 export type RowActionMenuItem = {
@@ -30,7 +29,10 @@ export type RowActionMenuItem = {
 
 type RowActionsMenuProps = {
   actions: readonly RowActionMenuItem[];
+  /** The menu waits for something else, such as another row's save: its dots stay. */
   disabled?: boolean;
+  /** This row's own action runs: a spinner takes the place of the dots. */
+  pending?: boolean;
   /** Runs when the menu opens, such as the download of a dialog an item opens (`lazyDialog`). */
   onOpen?: () => void;
 };
@@ -200,7 +202,7 @@ function useCloseOnOutsideAction({
   }, [open, menuRef, triggerRef, anchorRef]);
 }
 
-export function RowActionsMenu({ actions, disabled = false, onOpen }: RowActionsMenuProps) {
+export function RowActionsMenu({ actions, disabled = false, pending = false, onOpen }: RowActionsMenuProps) {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -246,6 +248,7 @@ export function RowActionsMenu({ actions, disabled = false, onOpen }: RowActions
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         disabled={disabled}
+        pending={pending}
         onClick={() => (open ? closeMenu() : openMenu())}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowDown') return;
@@ -253,7 +256,7 @@ export function RowActionsMenu({ actions, disabled = false, onOpen }: RowActions
           if (!open) openMenu();
         }}
       >
-        {disabled ? <Spinner /> : <MoreHorizontal className="size-4" />}
+        <MoreHorizontal className="size-4" />
       </Button>
 
       {open &&

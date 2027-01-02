@@ -91,6 +91,10 @@ test('an edit chosen while its form downloads shows a busy row, and only the lat
   expect(await page.evaluate(() => window.uiContractLazyDialog.menuLoads)).toBe(1);
   await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
   await expect(first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeDisabled();
+  await expect(first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
 
   await page.keyboard.press('Escape');
   await second.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true }).click();

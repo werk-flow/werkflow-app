@@ -1037,6 +1037,9 @@ test('a failed refresh keeps payment history and balance stale with one retry an
   await expect(paymentButton(page)).toHaveCount(0);
   await page.evaluate(() => window.uiContractPaymentRefresh('partial'));
   await expect(nextStepPanel(page)).toContainText('Noch 293,72 € offen');
+  await expect(nextStepPanel(page).locator('[data-slot="marker"]:has(.glyph-overdue)')).toHaveText(
+    'Seit 24 Tagen überfällig, fällig war der 04.12.2037.',
+  );
   await expect(balance).toContainText('Bezahlt100,00 €Offen293,72 €');
   await expect(balance).toContainText('Fällig am04.12.2037');
   await expect(balance).toContainText('Skonto2 % bis 27.11.2037');

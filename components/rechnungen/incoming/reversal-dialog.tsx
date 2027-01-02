@@ -101,10 +101,8 @@ function ReversalDialog({ target, document, onClose }: Props) {
 }
 
 /** Waits for the reversal the server named, or after a lost answer for any newer read. */
-type Waiting = { kind: ReversalTarget['kind'] } & (
-  | { id: string }
-  | { after: SettledRead<unknown>['source'] }
-);
+type Waiting = Pick<ReversalTarget, 'kind' | 'entryId'> &
+  ({ id: string } | { after: SettledRead<unknown>['source'] });
 type Reads = { entries: SettledRead<InvoiceReversals>; payments: SettledRead<SupplierPayments> };
 
 /** The read that shows the entry. Somebody may reopen the document: then it has no payments to wait for. */
@@ -138,20 +136,21 @@ export function useInvoiceReversals(
   const [target, open] = useState<ReversalTarget | null>(null);
   const [waiting, wait] = useState<Waiting | null>(null);
   if (waiting && reversalIsShown(waiting, reads)) wait(null);
-  function close(kind: ReversalTarget['kind'], closed: Closed) {
+  function close({ kind, entryId }: ReversalTarget, closed: Closed) {
     open(null);
     if (closed === 'unknown') {
-      wait({ kind, after: readOf(kind, reads).source });
+      wait({ kind, entryId, after: readOf(kind, reads).source });
       refresh();
-    } else if (closed) wait({ kind, id: closed.id });
+    } else if (closed) wait({ kind, entryId, id: closed.id });
   }
   const locked = !!target || !!waiting;
   return {
     answer: reads.entries.answer,
     locked,
-    menu: (available: boolean): EntryMenu => (available || locked ? { open, locked: !!waiting } : null),
+    menu: (available: boolean): EntryMenu =>
+      available || locked ? { open, saving: waiting?.entryId ?? null } : null,
     dialog: target && (
-      <ReversalDialog target={target} document={document} onClose={(closed) => close(target.kind, closed)} />
+      <ReversalDialog target={target} document={document} onClose={(closed) => close(target, closed)} />
     ),
   };
 }

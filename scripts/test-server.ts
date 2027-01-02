@@ -1,4 +1,5 @@
 import { waitForLocalStackHealth } from '../lib/testing/local-stack/local-stack-startup';
+import { randomBytes } from 'node:crypto';
 import { createWriteStream, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -178,6 +179,9 @@ await withTestSession(async (signal) => {
   // Empty, not absent: Next and Bun never replace a variable the process already has, so a key in
   // an env file of this checkout cannot reach the build or the server (lib/ai/model-key-pin.test.ts).
   childEnvironment.WERKFLOW_KI_ANTHROPIC_KEY = '';
+  // A real deployment can store wholesaler logins. This key lives as long as the server, and no login the
+  // tests seed is sealed with it, so none ever opens.
+  if (target === 'local') childEnvironment.WHOLESALER_ACCESS_KEY = `1:${randomBytes(32).toString('base64')}`;
   const run = async (
     command: readonly string[],
     output: { onStdout: (chunk: Buffer) => void; onStderr: (chunk: Buffer) => void } | undefined = undefined,

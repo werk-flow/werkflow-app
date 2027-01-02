@@ -2,6 +2,7 @@
 
 import { Euro, Undo2 } from 'lucide-react';
 import { use, useState, type ReactElement } from 'react';
+import { Marker } from '@/components/ui/marker';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { ReversePaymentDialog, entryTitles } from './reverse-payment-dialog';
 import { PaymentRow } from './invoice-payment-row';
@@ -61,11 +62,9 @@ function paymentDetail({ creditCents, owedCents, daysOverdue, dueDate }: Invoice
   const due = formatGermanDate(dueDate);
   if (!daysOverdue) return 'Fällig am ' + due + '.';
   return (
-    'Seit ' +
-    (daysOverdue === 1 ? '1 Tag' : daysOverdue + ' Tagen') +
-    ' überfällig, fällig war der ' +
-    due +
-    '.'
+    <Marker name="overdue" wrap>
+      Seit {daysOverdue === 1 ? '1 Tag' : daysOverdue + ' Tagen'} überfällig, fällig war der {due}.
+    </Marker>
   );
 }
 

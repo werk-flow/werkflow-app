@@ -9,7 +9,7 @@ import {
 } from '@/components/auftraege/shared/client-select-with-create';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-layout';
-import { useRecordNavigation } from '@/components/shared/record-title';
+import { useRecordNavigation } from '@/components/shared/record-navigation';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';

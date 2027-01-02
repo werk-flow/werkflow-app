@@ -1,5 +1,4 @@
-// What the office sends a customer with a photo link. WerkFlow sends nothing: each address opens the
-// office's own app with the finished message.
+// The finished photo message and addresses for handing it on through the office’s own apps.
 
 export type PhotoLinkSender = { name: string; phone: string | null };
 
@@ -39,7 +38,7 @@ export function photoLinkMessage(link: {
 }
 
 /** A phone number with its country code and digits only, as WhatsApp takes it; null when it names no country. */
-function internationalDigits(phone: string): string | null {
+export function internationalDigits(phone: string): string | null {
   const compact = phone.replace(/\(0\)/g, '').replace(/[^\d+]/g, '');
   if (compact.startsWith('+')) return compact.slice(1);
   if (compact.startsWith('00')) return compact.slice(2);

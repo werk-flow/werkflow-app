@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
+import { messageChannel } from '@/lib/delivery/send-message';
 import { getSiteUrl } from '@/lib/env/server';
 import { logError } from '@/lib/logging';
 import { resolveManagerContext } from '@/lib/org/manager-context';
@@ -15,6 +16,7 @@ import { z } from '@/lib/zod';
 import { furtherRequestSchema } from './further-request';
 import { photoLinkMessage, type PhotoLinkOccasion } from './link-message';
 import { isAutomationReleasedFor } from './release-gate';
+import { sendPhotoLink, type PhotoDelivery, type PhotoSend } from './send-link';
 import { readPhotoLinkSender } from './sender';
 import { newPhotoCaseCapabilities } from './tokens';
 
@@ -28,12 +30,20 @@ const createSchema = z.object({
   organizationId: uuidSchema,
   /** One key per opened dialog: a repeat after a lost answer adds no second customer. */
   attemptKey: uuidSchema,
+  channel: messageChannel.optional(),
   customerName: z.string().trim().min(1).max(200),
   customerPhone: z.string().trim().max(100),
 });
 const caseSchema = z.object({ organizationId: uuidSchema, caseId: uuidSchema });
 /** `request`: first asks for what is missing in a case that was sent. Without it the link repeats what is open. */
-const linkSchema = caseSchema.extend({ request: furtherRequestSchema.optional() });
+const linkSchema = caseSchema
+  .extend({
+    request: furtherRequestSchema.optional(),
+    channel: messageChannel.optional(),
+    /** Reminders need a key per press. A further request already carries one. */
+    attemptKey: uuidSchema.optional(),
+  })
+  .refine((input) => !input.channel || input.request || input.attemptKey);
 const withdrawalSchema = caseSchema.extend({ requestId: uuidSchema });
 /**
  * What the page showed: `withRequest` that the case was sent, so its Anfrage and photos go too, and `answers` how many
@@ -50,7 +60,13 @@ type PhotoRequestWithdrawalInput = z.input<typeof withdrawalSchema>;
 export type PhotoCaseDeletionInput = z.input<typeof deletionSchema>;
 
 /** What the office passes on: the link in a finished message, and the short address with its code. */
-export type IssuedPhotoLink = { url: string; message: string; address: string; code: string };
+export type IssuedPhotoLink = {
+  url: string;
+  message: string;
+  address: string;
+  code: string;
+  delivery?: PhotoDelivery;
+};
 
 const refusal = writeRefusalFor(
   new Set([
@@ -86,6 +102,7 @@ type StoredOutcome = { error: { message: string } | null; occasion: PhotoLinkOcc
 /** Issues one link and code: `store` writes their hashes in one database call and says what the link is for. */
 async function issueLink(
   organizationId: string,
+  send: PhotoSend | undefined,
   store: (admin: Admin, issue: Issue) => PromiseLike<StoredOutcome>,
 ): Promise<ActionResult<{ link: IssuedPhotoLink }>> {
   const caller = await resolvePhotoCaseCaller(organizationId);
@@ -122,12 +139,23 @@ async function issueLink(
   // The token stands after the `#`: no server log, referrer or link preview receives it.
   const page = new URL('/fotos', siteUrl);
   const url = `${page.href}#${token}`;
+  const message = photoLinkMessage({ url, sender, occasion });
+  const delivery =
+    send &&
+    (await sendPhotoLink(admin, {
+      ...send,
+      organizationId: caller.context.orgId,
+      actorId: caller.context.userId,
+      linkHash: tokenHash,
+      message,
+    }));
   revalidatePath(AUTOMATIONS_PATH);
   return {
     success: true,
     link: {
       url,
-      message: photoLinkMessage({ url, sender, occasion }),
+      message,
+      ...(delivery ? { delivery } : {}),
       address: `${page.host}${page.pathname}`,
       code,
     },
@@ -135,7 +163,7 @@ async function issueLink(
 }
 
 /** Creates a customer's case with its first link. A repeat under the same key gives the same case a fresh link. */
-// separate-writes: independent — consume_rate_limit counts the attempt and must keep it when the link is refused; create_photo_case saves the case with its first link in one transaction.
+// separate-writes: outside-system — rate limit and link survive a refusal. Reservation precedes transport and stays charged if recording fails.
 export async function createPhotoCase(
   rawInput: CreatePhotoCaseInput,
 ): Promise<ActionResult<{ link: IssuedPhotoLink }>> {
@@ -143,7 +171,8 @@ export async function createPhotoCase(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
   try {
-    return await issueLink(input.organizationId, async (admin, issue) => {
+    const send = input.channel && { channel: input.channel, attemptKey: input.attemptKey };
+    return await issueLink(input.organizationId, send, async (admin, issue) => {
       // tenant-scope: built-from-context — issueLink builds these arguments from the resolved context
       const { error } = await admin.rpc(
         'create_photo_case',
@@ -166,15 +195,17 @@ export async function createPhotoCase(
  * Gives a customer a further link for what is still open, or first asks the customer of a sent case for what is
  * missing. The earlier links stay valid.
  */
-// separate-writes: independent — consume_rate_limit counts the attempt and must keep it when the link is refused; ask_photo_case_customer or issue_photo_case_link saves the rest in one transaction.
+// separate-writes: outside-system — rate limit and link survive a refusal. Reservation precedes transport and stays charged if recording fails.
 export async function issuePhotoCaseLink(
   rawInput: PhotoCaseLinkInput,
 ): Promise<ActionResult<{ link: IssuedPhotoLink }>> {
   const parsed = linkSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const { organizationId, caseId, request } = parsed.data;
+  const { organizationId, caseId, request, channel } = parsed.data;
+  const attemptKey = request?.attemptKey ?? parsed.data.attemptKey;
+  const send = channel && attemptKey ? { channel, attemptKey, caseId } : undefined;
   try {
-    return await issueLink(organizationId, async (admin, issue) => {
+    return await issueLink(organizationId, send, async (admin, issue) => {
       if (request) {
         // tenant-scope: built-from-context — issueLink builds these arguments from the resolved context
         const { error } = await admin.rpc(

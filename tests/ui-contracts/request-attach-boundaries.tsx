@@ -81,6 +81,15 @@ export function RequestAttachContractFixture(): React.JSX.Element {
   );
 }
 
+declare global {
+  interface Window {
+    workTargets?: PromiseWithResolvers<void>;
+  }
+}
+
 answerReads({
-  'request-work-targets': (input) => readRequestWorkTargetsContract(input),
+  'request-work-targets': async (input) => {
+    await window.workTargets?.promise;
+    return readRequestWorkTargetsContract(input);
+  },
 });

@@ -7,7 +7,7 @@ import { mountFixture } from '../mount-fixture';
 declare global {
   interface Window {
     /** Live data brings a colleague's change of the open step. */
-    uiContractRefreshStep: () => void;
+    uiContractRefreshStep: (changes?: Partial<JobInstructionItemWithDetails>) => void;
   }
 }
 
@@ -37,8 +37,14 @@ const otherSteps = [secondStep];
 function StepDetails(): React.JSX.Element {
   const [step, setStep] = useState(openedStep);
   useEffect(() => {
-    window.uiContractRefreshStep = () =>
-      setStep({ ...openedStep, notes: 'Ventil ersetzen', evidenceRequirements: [], predecessors: [] });
+    window.uiContractRefreshStep = (changes) =>
+      setStep({
+        ...openedStep,
+        notes: 'Ventil ersetzen',
+        evidenceRequirements: [],
+        predecessors: [],
+        ...changes,
+      });
   }, []);
   return (
     <InstructionItemDetailsDialog

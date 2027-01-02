@@ -32,3 +32,6 @@ test('a photo stays whatever its check does, only an answer of the schema sets a
 
 test('only the released office can print its own sent case and a failed read gives no partial PDF', () =>
   expectFixturePasses('../testing/fixtures/photo-case-pdf-boundaries.ts'));
+
+test('the released office sends the finished photo message once and keeps its link for every outcome', () =>
+  expectFixturePasses('../testing/fixtures/photo-message-boundaries.ts'));

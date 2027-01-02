@@ -11,8 +11,8 @@ import type { InvoiceReversals } from '@/lib/incoming-invoices/reversal-read';
 import { formatBerlin } from '@/lib/utils';
 import { PaymentRow } from '../invoice-payment-row';
 
-/** Null where the page offers no reversal. `locked` while the last one is not on screen yet. */
-export type EntryMenu = { open: (target: ReversalTarget) => void; locked: boolean } | null;
+/** Null where the page offers no reversal. Until the last one is on screen, `saving` is its entry and locks every menu. */
+export type EntryMenu = { open: (target: ReversalTarget) => void; saving: string | null } | null;
 export type ReversalRead = Promise<InvoiceReversals | null> | null;
 type Recorded = { id: string; recorded_at: string; recorded_by_name: string | null };
 type Props = {
@@ -41,7 +41,8 @@ export function ReversalRow({ title, cents, entry, reversal, note, menu, target 
         menu && (
           <span data-focus-key={focusKey}>
             <RowActionsMenu
-              disabled={menu.locked}
+              disabled={menu.saving !== null}
+              pending={menu.saving === entry.id}
               actions={[{ label: 'Zurücknehmen', icon: <Undo2 />, onSelect: () => menu.open(target()) }]}
             />
           </span>

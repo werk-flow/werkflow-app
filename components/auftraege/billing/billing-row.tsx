@@ -157,10 +157,12 @@ export function BillingStepInvoices({ children }: { children: ReactNode }) {
 /** One invoice of a step: the link to it and its status. */
 export function BillingStepInvoice({
   href,
+  onNavigate,
   name,
   status,
 }: {
   href: string;
+  onNavigate: () => void;
   name: string;
   status: ReactNode;
 }) {
@@ -168,6 +170,7 @@ export function BillingStepInvoice({
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
       <Link
         href={href}
+        onNavigate={onNavigate}
         prefetch={false}
         className="font-medium text-primary-text tabular-nums hover:underline"
       >

@@ -122,7 +122,7 @@ export async function readExpiredLinks(
 }
 
 /** Whom a link goes to: the number the office gave, or else the one the customer left, if it can be reached. */
-function linkPhone(row: PhotoCaseProgress): string | null {
+export function linkPhone(row: Pick<PhotoCaseProgress, 'customer_phone' | 'client_requests'>): string | null {
   const left = row.client_requests?.caller_phone ?? '';
   const { value, invalid } = PHONE_KIND.normalize(left);
   return row.customer_phone ?? (value && !invalid ? left : null);
