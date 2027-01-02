@@ -258,7 +258,6 @@ export function MaterialSelectionDialog(props: MaterialSelectionDialogProps) {
 
             <SelectedMaterialPositions
               positions={positions}
-              stockUnknown={pickerFailure !== null}
               error={isSaving ? null : dialog.error}
               canReportShortage={props.canReportShortage}
               mode={mode}
@@ -295,7 +294,6 @@ function SelectedMaterialPositions({
   positions,
   error,
   canReportShortage,
-  stockUnknown,
   mode,
   canRemove,
   onUpdateRow,
@@ -304,7 +302,6 @@ function SelectedMaterialPositions({
   positions: ReturnType<typeof materialPositions>;
   error: MaterialDialogState['error'];
   canReportShortage: boolean;
-  stockUnknown: boolean;
   mode: MaterialDialogMode;
   canRemove: boolean;
   onUpdateRow: (key: string, patch: Partial<MaterialDialogRow>) => void;
@@ -329,7 +326,6 @@ function SelectedMaterialPositions({
               canReportShortage={canReportShortage}
               row={row}
               item={item}
-              stockUnknown={stockUnknown || !item}
               locationOptions={locationOptions}
               mode={mode}
               canRemove={canRemove}

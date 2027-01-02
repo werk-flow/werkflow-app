@@ -18,14 +18,18 @@ import {
 import { parseDecimalInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { cn } from '@/lib/utils';
-import type { getLocationOptions, MaterialDialogMode, MaterialDialogRow } from './job-material-dialog-model';
+import {
+  MISSING_MATERIAL_ITEM,
+  type getLocationOptions,
+  type MaterialDialogMode,
+  type MaterialDialogRow,
+} from './job-material-dialog-model';
 
 type MaterialDialogRowCardProps = {
   row: MaterialDialogRow;
   /** Undefined when the catalog page no longer holds the row's item. */
   item: InventoryPickerOption | undefined;
   locationOptions: ReturnType<typeof getLocationOptions>;
-  stockUnknown: boolean;
   mode: MaterialDialogMode;
   canRemove: boolean;
   quantityError: { message: string } | null;
@@ -36,7 +40,7 @@ type MaterialDialogRowCardProps = {
 
 /** One selected position of the material dialog: quantity, location, note and its effect. */
 export function MaterialDialogRowCard(props: MaterialDialogRowCardProps) {
-  const { item, canRemove, onRemove, mode, locationOptions, stockUnknown, canReportShortage } = props;
+  const { item, canRemove, onRemove, mode, locationOptions, canReportShortage } = props;
   return (
     <div className="rounded-md border bg-background p-3">
       <div className="mb-3 flex items-start justify-between gap-3">
@@ -60,18 +64,14 @@ export function MaterialDialogRowCard(props: MaterialDialogRowCardProps) {
         )}
       </div>
 
-      {mode === 'take' && !locationOptions.length && !props.row.retryStock ? (
+      {mode === 'take' && (props.row.stockIssue === 'missing' || !item) ? (
+        <SectionError title={MISSING_MATERIAL_ITEM}>Wähle einen anderen Artikel aus.</SectionError>
+      ) : mode === 'take' && !locationOptions.length && !props.row.stockIssue ? (
         <p className="text-sm">
-          {stockUnknown ? (
-            'Der Bestand ist unbekannt. Lade die Lager erneut.'
-          ) : (
-            <>
-              Kein Lager hat diesen Artikel auf Vorrat.{' '}
-              {canReportShortage
-                ? 'Hält dich das auf, füge unter „Blocker & Parkplatz“ einen Blocker mit dem Grund „Material“ hinzu.'
-                : 'Sag im Büro Bescheid.'}
-            </>
-          )}
+          Kein Lager hat diesen Artikel auf Vorrat.{' '}
+          {canReportShortage
+            ? 'Hält dich das auf, füge unter „Blocker & Parkplatz“ einen Blocker mit dem Grund „Material“ hinzu.'
+            : 'Sag im Büro Bescheid.'}
         </p>
       ) : (
         <MaterialRowFields {...props} />
@@ -100,8 +100,8 @@ function MaterialRowFields({
 
   return (
     <div className="space-y-3">
-      {row.retryStock && (
-        <SectionError title="Der Bestand konnte nicht geladen werden." onRetry={row.retryStock}>
+      {row.stockIssue && row.stockIssue !== 'missing' && (
+        <SectionError title="Der Bestand konnte nicht geladen werden." onRetry={row.stockIssue.retry}>
           Menge und Notiz bleiben erhalten.
         </SectionError>
       )}
@@ -113,7 +113,7 @@ function MaterialRowFields({
           min={0}
         />
       </Field>
-      {mode !== 'use' && !row.retryStock && (
+      {mode !== 'use' && !row.stockIssue && (
         <Field
           label="Lager"
           htmlFor={`${fieldIdPrefix}-location`}
@@ -134,7 +134,7 @@ function MaterialRowFields({
       <Field label="Notiz" htmlFor={`${fieldIdPrefix}-notes`}>
         <Textarea value={row.notes} onChange={(event) => onChange({ notes: event.target.value })} />
       </Field>
-      {!row.retryStock && <MaterialRowEffect mode={mode} effectQuantity={effectQuantity} />}
+      {!row.stockIssue && <MaterialRowEffect mode={mode} effectQuantity={effectQuantity} />}
     </div>
   );
 }

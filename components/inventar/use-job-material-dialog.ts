@@ -10,6 +10,7 @@ import {
   buildDialogRow,
   getDefaultLocationId,
   itemFromLine,
+  MISSING_MATERIAL_ITEM,
   type MaterialDialogMode,
   type MaterialDialogState,
 } from './job-material-dialog-model';
@@ -249,22 +250,30 @@ function openTakeWithoutStock(
   const row = buildDialogRow(item, [], 'take', line);
   const retryStock = async () => {
     const result = await readTargetedPickerItem(item.id, reader);
-    const fresh = result.success && result.items[0];
-    if (!fresh) return;
-    const locationId = getDefaultLocationId(fresh, [], 'take', line.preferredLocationId);
-    setPickerItems((current) => mergePickerItems(current, [fresh]));
+    if (!result.success) return;
+    const fresh = result.items[0];
+    const locationId = fresh ? getDefaultLocationId(fresh, [], 'take', line.preferredLocationId) : '';
+    if (fresh) setPickerItems((current) => mergePickerItems(current, [fresh]));
     setDialog(
       (current) =>
         current && {
           ...current,
           rows: current.rows.map((entry) =>
-            entry.operationId === row.operationId ? { ...entry, locationId, retryStock: undefined } : entry,
+            entry.operationId === row.operationId
+              ? { ...entry, locationId, stockIssue: fresh ? undefined : 'missing' }
+              : entry,
           ),
         },
     );
   };
   setPickerItems((current) => mergePickerItems(current, [item]));
-  setDialog({ mode: 'take', rows: [{ ...row, retryStock }], search: '', error: null, catalogOpen: false });
+  setDialog({
+    mode: 'take',
+    rows: [{ ...row, stockIssue: { retry: retryStock } }],
+    search: '',
+    error: null,
+    catalogOpen: false,
+  });
 }
 
 /**
@@ -302,7 +311,7 @@ export function useJobMaterialDialog({
       // An entry without stock may be the line-derived one a use added; a take needs the Lager.
       if ((!item || item.stockByLocation.length === 0) && (jobId || isAdminOrManager)) {
         const targeted = await readTargetedPickerItem(line.itemId, { jobId, isAdminOrManager });
-        if (!targeted.success && mode === 'take' && !catalogFailed) {
+        if (!targeted.success && mode === 'take') {
           return openTakeWithoutStock(line, { jobId, isAdminOrManager }, catalog.setPickerItems, setDialog);
         }
         const targetedItem = targeted.success ? targeted.items[0] : undefined;
@@ -311,7 +320,7 @@ export function useJobMaterialDialog({
           catalog.setPickerItems((current) => mergePickerItems(current, [targetedItem]));
         }
       }
-      if (!item && catalogFailed) {
+      if (!item && catalogFailed && mode !== 'take') {
         // The dialog opens on the line's own article and shows the failed catalog with its retry.
         const lineItem = itemFromLine(line);
         item = lineItem;
@@ -319,7 +328,7 @@ export function useJobMaterialDialog({
       }
       item ??= mode === 'return' || mode === 'edit' ? itemFromLine(line) : undefined;
       if (!item) {
-        setSectionError('Der Artikel zu dieser Materialposition wurde nicht gefunden.');
+        setSectionError(MISSING_MATERIAL_ITEM);
         return;
       }
       setDialog({

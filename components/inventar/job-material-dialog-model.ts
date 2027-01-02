@@ -17,6 +17,8 @@ type MaterialLineValues = Pick<
   'itemId' | 'preferredLocationId' | 'plannedQuantity' | 'notes'
 >;
 
+export const MISSING_MATERIAL_ITEM = 'Der Artikel zu dieser Materialposition wurde nicht gefunden.';
+
 export type MaterialDialogRow = {
   key: string;
   /** A retry keeps this id unless the office changed the plan. */
@@ -26,7 +28,7 @@ export type MaterialDialogRow = {
   lastPlan?: MaterialLineValues;
   itemId: string;
   locationId: string;
-  retryStock?: (() => Promise<void>) | undefined;
+  stockIssue?: 'missing' | { retry: () => Promise<void> } | undefined;
   quantity: string;
   notes: string;
   takenQuantity: number;

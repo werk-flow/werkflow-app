@@ -43,7 +43,11 @@ export const materialContractLocation: InventoryLocation = {
 
 declare global {
   interface Window {
-    uiContractMaterial: { lines: JobMaterialLine[]; pickerFailed?: boolean };
+    uiContractMaterial: {
+      lines: JobMaterialLine[];
+      catalogFailed?: boolean;
+      pickerIssue?: 'failed' | 'missing';
+    };
   }
 }
 
@@ -190,12 +194,16 @@ async function readMaterialPickerContract(): Promise<{
   items: InventoryPickerOption[];
   locations: InventoryLocation[];
 }> {
-  return { success: true, items: [materialContractItem], locations: [materialContractLocation] };
+  return {
+    success: true,
+    items: window.uiContractMaterial.pickerIssue === 'missing' ? [] : [materialContractItem],
+    locations: [materialContractLocation],
+  };
 }
 
 answerReads({
   'job-material-lines': () => readMaterialLinesContract(),
   'inventory-picker-page': () =>
-    window.uiContractMaterial.pickerFailed ? { success: false } : readMaterialPickerContract(),
+    window.uiContractMaterial.pickerIssue === 'failed' ? { success: false } : readMaterialPickerContract(),
   'job-inventory-picker-options': () => readMaterialPickerContract(),
 });
