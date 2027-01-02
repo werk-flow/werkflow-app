@@ -201,7 +201,9 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       this.countJobVisits = true;
       this.outerEmbeds.add('scheduled_visits');
     }
-    for (const [, alias, table = '', inner] of columns?.matchAll(/(?:(\w+):)?(\w+)(!inner)?\(/g) ?? [])
+    for (const [, alias, table = '', inner] of columns?.matchAll(
+      /(?:(\w+):)?(\w+)(?:!\w+_fkey)?(!inner)?\(/g,
+    ) ?? [])
       (inner ? this.innerEmbeds : this.outerEmbeds).add(alias ?? table);
     this.headOnly = options?.head ?? false;
     return this;

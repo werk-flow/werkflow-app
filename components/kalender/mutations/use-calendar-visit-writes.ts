@@ -203,7 +203,7 @@ function useCopyJob({ updateJobs, run }: Pick<VisitWriteInput, 'updateJobs' | 'r
               internalType: job.internalType ?? null,
               title: job.entryKind === 'internal' ? job.title : null,
               description: null,
-              location: job.location,
+              location: job.entryKind === 'internal' ? job.location : null,
               timeKind: job.plannedTime ? 'timed' : 'all_day',
               startsAtLocal: `${input.plannedDate}T${job.plannedTime ?? '00:00'}`,
               durationMinutes: job.plannedTime ? durationMinutes : null,

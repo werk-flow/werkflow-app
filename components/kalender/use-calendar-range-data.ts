@@ -477,6 +477,10 @@ const CALENDAR_TABLES = [
   'jobs',
   'projects',
   'clients',
+  // The office sees address corrections on the site itself.
+  'client_sites',
+  // Employees receive the correction through the job because they cannot select sites.
+  'job_equipment_signals',
   'job_assignments',
   'work_blockers',
   'planning_series',
