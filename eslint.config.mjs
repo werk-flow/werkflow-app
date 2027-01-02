@@ -783,7 +783,7 @@ const testSelectors = [
 const specSelectors = [
   {
     selector:
-      'ExpressionStatement:has(CallExpression[callee.property.name="click"][callee.object.callee.property.name="getByRole"][callee.object.arguments.0.value="option"]) + ExpressionStatement > AwaitExpression > CallExpression[callee.property.name="press"][arguments.0.value=/^(Enter|Space|ArrowDown)$/]',
+      'ExpressionStatement:has(CallExpression[callee.property.name="click"] CallExpression[callee.property.name="getByRole"][arguments.0.value="option"]) + ExpressionStatement > AwaitExpression > CallExpression:matches([callee.property.name="press"], [callee.name="pressKey"]) > Literal[value=/^(Enter|Space|ArrowDown)$/]',
     message:
       'A closed select hands the focus back to its trigger a tick later, so this key can open the list again. First expect the trigger toBeFocused().',
   },
