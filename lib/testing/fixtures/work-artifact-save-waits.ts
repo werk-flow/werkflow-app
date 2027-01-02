@@ -344,6 +344,13 @@ for (const isLead of [false, true]) {
     revision(hiddenDraft, { visibility: 'internal_only' }),
     revision(submittedThenVoided, { visibility: 'internal_only' }),
   ];
+  current.work_artifact_actions = (['review_requested', 'voided'] as const).map((action_type, index) => ({
+    id: id(9, index + 1),
+    ...inA,
+    artifact_id: submittedThenVoided,
+    revision_id: revision(submittedThenVoided).id,
+    action_type,
+  }));
   const listed = await getWorkArtifacts(onJob(jobId));
   assert.ok(listed.success);
   assert.deepEqual(
@@ -352,7 +359,12 @@ for (const isLead of [false, true]) {
     'only the report voided after submission belongs in the list',
   );
   assert.deepEqual(await getWorkArtifactDetail(hiddenDraft), refused('not_authorized'));
-  assert.ok((await getWorkArtifactDetail(submittedThenVoided)).success);
+  const opened = await getWorkArtifactDetail(submittedThenVoided);
+  assert.deepEqual(
+    opened.success && opened.artifact.revisions.map((shown) => shown.id),
+    [revision(submittedThenVoided).id],
+    'the report voided after submission keeps its content readable',
+  );
 }
 // Not even the office opens a report whose work belongs to another organization.
 signInAs(world, 'buero');

@@ -3,7 +3,8 @@ alter table public.work_artifacts
   add column voided_as_draft boolean not null default false,
   add constraint work_artifacts_voided_as_draft_check check (not voided_as_draft or status = 'voided') not valid;
 
--- Only the current revision counts. A later withdrawal returned it to draft.
+-- Only the current revision counts. A later withdrawal returned it to draft; at one
+-- same instant the withdrawal wins, which keeps the record private.
 update public.work_artifacts artifact
 set voided_as_draft = true
 where artifact.status = 'voided'
@@ -11,7 +12,7 @@ where artifact.status = 'voided'
     select action.action_type from public.work_artifact_actions action
     where action.revision_id = artifact.current_revision_id
       and action.action_type in ('review_requested', 'review_withdrawn')
-    order by action.created_at desc, (action.action_type = 'review_requested') desc
+    order by action.created_at desc, (action.action_type = 'review_withdrawn') desc
     limit 1
   ) is distinct from 'review_requested';
 
