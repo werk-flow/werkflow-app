@@ -291,6 +291,7 @@ function AttachDialog({ requestId, onClose, onSaved }: AttachDialogProps) {
       open
       onOpenChange={onClose}
       size="md"
+      workspace
       title="Zu bestehender Arbeit hinzufügen"
       description="Anliegen und Beschreibung kommen in den Verlauf der gewählten Arbeit, Dokumente und Bilder werden dort mit verknüpft. Danach ist die Anfrage erledigt und lässt sich nicht mehr umwandeln."
       state={{

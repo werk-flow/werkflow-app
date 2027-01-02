@@ -134,6 +134,8 @@ describe('the material search', () => {
     try {
       return renderToStaticMarkup(
         <MaterialSelectionDialog
+          open
+          onOpenChange={() => {}}
           dialog={dialog({ rows: selected ? [buildDialogRow(item, [], 'take', takenLine)] : [] })}
           setDialog={() => {}}
           items={[item]}

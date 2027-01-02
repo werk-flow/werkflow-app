@@ -32,6 +32,9 @@ type ExcludedTable =
   | 'ai_memory_proposals'
   // Which organization WerkFlow released its automations to: WerkFlow's own switch, no record.
   | 'automation_releases'
+  // Sender configuration and delivery charges belong to WerkFlow.
+  | 'message_senders'
+  | 'message_deliveries'
   // Hashes of the links and codes that open a customer's photo case: capabilities, no record.
   | 'photo_case_tokens'
   // Photos of a case: a sent one is a document of the Anfrage and in `documents`; one the customer

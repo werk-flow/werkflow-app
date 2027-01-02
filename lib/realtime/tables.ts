@@ -122,6 +122,7 @@ export const REALTIME_TABLES = [
   'open_item_signals',
   // „Fotos vor der Fahrt“: a customer's step moves the open chart of Admin and Büro.
   'photo_cases',
+  'message_deliveries',
 ] as const;
 
 export type RealtimeTable = (typeof REALTIME_TABLES)[number];

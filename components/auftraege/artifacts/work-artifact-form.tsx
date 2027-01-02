@@ -30,7 +30,7 @@ export function ArtifactForm({
     <div className="space-y-5">
       <ArtifactKindAndVisibilityFields editor={editor} />
       <TextField {...fieldState('title')} label="Titel" value={editor.title} onChange={editor.setTitle} />
-      <Field label="Erfasst am" htmlFor={captured.id} error={captured.error}>
+      <Field label="Erfasst am" htmlFor={captured.id} required error={captured.error}>
         <DateTimeField
           value={editor.capturedAt}
           onChange={editor.setCapturedAt}

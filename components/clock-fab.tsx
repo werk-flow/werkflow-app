@@ -3,6 +3,7 @@
 import { Clock3, CloudUpload, Coffee, Play, WifiOff } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { TIME_ACTIVITY_LABELS } from '@werkflow/copy/clock-actions';
 import { ClockActionList } from '@/components/clock-action-list';
 import { loadedClockOutbox } from '@/components/clock-outbox-state';
 import { useClockState } from '@/components/clock-state-context';
@@ -88,7 +89,7 @@ function statusLine(
       data-clock-status=""
       className={cn(
         'line-clamp-2 min-h-5 min-w-0 break-words text-sm sm:max-w-md',
-        state?.isClockedIn && 'font-medium',
+        state?.isClockedIn && 'font-medium max-sm:min-h-10',
         statusMarkColor('clock', state?.isClockedIn ? 'clocked_in' : 'clocked_out'),
       )}
     >
@@ -252,6 +253,7 @@ export function ClockFAB() {
           {marker ? markerBadge(marker) : unsentEvents(unsent, 'dock')}
           <ClockHotKeys
             hotKeys={hotKeys}
+            resumeJob={state?.resumeJobInfo}
             pendingHotKey={controls.pendingHotKey}
             busy={busy}
             onActivate={controls.activateHotKey}
@@ -272,11 +274,13 @@ export function ClockFAB() {
 /** The direct actions beside the clock button while a session runs. */
 function ClockHotKeys({
   hotKeys,
+  resumeJob,
   pendingHotKey,
   busy,
   onActivate,
 }: {
   hotKeys: ClockAction[];
+  resumeJob: LiveClockState['resumeJobInfo'] | undefined;
   pendingHotKey: string | null;
   busy: boolean;
   onActivate: (action: ClockAction) => void;
@@ -292,12 +296,26 @@ function ClockHotKeys({
           type="button"
           variant="outline"
           size="touch"
-          className="min-w-0 flex-1 px-4 sm:max-w-64 sm:flex-initial"
+          className="min-w-0 flex-1 px-1.5 sm:max-w-64 sm:flex-initial sm:px-4"
+          aria-label={action.label}
           title={action.label}
           disabled={busy}
           onClick={() => onActivate(action)}
         >
-          <span className="min-w-0 truncate">{action.label}</span>
+          <span
+            className={
+              action.id === 'resume-unallocated' ? 'whitespace-normal text-balance' : 'min-w-0 truncate'
+            }
+          >
+            {action.id === 'resume' && action.kind === 'transition' && resumeJob ? (
+              <>
+                Weiter: {TIME_ACTIVITY_LABELS[action.selection.kind]}
+                <span className="block truncate">{resumeJob.jobNumber ?? resumeJob.title}</span>
+              </>
+            ) : (
+              action.label
+            )}
+          </span>
         </Button>
       ))}
     </div>

@@ -251,6 +251,7 @@ export function EntryDetailsFields(props: EntryDetailsContentProps) {
         <Field
           density="form"
           label="Datum des Arbeitsblocks"
+          required
           htmlFor={ENTRY_DETAILS_FOCUS.date}
           description="Dieses Datum gilt für alle Zeiten dieses Arbeitsblocks."
         >

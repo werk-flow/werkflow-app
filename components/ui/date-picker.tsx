@@ -14,6 +14,7 @@ import { focusLayerRetry } from '@/lib/ui/focus-on-mount';
 import { moduleDownload } from '@/lib/ui/module-download';
 
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import { SectionError } from '@/components/ui/section-error';
 import { Spinner } from '@/components/ui/spinner';
 import { clickedSegment, segmentClassName } from '@/components/ui/clicked-segment';
@@ -76,6 +77,8 @@ function calendarDay(popup: HTMLElement) {
 function DateGrid({ value, onSelect, popup }: DateSelection & { popup: RefObject<HTMLDivElement | null> }) {
   // Seven employee targets need 308 px. Keep their size and leave room for both borders.
   const narrow = useMediaQuery('(width < 21rem)');
+  const [today] = useState(() => new Date());
+  const month = value ?? today;
   const download = calendar.useDownload();
   useEffect(() => {
     // Radix focused the loading panel. A late download must leave a new focus alone.
@@ -94,9 +97,28 @@ function DateGrid({ value, onSelect, popup }: DateSelection & { popup: RefObject
     );
   }
   if (download.status !== 'loaded') {
+    // Reserve the caption, weekday labels and the actual number of weeks at the role's target size.
+    const last = new Date(month);
+    last.setMonth(last.getMonth() + 1, 0);
+    // The German calendar ends each row on Sunday. Count the trailing days without leaving the month.
+    const weeks = Math.ceil((last.getDate() + ((7 - last.getDay()) % 7)) / 7);
+    const cell = cn('size-8', FIELD_WORKER_TARGET_CLASS);
     return (
-      <div className="flex h-64 w-64 items-center justify-center">
-        <Spinner label="Kalender wird geladen" />
+      <div className={cn('relative w-fit p-3', narrow && 'px-1')}>
+        <div className="invisible flex flex-col gap-2" aria-hidden="true">
+          <div className="flex">
+            {Array.from({ length: 7 }, (_, column) => (
+              <div key={column} className={cell} />
+            ))}
+          </div>
+          <div className="mt-2 h-4" />
+          {Array.from({ length: weeks }, (_, week) => (
+            <div key={week} className={cell} />
+          ))}
+        </div>
+        <div className="absolute inset-0 flex items-center justify-center">
+          <Spinner label="Kalender wird geladen" />
+        </div>
       </div>
     );
   }
@@ -105,11 +127,20 @@ function DateGrid({ value, onSelect, popup }: DateSelection & { popup: RefObject
       mode="single"
       {...(narrow && { className: 'px-1' })}
       selected={value}
-      {...(value && { defaultMonth: value })}
+      defaultMonth={month}
       onSelect={onSelect}
     />
   );
 }
+
+type CalendarPopoverProps = {
+  trigger: RefObject<HTMLButtonElement | null>;
+  picker: Pick<ReturnType<typeof useDatePickerSegments>, 'open' | 'setOpen' | 'handleCalendarSelect'>;
+  onEscape: () => void;
+  size: DatePickerProps['size'];
+  disabled: boolean;
+  value: DatePickerProps['value'];
+};
 
 function DatePickerCalendarPopover({
   trigger,
@@ -118,16 +149,10 @@ function DatePickerCalendarPopover({
   size,
   disabled,
   value,
-}: {
-  trigger: RefObject<HTMLButtonElement | null>;
-  picker: Pick<ReturnType<typeof useDatePickerSegments>, 'open' | 'setOpen' | 'handleCalendarSelect'>;
-  onEscape: () => void;
-  size: DatePickerProps['size'];
-  disabled: boolean;
-  value: DatePickerProps['value'];
-}) {
+}: CalendarPopoverProps) {
   const popup = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<'top' | 'bottom'>('bottom');
+  const field = useFieldContext();
 
   function changeOpen(next: boolean) {
     if (next) calendar.preload();
@@ -155,7 +180,6 @@ function DatePickerCalendarPopover({
           onFocus={calendar.preload}
           onClick={(e) => {
             e.stopPropagation();
-            // Radix caps the grid at the space it found for the shorter loading state.
             // Start on the roomier side so a six-week month can grow into that space.
             const { top, bottom } = e.currentTarget.getBoundingClientRect();
             setSide(top > window.innerHeight - bottom ? 'top' : 'bottom');
@@ -174,16 +198,28 @@ function DatePickerCalendarPopover({
         align="start"
         side={side}
         onOpenAutoFocus={(event) => {
-          const day = popup.current && calendarDay(popup.current);
-          if (!day) return;
+          const panel = popup.current;
+          if (!panel) return;
+          // During the download keep focus on the panel so the clear button cannot take the first Enter.
           event.preventDefault();
-          day.focus({ preventScroll: true });
+          (calendarDay(panel) ?? panel).focus({ preventScroll: true });
         }}
         // Radix returns the focus only when the closing popup has left the page. A key typed before
         // that would be lost.
         onEscapeKeyDown={onEscape}
       >
         <DateGrid popup={popup} value={value} onSelect={picker.handleCalendarSelect} />
+        {value && !field?.required && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="touch"
+            className="w-full"
+            onClick={() => picker.handleCalendarSelect('clear')}
+          >
+            Datum entfernen
+          </Button>
+        )}
       </PopoverContent>
     </Popover>
   );

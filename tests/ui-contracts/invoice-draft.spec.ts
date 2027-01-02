@@ -152,6 +152,26 @@ test('a refused save keeps the text, marks the field and answers above the butto
   await expect(formFeedback(page)).toHaveCount(0);
 });
 
+test('a service period needs a start until the end is removed', async ({ page }) => {
+  await openDraft(page, 'draft', { width: 375 });
+  const start = page.getByRole('group', { name: 'Leistungsdatum', exact: true });
+  const end = page.getByRole('group', { name: 'Leistung bis', exact: true });
+  const remove = page.getByRole('button', { name: 'Datum entfernen' });
+  await expect(start).toHaveAccessibleDescription(/Pflichtfeld/);
+  await start.getByRole('button').click();
+  await expect(page.getByRole('grid')).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await end.getByRole('button').click();
+  await remove.click();
+  await expect(start).not.toHaveAccessibleDescription(/Pflichtfeld/);
+  await start.getByRole('button').click();
+  await remove.click();
+  await saveButton(page).click();
+  await expectHeldWrite(page, 'saveInvoiceDraft');
+  expect((await writes(page))[0]?.input).toMatchObject({ terms: { serviceStart: null, serviceEnd: null } });
+});
+
 // Amounts are money (Tier 1): the page sends each line, term and source as it was read, plus what was typed.
 test('a save sends every untouched line and term as it was read', async ({ page }) => {
   await openDraft(page, 'draft');

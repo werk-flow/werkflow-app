@@ -4,6 +4,7 @@ import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountingMonthFixture } from './accounting-month-fixture';
+import { WholesalerRoute } from './wholesaler-settings-fixture';
 import { MaintenanceContractFixture } from './maintenance-contract-boundaries';
 import { AccountSecuritySettings } from '@/components/settings/account-security-settings';
 import { AccountSecuritySkeleton } from '@/components/loading-states/account-security-skeleton';
@@ -318,6 +319,7 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   if (ownsFrame && section.slug === 'zeiterfassung')
     return loading ? <TimeSettingsSkeleton /> : <TimeRoute />;
   if (ownsFrame && section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;
+  if (section.slug === 'grosshaendler') return <WholesalerRoute loading={loading} />;
   if (!section.implemented) return <SettingsWithoutOptions slug={section.slug} loading={loading} />;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')

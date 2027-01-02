@@ -25,6 +25,7 @@ import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messag
 import { updateInstructionItemDetails } from '@/lib/jobs/instruction-items-actions';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { generateDraftId } from './job-instruction-draft-id';
+import { COMPLETED_STEP_STAYS } from './job-instruction-errors';
 
 type InstructionItemKind = JobInstructionItemWithDetails['itemKind'];
 type InstructionRequirementState = JobInstructionItemWithDetails['requirementState'];
@@ -61,6 +62,8 @@ export function InstructionItemDetailsDialog({
   const [evidence, setEvidence] = useState(shown.evidence);
   const [error, setError] = useState<string | null>(null);
   const { run: runSaveDetails, isPending } = useServerAction(updateInstructionItemDetails);
+  // The card hands over `item` as it was at the click; the list has its tick as of now.
+  const wasCompleted = allItems.some((entry) => entry.id === item.id && entry.completionVersion > 0);
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
@@ -109,6 +112,7 @@ export function InstructionItemDetailsDialog({
               <Textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
             </Field>
             <InstructionItemEvidenceFields evidence={evidence} setEvidence={setEvidence} />
+            {wasCompleted && <p className="text-sm text-muted-foreground">{COMPLETED_STEP_STAYS}</p>}
             <ErrorText>{error}</ErrorText>
           </DialogBody>
           <InstructionItemDetailsFooter onClose={() => onOpenChange(false)} isPending={isPending} />

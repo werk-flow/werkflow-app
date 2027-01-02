@@ -21,7 +21,6 @@ import {
 } from '../../golden/support/steps/calendar';
 import { dismissDialog } from '../../golden/support/steps/interaction';
 import { confirmed, employeeAssignmentPicker, SHARED_COPY } from '../../golden/support/steps/shared';
-import { openOwnVacationSection } from '../../golden/support/steps/vacation';
 
 /**
  * The capacity sentences the planning warning names per person and date. The
@@ -70,23 +69,7 @@ export function openEndedSicknessRangeText(germanStartDate: string): string {
   return `${germanStartDate} – bis auf Weiteres`;
 }
 
-// Request cards can render in both responsive layouts. The date is the stable
-// business identity, and this helper picks the visible action copy as before.
-function pendingVacationWithdrawButton(page: Page, germanDate: string): Locator {
-  const escapedDate = germanDate.replace(/\./g, '\\.');
-  return page
-    .getByRole('button', {
-      name: new RegExp(`^Urlaubsantrag vom .*${escapedDate}.* zurückziehen$`),
-    })
-    .first();
-}
-
-export async function withdrawOwnPendingVacationRequestByDate(page: Page, germanDate: string): Promise<void> {
-  await openOwnVacationSection(page);
-  const withdrawButton = pendingVacationWithdrawButton(page, germanDate);
-  await withdrawButton.click();
-  await expect(withdrawButton).toHaveCount(0);
-}
+export { withdrawOwnPendingVacationRequest as withdrawOwnPendingVacationRequestByDate } from '../../golden/support/steps/vacation';
 
 // The dialog deliberately has two equally named close controls. The footer
 // button is the first one in DOM order and is the intended interaction here.

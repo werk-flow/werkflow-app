@@ -239,7 +239,7 @@ function MembershipWindowFields({
     }));
   return (
     <>
-      <Field density="form" label="Gültig ab" htmlFor={`team-${team.id}-valid-from`}>
+      <Field density="form" label="Gültig ab" htmlFor={`team-${team.id}-valid-from`} required>
         <DatePicker
           key={dateFieldsKey}
           ariaLabel={`Teamzugehörigkeit zu ${team.name} gültig ab`}

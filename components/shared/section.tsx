@@ -190,7 +190,7 @@ export function Section({
               {/* The real heading, unseen: the placeholder is as wide and high as the title, wraps included. */}
               {loading && heading ? <Skeleton className="min-w-0">{heading}</Skeleton> : heading}
               {count === null ? (
-                <Skeleton className="w-12 shrink-0 text-action">
+                <Skeleton className="shrink-0 text-action tabular-nums">
                   <span className="invisible">0</span>
                 </Skeleton>
               ) : (

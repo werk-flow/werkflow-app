@@ -308,7 +308,7 @@ test('stale date removal stays cancellable', async ({ page }) => {
     .getByRole('group', { name: 'Geplantes Datum' })
     .getByRole('button', { name: 'Kalender öffnen' })
     .click();
-  await page.getByRole('gridcell', { selected: true }).getByRole('button').click();
+  await page.getByRole('button', { name: 'Datum entfernen', exact: true }).click();
   await edit.getByRole('button', { name: 'Speichern', exact: true }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Datum entfernen?' });
   const confirm = dialog.getByRole('button', { name: 'Datum entfernen' });

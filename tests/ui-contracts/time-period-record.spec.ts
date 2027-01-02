@@ -22,8 +22,16 @@ test('a blocked close sends nothing and a phone keeps both finding actions in on
   await page.setViewportSize({ width: 375, height: 900 });
   await openContractFixture(page, 'period-record', settings);
   const main = page.getByRole('main');
-  await main.getByRole('button', { name: 'Monat abschließen', exact: true }).click();
+  const close = main.getByRole('button', { name: 'Monat abschließen', exact: true });
+  const top = () => close.evaluate((node) => Math.round(node.getBoundingClientRect().top));
+  const position = await top();
+  await close.click();
   await expect(main.getByRole('alert')).toContainText('Ein blockierender Hinweis');
+  // Measure the layout after the button's press transform has returned to rest.
+  await close.evaluate(async (button) => {
+    await Promise.all(button.getAnimations().map((animation) => animation.finished));
+  });
+  expect(await top(), 'The blocker turns into an alert in place').toEqual(position);
   const entries = main.getByRole('article', { name: 'Zeit ohne Zuordnung', exact: true });
   await expect(entries.getByText(/· Arbeit ·/)).toHaveCount(3);
   const showAll = entries.getByRole('button', { name: 'Alle anzeigen', exact: true });

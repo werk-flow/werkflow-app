@@ -1,8 +1,28 @@
+import { switchScheme } from '@/lib/testing/scheme';
 import { expect, test, type Page } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { openRequest, refreshRequest } from './request-record-page';
 
 const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
+
+test('the attach button holds its place as work loads and a search empties the list', async ({ page }) => {
+  await switchScheme(page, 'light', { reducedMotion: 'reduce' });
+  await openContractFixture(page, 'request-attach', { stylesheet: true });
+  await page.evaluate(() => {
+    window.workTargets = Promise.withResolvers<void>();
+  });
+  await page.getByRole('button', { name: 'Zu Arbeit hinzufügen' }).click();
+  const dialog = page.getByRole('dialog');
+  const attach = dialog.getByRole('button', { name: 'Hinzufügen', exact: true });
+  await expect(dialog.getByText('Offene Arbeit wird geladen.')).toBeAttached();
+  const before = await attach.boundingBox();
+  await page.evaluate(() => window.workTargets?.resolve());
+  await expect(dialog.getByRole('radio')).toHaveCount(2);
+  expect(await attach.boundingBox()).toEqual(before);
+  await dialog.getByRole('textbox').fill('Keller');
+  await expect(dialog.getByText('Keine offene Arbeit gefunden')).toBeVisible();
+  expect(await attach.boundingBox()).toEqual(before);
+});
 
 // „Hinzufügen“ attaches the request for good, so it only ever submits work
 // the user can see: a selection the search hides stays pinned on top of the

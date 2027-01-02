@@ -260,6 +260,7 @@ const PAGE_FRAMES = new Set<string>([
   '/einstellungen/dashboard',
   '/einstellungen/kalender',
   '/einstellungen/kunden',
+  '/einstellungen/grosshaendler',
 ]);
 
 export function getSettingsRoute(pathname: string): {

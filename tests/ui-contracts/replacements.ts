@@ -518,6 +518,14 @@ export const contractReplacements: BunPlugin = {
       )
         return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
     });
+    builder.onResolve({ filter: /^@\/components\/ui\/date-picker$/ }, (args) => {
+      if (
+        /\/(client-site-roles-dialog|sickness-report-record-dialog|time-account-date-field)\.tsx$/.test(
+          args.importer,
+        )
+      )
+        return { path: join(import.meta.dir, 'missing-date-boundary.tsx') };
+    });
     builder.onResolve({ filter: /^@\/lib\/ui\/module-download$/ }, (args) => {
       if (
         args.importer.endsWith('metadata-section.tsx') ||
@@ -657,6 +665,9 @@ export const contractReplacements: BunPlugin = {
           return { path: join(import.meta.dir, 'office-job-service-boundaries.ts') };
       },
     );
+    builder.onResolve({ filter: /^\.\/job-material-selection-dialog$/ }, () => ({
+      path: join(import.meta.dir, 'material-dialog-boundaries.ts'),
+    }));
     builder.onResolve({ filter: /^@\/lib\/inventory\/reservation-actions$/ }, () => ({
       path: join(import.meta.dir, 'material-boundaries.ts'),
     }));
@@ -1017,6 +1028,10 @@ export const contractReplacements: BunPlugin = {
       },
       () => ({ path: join(import.meta.dir, 'time-settings-service-boundaries.ts') }),
     );
+    // The logins of Einstellungen → Großhändler wait there as well.
+    builder.onResolve({ filter: /^@\/lib\/wholesaler-access\/connection-actions$/ }, () => ({
+      path: join(import.meta.dir, 'wholesaler-settings-service-boundaries.ts'),
+    }));
     // The writes of Einstellungen → Mitarbeiter wait there too, and its refresh names its tables.
     builder.onResolve(
       {
