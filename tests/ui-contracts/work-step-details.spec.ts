@@ -55,3 +55,20 @@ test('a piece of evidence replaced in one save shares no place with another, and
   await expect(dialog.getByText('Du hast keine Berechtigung für diese Aktion.')).toBeVisible();
   await expect(evidenceRow('Foto vom Raum')).toBeVisible();
 });
+
+test('the details say why a step stays once somebody ticked it, beside the typed values', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'work-step-details', { heading: 'Schrittdetails bearbeiten' });
+  const dialog = page.getByRole('dialog', { name: 'Schrittdetails bearbeiten' });
+  const reason = dialog.getByText(
+    'Der Schritt kann nicht gelöscht werden, damit klar bleibt, wer ihn wann abgehakt hat.',
+  );
+  const notes = dialog.getByRole('textbox', { name: 'Hinweise' });
+  await notes.fill('Ventil vorher entlüften');
+  await expect(reason).toHaveCount(0);
+  // The tick was taken back: the step is open again, but not without history.
+  await page.evaluate(() => window.uiContractRefreshStep({ isCompleted: false, completionVersion: 2 }));
+  await expect(reason).toBeVisible();
+  await expect(notes).toHaveValue('Ventil vorher entlüften');
+});
