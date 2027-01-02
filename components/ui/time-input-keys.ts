@@ -62,10 +62,10 @@ export function timeAfterEdit(edit: TimeEdit, text: string | null) {
   };
 }
 
-export function editTime(edit: TimeEdit, text: string | null) {
+export function editTime(edit: TimeEdit, text: string | null, tapped?: TimeSelection | null) {
   const next = timeAfterEdit(edit, text);
   if (!next) return;
-  edit.select(next.selection);
+  edit.select(tapped ?? next.selection);
   edit.onChange(next.value);
 }
 

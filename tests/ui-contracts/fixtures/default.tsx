@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { BannerProvider } from '@/components/ui/banner';
 import { LocationSelectWithCreate } from '@/components/inventar/location-select-with-create';
 import { Button } from '@/components/ui/button';
@@ -104,6 +105,28 @@ function SettlementFixture(): React.JSX.Element {
       </Button>
       <Button onClick={() => setVersion({ revision: version.revision + 1 })}>Serverdaten übernehmen</Button>
       <output aria-label="Aktualisierungsstatus">{status}</output>
+    </>
+  );
+}
+
+function MetadataTimeFixture() {
+  const [time, setTime] = useState('08:00');
+  const [saved, setSaved] = useState<string[]>([]);
+  const save = (value: string) => setSaved((times) => [...times, value]);
+  return (
+    <>
+      <Field label="Auftragszeit">
+        <MetadataFieldEditor
+          config={{ type: 'time', currentValue: '08:00', onSave: async (value) => save(value) }}
+          editValue={time}
+          hasChanges={time !== '08:00'}
+          isPending={false}
+          onEditValueChange={setTime}
+          onSave={() => save(time)}
+          onCancel={() => setTime('08:00')}
+        />
+      </Field>
+      <output aria-label="Gespeicherte Auftragszeit">{saved.join(', ')}</output>
     </>
   );
 }
@@ -231,6 +254,7 @@ function ContractFixture(): React.JSX.Element {
         <section aria-label="Aktualisierung">
           <SettlementFixture />
         </section>
+        <MetadataTimeFixture />
       </main>
     </BannerProvider>
   );

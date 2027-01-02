@@ -567,6 +567,52 @@ test.describe('phone time entry', () => {
     await expect(changes).toHaveText(String(before + 1));
   });
 
+  for (const start of ['hours', 'minutes']) {
+    for (const order of ['before', 'after']) {
+      test(`switching from ${start} ${order} composition ends keeps the edit on its original part`, async ({
+        page,
+      }) => {
+        const field = time(page);
+        const fromHours = start === 'hours';
+        const target = fromHours ? minutes : hours;
+        await field.tap(fromHours ? hours : minutes);
+        const keyboard = await page.context().newCDPSession(page);
+        await keyboard.send('Input.imeSetComposition', { text: '12', selectionStart: 2, selectionEnd: 2 });
+        const expected = fromHours ? '12:00' : '08:12';
+        await expect(field).toHaveText(expected);
+        if (order === 'before') await field.tap(target);
+        await keyboard.send('Input.insertText', { text: '12' });
+        if (order === 'after') await field.tap(target);
+        await expect(field).toHaveText(expected);
+        await expect(page.getByLabel('Zeitänderungen')).toHaveText('1');
+        await page.keyboard.type('4');
+        await expect(field).toHaveText(fromHours ? '12:04' : '04:12');
+      });
+    }
+  }
+
+  test('Enter during composition does not save the previous job time', async ({ page }) => {
+    const input = timeInput(page, 'Auftragszeit');
+    const saved = page.getByLabel('Gespeicherte Auftragszeit');
+    await input.tap(hours);
+    await page.keyboard.type('12');
+    const keyboard = await page.context().newCDPSession(page);
+    await keyboard.send('Input.imeSetComposition', { text: '4', selectionStart: 1, selectionEnd: 1 });
+    const enters = await page.evaluateHandle(() => {
+      const keys: string[] = [];
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') keys.push(event.key);
+      });
+      return keys;
+    });
+    await page.keyboard.press('Enter');
+    await expect(saved).toBeEmpty();
+    expect(await enters.jsonValue()).toEqual([]);
+    await keyboard.send('Input.insertText', { text: '4' });
+    await page.keyboard.press('Enter');
+    await expect(saved).toHaveText('12:04');
+  });
+
   test('a fresh digit replaces the selected part and completed digits start a new part', async ({ page }) => {
     const field = time(page);
     await field.tap(hours);

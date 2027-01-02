@@ -104,15 +104,23 @@ function segmentAt({ currentTarget, clientX, clientY }: React.MouseEvent<HTMLInp
 /** Show a keyboard's provisional digits, but report only the committed time to the form. */
 function useTimeEditor(value: string, onChange: TimeInputProps['onChange'], disabled?: boolean) {
   const [selection, select] = React.useState<TimeSelection | null>(null);
-  const [composition, setComposition] = React.useState<{ input: string; text: string }>();
-  const edit = selection && !disabled ? { selection, select, value, onChange } : null;
+  const [composition, setComposition] = React.useState<{
+    input: string;
+    text: string;
+    start: TimeSelection;
+  }>();
+  // The keyboard may commit after a tap. Edit the original part and keep the new selection.
+  const start = composition?.start ?? selection;
+  const tapped = selection !== start ? selection : null;
+  const edit = start && !disabled ? { selection: start, select, value, onChange } : null;
   const preview = edit && composition && timeAfterEdit(edit, composition.text);
+  const activeSegment = tapped?.segment ?? preview?.selection.segment ?? selection?.segment ?? null;
 
   function change({ nativeEvent, currentTarget }: React.ChangeEvent<HTMLInputElement>) {
     if (!edit) return;
     if (nativeEvent instanceof InputEvent) {
       if (nativeEvent.isComposing) {
-        setComposition({ input: currentTarget.value, text: nativeEvent.data ?? '' });
+        setComposition({ input: currentTarget.value, text: nativeEvent.data ?? '', start: edit.selection });
         return;
       }
       if (nativeEvent.inputType.startsWith('delete')) return editTime(edit, null);
@@ -123,10 +131,18 @@ function useTimeEditor(value: string, onChange: TimeInputProps['onChange'], disa
 
   function commit(event: React.CompositionEvent<HTMLInputElement>) {
     setComposition(undefined);
-    if (edit) editTime(edit, event.data);
+    if (edit) editTime(edit, event.data, tapped);
   }
 
-  return { edit, select, preview, input: composition?.input ?? value, change, commit };
+  return {
+    edit,
+    select,
+    activeSegment,
+    display: preview?.value ?? value,
+    input: composition?.input ?? value,
+    change,
+    commit,
+  };
 }
 
 /** The editable value and the two highlighted parts share one tab stop. */
@@ -151,7 +167,7 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
     ref,
   ) => {
     const field = useFieldContext();
-    const { edit, select, preview, input, change, commit } = useTimeEditor(value, onChange, disabled);
+    const editor = useTimeEditor(value, onChange, disabled);
     const ariaInvalid = invalid ?? (field?.invalid || undefined);
 
     return (
@@ -159,21 +175,25 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
       <div
         ref={ref}
         role="group"
-        data-active={edit ? true : undefined}
+        data-active={editor.edit ? true : undefined}
         data-invalid={ariaInvalid}
         className={timeInputClassName(disabled, field, className)}
         onFocus={(event) => {
-          select({ segment: 'hours' });
+          editor.select({ segment: 'hours' });
           onFocus?.(event);
         }}
         onBlur={(event) => {
-          select(null);
+          editor.select(null);
           onBlur?.(event);
         }}
         onKeyDown={(event) => {
+          if (event.key === 'Enter' && event.nativeEvent.isComposing) {
+            event.stopPropagation();
+            return;
+          }
           onKeyDown?.(event);
-          if (!event.defaultPrevented && !event.nativeEvent.isComposing && edit)
-            handleTimeSegmentKeyDown(event, edit);
+          if (!event.defaultPrevented && !event.nativeEvent.isComposing && editor.edit)
+            handleTimeSegmentKeyDown(event, editor.edit);
         }}
         {...props}
       >
@@ -196,19 +216,16 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
           }
           aria-invalid={ariaInvalid}
           aria-required={required ?? (field?.required || undefined)}
-          value={input}
+          value={editor.input}
           onClick={(event) => {
             // Leave text before the caret for keyboards that delete without a Backspace key.
             event.currentTarget.setSelectionRange(value.length, value.length);
-            select({ segment: segmentAt(event) });
+            editor.select({ segment: segmentAt(event) });
           }}
-          onCompositionEnd={commit}
-          onChange={change}
+          onCompositionEnd={editor.commit}
+          onChange={editor.change}
         />
-        <TimeInputSegments
-          activeSegment={preview?.selection.segment ?? edit?.selection.segment ?? null}
-          {...parseTimeInputValue(preview?.value ?? value)}
-        />
+        <TimeInputSegments activeSegment={editor.activeSegment} {...parseTimeInputValue(editor.display)} />
       </div>
     );
   },
