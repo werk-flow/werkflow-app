@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { planManualEntrySubmission } from '@/components/manual-entry-submission';
+import type { KeptClockEvent } from '@/lib/time-corrections/timeline';
 
 // docs/features/time-tracking.md, "Manual entries": a typed time is Berlin time on every device, and
 // the day it is checked against is the whole Berlin day.
@@ -9,6 +10,7 @@ function planFor(
   [year, month, day]: readonly [year: number, month: number, day: number],
   clockInTime: string,
   clockOutTime: string,
+  keptEvents?: readonly KeptClockEvent[],
 ) {
   return planManualEntrySubmission({
     isAdminOrManager: true,
@@ -21,6 +23,7 @@ function planFor(
     needsReason: false,
     reason: '',
     closedPeriods: [],
+    keptEvents,
   });
 }
 
@@ -81,3 +84,56 @@ for (const zone of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritimati']) 
     }
   });
 }
+
+/** A session the phone kept: its start and its end as captured. */
+const keptSession = (start: string, end: string): KeptClockEvent[] => [
+  { operationId: 'start', action: 'start', capturedAt: start, selection: { kind: 'work', jobId: null } },
+  { operationId: 'end', action: 'end', capturedAt: end, selection: null },
+];
+
+describe('a session the phone kept in the repeated autumn hour', () => {
+  const autumn = [2026, 10, 25] as const;
+  const sent = (start: string, end: string) => ({
+    entries: [
+      { entryType: 'clock_in', timestamp: start },
+      { entryType: 'clock_out', timestamp: end },
+    ],
+  });
+
+  test('is filed at the hour it was captured in, the second as well as the first', () => {
+    const second = keptSession('2026-10-25T01:20:00.000Z', '2026-10-25T04:00:00.000Z');
+    expect(planFor(autumn, '02:20', '05:00', second)).toMatchObject(
+      sent('2026-10-25T01:20:00.000Z', '2026-10-25T04:00:00.000Z'),
+    );
+    const first = keptSession('2026-10-25T00:20:00.000Z', '2026-10-25T04:00:00.000Z');
+    expect(planFor(autumn, '02:20', '05:00', first)).toMatchObject(
+      sent('2026-10-25T00:20:00.000Z', '2026-10-25T04:00:00.000Z'),
+    );
+  });
+
+  test('keeps its hour when the person corrects the minutes', () => {
+    const kept = keptSession('2026-10-25T01:20:00.000Z', '2026-10-25T04:00:00.000Z');
+    expect(planFor(autumn, '02:30', '05:00', kept)).toMatchObject(
+      sent('2026-10-25T01:30:00.000Z', '2026-10-25T04:00:00.000Z'),
+    );
+  });
+
+  test('takes an end the phone did not capture on the side of its start', () => {
+    const [start] = keptSession('2026-10-25T01:20:00.000Z', '2026-10-25T04:00:00.000Z');
+    expect(planFor(autumn, '02:20', '02:50', start && [start])).toMatchObject(
+      sent('2026-10-25T01:20:00.000Z', '2026-10-25T01:50:00.000Z'),
+    );
+  });
+
+  test('may end at an earlier clock time than it started, and not before it started', () => {
+    const across = keptSession('2026-10-25T00:50:00.000Z', '2026-10-25T01:10:00.000Z');
+    expect(planFor(autumn, '02:50', '02:10', across)).toMatchObject(
+      sent('2026-10-25T00:50:00.000Z', '2026-10-25T01:10:00.000Z'),
+    );
+    const within = keptSession('2026-10-25T01:10:00.000Z', '2026-10-25T01:50:00.000Z');
+    expect(planFor(autumn, '02:50', '02:10', within)).toMatchObject({
+      kind: 'invalid',
+      fieldErrors: { clockOut: 'Die Einstempelzeit muss vor der Ausstempelzeit liegen.' },
+    });
+  });
+});

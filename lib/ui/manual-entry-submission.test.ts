@@ -23,6 +23,7 @@ function values(overrides: Partial<ManualEntryFormValues> = {}): ManualEntryForm
     needsReason: false,
     reason: '',
     closedPeriods: [],
+    keptEvents: undefined,
     ...overrides,
   };
 }

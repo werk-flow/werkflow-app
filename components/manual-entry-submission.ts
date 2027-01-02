@@ -2,7 +2,13 @@ import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { isDateInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import type { ManualEntryInput } from '@/lib/time-tracking/types';
 import { describeTimeValidationFailure } from '@/lib/time-tracking/validation-messages';
-import { getBusinessTodayIso, getLocalDayEnd, resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import {
+  getBusinessTodayIso,
+  getLocalDayEnd,
+  resolveBerlinWallTime,
+  resolveWallTimeAtOffsetOf,
+} from '@werkflow/domain/berlin';
+import type { KeptClockEvent } from '@/lib/time-corrections/timeline';
 import { isClockTime } from '@/lib/time-corrections/types';
 import { toLocalDateString } from '@/lib/utils';
 import type { ManualEntryMode } from '@/components/use-manual-entry-form-draft';
@@ -50,6 +56,8 @@ export type ManualEntryFormValues = {
   needsReason: boolean;
   reason: string;
   closedPeriods: readonly ClosedTimePeriod[];
+  /** The session the phone kept, whose start and end the form opened with: its times tell the two repeated hours apart. */
+  keptEvents: readonly KeptClockEvent[] | undefined;
 };
 
 /** The first and the last instant of the chosen Berlin day: the recorded time the entries are checked against. */
@@ -81,29 +89,55 @@ function berlinDayRange(dateIso: string): BerlinDayRange | null {
   }
 }
 
-/** The instant of a typed `HH:MM` on the chosen day: Berlin time, whatever zone the device is in. */
-function berlinTimestamp(dateIso: string, clockTime: string): string {
-  const resolved = resolveBerlinWallTime(`${dateIso}T${clockTime}`);
+/**
+ * The instant of an `HH:MM` on the chosen day: Berlin time, whatever zone the device is in. In the
+ * repeated autumn hour a time the phone captured keeps its side, also once corrected; a typed one is
+ * the first of the two.
+ */
+function berlinTimestamp(dateIso: string, clockTime: string, capturedAt: string | undefined): string {
+  const local = `${dateIso}T${clockTime}`;
+  const instant = capturedAt
+    ? resolveWallTimeAtOffsetOf(local, capturedAt)
+    : resolveBerlinWallTime(local)?.instant;
   // The form checked the day and the time before it builds entries.
-  if (!resolved) throw new Error('invalid_wall_time');
-  return resolved.instant.toISOString();
+  if (!instant) throw new Error('invalid_wall_time');
+  return instant.toISOString();
+}
+
+/**
+ * When the phone captured the start and the end the form opened with. An end it did not capture follows
+ * the start's side of the repeated hour: read as the first of the two, it could lie before that start.
+ */
+function capturedTimes(keptEvents: ManualEntryFormValues['keptEvents']): {
+  start: string | undefined;
+  end: string | undefined;
+} {
+  const first = keptEvents?.[0];
+  const start = first?.action === 'start' ? first.capturedAt : undefined;
+  return { start, end: keptEvents?.findLast(({ action }) => action === 'end')?.capturedAt ?? start };
 }
 
 /** The clock-in and clock-out entries the form's mode asks for, on the chosen day. */
 function buildManualEntries(
-  entryMode: ManualEntryMode,
+  { entryMode, clockInTime, clockOutTime, keptEvents }: ManualEntryFormValues,
   dateIso: string,
-  clockInTime: string,
-  clockOutTime: string,
 ): ManualEntryInput[] {
+  const captured = capturedTimes(keptEvents);
   const entries: ManualEntryInput[] = [];
   if (needsClockIn(entryMode)) {
-    entries.push({ entryType: 'clock_in', timestamp: berlinTimestamp(dateIso, clockInTime) });
+    entries.push({ entryType: 'clock_in', timestamp: berlinTimestamp(dateIso, clockInTime, captured.start) });
   }
   if (needsClockOut(entryMode)) {
-    entries.push({ entryType: 'clock_out', timestamp: berlinTimestamp(dateIso, clockOutTime) });
+    entries.push({ entryType: 'clock_out', timestamp: berlinTimestamp(dateIso, clockOutTime, captured.end) });
   }
   return entries;
+}
+
+/** Whether the end is not after the start, as instants: across the repeated hour 02:50 to 02:10 is 20 minutes. */
+function endsBeforeItStarts(values: ManualEntryFormValues, dateIso: string): boolean {
+  if (values.entryMode !== 'both' || !isClockTime(values.clockInTime)) return false;
+  const [start, end] = buildManualEntries(values, dateIso);
+  return start !== undefined && end !== undefined && end.timestamp <= start.timestamp;
 }
 
 /** Every field error of the form, in form order. */
@@ -128,7 +162,7 @@ function manualEntryFieldErrors(
         ? undefined
         : !isClockTime(clockOutTime)
           ? MISSING_TIME
-          : entryMode === 'both' && isClockTime(clockInTime) && clockOutTime <= clockInTime
+          : dateIso && endsBeforeItStarts(values, dateIso)
             ? describeTimeValidationFailure({ error: 'pair_clock_in_not_before_clock_out' })
             : undefined,
     reason: values.needsReason && !values.reason.trim() ? 'Bitte gib einen Grund an.' : undefined,
@@ -162,7 +196,7 @@ export function planManualEntrySubmission(values: ManualEntryFormValues): Manual
   return {
     kind: 'entries',
     dateIso,
-    entries: buildManualEntries(values.entryMode, dateIso, values.clockInTime, values.clockOutTime),
+    entries: buildManualEntries(values, dateIso),
     dayRange,
   };
 }
