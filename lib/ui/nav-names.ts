@@ -8,6 +8,9 @@ export const ROLE_NAMES = {
   '/inventar': { office: 'Inventar', field: 'Lager' },
 } as const;
 
+/** The way back from a field worker's page to the list of their jobs. */
+export const FIELD_JOBS_BACK = { label: ROLE_NAMES['/auftraege'].field, href: '/auftraege' } as const;
+
 export type RoleNamedHref = keyof typeof ROLE_NAMES;
 
 /** What a member with `role` calls the place, or null while the role is unknown: show a placeholder then. */

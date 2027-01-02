@@ -210,6 +210,7 @@ test('a Boat proof stands for a workstation only where its code-hash secret is u
   const boat = secret('', { EMAIL_OTP_HASH_SECRET: 'drawn-per-run' });
   expect(secret('EMAIL_OTP_HASH_SECRET=local-secret\n', {})).toBe(boat);
   for (const missing of [
+    secret("EMAIL_OTP_HASH_SECRET=''\n", {}),
     secret('EMAIL_OTP_HASH_SECRET=\n', {}),
     secret('', {}),
     secret('EMAIL_OTP_HASH_SECRET=x\n', { EMAIL_OTP_HASH_SECRET: ' ' }),

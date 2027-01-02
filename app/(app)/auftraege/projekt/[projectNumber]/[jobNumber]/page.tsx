@@ -1,4 +1,3 @@
-import type { ComponentProps } from 'react';
 import { redirect } from 'next/navigation';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
@@ -15,6 +14,7 @@ import type { OrgMemberInfo } from '@/lib/members/actions';
 import {
   JobDetailContentDownload,
   OfficeJobPage,
+  type OfficeJobContent,
   WorkChargingBasisSection,
   WorkOrdersSection,
 } from '@/components/auftraege/job-detail/job-detail-content-loader';
@@ -226,7 +226,7 @@ function nestedJobDetailRegions(
         />
       </>
     ),
-  } satisfies Partial<ComponentProps<typeof OfficeJobPage>>;
+  } satisfies Partial<OfficeJobContent>;
 }
 
 async function NestedJobDetailData({
@@ -240,8 +240,7 @@ async function NestedJobDetailData({
   if (!membership) redirect('/auftraege');
 
   const activeOrgId = membership.orgId;
-  const isAdminOrManager = canDoOfficeWork(membership.role);
-  if (!isAdminOrManager) {
+  if (!canDoOfficeWork(membership.role)) {
     return (
       <FieldWorkPackPage
         jobNumber={jobNumber}
@@ -293,19 +292,20 @@ async function NestedJobDetailData({
   return (
     <OfficeJobPage
       readKey={readKey}
-      job={job}
-      projectLead={reads.projectLead?.success ? { name: reads.projectLead.name } : 'failed'}
-      parentProject={{
-        id: project.id,
-        name: project.name,
-        projectNumber: project.projectNumber,
+      content={{
+        job,
+        projectLead: reads.projectLead?.success ? { name: reads.projectLead.name } : 'failed',
+        parentProject: {
+          id: project.id,
+          name: project.name,
+          projectNumber: project.projectNumber,
+        },
+        currentUserId: user.id,
+        billingParties: jobResult.billingParties,
+        waitingIdsBaskets: jobResult.waitingIdsBaskets,
+        ...kiPanelProps(activeOrgId, user.id, membership.role, { kind: 'auftrag', id: job.id }),
+        ...regions,
       }}
-      isAdminOrManager={isAdminOrManager}
-      currentUserId={user.id}
-      billingParties={jobResult.billingParties}
-      waitingIdsBaskets={jobResult.waitingIdsBaskets}
-      {...kiPanelProps(activeOrgId, user.id, membership.role, { kind: 'auftrag', id: job.id })}
-      {...regions}
     />
   );
 }

@@ -239,4 +239,21 @@ test('the field’s problem is read with the note about an earlier email, and a 
   await recipient.fill('hausmeister');
   await dialog.getByRole('button', { name: 'Senden' }).click();
   await expect(recipient).toHaveAccessibleDescription(/Gib eine E-Mail-Adresse ein.*ist unklar/);
+  // An upright phone shows the note too, not only its screen reader text.
+  await page.setViewportSize({ width: 375, height: 667 });
+  const warning = dialog.getByText('Frag am besten beim Kunden nach', { exact: false });
+  await warning.scrollIntoViewIfNeeded();
+  await expect(warning).toBeInViewport({ ratio: 1 });
+  // Transparent text, text for screen readers alone and text cut off after some lines still count as visible.
+  await expect(warning).toBeVisible();
+  const hidden = await warning.evaluate((element) => ({
+    transparent: !element.checkVisibility({ opacityProperty: true }),
+    below: element.scrollHeight - element.clientHeight,
+    beside: element.scrollWidth - element.clientWidth,
+  }));
+  expect(hidden, 'the note is not readable as a whole').toEqual({
+    transparent: false,
+    below: 0,
+    beside: 0,
+  });
 });

@@ -38,6 +38,12 @@ test('changing a customer number checks for duplicates again and a refused numbe
   const first = { name: draft.name, clientType: 'gewerblich', customerNumber: '001-A' };
   await expectSaves(page, [['createClient', first]]);
   await expect(number).toBeDisabled();
+  // A press on the other type while the customer saves changes nothing.
+  const other = dialog.getByRole('radio', { name: 'Privat', exact: true });
+  await expect(other).toBeDisabled();
+  await other.click({ force: true });
+  await expect(other).not.toBeChecked();
+  await expect(dialog.getByRole('radio', { name: 'Gewerblich' })).toBeChecked();
   await answerHeldWrite(page, 'possible_duplicates');
   await expect(dialog.getByText('Vielleicht schon Kunde')).toBeVisible();
   await number.fill('002-B');
@@ -105,6 +111,15 @@ test('a draft with a match lists it with its reasons and saves only on the secon
   await expect(page.getByRole('heading', { name: 'Neuen Kunden anlegen' })).toBeHidden();
   await answerHeldWrite(page, null);
   await expect(page.getByRole('alert').filter({ hasText: 'Kunde erfolgreich erstellt!' })).toBeVisible();
+});
+
+test('an invalid invoice email marks and focuses its field without saving', async ({ page }) => {
+  await page.getByLabel('Name').fill(draft.name);
+  await page.getByLabel('Rechnungs-E-Mail').fill('kein Postfach');
+  await page.getByRole('dialog').getByRole('button', { name: 'Kunde hinzufügen' }).click();
+  await expect(page.getByLabel('Rechnungs-E-Mail')).toHaveAttribute('aria-invalid', 'true');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+  await expect(page.getByLabel('Rechnungs-E-Mail')).toBeFocused();
 });
 
 test('customer creation keeps an invoice mailbox independently of the post preference', async ({ page }) => {

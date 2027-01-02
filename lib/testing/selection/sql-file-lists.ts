@@ -1,6 +1,14 @@
 // SQL groups whose file lists live here, so each group stays one line under
 // test-groups.ts's line cap (werk-flow/werkflow-planning#502).
 
+export const PLANNING_SQL_FILES: readonly string[] = [
+  'planning_occurrences.sql',
+  'planning_parked_job.sql',
+  'planning_parked_job_concurrency.sql',
+  'planning_dispatch.sql',
+  'planning_operation_assessments.sql',
+];
+
 /** Work execution boundaries, a project's handover and its state from its jobs, the customer's decisions on work artifacts, the draft attachment and the handover's time warning (`sql:work-execution`). */
 export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_execution_boundaries.sql',
@@ -9,6 +17,7 @@ export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_handover_project_state_concurrency.sql',
   'project_state_from_jobs.sql',
   'project_state_from_jobs_concurrency.sql',
+  'project_job_locks_concurrency.sql',
   'work_artifact_customer_decisions.sql',
   'work_artifact_customer_decision_operations.sql',
   'work_artifact_signature_discard_concurrency.sql',
@@ -47,11 +56,13 @@ export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'standby_allowance_rules.sql',
 ];
 
-/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block, corrected time (`sql:own-time-entry-changes`). */
+/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block, corrected time, the end at sign-out (`sql:own-time-entry-changes`). */
 export const TIME_ENTRY_CHANGE_SQL_FILES: readonly string[] = [
   'own_time_entry_changes.sql',
   'manual_time_entries.sql',
   'manual_time_entries_concurrency.sql',
+  'sign_out_clock_out.sql',
+  'sign_out_and_open_start_concurrency.sql',
   'pending_entry_withdrawals.sql',
   'time_entry_block_saves.sql',
   'time_entry_block_saves_concurrency.sql',
@@ -242,6 +253,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
 export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
   'equipment_replacement_carry_over.sql',
   'equipment_replacement_concurrency.sql',
+  'maintenance_saves_concurrency.sql',
   'equipment_replacement_ends_plans.sql',
 ];
 

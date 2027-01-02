@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
 import { catalogRow, packageUnconfirmedLayer, packageUnconfirmedRows } from './leistungspakete-markers';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { expectReadable } from './readable';
 
 // „Textbaustein anlegen“ (docs/features/commercial-and-finance.md): the new
 // Textbaustein shows as a pending row while its save runs, stays marked until
@@ -67,6 +68,10 @@ for (const width of [375, 1280]) {
     await expect(packageUnconfirmedRows(page)).toHaveCount(0);
     await expect(newRow(page)).toHaveCount(1);
     await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
+    if (width === 375)
+      await expect(
+        catalogRow(page, 'Einleitung Wartung').getByRole('button', { name: 'Aktionen öffnen', exact: true }),
+      ).toBeEnabled();
   });
 }
 
@@ -80,6 +85,28 @@ test('a refused new Textbaustein takes its pending row back and keeps the typed 
   await expect(dialog.getByRole('textbox', { name: 'Name', exact: false })).toHaveValue('Einleitung Wartung');
   await expect(newRow(page)).toHaveCount(0);
   await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+});
+
+test('an empty new Textbaustein names both missing fields and saves nothing until they are filled', async ({
+  page,
+}) => {
+  await openTextBlocks(page);
+  await page.getByRole('button', { name: 'Textbaustein anlegen', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const name = dialog.getByRole('textbox', { name: 'Name', exact: false });
+  const text = dialog.getByRole('textbox', { name: 'Text', exact: false });
+  const save = dialog.getByRole('button', { name: 'Textbaustein anlegen', exact: true });
+  await save.click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription('Gib dem Textbaustein einen Namen.');
+  await expect(text).toHaveAccessibleDescription('Schreib den Text, den der Baustein einfügt.');
+  await expectReadable(dialog.getByText('Gib dem Textbaustein einen Namen.'));
+  await expectReadable(dialog.getByText('Schreib den Text, den der Baustein einfügt.'));
+  await name.fill('Einleitung Wartung');
+  await text.fill('Vielen Dank für Ihre Anfrage.');
+  await save.click();
+  // The whole call history: the empty press wrote nothing.
+  await expectHeldWrite(page, 'save-text-block');
 });
 
 test('the use narrows the list through the address, and a new Textbaustein starts with it', async ({
@@ -103,6 +130,20 @@ test('the use narrows the list through the address, and a new Textbaustein start
   await expect(
     page.getByRole('dialog').getByRole('combobox', { name: 'Verwendung', exact: false }),
   ).toHaveText('Schluss');
+});
+
+test('the preview shows every paragraph of a Textbaustein', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openTextBlocks(page);
+  const body = page.getByRole('complementary').getByText('Wir freuen uns');
+  await expect(body).toHaveText('Wir freuen uns auf Ihren Auftrag.\n\nMit freundlichen Grüßen');
+  await expect(body).toBeInViewport({ ratio: 1 });
+  // A clamped or cut off paragraph keeps its text and only hides it.
+  const hidden = await body.evaluate((element) => ({
+    below: element.scrollHeight - element.clientHeight,
+    beside: element.scrollWidth - element.clientWidth,
+  }));
+  expect(hidden).toEqual({ below: 0, beside: 0 });
 });
 
 test('the new text preview waits for the saved version before editing again', async ({ page }) => {

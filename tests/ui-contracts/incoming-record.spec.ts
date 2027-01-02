@@ -30,7 +30,9 @@ for (const width of [375, 1280, 1920] as const) {
     await expect(page.getByRole('button', { name: /Zahlung erfassen|Werte/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Freigeben' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ansehen' })).toHaveAttribute('href', /eingang\/.*2$/);
-    await expect(page.getByRole('main').getByText(/Skonto bis .* eingetragen/)).toBeVisible();
+    const history = page.getByRole('main').locator('[data-pattern-region="history"]');
+    await expect(history.getByText(/Skonto bis .* eingetragen/)).toBeVisible();
+    await expect(history.getByText(/Hochgeladen/)).toBeVisible();
     await expect(page.getByRole('main').getByText('Kupferrohr')).toBeVisible();
     const layout = readLayout(LAYOUTS['admin-eingangsrechnung']);
     expect(
@@ -55,6 +57,7 @@ for (const width of [375, 1280, 1920] as const) {
     await displayRecord(page, 'scan');
     await expect(page.getByRole('main').getByRole('button', { name: 'Werte speichern' })).toBeVisible();
     await expect(page.getByRole('main').getByText('Kupferrohr')).toHaveCount(0);
+    await expect(history.getByText(/Hochgeladen/)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ansehen' })).toHaveAttribute('href', /eingang\/.*2$/);
     await displayRecord(page, 'missing');
     await expect(page.getByRole('main').getByText('Keine Rechnung gefunden')).toBeVisible();

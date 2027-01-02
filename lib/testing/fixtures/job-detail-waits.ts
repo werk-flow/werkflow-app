@@ -213,14 +213,20 @@ for (const [size, visits] of [
       const calls = waits.rounds.flat();
       const trace = JSON.stringify({ size, siteId, save, rounds: waits.rounds });
       assert.equal(payload(actual.props), payload(page.props));
-      assert.equal(field(actual.props, 'instructionItems', 'length'), size);
-      assert.equal(field(actual.props, 'instructionItems', '0', 'isCompleted'), true);
-      assert.equal(field(actual.props, 'materialLines', 'length'), size);
-      assert.equal(field(actual.props, 'materialLines', '0', 'plannedQuantity'), line.planned_quantity);
-      assert.equal(field(actual.props, 'job', 'scheduledVisitCount'), visits);
-      assert.equal(field(actual.props, 'lifecycleSnapshot', 'executionState'), job.execution_state);
-      assert.equal(field(actual.props, 'lifecycleSnapshot', 'readinessLoadFailed'), false);
-      assert.ok(field(actual.props, 'handoverWorkspace'));
+      assert.equal(field(actual.props, 'content', 'instructionItems', 'length'), size);
+      assert.equal(field(actual.props, 'content', 'instructionItems', '0', 'isCompleted'), true);
+      assert.equal(field(actual.props, 'content', 'materialLines', 'length'), size);
+      assert.equal(
+        field(actual.props, 'content', 'materialLines', '0', 'plannedQuantity'),
+        line.planned_quantity,
+      );
+      assert.equal(field(actual.props, 'content', 'job', 'scheduledVisitCount'), visits);
+      assert.equal(
+        field(actual.props, 'content', 'lifecycleSnapshot', 'executionState'),
+        job.execution_state,
+      );
+      assert.equal(field(actual.props, 'content', 'lifecycleSnapshot', 'readinessLoadFailed'), false);
+      assert.ok(field(actual.props, 'content', 'handoverWorkspace'));
       assert.equal(calls.filter((name) => name === 'job_material_lines').length, 1);
       assert.ok(calls.length <= (siteId ? 37 : 35) && waits.rounds.length <= (siteId ? 6 : 4), trace);
       const sections = waits.rounds[siteId ? 3 : 2] ?? [];

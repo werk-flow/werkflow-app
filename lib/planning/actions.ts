@@ -159,6 +159,7 @@ export async function createPlanningEntry(rawInput: unknown): Promise<PlanningAc
     }),
   );
   if (error) {
+    if (error.message === 'planning_job_parked') return { success: false, error: 'planning_job_parked' };
     logError('Failed to create planning entry', error);
     return { success: false, error: 'create_failed' };
   }
@@ -227,6 +228,7 @@ export async function extendPlanningSeriesHorizon(
     }),
   );
   if (error) {
+    if (error.message === 'planning_job_parked') return { success: false, error: 'planning_job_parked' };
     logError('Failed to extend planning series horizon', error);
     return {
       success: false,
@@ -515,6 +517,7 @@ export async function reschedulePlanningSeries(
     }),
   );
   if (error) {
+    if (error.message === 'planning_job_parked') return { success: false, error: 'planning_job_parked' };
     logError('Failed to reschedule planning series', error);
     return { success: false as const, error: occurrenceUpdateFailure(error.message) };
   }

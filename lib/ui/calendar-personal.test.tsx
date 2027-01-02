@@ -1,8 +1,10 @@
 import { expect, spyOn, test } from 'bun:test';
 import type { FC, PropsWithChildren } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { BoardToolbar } from '@/components/kalender/board/board-toolbar';
 import { ShortcutsHelp } from '@/components/kalender/board/shortcuts-help';
 import * as dialog from '@/components/ui/dialog';
+import { DEFAULT_CALENDAR_PREFERENCES } from '@/lib/calendar/preferences';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { OrgRole } from '@/lib/roles';
 
@@ -18,6 +20,24 @@ function shortcutHelp(role: OrgRole) {
     content.mockRestore();
   }
 }
+
+test('the personal desktop calendar counts hidden visits as an active filter', () => {
+  const toolbar = renderToStaticMarkup(
+    <BoardToolbar
+      board={false}
+      phone={false}
+      preferences={{ ...DEFAULT_CALENDAR_PREFERENCES, showJobs: false }}
+      members={[]}
+      teams={[]}
+      showWorkingHours={false}
+      showActualTime={false}
+      onShowWorkingHoursChange={() => {}}
+      onChange={() => {}}
+      onHelp={() => {}}
+    />,
+  );
+  expect(toolbar).toContain('aria-label="Filter, 1 aktiv"');
+});
 
 test('personal calendar help keeps navigation and Escape without advertising planning commands', () => {
   const help = shortcutHelp('employee');

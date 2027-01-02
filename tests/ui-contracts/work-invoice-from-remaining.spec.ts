@@ -90,6 +90,23 @@ test('an organization switch removes the omission notice even on the same draft 
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('ordinary feedback replaces a hidden notice without showing its exit copy and survives navigation', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-03-01T10:00:00Z') });
+  await startWithOmissions(page);
+  await openDraft(page);
+  await expect(page.getByRole('alert')).toContainText(missingTime);
+  await backToJob(page);
+  await page.clock.pauseAt(new Date('2026-03-01T10:01:00Z'));
+  await page.getByRole('button', { name: 'Hinweis anzeigen' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(textInDom(page, missingTime)).toHaveCount(0);
+  await openDraft(page);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(textInDom(page, missingTime)).toHaveCount(0);
+});
+
 test('the opened draft names omitted bookings and links back to the affected project', async ({ page }) => {
   await page.clock.install();
   await startWithOmissions(page);

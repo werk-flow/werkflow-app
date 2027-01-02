@@ -4885,10 +4885,28 @@
               },
               "runKeys": ["2026-12-31T145559820Z-076cba"],
               "reason": "The job page's Übergabe link loads that page's code in view, now as two files: the Übergabe review's own code, and the shared record rows and sections, which the office job record uses too. Joined, both are 17703 bytes gzipped; main's one file was 17643 before #2063 added its code, and #2063 measured 19049 bytes for this step. The growth is the second file's header and weaker compression. The step's requests stay at 4."
+            },
+            {
+              "kind": "ceiling-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 2, "tolerance": 0 },
+                "encodedBytes": { "reference": 20752, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 2, "tolerance": 0 },
+                "encodedBytes": { "reference": 25868, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2027-01-01T074345676Z-69772e"],
+              "reason": "The job page loads the handover page ahead for its link. That page now carries its record title, its failed and outdated states and its new release review before it is opened."
             }
           ],
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 20752, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 25868, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }

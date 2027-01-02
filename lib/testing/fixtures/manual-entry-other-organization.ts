@@ -136,6 +136,11 @@ assert.deepEqual(
   { success: false, error: 'working_in_other_org' },
   'an end cannot hide a clock-in at the same midnight',
 );
+world.tables.time_entries.push({ ...elsewhere, entry_type: 'clock_in', timestamp: openSessionStart });
+assert.ok(
+  (await openEntryIn(ORGANIZATION_A)).success,
+  'an end elsewhere at the next midnight closes that day, and the start at that midnight is the next one’s',
+);
 
 world.tables.time_entries = [];
 const live = { ...elsewhere, started_at: '2026-11-04T08:00:00.000Z', ended_at: null, status: 'open' };
@@ -173,3 +178,35 @@ world.tables.time_sessions = [
   { ...live, ended_at: '2026-11-04T09:00:00.000Z', status: 'closed' },
 ];
 assert.ok((await openEntryIn(ORGANIZATION_A, now)).success, 'only this person’s live clock elsewhere blocks');
+
+// The start elsewhere is saved after the check and before the insert, which the database refuses. The
+// caller reads what the check alone would have answered, and only a member there reads the name.
+world.tables.time_sessions = [];
+const databaseFunctions = world.rpc;
+let startsElsewhere: () => void = () => {};
+let insertCalls = 0;
+world.rpc = (call) => {
+  if (call.name !== 'insert_manual_time_entries') return databaseFunctions(call);
+  insertCalls += 1;
+  startsElsewhere();
+  return { data: null, error: { code: 'P0001', message: 'working_in_other_org' } };
+};
+const openEntryBesideStart = async (startElsewhere: () => void) => {
+  world.tables.time_entries = [];
+  insertCalls = 0;
+  startsElsewhere = startElsewhere;
+  const answer = await openEntryIn(ORGANIZATION_A, now);
+  const written = world.tables.time_entries.filter((row) => row.organization_id === ORGANIZATION_A);
+  return { answer, written: written.length, insertCalls };
+};
+const startElsewhere = () => {
+  world.tables.time_entries?.push({ ...elsewhere, entry_type: 'clock_in', timestamp: now });
+};
+assert.deepEqual(await openEntryBesideStart(startElsewhere), { answer: named, written: 0, insertCalls: 1 });
+signInAs(world, 'admin', ORGANIZATION_A);
+assert.deepEqual(await openEntryBesideStart(startElsewhere), { answer: refused, written: 0, insertCalls: 1 });
+assert.deepEqual(
+  await openEntryBesideStart(() => {}),
+  { answer: refused, written: 0, insertCalls: 4 },
+  'a refusal that the check never sees keeps its code and names no organization',
+);

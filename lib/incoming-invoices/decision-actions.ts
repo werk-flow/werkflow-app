@@ -10,6 +10,7 @@ import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { incomingRecordHref } from './list';
+import { isReopeningRefusal } from './write-refusals';
 
 const version = z.strictObject({
   organizationId: uuidSchema,
@@ -22,6 +23,8 @@ const decisionInput = version.extend({
   reason: z.string().trim().optional(),
 });
 const dayInput = version.extend({ day: z.iso.date().nullable() });
+/** The page showed something else. Its answer brings the current state. */
+const isOutdated = (code: string) => code === 'stale_version' || isReopeningRefusal(code);
 type Input = z.output<typeof decisionInput> | z.output<typeof dayInput>;
 type Result = ActionResult<{ version: number }>;
 const refusal = writeRefusalFor(
@@ -42,6 +45,7 @@ const refusal = writeRefusalFor(
 );
 
 async function writeInvoice(input: Input): Promise<Result> {
+  let writeStarted = false;
   try {
     const caller = await resolveManagerContext();
     if (!caller.success) return caller;
@@ -56,6 +60,7 @@ async function writeInvoice(input: Input): Promise<Result> {
       p_attempt_key: input.attemptKey,
     };
     const db = createSupabaseAdminClient();
+    writeStarted = true;
     const { data, error } =
       'decision' in input
         ? await db.rpc(
@@ -71,7 +76,7 @@ async function writeInvoice(input: Input): Promise<Result> {
             rpcArgs('set_supplier_invoice_skonto_day', { ...shared, p_skonto_until: input.day }),
           );
     if (error || data !== input.version + 1) {
-      if (error?.message === 'stale_version') revalidatePath(incomingRecordHref(input.invoiceId));
+      if (error && isOutdated(error.message)) revalidatePath(incomingRecordHref(input.invoiceId));
       return refusal(error, 'unconfirmed', 'incoming invoice write failed');
     }
     revalidatePath(incomingRecordHref(input.invoiceId));
@@ -80,7 +85,7 @@ async function writeInvoice(input: Input): Promise<Result> {
     return { success: true, version: data };
   } catch (error) {
     logError('incoming invoice write: unexpected error', error);
-    return { success: false, error: 'unexpected_error' };
+    return { success: false, error: writeStarted ? 'unconfirmed' : 'unexpected_error' };
   }
 }
 

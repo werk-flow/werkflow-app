@@ -80,3 +80,28 @@ test('a revert of several drafts removes them all and shows one sentence', () =>
   expect(markup).toBe('<ul><li>Wartung Heizung</li></ul>');
   expect(shown).toEqual(['Keine Position wurde angelegt.']);
 });
+
+function EditedInsert() {
+  const list = useOptimisticList({
+    items: SERVER_ROWS,
+    getId: (row) => row.id,
+    placement: { strategy: 'creation-order', newest: 'last' },
+  });
+  const [step, setStep] = useState<'insert' | 'commit' | 'edit' | 'done'>('insert');
+  const id = 'row-2';
+  if (step === 'insert') {
+    list.insert(id, { id, name: 'Draft' });
+    setStep('commit');
+  } else if (step === 'commit') {
+    list.commit(id, { id, name: 'Saved' });
+    setStep('edit');
+  } else if (step === 'edit') {
+    list.update(id, { id, name: 'Edited' });
+    setStep('done');
+  }
+  return <span>{list.items.find(({ item }) => item.id === id)?.item.name}</span>;
+}
+
+test('a committed insert with the same id accepts an edit before the list refreshes', () => {
+  expect(renderToStaticMarkup(<EditedInsert />)).toBe('<span>Edited</span>');
+});

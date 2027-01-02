@@ -1,6 +1,6 @@
 // Rule test: a phone flow keeps its screen and its device test on Android and iOS
 // (docs/technical/architecture.md, "Run the app on a device"; werk-flow/werkflow-planning#699).
-// check:changed scans apps/mobile/e2e/flows/** apps/mobile/src/** apps/mobile/e2e/steps/**
+// check:changed scans apps/mobile/e2e/flows/** apps/mobile/src/** apps/mobile/e2e/steps/** apps/mobile/e2e/updates/**
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -240,7 +240,7 @@ const uncheckedAddresses = (source: string): string[] =>
     next.trim() === `- assertVisible: (?-i:${address})` ? [] : [address],
   );
 
-const readFlows = (name: 'flows' | 'steps'): Map<string, string> => {
+const readFlows = (name: 'flows' | 'steps' | 'updates'): Map<string, string> => {
   const folder = join(repositoryRoot, 'apps/mobile/e2e', name);
   return new Map(readdirSync(folder).map((file) => [file, readFileSync(join(folder, file), 'utf8')]));
 };
@@ -315,6 +315,52 @@ test('no flow names a visit by its bare title or expects an iPhone to ask before
   expect(failsOnIphone(openVisit.replace(ASKED_ONCE, '- tapOn: Open\n'))).toBe(true);
 });
 
+// A swipe takes a busy phone up to 7 seconds and a long page several of them, so Maestro's own 20 seconds can end
+// a scroll whose target is still behind the bottom bar.
+const patientScrollSchema = z.looseObject({ timeout: z.number().min(60_000) });
+/** The scrolls of a parsed flow, those inside other commands included, that may end before a minute. */
+const hurriedScrolls = (flow: unknown): unknown[] =>
+  typeof flow !== 'object' || flow === null
+    ? []
+    : Object.entries(flow).flatMap(([name, value]: [string, unknown]) => {
+        if (name !== 'scrollUntilVisible') return hurriedScrolls(value);
+        return patientScrollSchema.safeParse(value).success ? [] : [value];
+      });
+
+test('every scroll gives a slow phone the minute the other waits give it', () => {
+  const sources = (['flows', 'steps', 'updates'] as const)
+    .flatMap((name) => [...readFlows(name)])
+    .filter(([name]) => name.endsWith('.yaml'));
+  expect(
+    sources.flatMap(([name, source]) => hurriedScrolls(Bun.YAML.parse(source)).map(() => name)),
+    'Add `timeout: 60000` to each scrollUntilVisible of these files.',
+  ).toEqual([]);
+  const scroll = { element: 'Mehr' };
+  const nested = (command: object) => [{ appId: 'a' }, [{ runFlow: { commands: [command] } }]];
+  expect(hurriedScrolls(nested({ scrollUntilVisible: { ...scroll, timeout: 60_000 } }))).toEqual([]);
+  expect(hurriedScrolls(nested({ scrollUntilVisible: { ...scroll, timeout: 20_000 } }))).toHaveLength(1);
+  expect(
+    hurriedScrolls([{ scrollUntilVisible: scroll }, { extendedWaitUntil: { timeout: 60_000 } }]),
+  ).toEqual([scroll]);
+});
+
+// A run may cross midnight in Berlin, and a visit's page then says „Stand gestern, 23:59“. Heute never does,
+// because its day ends at midnight.
+const AGE = /: "?((?:Offline · )?Stand [^"\n]*)/g;
+const failsAfterMidnight = (source: string): boolean =>
+  [...source.matchAll(AGE)].some(
+    ([, age = '']) => !new RegExp(`^(?:${age})$`).test(age.replace(/Stand .*/, 'Stand gestern, 23:59')),
+  );
+
+test('no flow on the page of a visit fails because its run crosses midnight', () => {
+  const sources = [...readFlows('flows'), ...readFlows('steps')].filter(([name]) => name !== 'heute.yaml');
+  expect(sources.flatMap(([name, source]) => (failsAfterMidnight(source) ? [name] : []))).toEqual([]);
+  expect(sources.flatMap(([, source]) => source.match(AGE) ?? []).length).toBeGreaterThan(1);
+  expect(failsAfterMidnight('- assertVisible: Offline · Stand ..:..\n')).toBe(true);
+  expect(failsAfterMidnight('- assertVisible: Stand ..:..\n')).toBe(true);
+  expect(failsAfterMidnight('- assertVisible: Stand (gestern, )?..:..\n')).toBe(false);
+});
+
 // Without the pulls the flow still passes on a phone, and nothing else pulls Heute without signal.
 test('Heute pulls once without signal and once after it is back', () => {
   const [, commands] = flowSchema.parse(Bun.YAML.parse(tree.files.get('heute.yaml') ?? ''));
@@ -338,7 +384,12 @@ test('Heute pulls once without signal and once after it is back', () => {
 // its failure ends the job. These lines of run.ts carry that; a filter or a lost platform changes one.
 const RUNS_EVERY_FLOW = [
   "await logged( name, MAESTRO, [ ...['--device', id, 'test', '--test-output-dir', results], ...['-e', `APP_ID=${applicationId}`], ...(checks ? [join(import.meta.dir, 'steps/keyboard-ready.yaml')] : []), ...files, ],",
-  '} catch (error) { const driver = driverErrors(',
+  '} catch (error) { const xctest = new Map(',
+  'const next = secondStart({ platform, start, keyboard: checks, output: says(),',
+  "appCrashed: readdirSync(results, { encoding: 'utf8', recursive: true }).some( (file) => basename(file) === 'crash-report.txt', ), xctest, flows: files.map(",
+  'if (next) { if (next.earlierFailure) process.exitCode = 1;',
+  'console.warn(`::warning title=Maestro second start::${message}`);',
+  "appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${message}\\n`); restartIos(id); return maestro('flows-second-start', next.files, 2);",
   'if (!checks || !KEYBOARD_FAILED.test(says())) throw error;',
   "const folder = join(import.meta.dir, 'flows');",
   "const [choice, ...extra] = rest.filter((argument) => argument !== '--no-build' && argument !== '--queue');",
@@ -370,6 +421,9 @@ test('both device jobs run every flow of the folder and fail with Maestro', () =
   expect(
     lostLines(run.replace('throw new Error(`${name} ended', 'return void (`${name} ended')),
   ).toHaveLength(1);
+  expect(lostLines(run.replace('if (next.earlierFailure) process.exitCode = 1;', ''))).toHaveLength(1);
+  expect(lostLines(run.replace('next.files, 2', 'next.files, 1'))).toHaveLength(1);
+  expect(lostLines(run.replace('restartIos(id);', ''))).toHaveLength(1);
   // The proof that the stored day is encrypted runs behind the flows and fails the job too.
   expect(
     lostLines(run.replace('if (plain.length) throw new Error(', 'if (plain.length) console.warn(')),

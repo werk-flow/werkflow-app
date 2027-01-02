@@ -78,6 +78,8 @@ const destination =
     return { route: `/rechnungen/${invoiceId}`, heading: 'Anzahlungsrechnung' };
   };
 
+// Stays after its review: the owner kept this money set on 1 January 2027 (werk-flow/werkflow-planning#1565).
+//
 // werk-flow/werkflow-planning#826. The same editor receives an empty draft
 // through the previous create call and a draft with the agreed share through the new call.
 acceptanceSet({

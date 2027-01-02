@@ -1,19 +1,27 @@
-import { expect, test } from '@playwright/test';
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
-// „Bearbeiten“ in the job page's actions menu opens the edit dialog on the
+const PHONE = { width: 375, height: 812 };
+
+async function openEdit(page: Page) {
+  await page.setViewportSize(PHONE);
+  await openContractFixture(page, 'edit-job', { stylesheet: true });
+  const trigger = page.getByRole('button', { name: 'Weitere Aktionen' });
+  await trigger.click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+  return { trigger, dialog: page.getByRole('dialog', { name: 'Auftrag bearbeiten' }) };
+}
+
+// On a phone „Bearbeiten“ stands in the job page's actions menu. It opens the edit dialog on the
 // title. The menu's focus return to its trigger pulled focus out of the
 // dialog, whose trap took it back with the field's whole value selected: one
 // stray keystroke replaced the Auftragsnummer, and then the title.
 
 test('the job edit dialog opens on the title and leaves the Auftragsnummer unselected', async ({ page }) => {
-  await openContractFixture(page, 'edit-job');
-  const trigger = page.getByRole('button', { name: 'Aktionen öffnen' });
-  await trigger.click();
-  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Auftrag bearbeiten' });
+  const { trigger, dialog } = await openEdit(page);
   await expect(dialog.getByLabel('Titel')).toBeFocused();
   // The menu's close animation ends after the dialog opened; its focus return lands then.
   await expect(page.getByRole('menu', { includeHidden: true })).toHaveCount(0);
@@ -38,10 +46,7 @@ test('a title edit sends only the title with the one the dialog opened with, and
   await page.addInitScript(() => {
     window.uiContractSavedRelations = true;
   });
-  await openContractFixture(page, 'edit-job');
-  await page.getByRole('button', { name: 'Aktionen öffnen' }).click();
-  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Auftrag bearbeiten' });
+  const { dialog } = await openEdit(page);
   await expect(dialog.getByText('Wird geladen…', { exact: true })).toHaveCount(0);
   const title = dialog.getByLabel('Titel');
   await title.fill('Heizkörper spülen');
@@ -76,10 +81,7 @@ test('a save without changes closes the dialog and hands the page no job to wait
   await page.addInitScript(() => {
     window.uiContractSavedRelations = true;
   });
-  await openContractFixture(page, 'edit-job');
-  await page.getByRole('button', { name: 'Aktionen öffnen' }).click();
-  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Auftrag bearbeiten' });
+  const { dialog } = await openEdit(page);
   await expect(dialog.getByText('Wird geladen…', { exact: true })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expectHeldWrite(page, 'update-job');
@@ -87,4 +89,39 @@ test('a save without changes closes the dialog and hands the page no job to wait
   await expect(dialog).toHaveCount(0);
   await expect(visibleText(page, 'Auftrag gespeichert.')).toBeVisible();
   expect(await page.evaluate(() => window.uiContractJobsHandedOver)).toBeUndefined();
+});
+
+test('a project name edit keeps its opening value and the entered name after a conflict', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfficeProject = { failed: [] };
+  });
+  await openContractFixture(page, 'office-project-page');
+  await page.getByRole('main').getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Projekt bearbeiten' });
+  const name = dialog.getByLabel('Titel');
+  await expect(name).toHaveValue('Heizzentrale Nord');
+  await name.fill('North');
+  await page.evaluate((event) => {
+    window.uiContractOfficeProject = { failed: [], renamed: true };
+    window.dispatchEvent(new Event(event));
+  }, ROUTE_REFRESH_EVENT);
+  await expect(
+    page.getByRole('heading', { name: 'Heizzentrale West', level: 1, includeHidden: true }),
+  ).toBeAttached();
+
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  const edit = { projectId: 'project', input: { name: 'North', expected: { name: 'Heizzentrale Nord' } } };
+  await save.click();
+  await expectHeldWrite(page, 'update-project');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual(edit);
+  await answerHeldWrite(page, 'project_changed');
+  await expect(dialog.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(name).toHaveValue('North');
+  await save.click();
+  await expectHeldWrite(page, 'update-project', 'update-project');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[1]?.input)).toEqual(edit);
+  await answerHeldWrite(page, 'project_changed');
+  await expect(dialog.getByText(CHANGED_MEANWHILE)).toBeVisible();
 });

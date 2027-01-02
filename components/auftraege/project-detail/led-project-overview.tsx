@@ -1,10 +1,8 @@
 'use client';
 
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactElement } from 'react';
 import { CheckCircle2, Circle, UserRoundCheck } from 'lucide-react';
 
-import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Badge, StatusPill } from '@/components/ui/badge';
@@ -17,47 +15,6 @@ import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
 import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
 
 type LeadViewer = { currentUserId: string };
-
-/**
- * The project page of a „Projektleitung“ who works on none of its jobs: the
- * project's own Arbeitsnachweise and every job they lead.
- */
-export function LedProjectPage({
-  overview,
-  scopeSection,
-  ...viewer
-}: LeadViewer & {
-  overview: LedProjectOverview;
-  /** The server-rendered „Auftragsumfang“ without prices. */
-  scopeSection: ReactNode;
-}): ReactElement {
-  return (
-    <PageShell>
-      <DetailPageHeader
-        breadcrumbs={[
-          { label: 'Aufträge', href: '/auftraege' },
-          { label: overview.projectNumber ?? 'Projekt' },
-        ]}
-        title={overview.name}
-        subtitle="Du bist die Projektleitung."
-      />
-      <PageBody className="space-y-6">
-        {scopeSection}
-        <WorkArtifactsSection
-          refreshOnLeadSignal
-          targetType="project"
-          targetId={overview.projectId}
-          initialArtifacts={overview.projectArtifacts}
-          isManager={false}
-          currentUserId={viewer.currentUserId}
-          documents={[]}
-          readOnly
-        />
-        <LedJobsSection overview={overview} {...viewer} />
-      </PageBody>
-    </PageShell>
-  );
-}
 
 /**
  * Every job of the project its „Projektleitung“ leads, in the lead's
@@ -74,12 +31,12 @@ export function LedJobsSection({
   // One job's Arbeitsnachweise at a time: each list keeps its own live view.
   const [openJobId, setOpenJobId] = useState<string | null>(null);
   return (
-    <section
-      aria-labelledby="led-jobs-title"
-      className="space-y-4 rounded-lg border bg-card p-4 sm:p-5"
-      data-testid="led-jobs-section"
-    >
-      <SectionTitle id="led-jobs-title" icon={<UserRoundCheck className="size-4" />}>
+    <section aria-labelledby="led-jobs-title" className="space-y-4" data-testid="led-jobs-section">
+      <SectionTitle
+        id="led-jobs-title"
+        icon={<UserRoundCheck className="size-4" />}
+        className="text-foreground"
+      >
         Deine Projektleitung
       </SectionTitle>
       {overview === 'failed' ? (
@@ -92,7 +49,7 @@ export function LedJobsSection({
           nextStep="Sobald das Büro welche anlegt, erscheinen sie hier."
         />
       ) : (
-        <ul className="space-y-3">
+        <ul className="divide-y">
           {overview.jobs.map((job) => (
             <LedJobItem
               key={job.id}
@@ -118,7 +75,7 @@ function LedJobItem({
     (artifact) => artifact.kind === 'change_work' && artifact.status === 'submitted',
   ).length;
   return (
-    <li className="space-y-3 rounded-md border p-3" data-testid="led-job">
+    <li className="space-y-3 py-3" data-testid="led-job">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-medium break-words">{job.title}</p>

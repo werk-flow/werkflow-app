@@ -111,13 +111,22 @@ export async function planUsualMaterial(
   }
 }
 
-/** Three files on each job or project. */
+/** Three files on each job or project. A folder holds a name once, so all work of the world shares the files. */
 export async function linkUsualDocuments(
   server: Server,
   world: TestWorld,
   targets: readonly ({ job_id: string } | { project_id: string })[],
 ): Promise<void> {
-  const documents = DOCUMENTS.map((name) => {
+  const { data: existing } = await server
+    .from('documents')
+    .select('id, display_name')
+    .eq('organization_id', world.orgId)
+    .is('folder_id', null)
+    .is('deleted_at', null)
+    .in('display_name', DOCUMENTS)
+    .throwOnError();
+  const missing = DOCUMENTS.filter((name) => !existing.some((file) => file.display_name === name));
+  const added = missing.map((name) => {
     const id = randomUUID();
     return {
       id,
@@ -131,12 +140,12 @@ export async function linkUsualDocuments(
       category: 'other' as const,
     };
   });
-  await server.from('documents').insert(documents).throwOnError();
+  if (added.length) await server.from('documents').insert(added).throwOnError();
   await server
     .from('document_links')
     .insert(
       targets.flatMap((target) =>
-        documents.map(({ id }) => ({
+        [...existing, ...added].map(({ id }) => ({
           organization_id: world.orgId,
           document_id: id,
           ...target,

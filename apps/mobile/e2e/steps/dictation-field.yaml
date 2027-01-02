@@ -16,7 +16,7 @@ appId: ${APP_ID}
     file: open-visit.yaml
     env:
       JOB: c0000000-0000-4000-8000-000000000001
-- assertVisible: Stand ..:..
+- assertVisible: Stand (gestern, )?..:..
 - tapOn: Einsatz abschließen
 - assertVisible:
     id: screen-abschluss
@@ -24,6 +24,7 @@ appId: ${APP_ID}
 - scrollUntilVisible:
     element: Was ist noch offen\?, Pflichtfeld
     centerElement: true
+    timeout: 60000
 - waitForAnimationToEnd
 - runFlow:
     when:

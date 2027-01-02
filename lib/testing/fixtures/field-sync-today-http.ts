@@ -57,6 +57,7 @@ function job(id: string, organizationId: string, title: string, extra: Record<st
     job_number: `AUF-${id.slice(-2)}`,
     title,
     description: `Ziel von ${title}`,
+    status: 'nicht_bearbeitet',
     priority: 'mittel',
     planned_working_minutes: 90,
     location: null,
@@ -326,6 +327,7 @@ for (const column of [
   'customerNumber',
   'customer_number',
   'estimated_duration_minutes',
+  'status',
   'createdBy',
 ])
   assert.ok(!text.includes(`"${column}"`), `the snapshot carries the office-only field ${column}`);
@@ -372,6 +374,15 @@ assert.ok(
     (item) => item.content === 'Druckprobe mit 6 bar dokumentieren',
   ),
 );
+
+// A parked job can still have an old scheduled visit. Refreshing removes it from the device.
+const parked = world.tables.jobs?.find((row) => row.id === ownJob);
+assert.ok(parked);
+parked.status = 'geparkt';
+const afterParking = await GET(cookieRequest('', { 'if-none-match': `"${changedSnapshot.version}"` }));
+assert.equal(afterParking.status, 200, 'parking must invalidate the previous day snapshot');
+assert.deepEqual(fieldSyncTodaySchema.parse(await afterParking.json()).assignments, [projectAssignment]);
+parked.status = 'nicht_bearbeitet';
 
 // The organization hint is never a switch: another organization is refused,
 // also one the caller belongs to but is not active in; a malformed hint is invalid.

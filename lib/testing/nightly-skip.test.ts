@@ -150,7 +150,13 @@ function alert(skipped: boolean, results: string) {
   writeFileSync(join(scripts, 'alert-issue.sh'), 'printf "%s\\n" "$*" > "$STUB/alert-call"\n');
   const result = nightly.runStep('alert', 'Open, update or close the alert issue', {
     cwd: join(stub, 'alert'),
-    env: { STUB: stub, TITLE: 'CI alert: nightly', RESULTS: results, SKIPPED_FULL_RUN: String(skipped) },
+    env: {
+      STUB: stub,
+      TITLE: 'CI alert: nightly',
+      RESULTS: results,
+      MOBILE: 'skipped',
+      SKIPPED_FULL_RUN: String(skipped),
+    },
   });
   expect(result.passed).toBe(true);
   const call = join(stub, 'alert-call');

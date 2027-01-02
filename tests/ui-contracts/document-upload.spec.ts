@@ -580,6 +580,40 @@ test('a failed record refresh keeps the document selection and blocks linking un
   expect(await page.evaluate(() => window.uiContractAttached)).toEqual(['plan']);
 });
 
+test('a failed record refresh keeps a failed upload and sends it again only after the retry', async ({
+  page,
+}) => {
+  const firstTransfer = Promise.withResolvers<void>();
+  const puts = await openUploadDialog(page, {
+    fixture: 'office-files',
+    answer: async (_fileName, attempt, route) => {
+      if (attempt === 1) await firstTransfer.promise;
+      await route.fulfill({ status: attempt === 1 ? 503 : 200, body: '' });
+    },
+  });
+  await page.getByTestId('document-upload-input').setInputFiles({
+    name: 'Bericht.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('Bericht'),
+  });
+  const dialog = page.getByRole('dialog', { name: 'Dateien hochladen' });
+  await expect(fileRow(page, 'Bericht.pdf')).toContainText('0 %');
+  await page.evaluate(() => window.uiContractFailFileContext());
+  firstTransfer.resolve();
+  await expect(fileRow(page, 'Bericht.pdf')).toContainText('Der Speicher hat die Datei nicht angenommen.');
+  const notice = dialog.getByText('Die Angaben konnten nicht aktualisiert werden');
+  await expect(notice).toBeVisible();
+  // The one step is the refresh: it sends nothing by itself.
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await expect(notice).toHaveCount(0);
+  await expect(fileRow(page, 'Bericht.pdf')).toContainText('Der Speicher hat die Datei nicht angenommen.');
+  expect(puts.get('Bericht.pdf')).toBe(1);
+  await retry.click();
+  await expect(dialog).toHaveCount(0);
+  expect(puts.get('Bericht.pdf')).toBe(2);
+});
+
 test('a failed record refresh keeps the new name and saves it only after the retry', async ({ page }) => {
   await openUploadDialog(page, { fixture: 'office-files', files: ['Angebot.pdf'] });
   await page.getByRole('button', { name: 'Dateiaktionen öffnen' }).click();

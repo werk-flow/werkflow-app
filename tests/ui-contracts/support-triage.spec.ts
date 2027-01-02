@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { loadContractBundle } from './open-fixture';
+import { loadContractBundle, openContractFixture } from './open-fixture';
 
 // Support's triage of a report (docs/features/problem-reports.md, "Triage"
 // and "Original"): a save shows its pending state in the first frame, sends
@@ -303,4 +303,21 @@ test('a refresh whose read fails after a refused save keeps the input for the pa
   await expect(
     page.getByRole('main').getByText('Inzwischen gespeichert: „Ist schon behoben.“'),
   ).toBeVisible();
+});
+
+test('a chosen bucket filters the queue, and reports with the same number are told apart by their organization', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'support-queue', { stylesheet: true });
+  for (const organization of ['Haustechnik Sonnenberg GmbH', 'Bad & Wärme Lindner KG'])
+    await expect(page.getByRole('link', { name: `${organization} · Nr. 3`, exact: true })).toBeVisible();
+
+  const bucket = page.getByRole('combobox', { name: 'Einordnung' });
+  await bucket.click();
+  await page.getByRole('option', { name: 'Fehler', exact: true }).click();
+  await expect(bucket).toContainText('Fehler');
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
+    '/ui-contracts?einordnung=fehler',
+  ]);
 });

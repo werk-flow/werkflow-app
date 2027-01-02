@@ -19,15 +19,10 @@ const JOB_DETAIL_TABLES = [
   'inventory_movements',
   'inventory_items',
   'inventory_locations',
-] as const satisfies readonly RealtimeTable[];
-
-// The office's waiting baskets: a basket received, taken over or discarded in another session moves the
-// organization's inventory signal. The office alone may select customers, sites and contacts.
-const OFFICE_JOB_DETAIL_TABLES = [
-  ...JOB_DETAIL_TABLES,
   // Both the job lead and the parent project's lead use profile names with a personnel fallback.
   'profile_signals',
   'employee_records',
+  // A basket received, taken over or discarded in another session moves the organization's inventory signal.
   'inventory_page_signals',
   'clients',
   'client_sites',
@@ -54,15 +49,13 @@ function isShownOnJob(event: RealtimeChangeEvent, job: ShownRelations): boolean 
  */
 export function JobDetailRefreshGate({
   job,
-  isAdminOrManager,
   isDeletingRef,
   suppressRefreshRef,
 }: {
   job: ShownRelations;
-  isAdminOrManager: boolean;
 } & ReturnType<typeof useJobDetailRefreshHolds>) {
   useRealtimeRouterRefresh({
-    tables: isAdminOrManager ? OFFICE_JOB_DETAIL_TABLES : JOB_DETAIL_TABLES,
+    tables: JOB_DETAIL_TABLES,
     eventFilter: (event) => !isDeletingRef.current && !suppressRefreshRef.current && isShownOnJob(event, job),
   });
   return null;

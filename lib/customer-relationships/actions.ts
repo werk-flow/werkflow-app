@@ -36,7 +36,7 @@ import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
-const followUpRefusal = writeRefusalFor(new Set(['owner_not_found']));
+const followUpRefusal = writeRefusalFor(new Set(['owner_not_found', 'not_authorized']));
 const exceptionRefusal = writeRefusalFor(new Set(['exception_not_required']));
 
 async function loadCommunicationConfiguration(
@@ -127,29 +127,35 @@ export async function getCustomerRelationshipBundle(
   };
 }
 
+const createFollowUpTarget = relationshipTargetSchema.extend({ attemptKey: uuidSchema });
+
 export async function createCustomerFollowUp(
   rawClientId: string,
   input: FollowUpInput,
+  attemptKey: string,
 ): Promise<RelationshipActionResult> {
-  const target = relationshipTargetSchema.safeParse({ clientId: rawClientId });
+  const target = createFollowUpTarget.safeParse({ clientId: rawClientId, attemptKey });
   const parsed = followUpInputSchema.safeParse(input);
   if (!target.success || !parsed.success) return { success: false, error: 'input_invalid' };
   const { clientId } = target.data;
   const validatedInput = parsed.data;
   const auth = await requireManagerAndClient(clientId);
   if (!auth.success) return auth;
-  const args = rpcArgs('create_client_follow_up', {
+  const args = rpcArgs('create_client_follow_up_once', {
     p_organization_id: auth.context.orgId,
-    p_client_id: clientId,
-    p_title: validatedInput.title,
-    p_note: validatedInput.note ?? '',
-    p_owner_user_id: validatedInput.ownerUserId,
-    p_due_at: new Date(validatedInput.dueAt).toISOString(),
-    p_source_type: validatedInput.sourceType ?? null,
-    p_source_id: validatedInput.sourceId ?? null,
     p_actor_id: auth.context.userId,
+    p_attempt_key: target.data.attemptKey,
+    p_client_id: clientId,
+    p_values: {
+      title: validatedInput.title,
+      note: validatedInput.note ?? '',
+      owner_user_id: validatedInput.ownerUserId,
+      due_at: new Date(validatedInput.dueAt).toISOString(),
+      source_type: validatedInput.sourceType ?? null,
+      source_id: validatedInput.sourceId ?? null,
+    },
   });
-  const { error } = await auth.context.admin.rpc('create_client_follow_up', args);
+  const { error } = await auth.context.admin.rpc('create_client_follow_up_once', args);
   if (error) return followUpRefusal(error, 'create_failed', 'Failed to create customer follow-up:');
   captureUsage(auth.context.orgId, 'follow_up', 'started');
   return { success: true };

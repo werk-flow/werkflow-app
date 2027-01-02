@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 
-import { KeptOffer, KeptOfferRecord } from '@/components/angebote/kept-offer';
+import { KeptRecord } from '@/components/shared/kept-record';
 import { OfferDraft } from '@/components/angebote/offer-draft';
 import { OfferKi } from '@/components/angebote/offer-ki';
 import { OfferRecord } from '@/components/angebote/offer-record';
@@ -90,14 +90,14 @@ async function readAwaitedRevision(
 /** The page of a snapshot that could not be read, unless an earlier one is still on the screen. */
 function failedOffer(offerId: string) {
   return (
-    <KeptOffer offerId={offerId} failed>
+    <KeptRecord recordId={offerId} failed>
       <RecordPageFrame
         variant="standard"
         back={OFFERS_CRUMB}
         fallback="Angebot"
         state={{ kind: 'failed', message: 'Das Angebot konnte nicht geladen werden' }}
       />
-    </KeptOffer>
+    </KeptRecord>
   );
 }
 
@@ -161,27 +161,25 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
         ? await orFailed(readOfferWork(orgId, offer.id), 'angebot.order_read_failed')
         : null;
     content = (
-      <KeptOfferRecord>
-        <OfferRecord
-          offer={offer}
-          revisions={revisions}
-          decisions={decisions}
-          extra={extra}
-          sent={sent}
-          work={work}
-          phone={phoneOfContact(phone, offer.contact)}
-        />
-      </KeptOfferRecord>
+      <OfferRecord
+        offer={offer}
+        revisions={revisions}
+        decisions={decisions}
+        extra={extra}
+        sent={sent}
+        work={work}
+        phone={phoneOfContact(phone, offer.contact)}
+      />
     );
   }
   return (
-    <KeptOffer offerId={offer.id} failed={false}>
+    <KeptRecord recordId={offer.id} failed={false}>
       <OfferUnsavedProvider>
         {/* The offer's dialogs outlast the change of status that swaps the draft for the record. */}
         <OfferSteps offer={offer} newest={newest} extraBlock={offerExtraBlock(extra)}>
           {content}
         </OfferSteps>
       </OfferUnsavedProvider>
-    </KeptOffer>
+    </KeptRecord>
   );
 }

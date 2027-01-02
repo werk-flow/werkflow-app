@@ -1,6 +1,5 @@
 import Link from 'next/link';
 
-import { SectionTitle } from '@/components/shared/section-title';
 import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { draftAmounts, type DraftAmounts } from '@/lib/invoices/amounts';
 import { allowancePercentOf } from '@/lib/invoices/prepayment-skonto';
@@ -49,20 +48,6 @@ function amountsOf(invoice: DeductionsInvoice): DraftAmounts | null {
  * the work's issued, uncancelled instalments give now; the issue freezes them.
  * Its Stornorechnung shows the same deductions, reversed with the work.
  */
-export function InvoiceDeductions({ invoice }: { invoice: DeductionsInvoice }) {
-  if (invoice.kind !== 'schlussrechnung') return null;
-  return (
-    <section
-      aria-labelledby="invoice-deductions-title"
-      className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
-    >
-      <SectionTitle id="invoice-deductions-title">Abzüge</SectionTitle>
-      <DeductionsContent invoice={invoice} />
-    </section>
-  );
-}
-
-/** What „Abzüge“ says, for the draft's card and the issued invoice's section. */
 export function DeductionsContent({ invoice }: { invoice: DeductionsInvoice }) {
   const draft = invoice.status === 'entwurf';
   const amounts = amountsOf(invoice);

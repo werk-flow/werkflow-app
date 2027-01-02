@@ -1,5 +1,5 @@
 import { MapPin } from 'lucide-react';
-import type { ReactElement, ReactNode } from 'react';
+import type { ComponentType, ReactElement, ReactNode } from 'react';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { RecordHeading, StandardRecordHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -59,6 +59,11 @@ export type StandardRecord = {
   eyebrow?: string;
   /** Names a button that reads the page again, for a record that others change. */
   refresh?: string;
+  /**
+   * For a page that keeps its last read, such as `KeptRecordRegion`: around the header's `tools` and around
+   * all below the path, so the way back stays outside. Passed in, so that no loading page carries it.
+   */
+  region?: ComponentType<{ tools?: boolean; children: ReactNode }>;
   state: StandardState;
 } & ({ number: string; fallback?: string } | { number?: never; fallback: string });
 
@@ -131,78 +136,92 @@ function QuickActions({ state }: { state: StandardState }) {
   );
 }
 
+/** The header's own steps, or the places they will take. */
+function HeaderTools({
+  refresh,
+  region: Region,
+  state,
+  tools,
+}: Pick<StandardRecord, 'refresh' | 'region' | 'state'> & { tools: ReactNode }) {
+  if (state.kind === 'loading')
+    return (
+      <>
+        {state.companion && <ActionPlaceholder item={state.companion} place="edit" />}
+        <ToolsPlaceholder {...state} />
+        {refresh && <IconButtonSkeleton />}
+      </>
+    );
+  const steps = (
+    <>
+      {state.kind === 'ready' && state.companion && <RecordButton item={state.companion} place="edit" />}
+      {tools}
+    </>
+  );
+  return Region ? <Region tools>{steps}</Region> : steps;
+}
+
 /**
  * The standard record without its menu. A route's loading page draws it alone: its scripts load
  * beside the page's own, and `RecordPage` would bring the menu's a second time.
  */
 export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: ReactElement | null }) {
-  const { back, crumbs = [], eyebrow, number, refresh, state } = props;
+  const { back, crumbs = [], eyebrow, number, region: Region, state } = props;
   const record = state.kind === 'ready' || state.kind === 'loading' ? state : null;
   const step = record && recordStep(record);
   const utility = record?.utility;
   const fallback = props.number === undefined ? props.fallback : (props.fallback ?? props.number);
   const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
   const heading = <RecordTitle title={title} short={state.kind === 'loading' && state.shortTitle} />;
+  const content = (
+    <>
+      {/* Clear the floated tools together when two labelled buttons would crowd the identity. */}
+      <div
+        className={cn(
+          'record-summary mb-4.5 flow-root pt-3',
+          record?.companion ? 'max-xl:clear-both xl:pt-0' : 'md:pt-0',
+        )}
+      >
+        {eyebrow && (
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
+        )}
+        <RecordHeading standard>
+          {record?.companion ? (
+            <span className="flex min-h-14 items-center md:min-h-8">{heading}</span>
+          ) : (
+            heading
+          )}
+        </RecordHeading>
+        <Summary state={state} />
+        {utility === true ? (
+          <span className="mt-1 flex min-h-5 items-center">
+            <span {...skeletonProps('h-4 w-56 max-w-full')} />
+          </span>
+        ) : typeof utility === 'string' ? (
+          <p className="mt-1 text-action text-muted-foreground">{utility}</p>
+        ) : (
+          utility && <div className="mt-2 empty:hidden">{utility}</div>
+        )}
+        {record?.feedback}
+        <QuickActions state={state} />
+      </div>
+      {state.kind === 'ready' || state.kind === 'loading' ? (
+        <DetailColumns layout="standard">
+          <RecordContent groups={state} />
+        </DetailColumns>
+      ) : (
+        <Section state={state} />
+      )}
+    </>
+  );
   return (
     <PageShell pattern="record-page">
       <PageBody className={record?.compareFacts ? 'p-0 sm:p-0 record-check' : 'p-0 sm:p-0'}>
         <div className="record-body mx-auto px-4 sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
           <StandardRecordHeader
             breadcrumbs={[back, ...crumbs, ...(number ? [{ label: number }] : [])]}
-            actions={
-              state.kind === 'loading' ? (
-                <>
-                  {state.companion && <ActionPlaceholder item={state.companion} place="edit" />}
-                  <ToolsPlaceholder {...state} />
-                  {refresh && <IconButtonSkeleton />}
-                </>
-              ) : (
-                <>
-                  {state.kind === 'ready' && state.companion && (
-                    <RecordButton item={state.companion} place="edit" />
-                  )}
-                  {tools}
-                </>
-              )
-            }
+            actions={<HeaderTools {...props} tools={tools} />}
           />
-          {/* Clear the floated tools together when two labelled buttons would crowd the identity. */}
-          <div
-            className={cn(
-              'record-summary mb-4.5 flow-root pt-3',
-              record?.companion ? 'max-xl:clear-both xl:pt-0' : 'md:pt-0',
-            )}
-          >
-            {eyebrow && (
-              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
-            )}
-            <RecordHeading standard>
-              {record?.companion ? (
-                <span className="flex min-h-14 items-center md:min-h-8">{heading}</span>
-              ) : (
-                heading
-              )}
-            </RecordHeading>
-            <Summary state={state} />
-            {utility === true ? (
-              <span className="mt-1 flex min-h-5 items-center">
-                <span {...skeletonProps('h-4 w-56 max-w-full')} />
-              </span>
-            ) : typeof utility === 'string' ? (
-              <p className="mt-1 text-action text-muted-foreground">{utility}</p>
-            ) : (
-              utility
-            )}
-            {record?.feedback}
-            <QuickActions state={state} />
-          </div>
-          {state.kind === 'ready' || state.kind === 'loading' ? (
-            <DetailColumns layout="standard">
-              <RecordContent groups={state} />
-            </DetailColumns>
-          ) : (
-            <Section state={state} />
-          )}
+          {Region ? <Region>{content}</Region> : content}
         </div>
       </PageBody>
       {step && !('region' in step) && step.docked && <RecordDock step={step} />}

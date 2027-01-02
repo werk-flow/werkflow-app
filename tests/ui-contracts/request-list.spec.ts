@@ -74,6 +74,10 @@ test('a failed request list read keeps the chosen request for the next good one'
   const row = page.getByRole('table').getByRole('row', { name: /Wartung bestätigen/ });
   await expect(row.getByRole('link')).toHaveAttribute('href', '/anfragen/contract-request-due');
   await expect(row).toContainText('— · Ines Imhof (neu) · Wartung');
+  // Similar titles are told apart by the caller and the category in the button's name.
+  await expect(row.getByRole('button')).toHaveAccessibleName(
+    'Vorschau: Wartung bestätigen, — · Ines Imhof (neu) · Wartung',
+  );
   await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
   await expect(visibleText(page, 'Die Anfragen konnten nicht geladen werden')).toBeVisible();
   await expect(pane).toHaveCount(0);
@@ -115,7 +119,10 @@ for (const { list, fixture, title, cell, ready, href, runs } of [
     cell: 'Entwurf',
     ready: 'Angebote sind bedienbar',
     href: '/angebote/offer-steigleitung',
-    runs: [[1440, 'row']],
+    runs: [
+      [1440, 'row'],
+      [1440, 'Vorschau'],
+    ],
   },
 ] as const)
   for (const [width, target] of runs)

@@ -27,11 +27,29 @@ export type Header = {
 } & ({ back: { label: string; href: string }; nav?: never } | { nav: ReactElement; back?: never });
 export type EmbeddedFormState = FormState & { stale?: never };
 type Frame =
-  | { header: Header; cancel?: false; dialog?: never; state: FormState }
-  | { header?: never; dialog?: never; cancel?: () => void; state: EmbeddedFormState }
+  | { header: Header; cancel?: false; dialog?: never; record?: never; state: FormState }
+  | {
+      header?: never;
+      dialog?: never;
+      record?: never;
+      cancel?: () => void;
+      state: EmbeddedFormState;
+    }
   | {
       header?: never;
       cancel?: never;
+      dialog?: never;
+      /**
+       * The form of a page whose record names itself above it (`RecordFormFrame`): `back` is where „Abbrechen“
+       * leads, `steps` the outlined steps beside the save. On a phone they stand above it.
+       */
+      record: { back: string; steps?: ReactElement };
+      state: EmbeddedFormState;
+    }
+  | {
+      header?: never;
+      cancel?: never;
+      record?: never;
       dialog: {
         onCancel?: () => void;
         tabs?: ReactElement | undefined;
@@ -40,7 +58,12 @@ type Frame =
       };
       state: EmbeddedFormState;
     };
-type FormSection = { title?: string; fields: ReactElement };
+/** A titled section can say how many entries it holds and offer a step on them, as a record's section does. */
+export type FormSection =
+  | { title?: string; count?: never; action?: never; fields: ReactElement }
+  | (Pick<Extract<ComponentProps<typeof Section>, { title: string }>, 'title' | 'count' | 'action'> & {
+      fields: ReactElement;
+    });
 type Submit = { label: string; icon?: LucideIcon };
 type SingleSubmit = Submit & {
   pending: boolean;
@@ -69,7 +92,7 @@ type Edit = {
 };
 type Loading = {
   kind: 'loading';
-  /** Keep a dialog’s way out available when it needs nothing from the read. */
+  /** Keep a dialog’s way out available when it needs nothing from the read, or show placeholders of `steps`. */
   showSecondaryAction?: boolean;
   sections: readonly FormSection[];
   submit: Submit;
@@ -116,13 +139,13 @@ function FormFields({ state }: { state: FormState }) {
 function SectionStack({ sections, loading }: { sections: readonly FormSection[]; loading: boolean }) {
   return (
     <div className="grid grid-cols-1">
-      {sections.map(({ title, fields }, index) => {
+      {sections.map(({ title, fields, ...heading }, index) => {
         const content = <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">{fields}</div>;
         return (
           <Section
             density="form"
             key={title ?? index}
-            {...(title && { title })}
+            {...(title && { title, ...heading })}
             state={loading ? { kind: 'loading', skeleton: content } : { kind: 'ready', content }}
           />
         );
@@ -137,13 +160,23 @@ const OUTLINED = { variant: 'outline', size: 'default', className: BUTTON_WIDTH[
 type FormActionsProps = {
   reasonId: string;
   secondaryAction?: ReactElement | undefined;
+  /** The submit's place among its neighbours. */
+  submitClass?: string | undefined;
   look: { size: 'form-submit' | 'dialog-action' } | typeof OUTLINED;
   state: Edit | Loading;
   cancel?: string | (() => void) | undefined;
   inlineCancel?: boolean;
 };
 
-function FormActions({ look, state, cancel, inlineCancel, secondaryAction, reasonId }: FormActionsProps) {
+function FormActions({
+  look,
+  state,
+  cancel,
+  inlineCancel,
+  secondaryAction,
+  submitClass,
+  reasonId,
+}: FormActionsProps) {
   const guard = useConfirmationClick();
   const confirmation =
     state.kind === 'ready' && !state.submit.choices && state.submit.requiresSeparateClick !== undefined
@@ -195,14 +228,7 @@ function FormActions({ look, state, cancel, inlineCancel, secondaryAction, reaso
           variant={submit.variant}
           value={submit.value}
           {...confirmation}
-          // The footer becomes a row at sm, but form actions still stack until md.
-          className={
-            inlineCancel
-              ? 'shrink px-3'
-              : secondaryAction && look.size === 'form-submit'
-                ? 'sm:order-first md:order-last'
-                : undefined
-          }
+          className={inlineCancel ? 'shrink px-3' : submitClass}
           {...look}
           pending={submit.pending}
           disabled={formDisabled}
@@ -274,7 +300,7 @@ function HiddenValues({ values }: { values: Readonly<Record<string, string>> }) 
 }
 
 /** Read failures replace fields. Save failures keep the same form, its draft and its retry action. */
-export function FormBody({ header, cancel, dialog, state }: Frame) {
+export function FormBody({ header, cancel, dialog, record, state }: Frame) {
   const reasonId = useId();
   const loading = state.kind === 'loading' || (state.kind === 'notice' && state.loading);
   const read = state.kind === 'ready' ? state.stale : undefined;
@@ -292,15 +318,27 @@ export function FormBody({ header, cancel, dialog, state }: Frame) {
       {(state.kind === 'ready' || state.kind === 'loading') && (
         <Actions
           data-pattern-region="actions"
-          className={cn(!docked && 'mt-7 border-t pt-4', !dialog && 'flex justify-end gap-2')}
+          className={cn(
+            !docked && 'mt-7 border-t pt-4',
+            !dialog && 'flex justify-end gap-2',
+            record?.steps && 'flex-col md:flex-row md:flex-wrap',
+          )}
         >
           <FormActions
             reasonId={reasonId}
-            secondaryAction={dialog?.secondaryAction}
+            secondaryAction={record?.steps ?? dialog?.secondaryAction}
+            // A dialog's footer becomes a row at sm, but form actions still stack until md.
+            submitClass={
+              dialog?.fullSubmit && dialog.secondaryAction ? 'sm:order-first md:order-last' : undefined
+            }
             look={{ size: dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit' }}
             state={state}
             inlineCancel={!!cancel}
-            cancel={cancel === false ? undefined : (header?.back?.href ?? dialog?.onCancel ?? cancel)}
+            cancel={
+              cancel === false
+                ? undefined
+                : (header?.back?.href ?? record?.back ?? dialog?.onCancel ?? cancel)
+            }
           />
         </Actions>
       )}

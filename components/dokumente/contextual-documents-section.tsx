@@ -308,12 +308,13 @@ function ContextualDocumentsListing({
 }
 
 type DocumentReadDialogsProps = {
+  retryStale: ContextualDocumentsSectionProps['retryStale'];
   section: ContextualDocumentsSectionState;
   documentTarget: DocumentContextTarget;
 };
 
 /** The dialogs of everyone who sees the files: the upload and the viewer. */
-export function DocumentReadDialogs({ section, documentTarget }: DocumentReadDialogsProps) {
+export function DocumentReadDialogs({ section, documentTarget, retryStale }: DocumentReadDialogsProps) {
   const { uploads, showFeedback, setViewerDocument } = section;
   // Stable close handlers: a lazy dialog's wait restarts when its handler changes.
   const closeViewer = useCallback(
@@ -329,6 +330,7 @@ export function DocumentReadDialogs({ section, documentTarget }: DocumentReadDia
         onOpenChange={uploads.setUploadDialogOpen}
         items={uploads.uploadItems}
         target={documentTarget}
+        retryStale={retryStale}
         onComplete={(failedCount, uploadedDocuments) => {
           if (failedCount > 0) {
             showFeedback('error', `${failedCount} Datei(en) konnten nicht hochgeladen werden.`);
@@ -472,7 +474,7 @@ export function ContextualDocumentsSection({
         groupPhotos={groupPhotos}
       />
 
-      <DocumentReadDialogs section={section} documentTarget={documentTarget} />
+      <DocumentReadDialogs section={section} documentTarget={documentTarget} retryStale={retryStale} />
       {canManage && (
         <DocumentManageDialogs section={section} contextLabel={contextLabel} retryStale={retryStale} />
       )}

@@ -314,6 +314,13 @@ begin
         and document = 'regeln') is distinct from 'Regel 1 3' then
     raise exception 'Admin or Büro could not write a document or take back a version: %', v_refusal;
   end if;
+  -- The history says which version a person wrote and which one took an older text back.
+  if (select string_agg(kept.source, ' ' order by kept.version) from public.ai_memory_versions kept
+      join public.ai_memories memory on memory.id = kept.memory_id
+      where memory.organization_id = v_org::uuid and memory.document = 'regeln' and kept.version in (2, 3))
+      is distinct from 'person revert' then
+    raise exception 'The organization history names the wrong source for a manual or a restored version';
+  end if;
   -- A line as long as a document, whatever its JSON escaping takes, can be proposed for removal.
   v_refusal := pg_temp.refusal(format(v_save, v_org, 'ae710000-0000-4000-8000-000000000001', 'regeln', 3,
     repeat('"', 2000), 'null'));

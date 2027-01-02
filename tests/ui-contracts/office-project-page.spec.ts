@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_STALE_NOTICE } from '@/components/shared/stale-region';
 import { textInDom } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
@@ -24,7 +24,7 @@ async function openProject(page: Page, answer: Answer = { failed: [] }, drawn = 
     drawn ? { stylesheet: true, extraCss: appFonts() } : {},
   );
   // The page's code arrives after the first frame. A refresh before that has no earlier rows to keep.
-  if (!answer.loading) await expect(listRow(page, 'AUF-2026-202')).toBeVisible();
+  if (!answer.loading && !answer.empty) await expect(listRow(page, 'AUF-2026-202')).toBeVisible();
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
@@ -109,6 +109,20 @@ test('each job row names its date, time and team, or that it has no date', async
   await expect(listRow(page, 'AUF-2026-203')).not.toContainText('Ganztägig');
 });
 
+test('the next step updates when another session completes the last job', async ({ page }) => {
+  await openProject(page);
+  const next = nextStepPanel(page);
+  await expect(next).toContainText('Ausführung abschließen');
+  await page.evaluate(() => {
+    window.uiContractLifecycle.snapshot = {
+      ...window.uiContractLifecycle.snapshot,
+      executionState: 'execution_complete',
+    };
+    window.calendarContract.emit('jobs');
+  });
+  await expect(next).toContainText('Nächster Schritt: Ausführung abgeschlossen');
+});
+
 test('a failed refresh keeps the same project’s rows as outdated, and one retry clears every region', async ({
   page,
 }) => {
@@ -169,6 +183,30 @@ test('a failed project read keeps the last page of this project below one notice
   for (const name of ROWS) await expect(row(page, 'Erster', name)).toHaveCount(0);
 });
 
+test('an outdated region of a fully outdated page is as readable as the rest of the page', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [] }, true);
+  // The Arbeitsstand fails first, so its regions are already outdated when the whole page follows.
+  await refreshWith(page, { failed: ['lifecycleSnapshot'] });
+  await expect(staleRegions(page, 'Verlauf')).toHaveCount(1);
+  await refreshWith(page, { failed: ['project'] });
+  await expect(staleRegions(page, 'Verlauf')).toHaveCount(2);
+  // What the reader sees of an element: its own opacity times that of everything around it.
+  const visibility = (content: Locator) =>
+    content.evaluate((node) => {
+      let product = 1;
+      for (let part: Element | null = node; part; part = part.parentElement)
+        product *= Number(getComputedStyle(part).opacity);
+      return product;
+    });
+  const history = staleRegions(page, 'Verlauf').getByText('Automatische Ableitung', { exact: true });
+  await expect(history).toBeVisible();
+  const pageFade = await visibility(row(page, 'Erster', 'Bericht'));
+  expect(pageFade, 'an outdated page is faded').toBeLessThan(1);
+  expect(await visibility(history), 'its outdated region is not faded again').toBeCloseTo(pageFade, 5);
+});
+
 test('an outdated Arbeitsstand recommends no completion until its retry succeeds', async ({ page }) => {
   await openProject(page);
   await refreshWith(page, { failed: ['lifecycleSnapshot'] });
@@ -183,6 +221,42 @@ test('an outdated Arbeitsstand recommends no completion until its retry succeeds
   await answerWith(page, { failed: [] });
   await staleRegions(page, 'Arbeitsstand prüfen').getByRole('button', RETRY).click();
   await expect(next).toContainText('Ausführung abschließen');
+});
+
+test('an outdated Übergabe stays below and is no next step until its retry succeeds', async ({ page }) => {
+  await openProject(page, { failed: [], handover: 'draft' });
+  const review = nextStepPanel(page).getByRole('link', { name: 'Übergabe prüfen', includeHidden: true });
+  await expect(review).toBeVisible();
+  await refreshWith(page, { failed: ['handoverWorkspace'], handover: 'draft' });
+  await expect(review).toHaveCount(0);
+  const kept = staleRegions(page, 'Übergabe an das Büro');
+  await expect(kept).toHaveCount(1);
+  await expect(kept).toContainText('Übergabe wird vorbereitet');
+
+  await answerWith(page, { failed: [], handover: 'draft' });
+  await kept.getByRole('button', RETRY).click();
+  await expect(review).toBeVisible();
+});
+
+test('an outdated Arbeitsstand recommends no Übergabe until its retry succeeds', async ({ page }) => {
+  await openProject(page, { failed: [], handover: 'draft' });
+  const next = nextStepPanel(page);
+  const review = next.getByRole('link', { name: 'Übergabe prüfen', includeHidden: true });
+  await expect(review).toBeVisible();
+  await refreshWith(page, { failed: ['lifecycleSnapshot'], handover: 'draft' });
+  await expect(next).toContainText('Nächster Schritt: Ausführung abgeschlossen');
+  await expect(review).toHaveCount(0);
+
+  await answerWith(page, { failed: [], handover: 'draft' });
+  await staleRegions(page, 'Nächster Schritt').getByRole('button', RETRY).click();
+  await expect(review).toBeVisible();
+});
+
+test('a released Übergabe leaves no next step and stays open to look at', async ({ page }) => {
+  await openProject(page, { failed: [], handover: 'released' });
+  await expect(nextStepPanel(page)).toContainText('Keine offene Aktion');
+  await expect(nextStepPanel(page).getByRole('link', { name: 'Übergabe ansehen' })).toHaveCount(0);
+  await expect(main(page).getByRole('link', { name: 'Übergabe ansehen' })).toHaveCount(1);
 });
 
 test('a failed Übergabe shows its failure and retry where the last read had none to show', async ({
@@ -247,6 +321,20 @@ for (const failed of ['documents', 'project'] as const) {
   });
 }
 
+test('a project without jobs recommends its first job, and only assigning one while the team is unread', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [], empty: true });
+  const create = { name: 'Auftrag hinzufügen', exact: true } as const;
+  await expect(nextStepPanel(page).getByRole('button', create)).toBeVisible();
+  await expect(main(page).getByRole('button', create)).toHaveCount(1);
+
+  await refreshWith(page, { failed: ['members'], empty: true });
+  await expect(main(page).getByRole('alert').filter({ hasText: PEOPLE_FAILED })).toBeVisible();
+  await expect(main(page).getByRole('button', create)).toHaveCount(0);
+  await expect(main(page).getByRole('button', { name: 'Zuweisen', exact: true })).toBeVisible();
+});
+
 test('without the team’s names the jobs stay, and creating a job waits for the retry', async ({ page }) => {
   await openProject(page, { failed: ['members', 'names'] });
   await expect(listRow(page, 'AUF-2026-202')).toBeVisible();
@@ -294,6 +382,44 @@ test('a failed document read keeps the link action of a report and its retry ins
   await expect(page.getByRole('option', { name: 'Erster Plan.pdf' })).toBeVisible();
 });
 
+test('the project and each job keep their photos in one group, and an employee their plain list', async ({
+  page,
+}) => {
+  await openProject(page);
+  const group = main(page).getByRole('button', { name: '2 Fotos · 02.11.2026', exact: true });
+  await expect(group).toHaveCount(1);
+  await expect(row(page, 'Erster', 'Kessel.png')).toBeVisible();
+  await group.click();
+  await expect(row(page, 'Erster', 'Kessel.png')).toHaveCount(0);
+  await expect(row(page, 'Erster', 'Plan.pdf')).toBeVisible();
+  for (const number of ['201', '202']) {
+    await main(page)
+      .getByRole('button', { name: new RegExp(`AUF-2026-${number} .* 3 Dateien`) })
+      .click();
+    await expect(main(page).getByText(`Auftrag ${number} Pumpe.png`, { exact: true })).toHaveCount(1);
+  }
+  await expect(group).toHaveCount(3);
+
+  await refreshWith(page, { failed: [], employee: true });
+  await expect(main(page).getByText('Projektdateien', { exact: true })).toBeVisible();
+  await main(page)
+    .getByRole('button', { name: /AUF-2026-202 .* 3 Dateien/ })
+    .click();
+  for (const photo of ['Kessel.png', 'Pumpe.png'])
+    await expect(main(page).getByText(`Auftrag 202 ${photo}`, { exact: true })).toBeVisible();
+  await expect(group).toHaveCount(0);
+});
+
+test('a cancelled project offers no next execution step and no order from a shop', async ({ page }) => {
+  await openProject(page, { failed: [], cancelled: true });
+  for (const action of ['Ausführung starten', 'Ausführung abschließen'])
+    await expect(main(page).getByRole('button', { name: action, exact: true })).toHaveCount(0);
+  await expect(main(page).getByRole('button', { name: /Im Shop bestellen/ })).toHaveCount(0);
+  await main(page).getByRole('button', { name: 'Weitere Materialaktionen', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Aus Lager entnehmen', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Im Shop bestellen', exact: true })).toHaveCount(0);
+});
+
 test('an assigned employee sees their own job and none of the office’s facts or actions', async ({
   page,
 }) => {
@@ -303,4 +429,78 @@ test('an assigned employee sees their own job and none of the office’s facts o
     await expect(textInDom(page, office)).toHaveCount(0);
   for (const action of ['Auftrag hinzufügen', 'Zuweisen', 'Material planen', 'Bearbeiten'])
     await expect(main(page).getByRole('button', { name: action, exact: true })).toHaveCount(0);
+});
+
+test('an assigned employee returns to their own jobs and reads whose project it is above its state', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [], employee: true });
+  const back = main(page).getByRole('link', { name: 'Meine Aufträge', exact: true });
+  await expect(back).toHaveAttribute('href', '/auftraege');
+  await expect(main(page).getByRole('link', { name: 'Aufträge', exact: true })).toHaveCount(0);
+  await expect(main(page).locator('.record-summary')).toContainText('Familie Beispiel');
+});
+
+test('an employee’s jobs name their date and state, and only the running one is marked as running', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [], employee: true }, true);
+  const running = 'Jemand arbeitet gerade an diesem Auftrag';
+  const dated = listRow(page, 'AUF-2026-202');
+  await expect(dated).toContainText('18.01.2027');
+  await expect(dated).toContainText('Ganztägig');
+  await expect(dated.getByTitle(running)).toBeVisible();
+  const undated = listRow(page, 'AUF-2026-203');
+  await expect(undated).toContainText('Ohne Termin');
+  await expect(undated).not.toContainText('Ganztägig');
+  await expect(undated.getByTitle(running)).toHaveCount(0);
+});
+
+test('an employee’s files count only what they may open, after the jobs on a phone and beside them on a wide screen', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [], employee: true }, true);
+  const files = main(page).getByTestId('contextual-documents-section');
+  const facts = main(page).locator('[data-pattern-region="facts"]');
+  const jobs = main(page).locator('[data-pattern-region="main"]');
+  const place = (region: Locator) =>
+    region.evaluate((node) => {
+      const { x, y, right, bottom } = node.getBoundingClientRect();
+      return { x, y, right, bottom };
+    });
+  // Three files of the project and three of the employee's job: the other job's three stay out.
+  const heading = files.locator('[data-slot="contextual-documents-header"]');
+  await expect(heading.getByText('6', { exact: true })).toBeVisible();
+  for (const width of [375, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [job, fact, file] = [await place(jobs), await place(facts), await place(files)];
+    if (width === 375) {
+      expect(file.y, 'the files follow the jobs').toBeGreaterThanOrEqual(job.bottom);
+      expect(fact.y, 'the facts follow the files').toBeGreaterThanOrEqual(file.bottom);
+    } else if (width === 1280) {
+      expect(file.x, 'the files share the facts’ column').toBeCloseTo(fact.x, 0);
+      expect(file.y).toBeGreaterThanOrEqual(fact.bottom);
+    } else expect(file.x, 'the files have the right column').toBeGreaterThanOrEqual(job.right);
+    const outside = await facts.evaluate(
+      (column) =>
+        Array.from(column.querySelectorAll('[data-slot="badge"]')).filter(
+          (pill) => pill.getBoundingClientRect().right > column.getBoundingClientRect().right,
+        ).length,
+    );
+    expect(outside, `state pills across the facts’ edge at ${width}`).toBe(0);
+  }
+});
+
+test('on a phone the employee finds their job before the project’s facts, and the customer opens nothing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openProject(page, { failed: [], employee: true });
+  const job = main(page).getByRole('link', { name: /AUF-2026-202/ });
+  const customer = main(page).getByText('Telefon: 030 000000', { exact: true });
+  const [jobBox, customerBox] = [await job.boundingBox(), await customer.boundingBox()];
+  if (!jobBox || !customerBox) throw new Error('The page shows the job and the customer.');
+  expect(jobBox.y + jobBox.height).toBeLessThanOrEqual(customerBox.y);
+  // The customer's page sends an employee away.
+  await expect(main(page).locator('a[href^="/kunden"]')).toHaveCount(0);
 });

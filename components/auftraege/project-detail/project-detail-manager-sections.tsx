@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 
 import { ApplyWorkTemplateCard } from '@/components/arbeitsvorlagen/apply-work-template-card';
 import { OfficeMaterialsSection } from '@/components/inventar/office-materials-section';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { isTerminalWorkExecutionState, type WorkExecutionState } from '@/lib/work-lifecycle/types';
+import { JobRelations } from '../job-detail/job-record-facts';
 import { JobInstructionItemsCard } from '../instructions/job-instruction-items-card';
 import { ProjectQualificationSection } from './project-qualification-section';
 import type { useProjectReads } from './use-project-reads';
@@ -46,6 +47,25 @@ export function ProjectDetailManagerSections({ projectId, executionState, reads 
       <div id="qualifikationen" tabIndex={-1}>
         <ProjectQualificationSection projectId={projectId} />
       </div>
+    </>
+  );
+}
+
+/** Customer, contact and Einsatzort. The last two come with a read of their own, which can fail or grow old. */
+export function ProjectRelations({
+  failed,
+  stale,
+  ...relations
+}: ComponentProps<typeof JobRelations> & {
+  failed: boolean;
+  stale: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
+}) {
+  return (
+    <>
+      {failed && <RegionLoadError title="Einsatzort und Kontakt konnten nicht geladen werden" />}
+      <StaleRegion {...stale} className="space-y-6">
+        <JobRelations {...relations} />
+      </StaleRegion>
     </>
   );
 }

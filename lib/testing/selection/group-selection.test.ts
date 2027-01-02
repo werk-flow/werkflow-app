@@ -576,16 +576,14 @@ test('every product, migration or dependency change runs both lab groups; a docs
 test('a layout sweep runs when a product file its audited surfaces render changed, never for docs or tests', () => {
   const sweep = {
     ...browser('audit:layout:job', 'release-only', ['work'], ['tests/audit/layout/surfaces-job.spec.ts']),
-    renderedFiles: ['components/auftraege/job-detail/job-detail-header.tsx'],
+    renderedFiles: ['components/auftraege/job-detail/job-record.tsx'],
   };
   const plan = (changedFiles: string[]) =>
     groupSelections({ mode: 'change', groups: [sweep], changedFiles, unresolvedGroupIds: [] });
   // #393 changed the job header and its edit dialog; its plan ran no layout sweep.
-  expect(
-    plan(['components/auftraege/job-detail/job-detail-header.tsx', 'docs/README.md']).get(sweep.id),
-  ).toEqual({
+  expect(plan(['components/auftraege/job-detail/job-record.tsx', 'docs/README.md']).get(sweep.id)).toEqual({
     reason: 'Audited surface changed',
-    changedFiles: ['components/auftraege/job-detail/job-detail-header.tsx'],
+    changedFiles: ['components/auftraege/job-detail/job-record.tsx'],
   });
   expect(
     plan(['components/ui/button.tsx', 'docs/README.md', 'tests/golden/p1-01.spec.ts']).has(sweep.id),
@@ -593,20 +591,20 @@ test('a layout sweep runs when a product file its audited surfaces render change
   // With its own test changed too, the test reason stays, and a pass still counts only on the current component.
   const both = plan([
     'tests/audit/layout/surfaces-job.spec.ts',
-    'components/auftraege/job-detail/job-detail-header.tsx',
+    'components/auftraege/job-detail/job-record.tsx',
   ]);
   expect(both.get(sweep.id)).toEqual({
     reason: 'Test execution dependency changed',
     changedFiles: [
       'tests/audit/layout/surfaces-job.spec.ts',
-      'components/auftraege/job-detail/job-detail-header.tsx',
+      'components/auftraege/job-detail/job-record.tsx',
     ],
   });
   const spec = { 'tests/audit/layout/surfaces-job.spec.ts': 'spec' };
   expect(
     passedSinceSelection({
-      then: { ...spec, 'components/auftraege/job-detail/job-detail-header.tsx': 'focus on the title' },
-      now: { ...spec, 'components/auftraege/job-detail/job-detail-header.tsx': 'focus on the first control' },
+      then: { ...spec, 'components/auftraege/job-detail/job-record.tsx': 'focus on the title' },
+      now: { ...spec, 'components/auftraege/job-detail/job-record.tsx': 'focus on the first control' },
       selection: both.get(sweep.id),
     }),
   ).toBe(false);

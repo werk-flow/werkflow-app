@@ -170,6 +170,124 @@ test('saved step details show once, beside a colleague’s change and after an o
 
 const CREATE = 'createJobInstructionItem';
 const draftRow = (page: Page) => page.getByRole('textbox', { name: 'Neuen Schritt eingeben' });
+const EDIT = 'updateJobInstructionItemContent';
+const original = 'Absperrventil prüfen';
+const firstEdit = 'Check valve';
+const secondEdit = 'Check both valves';
+const edits = (page: Page) =>
+  page.evaluate(
+    (kind) => window.uiContractWrites.calls.filter((call) => call.kind === kind).map((call) => call.input),
+    EDIT,
+  );
+
+async function holdFirstEdit(page: Page) {
+  await openJob(page);
+  const field = editor(page, original);
+  await field.fill(firstEdit);
+  await field.press('Enter');
+  await expectHeldWrite(page, EDIT);
+  return field;
+}
+
+async function leaveWhileBusy(page: Page, write: string, name: string, content: string) {
+  const field = editor(page, name);
+  await field.fill(content);
+  await field.blur();
+  await expectHeldWrite(page, write);
+  await expect(field).toHaveValue(content);
+}
+
+async function expectNextEdit(page: Page, after: string, content: string, itemId = 'item-1') {
+  await expectHeldWrite(page, after, EDIT);
+  expect((await edits(page)).at(-1)).toEqual({ itemId, content });
+}
+
+test('a step edited during a tick saves once when the tick finishes', async ({ page }) => {
+  await openJob(page);
+  await valve(page).click();
+  await expectHeldWrite(page, TICK);
+  await leaveWhileBusy(page, TICK, original, firstEdit);
+  await answerHeldWrite(page, null);
+  await expectNextEdit(page, TICK, firstEdit);
+  await expect(editor(page, original)).toHaveValue(firstEdit);
+  await answerHeldWrite(page, null);
+  await expect(editor(page, firstEdit)).toHaveValue(firstEdit);
+  expect(await edits(page)).toHaveLength(1);
+});
+
+for (const content of [secondEdit, original]) {
+  test(`leaving a step with "${content}" during a save sends that text once afterwards`, async ({ page }) => {
+    await holdFirstEdit(page);
+    await leaveWhileBusy(page, EDIT, original, content);
+    await answerHeldWrite(page, null);
+    await expectNextEdit(page, EDIT, content);
+    await expect(editor(page, firstEdit)).toHaveValue(content);
+    await answerHeldWrite(page, null);
+    await expect(editor(page, content)).toHaveValue(content);
+    expect(await edits(page)).toHaveLength(2);
+  });
+}
+
+test('returning to the old text during a save that loses its answer sends the old text', async ({ page }) => {
+  await holdFirstEdit(page);
+  await leaveWhileBusy(page, EDIT, original, original);
+  await answerHeldWrite(page, 'transport');
+  await expectNextEdit(page, EDIT, original);
+  await answerHeldWrite(page, null);
+  await expect(editor(page, original)).toHaveValue(original);
+  expect(await edits(page)).toHaveLength(2);
+});
+
+test('a finished save leaves the focus in the step typed in meanwhile', async ({ page }) => {
+  await holdFirstEdit(page);
+  const other = editor(page, 'Leitung entleeren');
+  await other.fill(secondEdit);
+  await answerHeldWrite(page, null);
+  await expect(editor(page, firstEdit)).toHaveValue(firstEdit);
+  await expect(other).toBeFocused();
+  expect(await edits(page)).toHaveLength(1);
+});
+
+test('Enter and the following blur save a step only once', async ({ page }) => {
+  const field = await holdFirstEdit(page);
+  await field.blur();
+  await expectHeldWrite(page, EDIT);
+  await answerHeldWrite(page, null);
+  await expect(editor(page, firstEdit)).toHaveValue(firstEdit);
+  expect(await edits(page)).toHaveLength(1);
+});
+
+for (const refusal of [null, 'update_failed']) {
+  test(`a ${refusal ? 'refused' : 'successful'} save leaves newer typing in the step until blur`, async ({
+    page,
+  }) => {
+    const field = await holdFirstEdit(page);
+    await field.fill(secondEdit);
+    await answerHeldWrite(page, refusal);
+    if (refusal) {
+      await expect.poll(() => stepReads(page)).toBe(1);
+      await answerStepRead(page);
+    }
+    const current = editor(page, refusal ? original : firstEdit);
+    await expect(current).toHaveValue(secondEdit);
+    await expect(current).toBeFocused();
+    expect(await edits(page)).toHaveLength(1);
+    await current.blur();
+    await expectNextEdit(page, EDIT, secondEdit);
+  });
+}
+
+test('editing a step during its first create saves once under the created id', async ({ page }) => {
+  await openJob(page);
+  await draftRow(page).fill(firstEdit);
+  await draftRow(page).press('Enter');
+  await expectHeldWrite(page, CREATE);
+  const key = await sentKey(page);
+  await leaveWhileBusy(page, CREATE, firstEdit, secondEdit);
+  await answerHeldWrite(page, null);
+  await expectNextEdit(page, CREATE, secondEdit, key);
+  await expect(editor(page, firstEdit)).toHaveValue(secondEdit);
+});
 
 async function sentKey(page: Page) {
   const input = await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
@@ -283,7 +401,8 @@ test('a page rendered before the list read takes no newer step back, and the pag
   await readOthersChange(page, 1);
   await answerStepRead(page, {
     'item-1': null,
-    ...reworded('Leitung spülen', '2026-10-04T08:00:02.000Z'),
+    // One microsecond newer than the page, as the database writes it.
+    ...reworded('Leitung spülen', '2026-10-04T08:00:01.123124+00:00'),
     'item-3': { content: 'Dichtung tauschen', sortOrder: 2 },
   });
   await expect(step(page, 'Dichtung tauschen')).toBeVisible();
@@ -291,7 +410,7 @@ test('a page rendered before the list read takes no newer step back, and the pag
   // Rendered between the two changes: the older wording, the deleted step, not the new one. The
   // last step is the page's own news, so the test sees that this page has arrived.
   await renderPage(page, {
-    ...reworded('Leitung prüfen'),
+    ...reworded('Leitung prüfen', '2026-10-04T08:00:01.123123+00:00'),
     'item-4': { content: 'Druck prüfen', sortOrder: 3 },
   });
   await expect(step(page, 'Druck prüfen')).toBeVisible();
@@ -316,6 +435,17 @@ test.describe('behind Next’s own router queue', () => {
     await readOthersChange(page, 1);
     expect(await pageReads(page)).toBe(1);
   };
+
+  test('the job page’s refresh gate asks for the next page only after the last one', async ({ page }) => {
+    await openRouter(page);
+    await emitStep(page, 'item-2', OTHER_STAMP);
+    await page.clock.runFor(LIVE_TARGET_MS);
+    expect(await pageReads(page)).toBe(1);
+    await answerPage(page, 1, older);
+    await expect(step(page, 'Leitung prüfen')).toBeVisible();
+    await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+    expect(await pageReads(page)).toBe(2);
+  });
 
   // The list holds its newer steps against one page only (`isReadSincePage`), so of several pages
   // older than its read the router may show no more than one.
@@ -480,6 +610,7 @@ test('a refused tick is taken back, and the list is read until it knows the user
   await answerHeldWrite(page, 'toggle_failed');
   await expect(valve(page)).not.toBeChecked();
   expect(await stepReads(page)).toBe(1);
+  await expect(page.getByRole('alert')).toContainText('Der Status konnte nicht geändert werden.');
   // The user renames the other step while that read is open, so its list is older than the rows.
   const name = page
     .getByTestId('job-instruction-item')

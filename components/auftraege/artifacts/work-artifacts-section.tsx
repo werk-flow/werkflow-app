@@ -57,7 +57,6 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
   refreshOnLeadSignal?: boolean;
   /** The dialog's code when the page brings it along; otherwise the section downloads it. */
   ownCode?: ArtifactCode;
-  bare?: boolean;
 };
 
 export function WorkArtifactsSection({
@@ -71,7 +70,6 @@ export function WorkArtifactsSection({
   recordedVisit = NO_RECORDED_VISIT,
   instructionOptions = [],
   readOnly = false,
-  bare = false,
   refreshOnLeadSignal = false,
   ownCode,
   ...dialogOptions
@@ -93,11 +91,7 @@ export function WorkArtifactsSection({
   const artifacts = view.data ?? initialArtifacts;
 
   return (
-    <div
-      id="arbeitsnachweise"
-      data-testid="work-artifacts-section"
-      className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
-    >
+    <div id="arbeitsnachweise" data-testid="work-artifacts-section">
       <WorkArtifactList
         artifacts={artifacts}
         readOnly={readOnly}

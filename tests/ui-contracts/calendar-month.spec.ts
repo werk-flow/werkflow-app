@@ -1,4 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { armPress, releasePress, samplePress } from '../../lib/testing/interaction-audit/browser';
+import { measureInteractions } from '../../lib/testing/interaction-audit/measure';
+import { switchScheme } from '../../lib/testing/scheme';
 import {
   card,
   dragGhost,
@@ -111,6 +114,11 @@ test('a started span takes the first free lane after a crowded day and stays loc
   await expect(copy).toHaveAccessibleName(/begonnen oder vergangen/);
 });
 
+test('recorded time in the month names the employee', async ({ page }) => {
+  const block = monthDay(page, '2026-06-03').getByRole('button', { name: /Alex Test/ });
+  await expect(block.getByText('Alex Test')).toBeVisible();
+});
+
 test('the planning shortcut appears on hover and on keyboard focus', async ({ page }) => {
   const cell = monthCell(page, '2026-06-15');
   const plan = cell.getByRole('button', { name: 'Termin am 15.6. planen' });
@@ -126,6 +134,37 @@ test('the planning shortcut appears on hover and on keyboard focus', async ({ pa
 
 test.describe('month on touch screens', () => {
   test.use({ hasTouch: true });
+
+  test("today's number owns its press, and its fill answers a touch in the first frame", async ({ page }) => {
+    const today = monthCell(page, '2026-06-15');
+    for (const scheme of ['light', 'dark'] as const) {
+      await switchScheme(page, scheme);
+      const identity = { role: 'admin', id: 'calendar-month', width: 1280, scheme };
+      expect(await measureInteractions(page, identity, today)).toEqual([]);
+    }
+
+    // The fill covers its button, so the button's own paint would pass a press nobody sees.
+    const fill = today.getByText('15', { exact: true });
+    const box = await fill.boundingBox();
+    if (!box) throw new Error("Missing today's fill");
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const layers = '[role=dialog]';
+    expect((await armPress(fill, { ...point, layers })).point).toEqual(point);
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    const { before, after } = await samplePress(page, { cancelMouse: false });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await releasePress(page, layers);
+    expect(after).not.toBe(before);
+  });
+
+  test('an employee opens a day from the month and sees their recorded hour', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole('button', { name: 'Persönlich' }).tap();
+    await monthCell(page, '2026-06-03').tap();
+    const own = page.getByRole('region', { name: 'Alex Test', exact: true });
+    await expect(own.getByRole('button', { name: /Arbeit.*08:00/ })).toBeVisible();
+  });
 
   for (const standard of [14, 18]) {
     test(`at 320 with a ${standard}px default font every date stays in its loading column`, async ({
@@ -330,4 +369,6 @@ test('a closure with a spanning absence keeps three lanes, and overflow lists th
     'data-visit-family',
     'problem',
   );
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(all.getByText('A-125', { exact: true })).toBeVisible();
 });

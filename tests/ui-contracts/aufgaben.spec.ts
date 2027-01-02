@@ -330,6 +330,9 @@ test('Aufgaben defaults an unknown tab to tasks, follows history and resets a mi
 test('the address of the notices opens Aufgaben on them', async ({ page }) => {
   await openInbox(page, 375, '?tab=notes');
   await expect(page.getByRole('tab', { name: /Mitteilungen/ })).toHaveAttribute('aria-selected', 'true');
+  const main = page.getByRole('main');
+  await expect(main.locator('[data-unread=true]')).toBeVisible();
+  await expect(main.locator('[data-unread=false]')).toBeVisible();
 });
 
 test('a notice about an expiring qualification leads to the person on a phone', async ({ page }) => {
@@ -363,6 +366,7 @@ test('a notice about an expiring qualification leads to the person on a phone', 
 // The button stands in the section's header, and above the notices once they have a column of their own.
 for (const { width, query } of [
   { width: 375, query: '?tab=notes' },
+  { width: 1280, query: '' },
   { width: 1920, query: '' },
 ])
   test(`Aufgaben at ${width} marks two unread notices as read at once`, async ({ page }) => {
@@ -371,7 +375,9 @@ for (const { width, query } of [
       for (const notice of window.uiContractAttentionRead?.notifications ?? []) notice.unread = true;
     });
     await refreshInbox(page);
-    await page.getByRole('button', { name: 'Alle als gelesen markieren' }).click();
+    const markAll = page.getByRole('button', { name: 'Alle als gelesen markieren' });
+    await expect(markAll).toBeVisible();
+    await markAll.click();
     await expectHeldWrite(page, 'read-all');
   });
 
@@ -449,6 +455,26 @@ test('a failed first read of the own personnel actions shows in its place and re
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('choosing a file keeps the document type and its validation error', async ({ page }) => {
+  await openContractFixture(page, 'own-personnel');
+  await page.getByRole('button', { name: 'Nachweis hochladen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' });
+  const type = dialog.getByLabel('Dokumentart');
+  await type.fill('A');
+  await dialog.getByRole('button', { name: 'Hochladen', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveText([
+    'Bitte wähle eine Datei aus.',
+    'Bitte gib die Dokumentart an.',
+  ]);
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: 'nachweis.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Contract evidence'),
+  });
+  await expect(dialog.getByRole('alert')).toHaveText(['Bitte gib die Dokumentart an.']);
+  await expect(type).toHaveValue('A');
+});
+
 test('a failed row action shows its error in its own row until that row acts again', async ({ page }) => {
   const documents = [
     ownDocument('a', 'Eins.pdf'),
@@ -497,6 +523,15 @@ test('the newest refusal still shows when the refresh takes its row away', async
   await row('Drei.pdf').getByRole('button', { name: 'Öffnen' }).click();
   await expect(row('Drei.pdf').getByRole('alert')).toBeVisible();
   await expect(section.getByRole('alert')).toHaveCount(1);
+});
+
+test('starting an upload drops the refusal of a row that is gone', async ({ page }) => {
+  await openOwnRows(page);
+  const section = await confirmTaskThatIsGone(page);
+  await expect(section.getByText(CONFIRM_FAILED)).toBeVisible();
+  await section.getByRole('button', { name: 'Nachweis hochladen' }).click();
+  await expect(page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' })).toBeVisible();
+  await expect(section.getByText(CONFIRM_FAILED)).toHaveCount(0);
 });
 
 test('an empty section stays only to show a refusal or an open upload', async ({ page }) => {

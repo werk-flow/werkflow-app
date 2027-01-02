@@ -13,7 +13,7 @@ import {
 } from '@/components/auftraege/list/unified-auftraege-display';
 import { job } from '../../tests/ui-contracts/example-job';
 import { projectStatusPill, projectStatusPills } from '@/components/auftraege/job-status';
-import { ProjectDetailHeader } from '@/components/auftraege/project-detail/project-detail-header';
+import { projectBadges } from '@/components/auftraege/project-detail/project-detail-badges';
 import { buildProjectDetailMetadataFields } from '@/components/auftraege/project-detail/project-detail-metadata-fields';
 import { StatusPill } from '@/components/ui/badge';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
@@ -147,9 +147,7 @@ function pageOf(project: Project, jobs: Job[], isAdminOrManager = false): { head
     setLiveProject: () => {},
   });
   return {
-    header: renderToStaticMarkup(
-      <ProjectDetailHeader liveProject={project} liveDerivedStatus={liveDerivedStatus} />,
-    ),
+    header: renderToStaticMarkup(projectBadges({ liveProject: project, liveDerivedStatus })),
     field: renderToStaticMarkup(fields.find((field) => field.label === 'Status')?.value),
   };
 }
@@ -159,7 +157,9 @@ describe('a project in the list of Aufträge', () => {
     const cancelled: Job = { ...job, projectId: null, status: 'geparkt', executionState: 'cancelled' };
     const entries = buildUnifiedList([cancelled], []);
     expect(splitEntries(entries).archived).toEqual(entries);
-    expect(renderToStaticMarkup(rowState(cancelled).pill)).not.toContain('Geparkt');
+    const pill = renderToStaticMarkup(rowState(cancelled).pill);
+    expect(pill).not.toContain('Geparkt');
+    expect(pill).toContain(WORK_EXECUTION_LABELS.cancelled);
   });
 
   test.each(cases)('with $label', (example) => {
@@ -212,7 +212,8 @@ describe('a project in the list of Aufträge', () => {
     const project = shownProject(example);
     const listPill = projectStatusPill(project);
     const { header, field } = pageOf(project, jobsOf(example));
-    expect(field).toBe(renderToStaticMarkup(<StatusPill {...listPill} />));
+    // The narrow facts column may break the words onto a second line.
+    expect(field).toBe(renderToStaticMarkup(<StatusPill wrap {...listPill} />));
     const { word, origin, withOrigin } = projectStatusPills(project, projectStatusByJobs(project));
     const badge = renderToStaticMarkup(<StatusPill {...word} />);
     expect(header).toContain(badge);

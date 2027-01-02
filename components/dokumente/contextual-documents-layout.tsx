@@ -12,8 +12,7 @@ export const CONTEXTUAL_DOCUMENTS_EMPHASIZE_UPLOAD = true;
 export const CONTEXTUAL_DOCUMENT_LIST_CLASS = 'min-w-0 divide-y';
 
 /** The card around the files of a record, whether they are one list or photos and documents apart. */
-export const CONTEXTUAL_DOCUMENTS_FRAME_CLASS =
-  'min-w-0 rounded-lg border bg-card p-4 transition-colors sm:p-5';
+const CONTEXTUAL_DOCUMENTS_FRAME_CLASS = 'min-w-0 rounded-lg border bg-card p-4 transition-colors sm:p-5';
 
 type ContextualDocumentsFrameProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   title: string;

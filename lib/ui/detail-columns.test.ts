@@ -52,6 +52,26 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'components/auftraege/project-detail/project-record-loading.tsx',
   },
   {
+    route: '/auftraege/[jobNumber]/uebergabe',
+    pages: ['components/auftraege/handover/work-handover-review.tsx'],
+    skeleton: 'components/loading-states/work-handover-page-skeleton.tsx',
+  },
+  {
+    route: '/auftraege/projekt/[projectNumber]/uebergabe',
+    pages: ['components/auftraege/handover/work-handover-review.tsx'],
+    skeleton: 'components/loading-states/work-handover-page-skeleton.tsx',
+  },
+  {
+    route: '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe',
+    pages: ['components/auftraege/handover/work-handover-review.tsx'],
+    skeleton: 'components/loading-states/work-handover-page-skeleton.tsx',
+  },
+  {
+    route: '/auftraege/uebergaben/[targetType]/[targetId]',
+    pages: ['components/auftraege/handover/work-handover-review.tsx'],
+    skeleton: 'components/loading-states/work-handover-page-skeleton.tsx',
+  },
+  {
     route: '/auftraege/abrechnung/[targetType]/[targetId]',
     pages: ['components/auftraege/billing/billing-review-content.tsx'],
     skeleton: 'components/loading-states/billing-review-skeleton.tsx',
@@ -142,7 +162,7 @@ const OUTSIDE_SHELL_DETAIL_PAGES: readonly (Omit<DetailPage, 'route'> & { route:
     skeleton: 'components/loading-states/support-report-skeleton.tsx',
   },
 ];
-const FIELD_RECORD = 'components/shared/field-record-frame.tsx';
+const FIELD_RECORD = 'components/shared/field-record-page.tsx';
 const ALL_DETAIL_PAGES = [
   ...DETAIL_PAGES,
   ...OUTSIDE_SHELL_DETAIL_PAGES,
@@ -151,20 +171,14 @@ const ALL_DETAIL_PAGES = [
     pages: ['components/auftraege/job-detail/job-record.tsx'],
     skeleton: 'components/shared/record-loading-frame.tsx',
   },
-  // Temporary layout check for the two remaining halves templates. Neither route
-  // serves JobDetailContent to employees. Retire this pair with the field layout.
-  {
-    pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
-    skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',
-  },
   // The assigned employee's project page. The office record above has its own loading view.
   {
     pages: ['components/auftraege/project-detail/project-detail-content.tsx'],
-    skeleton: 'app/(app)/auftraege/projekt/[projectNumber]/(page)/loading.tsx',
+    skeleton: 'components/auftraege/project-detail/employee-project-loading.tsx',
   },
   {
     pages: [FIELD_RECORD],
-    skeleton: 'components/auftraege/work-pack/field-job-loading.tsx',
+    skeleton: 'components/shared/field-record-loading.tsx',
   },
 ];
 
@@ -184,10 +198,6 @@ const VARIANT_PAGES: Readonly<Record<string, string>> = {
 /** Detail routes without page columns, with the reason. */
 const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTES)[number], string>>> = {
   '/angebote/[offerId]': 'the offer header is one card of facts until its positions come',
-  '/auftraege/[jobNumber]/uebergabe': 'the handover workspace is one column',
-  '/auftraege/projekt/[projectNumber]/uebergabe': 'the handover workspace is one column',
-  '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe': 'the handover workspace is one column',
-  '/auftraege/uebergaben/[targetType]/[targetId]': 'the handover workspace is one column',
 };
 
 /** The `DetailColumns` layouts a source renders, in order. */

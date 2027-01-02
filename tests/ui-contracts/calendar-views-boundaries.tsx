@@ -4,6 +4,7 @@ import { Plantafel } from '@/components/kalender/board/plantafel';
 import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
 import { DayView } from '@/components/kalender/day-view/day-view';
 import { ParkplatzPanel } from '@/components/kalender/parkplatz-panel';
+import { usePressFeedback } from '@/components/ui/press-feedback-controller';
 import { MonthView } from '@/components/kalender/month-view/month-view';
 import { JobEventPopover, type OpenCard } from '@/components/kalender/job-event-popover';
 import { CalendarDragProvider } from '@/components/kalender/drag-engine/drag-engine';
@@ -794,6 +795,7 @@ const monthJobs = [
       ['r1'],
       ['worker'],
     ),
+    jobNumber: index === 0 ? 'A-125' : null,
     startAt: `2026-06-17T0${6 + index}:00:00Z`,
     endAt: `2026-06-17T${String(8 + index).padStart(2, '0')}:00:00Z`,
     estimatedDurationMinutes: 120,
@@ -801,6 +803,7 @@ const monthJobs = [
 ];
 
 export function CalendarMonthContractFixture(): React.JSX.Element {
+  usePressFeedback();
   const [panel, setPanel] = useState(false);
   const [overlap, setOverlap] = useState(false);
   const parked = contractJob('Geparkter Auftrag');
@@ -881,7 +884,7 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
                   todayIso: '2026-06-15',
                   jobs,
                   entries,
-                  members,
+                  members: personal ? members.slice(0, 1) : members,
                   holidays: crowded
                     ? { ...holidays, closureDays: [{ closureDate: '2026-06-17', label: 'Betriebsruhe' }] }
                     : holidays,

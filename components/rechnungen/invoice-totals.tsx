@@ -12,7 +12,7 @@ export function InvoiceTotals({
   record = false,
 }: {
   amounts: DraftAmounts | null;
-  /** Under an issued invoice's lines the last amount takes a section title's size. */
+  /** Under an invoice's lines the last amount takes a section title's size. */
   record?: boolean;
 }) {
   return (

@@ -2,7 +2,6 @@ import { Play } from 'lucide-react';
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { ReadinessStrip } from '@/components/shared/record-rows';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Card } from '@/components/ui/card';
 import { FormDisclosureSkeleton } from '@/components/ui/form-disclosure';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
@@ -94,15 +93,13 @@ export const officeWorkLoading = (
       )}
     </div>
     <FormDisclosureSkeleton className="w-40" />
-    {/* The office reviews the handover of every job, so its card always ends the work (`WorkHandoverSummary`). */}
-    <Card className="gap-0 border py-0">
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-        <div>
-          {workPlaceholder('Übergabe an das Büro', 'w-fit font-semibold')}
-          {workPlaceholder('Noch kein Übergabepaket', 'mt-1 w-fit text-sm')}
-        </div>
-        <ButtonSkeleton variant="outline">Übergabestand ansehen</ButtonSkeleton>
+    {/* The office reviews the handover of every job, so its summary always ends the work (`WorkHandoverSummary`). */}
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        {workPlaceholder('Übergabe an das Büro', 'w-fit text-base leading-5 font-semibold')}
+        {workPlaceholder('Noch kein Übergabepaket', 'mt-1 w-fit text-sm')}
       </div>
-    </Card>
+      <ButtonSkeleton variant="outline">Übergabestand ansehen</ButtonSkeleton>
+    </div>
   </div>
 );

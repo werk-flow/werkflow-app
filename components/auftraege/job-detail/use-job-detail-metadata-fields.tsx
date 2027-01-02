@@ -1,14 +1,11 @@
 'use client';
 
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
-import { jobStatusPill } from '@/components/auftraege/job-status';
-import { StatusPill } from '@/components/ui/badge';
 import { useCallback, type ReactNode } from 'react';
 import { TextLink } from '@/components/ui/text-link';
 import { MetadataSaveError, savedAsOpened, type MetadataField } from '@/components/shared/metadata-section';
 import { updateJob } from '@/lib/jobs/actions';
 import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
-import { formatSiteAddress } from '@/lib/clients/types';
 import {
   calculatePlannedWorkingMinutes,
   formatMinutesAsHoursInput,
@@ -28,8 +25,6 @@ import { formatGermanDate, formatBerlinDateTime } from '@/lib/utils';
 type JobDetailFieldContext = {
   liveJob: JobWithDetails;
   displayTitle: string;
-  isAdminOrManager: boolean;
-  record?: boolean;
   /** False on a job with several visits: its schedule is planned on the Plantafel. */
   scheduleEditable: boolean;
   applyLiveJobPatch: (updatedJob: Partial<JobWithDetails>) => void;
@@ -62,72 +57,63 @@ function buildJobDetailNumberFields(liveJob: JobWithDetails): MetadataField[] {
 }
 
 function buildJobDetailIdentityFields({
-  record,
   liveJob,
-  isAdminOrManager,
   applyLiveJobPatch,
 }: JobDetailFieldContext): MetadataField[] {
   return [
     {
       label: 'Titel',
       value: liveJob.title,
-      editableConfig: isAdminOrManager
-        ? {
-            type: 'text',
-            currentValue: liveJob.title,
-            onSave: async (v) => {
-              const result = await updateJob(liveJob.id, { title: v, expected: { title: liveJob.title } });
-              if (!result.success) {
-                throw jobSaveError(result.error, 'Failed to update title');
-              }
-              applyLiveJobPatch(result.job);
-            },
+      editableConfig: {
+        type: 'text',
+        currentValue: liveJob.title,
+        onSave: async (v) => {
+          const result = await updateJob(liveJob.id, { title: v, expected: { title: liveJob.title } });
+          if (!result.success) {
+            throw jobSaveError(result.error, 'Failed to update title');
           }
-        : undefined,
+          applyLiveJobPatch(result.job);
+        },
+      },
     },
     {
       label: 'Beschreibung',
       value: liveJob.description || <span className="text-muted-foreground">Keine Beschreibung</span>,
-      editableConfig: isAdminOrManager
-        ? {
-            type: 'textarea',
-            currentValue: liveJob.description ?? '',
-            onSave: async (v) => {
-              const result = await updateJob(liveJob.id, {
-                description: v,
-                expected: { description: liveJob.description },
-              });
-              if (!result.success) {
-                throw jobSaveError(result.error, 'Failed to update description');
-              }
-              applyLiveJobPatch(result.job);
-            },
-            placeholder: 'Beschreibung hinzufügen…',
-            nullable: true,
+      editableConfig: {
+        type: 'textarea',
+        currentValue: liveJob.description ?? '',
+        onSave: async (v) => {
+          const result = await updateJob(liveJob.id, {
+            description: v,
+            expected: { description: liveJob.description },
+          });
+          if (!result.success) {
+            throw jobSaveError(result.error, 'Failed to update description');
           }
-        : undefined,
+          applyLiveJobPatch(result.job);
+        },
+        placeholder: 'Beschreibung hinzufügen…',
+        nullable: true,
+      },
     },
-    ...(record ? [] : [{ label: 'Status', value: <StatusPill {...jobStatusPill(liveJob)} /> }]),
     {
       label: 'Priorität',
       value: jobPriorityMark(liveJob.priority),
-      editableConfig: isAdminOrManager
-        ? {
-            type: 'select',
-            currentValue: liveJob.priority,
-            onSave: async (v) => {
-              const result = await updateJob(liveJob.id, {
-                priority: constrainedValue(Constants.public.Enums.job_priority, v, 'job priority'),
-                expected: { priority: liveJob.priority },
-              });
-              if (!result.success) {
-                throw jobSaveError(result.error, 'Failed to update priority');
-              }
-              applyLiveJobPatch(result.job);
-            },
-            options: Object.entries(JOB_PRIORITY_LABELS).map(([value, label]) => ({ value, label })),
+      editableConfig: {
+        type: 'select',
+        currentValue: liveJob.priority,
+        onSave: async (v) => {
+          const result = await updateJob(liveJob.id, {
+            priority: constrainedValue(Constants.public.Enums.job_priority, v, 'job priority'),
+            expected: { priority: liveJob.priority },
+          });
+          if (!result.success) {
+            throw jobSaveError(result.error, 'Failed to update priority');
           }
-        : undefined,
+          applyLiveJobPatch(result.job);
+        },
+        options: Object.entries(JOB_PRIORITY_LABELS).map(([value, label]) => ({ value, label })),
+      },
     },
   ];
 }
@@ -173,12 +159,10 @@ function SeveralVisitsDate({ plannedDate }: { plannedDate: string | null }): Rea
 function buildJobDetailScheduleFields({
   liveJob,
   displayTitle,
-  isAdminOrManager,
   scheduleEditable,
   applyLiveJobPatch,
   updateJobWithApprovals,
 }: JobDetailFieldContext): MetadataField[] {
-  const editsSchedule = isAdminOrManager && scheduleEditable;
   return [
     {
       label: 'Geplantes Datum',
@@ -188,7 +172,7 @@ function buildJobDetailScheduleFields({
       ) : (
         <SeveralVisitsDate plannedDate={liveJob.plannedDate} />
       ),
-      editableConfig: editsSchedule
+      editableConfig: scheduleEditable
         ? {
             type: 'date',
             currentValue: liveJob.plannedDate ?? '',
@@ -222,7 +206,7 @@ function buildJobDetailScheduleFields({
       label: 'Geplante Uhrzeit',
       shortLabel: 'Uhrzeit',
       value: formatPlannedTime(liveJob.plannedTime),
-      editableConfig: editsSchedule
+      editableConfig: scheduleEditable
         ? {
             type: 'time',
             currentValue: normalizeJobPlannedTime(liveJob.plannedTime) ?? '',
@@ -265,18 +249,16 @@ function durationEdit(job: JobWithDetails, value: string): Parameters<typeof upd
 /** Estimated duration, planned effort and location. */
 function buildJobDetailEffortFields({
   liveJob,
-  isAdminOrManager,
   scheduleEditable,
   applyLiveJobPatch,
   updateJobWithApprovals,
 }: JobDetailFieldContext): MetadataField[] {
-  const editsSchedule = isAdminOrManager && scheduleEditable;
   return [
     {
       label: 'Geschätzte Dauer',
       shortLabel: 'Dauer',
       value: formatDurationOrDash(liveJob.estimatedDurationMinutes),
-      editableConfig: editsSchedule
+      editableConfig: scheduleEditable
         ? {
             type: 'duration',
             currentValue: formatMinutesAsHoursInput(liveJob.estimatedDurationMinutes),
@@ -296,46 +278,42 @@ function buildJobDetailEffortFields({
       label: 'Geplanter Arbeitsaufwand',
       shortLabel: 'Aufwand',
       value: formatDurationOrDash(liveJob.plannedWorkingMinutes),
-      editableConfig: isAdminOrManager
-        ? {
-            type: 'duration',
-            currentValue: formatMinutesAsHoursInput(liveJob.plannedWorkingMinutes),
-            onSave: async (v) => {
-              const result = await updateJob(liveJob.id, {
-                plannedWorkingMinutes: parseHoursInputToMinutes(v),
-                expected: { plannedWorkingMinutes: liveJob.plannedWorkingMinutes },
-              });
-              if (!result.success) {
-                throw jobSaveError(result.error, 'Failed to update planned effort');
-              }
-              applyLiveJobPatch(result.job);
-            },
-            placeholder: 'z.B. 5',
-            nullable: true,
+      editableConfig: {
+        type: 'duration',
+        currentValue: formatMinutesAsHoursInput(liveJob.plannedWorkingMinutes),
+        onSave: async (v) => {
+          const result = await updateJob(liveJob.id, {
+            plannedWorkingMinutes: parseHoursInputToMinutes(v),
+            expected: { plannedWorkingMinutes: liveJob.plannedWorkingMinutes },
+          });
+          if (!result.success) {
+            throw jobSaveError(result.error, 'Failed to update planned effort');
           }
-        : undefined,
+          applyLiveJobPatch(result.job);
+        },
+        placeholder: 'z.B. 5',
+        nullable: true,
+      },
     },
     {
       label: 'Ort',
       value: liveJob.location || '—',
-      editableConfig: isAdminOrManager
-        ? {
-            type: 'text',
-            currentValue: liveJob.location ?? '',
-            onSave: async (v) => {
-              const result = await updateJob(liveJob.id, {
-                location: v,
-                expected: { location: liveJob.location },
-              });
-              if (!result.success) {
-                throw jobSaveError(result.error, 'Failed to update location');
-              }
-              applyLiveJobPatch(result.job);
-            },
-            placeholder: 'Adresse oder Ort',
-            nullable: true,
+      editableConfig: {
+        type: 'text',
+        currentValue: liveJob.location ?? '',
+        onSave: async (v) => {
+          const result = await updateJob(liveJob.id, {
+            location: v,
+            expected: { location: liveJob.location },
+          });
+          if (!result.success) {
+            throw jobSaveError(result.error, 'Failed to update location');
           }
-        : undefined,
+          applyLiveJobPatch(result.job);
+        },
+        placeholder: 'Adresse oder Ort',
+        nullable: true,
+      },
     },
   ];
 }
@@ -344,54 +322,8 @@ function buildJobDetailPlanningFields(context: JobDetailFieldContext): MetadataF
   return [...buildJobDetailScheduleFields(context), ...buildJobDetailEffortFields(context)];
 }
 
-// Site and contact come from the server-loaded job: an inline save returns the job row without them.
-function buildJobDetailSiteFields(
-  job: JobWithDetails,
-  liveJob: JobWithDetails,
-  record = false,
-): MetadataField[] {
+function buildJobDetailDateFields(liveJob: JobWithDetails): MetadataField[] {
   return [
-    ...(!record && job.site
-      ? [
-          {
-            label: 'Einsatzort',
-            value: (
-              <span className="flex flex-col gap-0.5">
-                <span>{job.site.name}</span>
-                {formatSiteAddress(job.site) && (
-                  <span className="text-xs text-muted-foreground">{formatSiteAddress(job.site)}</span>
-                )}
-                {job.site.accessNotes && (
-                  <span className="text-xs text-muted-foreground">Zugang: {job.site.accessNotes}</span>
-                )}
-              </span>
-            ),
-          },
-        ]
-      : []),
-    ...(!record && job.contact
-      ? [
-          {
-            label: 'Ansprechpartner',
-            value: (
-              <span className="flex flex-col gap-0.5">
-                <span>
-                  {job.contact.name}
-                  {job.contact.role ? ` (${job.contact.role})` : ''}
-                </span>
-                {job.contact.phone && (
-                  <a
-                    href={`tel:${job.contact.phone.replace(/(?!^\+)[^\d]/g, '')}`}
-                    className="text-xs text-primary-text hover:underline"
-                  >
-                    {job.contact.phone}
-                  </a>
-                )}
-              </span>
-            ),
-          },
-        ]
-      : []),
     ...(liveJob.actualCompletionDate
       ? [
           {
@@ -417,11 +349,9 @@ type JobDetailMetadataFieldsInput = Omit<
 
 /** The inline-editable "Details" fields of a job and the qualification and planning warnings their saves can raise. */
 export function useJobDetailMetadataFields({
-  record = false,
   job,
   liveJob,
   displayTitle,
-  isAdminOrManager,
   applyLiveJobPatch,
 }: JobDetailMetadataFieldsInput): {
   metadataFields: MetadataField[];
@@ -460,10 +390,8 @@ export function useJobDetailMetadataFields({
   );
 
   const fieldContext: JobDetailFieldContext = {
-    record,
     liveJob,
     displayTitle,
-    isAdminOrManager,
     scheduleEditable: jobFormEditsSchedule(job.scheduledVisitCount ?? 0),
     applyLiveJobPatch,
     updateJobWithApprovals,
@@ -472,7 +400,7 @@ export function useJobDetailMetadataFields({
     ...buildJobDetailNumberFields(liveJob),
     ...buildJobDetailIdentityFields(fieldContext),
     ...buildJobDetailPlanningFields(fieldContext),
-    ...buildJobDetailSiteFields(job, liveJob, record),
+    ...buildJobDetailDateFields(liveJob),
   ].map(savedAsOpened);
 
   return { metadataFields, inlineEditWarningDialog };

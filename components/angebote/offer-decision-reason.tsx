@@ -14,7 +14,7 @@ import { closeOffer, withdrawOfferAcceptance } from '@/lib/offers/decision-actio
 import type { OfferDetail } from '@/lib/offers/types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { useKeptOfferGuard } from './kept-offer';
+import { useKeptRecordGuard } from '@/components/shared/kept-record';
 import { useOfferUnsaved } from './offer-unsaved';
 
 export const DECISION_FAILED = 'Das konnte nicht festgehalten werden. Versuche es erneut.';
@@ -137,7 +137,7 @@ export function OfferReasonDialog({
   onClose: () => void;
 }) {
   const { reason, setReason, reasonError, error, isPending, submit } = useReasonStep(offer, step, onClose);
-  const guard = useKeptOfferGuard(submit);
+  const guard = useKeptRecordGuard(submit);
   const fields = (
     <>
       {offer.status === 'entwurf' && (

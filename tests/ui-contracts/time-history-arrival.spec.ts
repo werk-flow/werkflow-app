@@ -55,5 +55,11 @@ for (const role of ['employee', 'buero'] as const) {
         own ? ['Zurückziehen'] : ['Kommentar', 'Rückfrage', 'Ablehnen', 'Freigeben'],
       );
     }
+    if (!own) {
+      await page.setViewportSize({ width: 768, height: 812 });
+      const request = page.getByTestId('time-correction-history-1');
+      for (const name of ['Kommentar', 'Rückfrage', 'Ablehnen', 'Freigeben'])
+        await expect(request.getByRole('button', { name, exact: true })).toBeEnabled();
+    }
   });
 }

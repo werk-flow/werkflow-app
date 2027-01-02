@@ -3,7 +3,7 @@
 import { NO_DEPENDENCIES, pointHeader } from './work-lifecycle-empty';
 import { Plus, Unlink } from 'lucide-react';
 
-import { SectionTitle } from '@/components/shared/section-title';
+import { sectionTitleProps } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -91,11 +91,7 @@ export function workLifecycleDependenciesSection({
   return (
     <section>
       <div className={pointHeader(record)}>
-        {record ? (
-          <SectionTitle className="text-foreground">Voraussetzungen</SectionTitle>
-        ) : (
-          <h3 className="text-sm font-medium">Voraussetzungen</h3>
-        )}
+        <h3 {...sectionTitleProps('text-foreground')}>Voraussetzungen</h3>
         {isManager && !cancelled && (
           <Button type="button" size="sm" variant="ghost" flushStart {...add}>
             <Plus className="size-4" />

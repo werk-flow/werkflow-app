@@ -52,10 +52,11 @@ import { invoiceDeliverySeed, parseDeliverySeed } from '../invoice-delivery-fixt
 import { offerDeliverySeed, parseOfferDeliverySeed } from '../offer-delivery-fixtures';
 import { prepareLayoutDetails } from '../layout-fixtures';
 import {
-  supplierPaymentCopy,
-  paymentCopy,
+  invoiceActionsMenu,
   invoiceCancelReturn,
   invoiceCancelTrigger,
+  paymentCopy,
+  supplierPaymentCopy,
 } from '../invoice-steps';
 import { invoiceChainSeed, invoiceReleaseSeed, parseInvoiceChain } from '../invoice-chain-fixtures';
 import { setInvoiceReleaseRequiredDirectly } from '../../../golden/support/db/invoices';
@@ -130,14 +131,10 @@ function offerDeliveryLayer(page: Page): Locator {
   return page.getByRole('dialog', { name: 'Angebot versenden', exact: true });
 }
 
-/** The world's draft, opened unless it is the page already, and one of its buttons. */
-async function draftInvoiceButton(
-  { page, world }: SurfaceContext,
-  name: 'Ausstellen' | 'Entwurf löschen',
-): Promise<Locator> {
+/** The world's draft, opened unless it is the page already. */
+async function openDraftInvoice({ page, world }: SurfaceContext): Promise<void> {
   const { invoiceId } = await prepareLayoutDetails(world);
   if (!page.url().endsWith(`/rechnungen/${invoiceId}`)) await page.goto(`/rechnungen/${invoiceId}`);
-  return page.getByRole('main').getByRole('button', { name, exact: true });
 }
 
 /** The world's issued invoice, opened unless it is the page already. */
@@ -600,6 +597,7 @@ export const COMMERCIAL_OPENERS = {
   'commercial.credit-expect': creditOpener('expect'),
   'commercial.credit-assign': creditOpener('assign'),
   'commercial.credit-give-up': creditOpener('giveUp'),
+  'commercial.credit-take-back': creditOpener('takeBack'),
   'commercial.offset': {
     trigger: async ({ page, world }) => {
       const suffix = await surfaceFixture(world, 'commercial.open-items', () =>
@@ -738,7 +736,14 @@ export const COMMERCIAL_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: 'Rechnung erstellen', exact: true }),
   },
   'commercial.invoice-delete': {
-    trigger: async (context) => draftInvoiceButton(context, 'Entwurf löschen'),
+    trigger: async (context) => {
+      await openDraftInvoice(context);
+      return openMenuItem(
+        invoiceActionsMenu(context.page),
+        context.page.getByRole('menuitem', { name: 'Entwurf löschen', exact: true }),
+      );
+    },
+    returnFocus: ({ page }) => invoiceActionsMenu(page),
     layer: (page) => page.getByRole('alertdialog', { name: /^Entwurf für „.+“ löschen\?$/ }),
   },
   'commercial.invoice-send': {
@@ -777,7 +782,10 @@ export const COMMERCIAL_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: /^Rechnung .+ korrigieren\?$/ }),
   },
   'commercial.invoice-issue': {
-    trigger: async (context) => draftInvoiceButton(context, 'Ausstellen'),
+    trigger: async (context) => {
+      await openDraftInvoice(context);
+      return context.page.getByRole('main').getByRole('button', { name: 'Ausstellen', exact: true });
+    },
     layer: (page) => page.getByRole('alertdialog', { name: 'Rechnung ausstellen?', exact: true }),
   },
   'commercial.invoice-release': {

@@ -11,13 +11,15 @@ export const contractReplacements: BunPlugin = {
   name: 'isolated-service-boundaries',
   setup(builder) {
     builder.onResolve(
-      { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link|credit)-actions$/ },
+      { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link|credit|reversal)-actions$/ },
       (args) => ({
         path: join(
           import.meta.dir,
           args.path.endsWith('/credit-actions')
             ? 'incoming-credit-boundaries.ts'
-            : 'incoming-record-boundaries.tsx',
+            : args.path.endsWith('/reversal-actions')
+              ? 'incoming-reversal-boundaries.ts'
+              : 'incoming-record-boundaries.tsx',
         ),
       }),
     );
@@ -27,11 +29,12 @@ export const contractReplacements: BunPlugin = {
     }));
     builder.onResolve(
       {
-        filter:
-          /^(?:@\/lib\/(?:work-templates\/actions|data\/background-read-client)|\.\/work-template-editor-dialog)$/,
+        filter: /^@\/lib\/(?:work-templates\/actions|qualifications\/actions|data\/background-read-client)$/,
       },
       (args) => {
-        if (args.importer.endsWith('work-templates-content.tsx'))
+        if (
+          /\/(?:work-templates-content\.tsx|use-work-template-editor(?:-options)?\.ts)$/.test(args.importer)
+        )
           return { path: join(import.meta.dir, 'work-templates-boundaries.tsx') };
       },
     );
@@ -138,7 +141,7 @@ export const contractReplacements: BunPlugin = {
       },
     );
     builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
-      if (args.importer.endsWith('unified-auftraege-desktop-rows.tsx'))
+      if (/\/(?:unified-auftraege-desktop-rows|clients-table)\.tsx$/.test(args.importer))
         return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
     });
     // The work list's project menu and create form write through these; no contract answers them.
@@ -308,7 +311,7 @@ export const contractReplacements: BunPlugin = {
       },
       (args) => {
         if (
-          /components\/inventar\/(?:inventory-content|order-list-view|order-detail-view|order-create-dialog|use-inventory-editing|use-article-terms)\.tsx?$/.test(
+          /components\/(?:inventar\/(?:inventory-content|order-list-view|order-detail-view|order-create-dialog|use-inventory-editing|use-article-terms)|arbeitsvorlagen\/use-work-template-editor-options)\.tsx?$/.test(
             args.importer,
           )
         )
@@ -460,6 +463,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('/service/maintenance-lists.tsx') ||
         /\/offer(?:s-list|s-rows|-revisions)\.tsx$/.test(args.importer) ||
         args.importer.endsWith('work-handover-next-step.tsx') ||
+        args.importer.endsWith('work-handover-record.tsx') ||
         args.importer.endsWith('work-handover-section.tsx') ||
         args.importer.endsWith('page-header.tsx') ||
         args.importer.endsWith('record-actions.tsx') ||
@@ -479,8 +483,8 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('list-page-frame.tsx') ||
         args.importer.endsWith('invoices-list.tsx') ||
         args.importer.endsWith('list-result-frame.tsx') ||
+        args.importer.endsWith('support-queue.tsx') ||
         args.importer.endsWith('record-rows.tsx') ||
-        args.importer.endsWith('entity-link-card.tsx') ||
         args.importer.endsWith('anfragen-content.tsx') ||
         args.importer.endsWith('request-customer-card.tsx') ||
         args.importer.endsWith('client-sites-card.tsx') ||
@@ -550,7 +554,8 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('use-document-library-navigation.ts') ||
         args.importer.endsWith('job-event-popover.tsx') ||
         args.importer.endsWith('/shared/intent-link.tsx') ||
-        args.importer.endsWith('support-filing-form.tsx')
+        args.importer.endsWith('support-filing-form.tsx') ||
+        args.importer.endsWith('support-queue.tsx')
       )
         return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
     });
@@ -719,10 +724,9 @@ export const contractReplacements: BunPlugin = {
           return { path: join(import.meta.dir, 'warning-download-boundaries.tsx') };
       },
     );
-    // The job edit dialog's save, which its focus contract never reaches,
-    // and the job header's handle on the lazily loaded dialog.
-    builder.onResolve({ filter: /^(@\/lib\/jobs\/actions|\.\/job-detail-content-dialogs)$/ }, (args) => {
-      if (args.importer.endsWith('use-edit-job-submit.ts') || args.importer.endsWith('job-detail-header.tsx'))
+    // The job edit dialog's save, which its focus contract never reaches.
+    builder.onResolve({ filter: /^@\/lib\/jobs\/actions$/ }, (args) => {
+      if (args.importer.endsWith('use-edit-job-submit.ts'))
         return { path: join(import.meta.dir, 'edit-job-service-boundaries.ts') };
     });
     // The access proposal's form and office review write through held stand-ins.

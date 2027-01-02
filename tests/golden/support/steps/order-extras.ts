@@ -57,5 +57,10 @@ export function officeChangeHeading(title: string): string {
   return `Nachtrag: ${title}`;
 }
 
+export const EXTRA_LABELS = {
+  onRecord: 'Nachtrag',
+  releasedTotal: 'Mit freigegebenen Nachträgen',
+} as const;
+
 /** How the field and the lead read a released change agreed „nach Aufwand“ (field-scope-section.tsx). */
 export const FIELD_TIME_AND_MATERIAL_CHANGE = 'Nachtrag nach Aufwand · freigegeben';

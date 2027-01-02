@@ -54,6 +54,7 @@ async function bookMaterialRow(
   return mode === 'plan' && jobId
     ? await ownWrites.track(
         createJobMaterialLine({
+          operationId: row.operationId,
           jobId,
           itemId: row.itemId,
           preferredLocationId,
@@ -64,6 +65,7 @@ async function bookMaterialRow(
       )
     : mode === 'plan' && projectId
       ? await createProjectMaterialLine({
+          operationId: row.operationId,
           projectId,
           itemId: row.itemId,
           preferredLocationId,
@@ -208,8 +210,12 @@ async function saveDialogRows(
   // A plan, its edit and a use move no stock, so the dialog closes and the
   // lines show the outcome in the first frame; a refusal takes it back.
   const echoContext = { lines, pickerItems, pickerLocations, jobId, projectId };
+  // An unchanged retry may repeat a plan that is saved and already listed, so the
+  // dialog waits for the answer instead of showing the line a second time.
+  const [first] = dialog.rows;
+  const repeatsPlan = Boolean(first?.lastPlan) && first?.operationId === validatedRows[0]?.row.operationId;
   const echoes =
-    mode === 'plan' || mode === 'edit'
+    (mode === 'plan' && !repeatsPlan) || mode === 'edit'
       ? validatedRows.map((entry) => showPlanEcho(entry, echoContext))
       : mode === 'use'
         ? validatedRows.map(({ row, quantity }) => showUseEcho(row, quantity, lines))
@@ -227,10 +233,12 @@ async function saveDialogRows(
     if (!result.success) {
       // The refused row and the rows behind it leave the list and come
       // back in the dialog with the reason; saved rows stay.
+      const rows =
+        mode === 'plan' ? [entry.row, ...dialog.rows.slice(rowIndex + 1)] : dialog.rows.slice(rowIndex);
       lines.revert(
         echoes.slice(rowIndex).flatMap((echo) => (echo ? [echo.id] : [])),
         getActionErrorMessage(result.error, mode),
-        (error) => setDialog({ ...dialog, rows: dialog.rows.slice(rowIndex), error }),
+        (error) => setDialog({ ...dialog, rows, error }),
       );
       return rowIndex > 0 ? { lineIds: [], since } : null;
     }

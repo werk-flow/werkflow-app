@@ -21,6 +21,13 @@ test('the idle account has two outlined starters and only the active password st
   page,
 }) => {
   await openAccount(page);
+  const facts = page.getByRole('main').locator('dl');
+  await expect(facts.getByRole('term')).toHaveText(['Wer entscheidet', 'Was endet', 'Was bleibt']);
+  await expect(facts.getByRole('definition')).toContainText([
+    'Der Admin von',
+    'Dein Zugang zu',
+    'Arbeitszeiten, Arbeitsnachweise und Rechnungen',
+  ]);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await expect(button('E-Mail-Adresse ändern')).toBeEnabled();
   expect(await primary(page)).toEqual([]);
@@ -102,6 +109,15 @@ test('a replacement code for the same inbox clears the previous input', async ({
   await code.fill('123456');
   await page.evaluate(() => window.readAccountMail?.({ currentOtpExpiresAt: '2026-04-15T10:11:00Z' }));
   await expect(code).toHaveValue('');
+  await page.evaluate(() => {
+    window.allowEmailRestart = true;
+  });
+  const cancel = page.getByRole('button', { name: 'E-Mail-Änderung abbrechen', exact: true });
+  await expect(cancel).toBeEnabled();
+  await cancel.click();
+  await expectHeldWrite(page, 'cancel');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('button', { name: 'E-Mail-Adresse ändern', exact: true })).toBeEnabled();
 });
 
 test('a refusal that already reports a different recipient leaves the new code field clean', async ({

@@ -1,40 +1,50 @@
 import { describe, expect, test } from 'bun:test';
 
-import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTarget } from '@/lib/personnel/targets';
+import {
+  type ApprovedAbsenceSpan,
+  EMPTY_HOLIDAY_CALENDAR,
+  type OrganizationHolidayCalendar,
+  resolveDailyTarget,
+} from '@/lib/personnel/targets';
 import { evaluateProposedCapacity } from './planned-load';
 import type { MaterializedOccurrence } from './types';
 
 const VISIT_DATE = '2026-11-04';
 
-const visit: MaterializedOccurrence = {
-  originalStartLocal: `${VISIT_DATE}T08:00`,
+const visitOn = (date: string): MaterializedOccurrence => ({
+  originalStartLocal: `${date}T08:00`,
   timeKind: 'timed',
-  startAt: '2026-11-04T07:00:00.000Z',
-  endAt: '2026-11-04T11:00:00.000Z',
+  startAt: `${date}T07:00:00.000Z`,
+  endAt: `${date}T11:00:00.000Z`,
   startDate: null,
   endDateExclusive: null,
   dstResolution: 'exact',
-};
+});
 
 function assessVisitFor(input: {
   exitDate: string | null;
+  date?: string;
   accessEndDateByRecord?: ReadonlyMap<string, string>;
+  calendar?: OrganizationHolidayCalendar;
+  absences?: ApprovedAbsenceSpan[];
 }) {
+  const date = input.date ?? VISIT_DATE;
   const target = resolveDailyTarget({
-    dateIso: VISIT_DATE,
+    dateIso: date,
     schedules: [],
     conditions: [],
-    calendar: EMPTY_HOLIDAY_CALENDAR,
+    calendar: input.calendar ?? EMPTY_HOLIDAY_CALENDAR,
     employment: { entryDate: '2020-01-01', exitDate: input.exitDate, earlier: [] },
+    absences: input.absences ?? [],
   });
   return evaluateProposedCapacity({
-    occurrences: [visit],
+    occurrences: [visitOn(date)],
     assignmentsFor: () => [{ employeeRecordId: 'erik', teamSourceId: null }],
     existingRows: [],
     excludedOccurrenceIds: new Set(),
     employeeRecordIds: ['erik'],
-    uniqueDates: [VISIT_DATE],
-    targets: { targetByEmployeeDate: new Map([[`erik:${VISIT_DATE}`, target]]), pendingVacation: [] },
+    uniqueDates: [date],
+    targets: { targetByEmployeeDate: new Map([[`erik:${date}`, target]]), pendingVacation: [] },
     accessEndDateByRecord: input.accessEndDateByRecord ?? new Map(),
   });
 }
@@ -64,6 +74,40 @@ describe('planned load of a visit', () => {
   });
 });
 
+describe('a visit on a day nobody works', () => {
+  const CHRISTMAS = '2026-12-25';
+  const daysOff: [name: string, date: string, calendar: OrganizationHolidayCalendar][] = [
+    ['a public holiday', CHRISTMAS, { ...EMPTY_HOLIDAY_CALENDAR, holidayRegion: 'BY' }],
+    [
+      'a closure day',
+      VISIT_DATE,
+      { ...EMPTY_HOLIDAY_CALENDAR, closureDays: [{ closureDate: VISIT_DATE, label: null }] },
+    ],
+  ];
+  const absence = (type: ApprovedAbsenceSpan['type'], date: string): ApprovedAbsenceSpan[] => [
+    { type, startDate: date, endDate: date, dayPortion: 'full' },
+  ];
+
+  test.each(daysOff)('%s is no approved absence', (_name, date, calendar) => {
+    for (const absences of [[], absence('school', date)]) {
+      const kinds = assessVisitFor({ exitDate: null, date, calendar, absences }).conflicts.map(
+        ({ kind }) => kind,
+      );
+      expect(kinds).toContain('holiday_or_closure');
+      expect(kinds).not.toContain('approved_absence');
+    }
+  });
+
+  test.each(daysOff)('someone on leave over %s is still absent', (_name, date, calendar) => {
+    for (const type of ['vacation', 'sickness'] as const) {
+      const result = assessVisitFor({ exitDate: null, date, calendar, absences: absence(type, date) });
+      const kinds = result.conflicts.map(({ kind }) => kind);
+      expect(kinds).toContain('holiday_or_closure');
+      expect(kinds).toContain('approved_absence');
+    }
+  });
+});
+
 describe('planned load of several visits in one write', () => {
   const target = resolveDailyTarget({
     dateIso: VISIT_DATE,
@@ -73,7 +117,7 @@ describe('planned load of several visits in one write', () => {
     employment: { entryDate: '2020-01-01', exitDate: null, earlier: [] },
   });
   const at = (id: string, startAt: string, endAt: string): MaterializedOccurrence => ({
-    ...visit,
+    ...visitOn(VISIT_DATE),
     originalStartLocal: id,
     startAt,
     endAt,
