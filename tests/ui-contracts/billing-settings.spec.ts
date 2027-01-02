@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { SubscriptionView } from '@/lib/werkflow-billing/billing-view';
 import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -7,6 +7,12 @@ import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 // Einstellungen → Abonnement & Abrechnung: what an Admin can do in each state of the subscription, and that
 // the next payment fails, and comes back, on its own.
 const TITLE = 'Abonnement & Abrechnung';
+const RENEWED: SubscriptionView = {
+  state: { kind: 'active', renewsAt: '2027-02-15T09:00:00Z' },
+  canCancel: true,
+  canResume: false,
+  canSubscribe: false,
+};
 const ENDING: SubscriptionView = {
   state: { kind: 'ending', endsAt: '2027-01-15T09:00:00Z' },
   canCancel: false,
@@ -80,7 +86,7 @@ const refreshTo = (page: Page, read: Window['billingRead']) =>
     },
     { next: read, event: ROUTE_REFRESH_EVENT },
   );
-const retry = (page: Page) => main(page).getByRole('button', { name: 'Erneut versuchen' });
+const retry = (region: Locator) => region.getByRole('button', { name: 'Erneut versuchen' });
 
 test('cancelling asks first, keeps a refusal in the dialog, and can be taken back', async ({ page }) => {
   await open(page);
@@ -126,6 +132,26 @@ test('a question left open goes when the subscription was cancelled elsewhere, a
   await expect(question).toHaveCount(0);
 });
 
+test('a question whose date may be outdated waits for the retry, then names the renewed month', async ({
+  page,
+}) => {
+  await open(page);
+  await main(page).getByRole('button', { name: 'Abo kündigen' }).click();
+  const question = page.getByRole('alertdialog', { name: 'Abo kündigen?' });
+  const confirm = question.getByRole('button', { name: 'Abo kündigen' });
+  await expect(confirm).toBeEnabled();
+  await refreshTo(page, null);
+  await expect(question.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
+  await expect(confirm).toBeDisabled();
+  await page.evaluate((subscription) => {
+    window.billingRead = { subscription, invoices: [] };
+  }, RENEWED);
+  await retry(question).click();
+  await expect(question).toContainText('Dein Zugang läuft bis zum 15.02.2027');
+  await expect(question.getByRole('status')).toHaveCount(0);
+  await expect(confirm).toBeEnabled();
+});
+
 test('the next payment fails on its own, and its retry brings the date, the amount and the payment method', async ({
   page,
 }) => {
@@ -136,7 +162,7 @@ test('the next payment fails on its own, and its retry brings the date, the amou
   await page.evaluate((outlook) => {
     window.billingOutlook = outlook;
   }, OUTLOOK);
-  await retry(page).click();
+  await retry(main(page)).click();
   await expect(failure).toHaveCount(0);
   await expect(fact(page, 'Fällig am')).toHaveText('15.01.2027');
   await expect(fact(page, 'Betrag')).toHaveText('499,00 €');
@@ -179,12 +205,12 @@ test('an ended subscription leads to a new one, and no subscription keeps the in
   // A failed refresh keeps them, and has nothing to keep without either.
   await refresh(null);
   await expect(main(page).getByText('MUSTER-0013')).toBeVisible();
-  await expect(retry(page)).toHaveCount(1);
+  await expect(retry(main(page))).toHaveCount(1);
   await refresh({ subscription: null, invoices: [] });
   await expect(main(page).getByRole('heading', { name: 'Rechnungen', exact: true })).toHaveCount(0);
   await refresh(null);
   await expect(main(page).getByText('Abo und Rechnungen konnten nicht geladen werden')).toBeVisible();
-  await expect(retry(page)).toBeVisible();
+  await expect(retry(main(page))).toBeVisible();
 });
 
 for (const width of [375, 1280])

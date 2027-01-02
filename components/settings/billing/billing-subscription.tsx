@@ -5,6 +5,7 @@ import { useState, type ReactElement } from 'react';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import type { FormGroupProps } from '@/components/shared/form-body';
 import { FormGroup } from '@/components/shared/form-layout';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
@@ -204,8 +205,16 @@ export function BillingSubscription({
           title="Abo kündigen?"
           description={<CancelTerms paidUntil={endDateText(paidUntil(state))} />}
           confirmLabel={CANCEL_SUBSCRIPTION}
+          // After a renewal the date above would be a month too early, and the server could not tell.
+          confirmDisabled={stale.stale}
           onConfirm={change.confirmCancel}
-        />
+        >
+          {stale.stale && (
+            <StaleRegion stale onRetry={stale.onRetry}>
+              {null}
+            </StaleRegion>
+          )}
+        </ConfirmActionDialog>
       )}
     </>
   );
