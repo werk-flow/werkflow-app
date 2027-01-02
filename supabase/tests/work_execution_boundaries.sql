@@ -567,7 +567,7 @@ begin
       where id = v_draft and version = 1 and current_revision_id = v_draft_revision)
   then raise exception 'a refused revision changed the internal draft'; end if;
 
-  -- The assigned coworker reads the ids and version, but the review request is refused.
+  -- Knowing the ids and version gives the coworker no right to request review.
   begin
     perform public.record_work_artifact_action(
       p_organization_id => v_org, p_actor_id => v_coworker, p_artifact_id => v_draft,
@@ -830,6 +830,74 @@ begin
         raise exception 'Wrong access to % document % for % (own %, retained %, delivery note %), expected %',
           doc.kind, doc.category, reader, doc.own_upload, doc.retained, doc.delivery_note, expected;
       end if;
+      reset role;
+    end loop;
+  end loop;
+end;
+$$;
+
+-- Only the parent table has a client grant. Exercise the history policies too,
+-- with access to their ids for this transaction alone.
+reset role;
+grant select (artifact_id) on public.work_artifact_revisions, public.work_artifact_actions to authenticated;
+
+do $$
+declare
+  org constant uuid := '14170000-0000-0000-0000-000000000010';
+  job constant uuid := '14170000-0000-0000-0000-000000000090';
+  admin constant uuid := '14170000-0000-0000-0000-000000000001';
+  author constant uuid := '14170000-0000-0000-0000-000000000003';
+  outsider constant uuid := '14170000-0000-0000-0000-000000000004';
+  coworker constant uuid := '14170000-0000-0000-0000-000000000005';
+  office constant uuid := '14170000-0000-0000-0000-000000000006';
+  lead constant uuid := '14170000-0000-0000-0000-000000000007';
+  content constant jsonb := '{"changeDescription":"Extra pipe","changeReason":"Repair","requestedByContext":"Owner"}';
+  scenario text;
+  artifact uuid;
+  reader uuid;
+  visible boolean;
+  history_visible boolean;
+begin
+  insert into auth.users (id, aud, role, email, raw_user_meta_data)
+    values (lead, 'authenticated', 'authenticated', 'work-boundary-lead@example.test',
+      '{"first_name":"Lead","last_name":"Work"}');
+  insert into public.organization_members (organization_id, user_id, role) values (org, lead, 'employee');
+  insert into public.work_leads (organization_id, job_id, employee_record_id)
+    select org, job, id from public.employee_records where organization_id = org and user_id = lead;
+
+  foreach scenario in array array['submitted', 'voided draft', 'draft', 'withdrawn', 'correction'] loop
+    artifact := gen_random_uuid();
+    perform public.create_work_artifact_revision(org, author, artifact, artifact, 0,
+      job, null, 'change_work', 'internal_only', now(), 'Change', content, null, null,
+      scenario in ('submitted', 'withdrawn', 'correction'), gen_random_uuid(), null);
+    if scenario = 'correction' then
+      perform public.create_work_artifact_revision(org, author, artifact, gen_random_uuid(), 1,
+        job, null, 'change_work', 'internal_only', now(), 'Correction', content, artifact,
+        'Correct quantity', false, null, null);
+    elsif scenario = 'withdrawn' then
+      perform public.record_work_artifact_action(org, author, artifact, artifact, gen_random_uuid(),
+        1, 'review_withdrawn', null, null, null, null, null);
+    end if;
+    if scenario <> 'draft' then
+      perform public.void_work_artifact(org, case when scenario = 'voided draft' then author else admin end,
+        artifact, gen_random_uuid(), (select version from public.work_artifacts where id = artifact), 'Duplicate');
+    end if;
+
+    foreach reader in array array[coworker, lead, outsider, author, admin, office] loop
+      visible := reader in (author, admin, office) or (scenario = 'submitted' and reader in (coworker, lead));
+      -- A lead without an assignment only has a policy on the change record itself.
+      history_visible := visible and reader <> lead;
+      perform set_config('request.jwt.claims', json_build_object('sub', reader, 'role', 'authenticated')::text, true);
+      set local role authenticated;
+      if exists (select 1 from public.work_artifacts where id = artifact) is distinct from visible then
+        raise exception 'wrong visibility for the % record for %', scenario, reader;
+      end if;
+      if (select count(artifact_id) from public.work_artifact_revisions where artifact_id = artifact)
+        is distinct from (case when not history_visible then 0 when scenario = 'correction' then 2 else 1 end)
+      then raise exception 'wrong visibility for the % revisions for %', scenario, reader; end if;
+      if exists (select artifact_id from public.work_artifact_actions where artifact_id = artifact)
+        is distinct from (history_visible and scenario <> 'draft')
+      then raise exception 'wrong visibility for the % actions for %', scenario, reader; end if;
       reset role;
     end loop;
   end loop;

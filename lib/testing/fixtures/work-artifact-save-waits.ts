@@ -165,7 +165,7 @@ mock.module('@/lib/data/cached', () => ({
 }));
 mock.module('@/lib/usage-statistics/capture', () => ({ captureUsage: () => {} }));
 const logged = spyOn(console, 'error').mockImplementation(() => undefined);
-const { getWorkArtifactDetail, saveWorkArtifact } = await import('@/lib/work-artifacts/actions');
+const { getWorkArtifactDetail, getWorkArtifacts, saveWorkArtifact } = await import('@/lib/work-artifacts/actions');
 
 function reset(): void {
   current = seed();
@@ -327,6 +327,30 @@ for (const [artifactId, isLead, expected] of [
   const opened = await getWorkArtifactDetail(artifactId);
   if (expected === 'lead') assert.equal(opened.success && opened.artifact.leadReadOnly, true);
   else assert.deepEqual(opened, refused(expected));
+}
+// A void keeps the current revision's audience, including for a lead without an assignment.
+for (const isLead of [false, true]) {
+  reset();
+  leads = isLead;
+  const job_id = isLead ? coworkerJob : ownJob;
+  const submittedThenVoided = id(3, 8);
+  current.work_artifacts = [
+    report(hiddenDraft, { job_id, status: 'voided', voided_as_draft: true }),
+    report(submittedThenVoided, { job_id, status: 'voided', voided_as_draft: false }),
+  ];
+  current.work_artifact_revisions = [
+    revision(hiddenDraft, { visibility: 'internal_only' }),
+    revision(submittedThenVoided, { visibility: 'internal_only' }),
+  ];
+  const listed = await getWorkArtifacts(onJob(job_id));
+  assert.ok(listed.success);
+  assert.deepEqual(
+    listed.artifacts.map((artifact) => artifact.id),
+    [submittedThenVoided],
+    'only the report voided after submission belongs in the list',
+  );
+  assert.deepEqual(await getWorkArtifactDetail(hiddenDraft), refused('not_authorized'));
+  assert.ok((await getWorkArtifactDetail(submittedThenVoided)).success);
 }
 // Not even the office opens a report whose work belongs to another organization.
 signInAs(world, 'buero');
