@@ -129,7 +129,7 @@ function ContractRow({ name }: { name: string }): ReactElement {
     <section aria-label={name}>
       <RowActionsMenu
         onOpen={menuDialog.preload}
-        disabled={menuDialog.useWaiting(open)}
+        pending={menuDialog.useWaiting(open)}
         actions={[{ label: 'Bearbeiten', icon: null, onSelect: () => setOpen(true) }]}
       />
       <menuDialog.Dialog open={open} onOpenChange={setOpen} title={`${name} bearbeiten`} />
