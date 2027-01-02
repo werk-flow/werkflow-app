@@ -17,6 +17,7 @@ const artifact: WorkArtifactDetail = {
   current_revision_id: REVISION_ID,
   version: 1,
   void_reason: null,
+  voided_as_draft: false,
   voided_at: null,
   voided_by: null,
   created_at: '2026-08-24T08:00:00+00:00',

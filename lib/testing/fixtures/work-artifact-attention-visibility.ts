@@ -17,6 +17,7 @@ const foreignJobId = '8c000000-0000-4000-8000-000000000002';
 const coworkerInternalDraft = '8c000000-0000-4000-8000-000000000011';
 const ownInternalDraft = '8c000000-0000-4000-8000-000000000012';
 const coworkerCustomerDraft = '8c000000-0000-4000-8000-000000000013';
+const voidedDraft = '8c000000-0000-4000-8000-000000000016';
 const foreignDraft = '8c000000-0000-4000-8000-000000000014';
 
 type DraftSeed = {
@@ -47,6 +48,13 @@ const drafts: DraftSeed[] = [
     jobId: sharedJobId,
     author: coworkerId,
     visibility: 'customer_facing',
+  },
+  {
+    artifactId: voidedDraft,
+    organizationId: ORGANIZATION_A,
+    jobId: sharedJobId,
+    author: coworkerId,
+    visibility: 'internal_only',
   },
   {
     artifactId: foreignDraft,
@@ -89,7 +97,8 @@ const world = installActionWorld({
     organization_id: draft.organizationId,
     job_id: draft.jobId,
     project_id: null,
-    status: 'draft',
+    status: draft.artifactId === voidedDraft ? 'voided' : 'draft',
+    voided_as_draft: draft.artifactId === voidedDraft,
     kind: 'defect',
     current_revision_id: revisionOf(draft.artifactId),
     version: 1,
