@@ -437,13 +437,42 @@ assert.deepEqual(
   await actions.updateJob(projectId, { clientId: '', expected: { ...noRelations, clientId } }),
   { success: false, error: 'job_changed' },
 );
-// A new customer or project names the relations it opened with.
+// Project pickers know the previous project and sometimes the customer. Compare any other
+// relation the link replaces with what the server read, keeping even an explicit null from the picker.
+const otherClientId = '53000000-0000-4000-8000-0000000000a4';
+const otherProjectId = '53000000-0000-4000-8000-0000000000a5';
+world.tables.projects?.push({ id: otherProjectId, organization_id: ORGANIZATION_A, client_id: otherClientId });
+sentChanges.length = 0;
+for (const edit of [
+  { projectId: otherProjectId, expected: { projectId: null, clientId: null } },
+  { projectId, expected: { projectId: null } },
+  { projectId: '', expected: { projectId } },
+]) {
+  const jobId = edit.projectId ? assignedJobId : projectId;
+  assert.deepEqual(await actions.updateJob(jobId, edit), { success: false, error: 'job_changed' });
+}
+assert.deepEqual(sentChanges, [
+  {
+    project_id: otherProjectId,
+    client_id: otherClientId,
+    site_id: null,
+    contact_id: null,
+    _expected: { project_id: null, client_id: null, site_id: siteId, contact_id: contactId },
+  },
+  { project_id: projectId, _expected: { project_id: null, client_id: clientId } },
+  { project_id: null, _expected: { project_id: projectId } },
+]);
+world.tables.projects?.pop();
+// Only a project-only edit can omit the other relations. It still names the previous project.
 for (const edit of [
   { clientId: '', expected: { clientId } },
-  { projectId, expected: { projectId: null } },
+  { projectId, expected: { clientId } },
+  { projectId, expected: { projectId: null, title: 'Bad' } },
+  { projectId, expected: { projectId: null, unknown: null } },
+  { projectId, title: 'Bad', expected: { projectId: null, title: 'Heizungswartung' } },
 ])
   assert.deepEqual(await actions.updateJob(assignedJobId, edit), { success: false, error: 'invalid_input' });
-assert.equal(sentChanges.length, 7);
+assert.equal(sentChanges.length, 3);
 world.tables.projects?.pop();
 world.tables.jobs?.pop();
 world.rpcCalls.length = 0;
