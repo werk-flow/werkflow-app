@@ -41,6 +41,7 @@ export function useCalendarViewScope({
   entries,
   calendarJobs,
   parkedJobs,
+  todayIso,
   members,
   boardRows,
   people,
@@ -53,6 +54,7 @@ export function useCalendarViewScope({
   entries: TimeEntry[];
   calendarJobs: CalendarJob[];
   parkedJobs: CalendarJob[];
+  todayIso: string;
   members: CalendarMember[];
   boardRows: CalendarBoardRow[];
   people: BoardPeople;
@@ -85,8 +87,8 @@ export function useCalendarViewScope({
     [calendarJobs, people, view, preferences.showJobs, selectedMemberIds, isAdminOrManager, currentUserId],
   );
   const filteredParkedJobs = useMemo(
-    () => scopedParkedJobs(parkedJobs, { people, isManager: isAdminOrManager, selectedMemberIds }),
-    [parkedJobs, people, selectedMemberIds, isAdminOrManager],
+    () => scopedParkedJobs(parkedJobs, { people, todayIso, isManager: isAdminOrManager, selectedMemberIds }),
+    [parkedJobs, people, todayIso, selectedMemberIds, isAdminOrManager],
   );
   const memberNameMap = useMemo(
     () => Object.fromEntries(members.map((member) => [member.user_id, memberDisplayName(member)])),

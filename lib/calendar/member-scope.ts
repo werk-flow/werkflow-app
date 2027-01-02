@@ -82,16 +82,17 @@ export function scopedJobs(
 /** The Parkplatz belongs to managers; unassigned parked jobs stay visible under every selection. */
 export function scopedParkedJobs(
   parkedJobs: CalendarJob[],
-  scope: Pick<MemberScope, 'isManager' | 'selectedMemberIds'> & { people: BoardPeople },
+  scope: Pick<MemberScope, 'isManager' | 'selectedMemberIds'> & { people: BoardPeople; todayIso: string },
 ): CalendarJob[] {
   if (!scope.isManager) return [];
-  return selectedOrUnassigned(parkedJobs, scope.selectedMemberIds, scope.people);
+  return selectedOrUnassigned(parkedJobs, scope.selectedMemberIds, scope.people, scope.todayIso);
 }
 
 function selectedOrUnassigned(
   jobs: CalendarJob[],
   selected: readonly string[] | null,
   people: BoardPeople,
+  parkedToday?: string,
 ): CalendarJob[] {
   if (!selected) return jobs;
   const ids = new Set(selected);
@@ -99,8 +100,9 @@ function selectedOrUnassigned(
     if (job.assignedUserIds.some((id) => ids.has(id))) return true;
     const records = job.assignedEmployeeRecordIds;
     if (records?.some((id) => ids.has(boardMemberId(id, people.get(id)?.userId ?? null)))) return true;
-    // Visits with nobody available still belong in „Ohne Zuweisung“.
-    return rowOwnsJob({ key: 'unassigned', kind: 'unassigned', row: null }, job, people);
+    // An undated parked job uses today's availability regardless of the week on screen.
+    const dated = parkedToday && !job.plannedDate ? { ...job, plannedDate: parkedToday } : job;
+    return rowOwnsJob({ key: 'unassigned', kind: 'unassigned', row: null }, dated, people);
   });
 }
 

@@ -256,6 +256,7 @@ function useScopedCalendarFlows(
     entries: range.entries,
     calendarJobs: range.jobs,
     parkedJobs: data.parkedJobs,
+    todayIso: reads.todayIso,
     members,
     boardRows: range.board.rows,
     isAdminOrManager,

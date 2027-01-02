@@ -71,7 +71,8 @@ const people = indexBoardPeople(
   [{ ...row('r1', null), userId: 'me', hasLogin: true }, row('r2', null), row('r3', null)],
   [{ ...row('past', null), exitDate: '2026-09-01' }],
 );
-const manager: MemberScope & { people: typeof people } = {
+const manager: MemberScope & { people: typeof people; todayIso: string } = {
+  todayIso: '2026-10-05',
   people,
   isManager: true,
   currentUserId: 'me',
@@ -134,11 +135,19 @@ describe('member scope', () => {
     expect(scopedJobs(jobs, false, { ...manager, view: 'month' })).toEqual([]);
   });
 
-  test('the board and Parkplatz both retain a visit only assigned to a leaver', () => {
+  test('the board retains a visit only assigned to a leaver', () => {
     const jobs = [{ ...job('past', []), assignedEmployeeRecordIds: ['past'] }];
     const selection = { ...manager, selectedMemberIds: [] };
     expect(scopedJobs(jobs, true, { ...selection, view: 'week' })).toEqual(jobs);
-    expect(scopedParkedJobs(jobs, selection)).toEqual(jobs);
+  });
+
+  test('an undated parked job stays visible when its only login has lost access today', () => {
+    const ended = { ...row('past', null), userId: 'former', accessEndDate: manager.todayIso };
+    const selection = { ...manager, people: indexBoardPeople([], [ended]), selectedMemberIds: [] };
+    const parked = { ...job('parked', ['former']), plannedDate: null };
+    const shared = { ...parked, assignedUserIds: ['former', 'other'] };
+    expect(scopedParkedJobs([parked, shared], selection)).toEqual([parked]);
+    expect(scopedParkedJobs([parked], { ...selection, todayIso: '2026-10-04' })).toEqual([]);
   });
 
   test('changing a checkbox keeps selections outside the loaded dates, even with all visible checked', () => {

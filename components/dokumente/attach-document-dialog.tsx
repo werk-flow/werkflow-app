@@ -144,7 +144,7 @@ function useAttachDocumentDialogState({
           ...linkTargetInput(targetType, targetId),
         });
       } catch {
-        setAttachError('Die Dokumente konnten nicht verknüpft werden.');
+        setAttachError(attachFailureMessage(0, documentIds.length));
         return;
       }
 

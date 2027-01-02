@@ -12,7 +12,11 @@ export function formatLinkCount(count: number): string {
 }
 
 export function attachFailureMessage(linkedCount: number, failedCount: number): string {
-  if (!linkedCount) return 'Die Dokumente konnten nicht verknüpft werden.';
+  if (linkedCount === 0) {
+    return failedCount === 1
+      ? 'Das Dokument konnte nicht verknüpft werden.'
+      : 'Die Dokumente konnten nicht verknüpft werden.';
+  }
   const linked = linkedCount === 1 ? '1 Dokument' : `${linkedCount} Dokumente`;
   return `${linked} verknüpft, ${failedCount} fehlgeschlagen.`;
 }
