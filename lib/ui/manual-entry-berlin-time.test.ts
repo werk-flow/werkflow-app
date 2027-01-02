@@ -11,10 +11,12 @@ function planFor(
   clockInTime: string,
   clockOutTime: string,
   keptEvents?: readonly KeptClockEvent[],
+  selectedUserId = 'manager',
 ) {
   return planManualEntrySubmission({
     isAdminOrManager: true,
-    selectedUserId: 'employee',
+    selectedUserId,
+    currentUserId: 'manager',
     entryMode: 'both',
     // The date picker answers the picked day at the device's midnight.
     selectedDate: new Date(year, month - 1, day),
@@ -122,6 +124,16 @@ describe('a session the phone kept in the repeated autumn hour', () => {
     const [start] = keptSession('2026-10-25T01:20:00.000Z', '2026-10-25T04:00:00.000Z');
     expect(planFor(autumn, '02:20', '02:50', start && [start])).toMatchObject(
       sent('2026-10-25T01:20:00.000Z', '2026-10-25T01:50:00.000Z'),
+    );
+  });
+
+  test('gives its hour to nobody else and to no other autumn', () => {
+    const kept = keptSession('2026-10-25T01:20:00.000Z', '2026-10-25T01:50:00.000Z');
+    expect(planFor(autumn, '02:20', '02:50', kept, 'employee')).toMatchObject(
+      sent('2026-10-25T00:20:00.000Z', '2026-10-25T00:50:00.000Z'),
+    );
+    expect(planFor([2025, 10, 26], '02:20', '02:50', kept)).toMatchObject(
+      sent('2025-10-26T00:20:00.000Z', '2025-10-26T00:50:00.000Z'),
     );
   });
 

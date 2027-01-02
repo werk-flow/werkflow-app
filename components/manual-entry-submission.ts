@@ -3,6 +3,7 @@ import { isDateInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking
 import type { ManualEntryInput } from '@/lib/time-tracking/types';
 import { describeTimeValidationFailure } from '@/lib/time-tracking/validation-messages';
 import {
+  formatBerlinLocalDate,
   getBusinessTodayIso,
   getLocalDayEnd,
   resolveBerlinWallTime,
@@ -44,6 +45,8 @@ export const NO_MANUAL_ENTRY_FIELD_ERRORS: ManualEntryFieldErrors = {
 export type ManualEntryFormValues = {
   isAdminOrManager: boolean;
   selectedUserId: string;
+  /** The signed-in person: a session their phone kept is their own. */
+  currentUserId: string | null;
   entryMode: ManualEntryMode;
   selectedDate: Date | undefined;
   /** `HH:MM`, or '' while the person has not entered the time. */
@@ -107,22 +110,27 @@ function berlinTimestamp(dateIso: string, clockTime: string, capturedAt: string 
 /**
  * When the phone captured the start and the end the form opened with. An end it did not capture follows
  * the start's side of the repeated hour: read as the first of the two, it could lie before that start.
+ * Entered for somebody else or for another day, the form's times are typed ones.
  */
-function capturedTimes(keptEvents: ManualEntryFormValues['keptEvents']): {
+function capturedTimes(
+  { isAdminOrManager, selectedUserId, currentUserId, keptEvents }: ManualEntryFormValues,
+  dateIso: string,
+): {
   start: string | undefined;
   end: string | undefined;
 } {
   const first = keptEvents?.[0];
-  const start = first?.action === 'start' ? first.capturedAt : undefined;
+  const isOwnTime = !isAdminOrManager || selectedUserId === currentUserId;
+  if (!first || !isOwnTime || formatBerlinLocalDate(first.capturedAt) !== dateIso)
+    return { start: undefined, end: undefined };
+  const start = first.action === 'start' ? first.capturedAt : undefined;
   return { start, end: keptEvents?.findLast(({ action }) => action === 'end')?.capturedAt ?? start };
 }
 
 /** The clock-in and clock-out entries the form's mode asks for, on the chosen day. */
-function buildManualEntries(
-  { entryMode, clockInTime, clockOutTime, keptEvents }: ManualEntryFormValues,
-  dateIso: string,
-): ManualEntryInput[] {
-  const captured = capturedTimes(keptEvents);
+function buildManualEntries(values: ManualEntryFormValues, dateIso: string): ManualEntryInput[] {
+  const { entryMode, clockInTime, clockOutTime } = values;
+  const captured = capturedTimes(values, dateIso);
   const entries: ManualEntryInput[] = [];
   if (needsClockIn(entryMode)) {
     entries.push({ entryType: 'clock_in', timestamp: berlinTimestamp(dateIso, clockInTime, captured.start) });
