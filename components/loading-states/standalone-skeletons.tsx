@@ -1,4 +1,5 @@
 import { Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { PersonnelOwnActionsSkeleton } from '@/components/loading-states/personnel-own-actions-skeleton';
 import { OnboardingColumn } from '@/components/onboarding/onboarding-column';
@@ -11,8 +12,8 @@ import {
   StandaloneForm,
   StandaloneFormFooter,
 } from '@/components/shared/standalone-form';
+import { StandaloneTitle } from '@/components/shared/standalone-screen';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function EntryFieldSkeleton() {
@@ -91,61 +92,29 @@ export function EntryFormSkeleton({ page }: { page: keyof typeof entrySubmit }) 
   );
 }
 
-/** The `StandaloneTitle` line and the description below it. */
-function TitleSkeleton({ centered }: { centered: boolean }) {
-  const align = centered ? 'mx-auto' : '';
-  return (
-    <>
-      <Skeleton className={`h-8 w-56 max-w-full ${align}`} />
-      <Skeleton className={`mt-1 h-4 w-72 max-w-full ${align}`} />
-    </>
-  );
-}
-
-/**
- * A form card: title, description, one label and control per field, the
- * submit button, and the link line below the card where the screen has one.
- */
-export function FormCardSkeleton({
-  fields,
-  centered = false,
-  footer = false,
-  code = false,
+/** A standalone form that still loads: its title and its lead hold their own words unseen, so they wrap alike. */
+export function StandaloneFormSkeleton({
+  title,
+  lead,
+  children,
 }: {
-  fields: number;
-  centered?: boolean;
-  footer?: boolean;
-  /** The one-time code field: six separate slots instead of one input. */
-  code?: boolean;
+  title: string;
+  lead: string;
+  children: ReactNode;
 }) {
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader className={centered ? 'text-center' : undefined}>
-        <TitleSkeleton centered={centered} />
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {Array.from({ length: fields }, (_, index) => (
-          <div key={index} className="space-y-2">
-            <Skeleton className="h-4 w-28" />
-            {code ? (
-              <div className="flex gap-2.5">
-                {Array.from({ length: 6 }, (_, slot) => (
-                  <Skeleton key={slot} className="size-10" />
-                ))}
-              </div>
-            ) : (
-              <Skeleton className="h-9 w-full" />
-            )}
-          </div>
-        ))}
-        <Skeleton className="h-9 w-full" />
-      </CardContent>
-      {footer && (
-        <CardFooter className="flex justify-center">
-          <Skeleton className="h-4 w-48" />
-        </CardFooter>
-      )}
-    </Card>
+    <StandaloneForm
+      title={
+        <div aria-hidden="true">
+          <StandaloneTitle>
+            <WordsPlaceholder>{title}</WordsPlaceholder>
+          </StandaloneTitle>
+        </div>
+      }
+      description={<WordsPlaceholder>{lead}</WordsPlaceholder>}
+    >
+      {children}
+    </StandaloneForm>
   );
 }
 

@@ -1,9 +1,8 @@
 import type { ReactElement, ReactNode } from 'react';
 
+import { StandaloneFormSkeleton } from '@/components/loading-states/standalone-skeletons';
 import type { OnboardingHead } from '@/components/onboarding/onboarding-words';
-import { WordsPlaceholder } from '@/components/onboarding/words-placeholder';
-import { StandaloneActions, StandaloneFields, StandaloneForm } from '@/components/shared/standalone-form';
-import { StandaloneTitle } from '@/components/shared/standalone-screen';
+import { StandaloneActions, StandaloneFields } from '@/components/shared/standalone-form';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -18,16 +17,7 @@ export function OnboardingFormSkeleton({
   children?: ReactNode;
 }): ReactElement {
   return (
-    <StandaloneForm
-      title={
-        <div aria-hidden="true">
-          <StandaloneTitle>
-            <WordsPlaceholder>{head.title}</WordsPlaceholder>
-          </StandaloneTitle>
-        </div>
-      }
-      description={<WordsPlaceholder>{head.lead}</WordsPlaceholder>}
-    >
+    <StandaloneFormSkeleton title={head.title} lead={head.lead}>
       <StandaloneFields>
         <div className="grid gap-1.5">
           <Skeleton className="w-32 text-action leading-normal">&nbsp;</Skeleton>
@@ -40,6 +30,6 @@ export function OnboardingFormSkeleton({
         </ButtonSkeleton>
       </StandaloneActions>
       {children}
-    </StandaloneForm>
+    </StandaloneFormSkeleton>
   );
 }
