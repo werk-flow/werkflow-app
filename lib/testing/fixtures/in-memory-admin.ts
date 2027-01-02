@@ -11,9 +11,10 @@ export type InMemoryTables = Record<string, Row[]>;
 type QueryResult = { data: unknown; error: { code: string; message?: string } | null; count: number | null };
 /**
  * Runs right before an update or delete selects its rows, so a test can
- * change or remove a row between an action's read and its write.
+ * change or remove a row between an action's read and its write. An error it
+ * returns is the database's refusal: nothing is written and the write answers it.
  */
-export type BeforeWrite = (table: string) => void;
+export type BeforeWrite = (table: string) => QueryResult['error'] | void;
 
 const comparators: Readonly<Record<string, (left: number | string, right: number | string) => boolean>> = {
   eq: (left, right) => left === right,
@@ -201,7 +202,9 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       this.countJobVisits = true;
       this.outerEmbeds.add('scheduled_visits');
     }
-    for (const [, alias, table = '', inner] of columns?.matchAll(/(?:(\w+):)?(\w+)(!inner)?\(/g) ?? [])
+    for (const [, alias, table = '', inner] of columns?.matchAll(
+      /(?:(\w+):)?(\w+)(?:!\w+_fkey)?(!inner)?\(/g,
+    ) ?? [])
       (inner ? this.innerEmbeds : this.outerEmbeds).add(alias ?? table);
     this.headOnly = options?.head ?? false;
     return this;
@@ -381,7 +384,10 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   }
 
   private run(): QueryResult {
-    if (this.operation === 'update' || this.operation === 'delete') this.beforeWrite(this.table);
+    if (this.operation === 'update' || this.operation === 'delete') {
+      const refusal = this.beforeWrite(this.table);
+      if (refusal) return { data: null, error: refusal, count: null };
+    }
     const stored = this.tables[this.table] ?? [];
     const rows = this.operation === 'select' ? stored.map((row) => this.withPerson(row)) : stored;
     let affected: Row[];

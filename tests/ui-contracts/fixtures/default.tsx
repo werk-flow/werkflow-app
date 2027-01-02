@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { BannerProvider } from '@/components/ui/banner';
 import { LocationSelectWithCreate } from '@/components/inventar/location-select-with-create';
 import { Button } from '@/components/ui/button';
@@ -108,11 +109,35 @@ function SettlementFixture(): React.JSX.Element {
   );
 }
 
+function MetadataTimeFixture() {
+  const [time, setTime] = useState('08:00');
+  const [saved, setSaved] = useState<string[]>([]);
+  const save = (value: string) => setSaved((times) => [...times, value]);
+  return (
+    <>
+      <Field label="Auftragszeit">
+        <MetadataFieldEditor
+          config={{ type: 'time', currentValue: '08:00', onSave: async (value) => save(value) }}
+          editValue={time}
+          hasChanges={time !== '08:00'}
+          isPending={false}
+          onEditValueChange={setTime}
+          onSave={() => save(time)}
+          onCancel={() => setTime('08:00')}
+        />
+      </Field>
+      <output aria-label="Gespeicherte Auftragszeit">{saved.join(', ')}</output>
+    </>
+  );
+}
+
 function ContractFixture(): React.JSX.Element {
   const [single, setSingle] = useState('');
   const [multiple, setMultiple] = useState<string[]>([]);
   const [date, setDate] = useState<Date>();
   const [time, setTime] = useState('08:00');
+  const [timeChanges, setTimeChanges] = useState(0);
+  const [savedTime, setSavedTime] = useState('');
   const [created, setCreated] = useState(false);
   const [dialog, setDialog] = useState(false);
   const [action, setAction] = useState('Bereit');
@@ -172,15 +197,31 @@ function ContractFixture(): React.JSX.Element {
           >
             <DatePicker value={date} onChange={setDate} />
           </Field>
-          <Field
-            label="Einsatzbeginn"
-            htmlFor="time"
-            description="Berliner Ortszeit"
-            error="Uhrzeit prüfen"
-            required
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              setSavedTime(time);
+            }}
           >
-            <TimeInput value={time} onChange={setTime} />
-          </Field>
+            <Field
+              label="Einsatzbeginn"
+              htmlFor="time"
+              description="Berliner Ortszeit"
+              error="Uhrzeit prüfen"
+              required
+            >
+              <TimeInput
+                value={time}
+                onChange={(next) => {
+                  setTime(next);
+                  setTimeChanges((count) => count + 1);
+                }}
+              />
+            </Field>
+            <Button type="submit">Zeit übernehmen</Button>
+            <output aria-label="Gespeicherte Zeit">{savedTime}</output>
+            <output aria-label="Zeitänderungen">{timeChanges}</output>
+          </form>
         </section>
         <section aria-label="Zeilenaktionen">
           <Button>Vor den Aktionen</Button>
@@ -213,6 +254,7 @@ function ContractFixture(): React.JSX.Element {
         <section aria-label="Aktualisierung">
           <SettlementFixture />
         </section>
+        <MetadataTimeFixture />
       </main>
     </BannerProvider>
   );

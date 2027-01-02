@@ -9,13 +9,17 @@ import {
   WorkHandoverWorkLink,
 } from '@/components/auftraege/handover/work-handover-record';
 import { WorkHandoverSection } from '@/components/auftraege/handover/work-handover-review';
+import { OrganizationProvider } from '@/components/organization/organization-context';
+import { BannerProvider } from '@/components/ui/banner';
 import { UserProfileProvider } from '@/components/user/user-profile-provider';
+import { billingReviewHref } from '@/lib/orders/billing-types';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import { firstOpenWorkspace } from './example-handover';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {
+    uiContractHandoverEmployee?: boolean;
     /** Renders the review with the props a revalidating action's answer carries. */
     uiContractHandoverServerRender?: (
       patch: Partial<WorkHandoverWorkspace>,
@@ -53,16 +57,33 @@ export function WorkHandoverContractFixture(): React.JSX.Element {
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, succeed);
   }, []);
   const review = (
-    <WorkHandoverArea>
-      <WorkHandoverSection
-        initialWorkspace={workspace}
-        gates={gates}
-        callHref={null}
-        facts={workHandoverFacts(workspace, null)}
-        workLink={<WorkHandoverWorkLink targetType={workspace.targetType} href={JOB_HREF} />}
-        nextStep={<WorkHandoverNextStep targetType={workspace.targetType} href={JOB_HREF} />}
-      />
-    </WorkHandoverArea>
+    <BannerProvider>
+      <OrganizationProvider
+        initialMemberships={[
+          {
+            orgId: 'handover-org',
+            name: 'Musterbetrieb',
+            uniqueCode: 'handover-org',
+            role: window.uiContractHandoverEmployee ? 'employee' : 'buero',
+            joinedAt: '2037-01-01T00:00:00Z',
+          },
+        ]}
+        initialActiveOrgId="handover-org"
+        initialActiveOrgCookieNeedsSync={false}
+      >
+        <WorkHandoverArea>
+          <WorkHandoverSection
+            initialWorkspace={workspace}
+            gates={gates}
+            callHref={null}
+            billingHref={billingReviewHref(workspace)}
+            facts={workHandoverFacts(workspace, null)}
+            workLink={<WorkHandoverWorkLink targetType={workspace.targetType} href={JOB_HREF} />}
+            nextStep={<WorkHandoverNextStep targetType={workspace.targetType} href={JOB_HREF} />}
+          />
+        </WorkHandoverArea>
+      </OrganizationProvider>
+    </BannerProvider>
   );
   return (
     <main>

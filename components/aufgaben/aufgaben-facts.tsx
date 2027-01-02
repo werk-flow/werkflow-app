@@ -182,7 +182,7 @@ function groupedFacts(
               : 'Übergabepaket vorbereiten',
       };
     case 'time_session_approval':
-      return { Datum: formatGermanDate(task.date), Auftrag: task.jobTitle };
+      return { Datum: formatGermanDate(task.date), Uhrzeit: task.time, Auftrag: task.jobTitle };
     case 'time_change_request_approval':
       return {
         Antrag: task.requestType === 'delete' ? 'Löschung eines Zeiteintrags' : 'Änderung eines Zeiteintrags',

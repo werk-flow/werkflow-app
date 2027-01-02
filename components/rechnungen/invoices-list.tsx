@@ -10,7 +10,7 @@ import { useRecordNavigation } from '@/components/shared/record-title';
 import { FigureMarker } from '@/components/ui/figure-marker';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import {
   INVOICE_KIND_LABELS,
   billsWorkChain,
@@ -112,7 +112,7 @@ export function InvoiceRows({ entries }: { entries: readonly InvoiceListEntry[] 
                 <TableCell>
                   <InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />
                 </TableCell>
-                <TableCell numeric>{formatEuroCents(entry.grossCents)}</TableCell>
+                <TableCell numeric>{formatScreenEuroCents(entry.grossCents)}</TableCell>
                 <TableCell className="tabular-nums">{formatGermanDate(entry.updatedAt)}</TableCell>
               </TableRow>
             ))}
@@ -161,7 +161,7 @@ function InvoiceRow({ entry, onOpen }: { entry: InvoiceListEntry; onOpen: () => 
             )}
           </span>
           <span className="self-start font-semibold whitespace-nowrap text-foreground tabular-nums">
-            {formatEuroCents(entry.grossCents)}
+            {formatScreenEuroCents(entry.grossCents)}
           </span>
         </>
       }

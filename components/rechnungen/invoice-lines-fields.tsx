@@ -8,7 +8,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS, OFFERED_INVENTORY_UNITS } from '@/lib/inventory/units';
 import { lineFieldId, type DraftLineForm } from '@/lib/invoices/draft-form';
 import { INVOICE_TAX_RATES } from '@/lib/invoices/types';
@@ -114,7 +114,7 @@ function InvoiceLineFields({ index, line, netCents, onChange, onRemove, errors, 
       net={
         <p>
           <span className="sr-only">Netto: </span>
-          {netCents === null ? '–' : formatEuroCents(netCents)}
+          {netCents === null ? '–' : formatScreenEuroCents(netCents)}
         </p>
       }
     >

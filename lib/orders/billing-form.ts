@@ -1,4 +1,4 @@
-import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import { centsToEuroInput, MAX_PRICE_CENTS, parseEuroCents } from '@/lib/price-catalog/money';
 import {
   fitsRemaining,
@@ -226,7 +226,7 @@ function festpreisPosition(
   const cents = parseEuroCents(form.price);
   if (typeof cents !== 'number' || cents === 0 || cents > open)
     errors[rowFieldId(key, 'price')] =
-      `Gib einen Betrag bis ${formatEuroCents(Math.min(open, MAX_PRICE_CENTS))} an.`;
+      `Gib einen Betrag bis ${formatScreenEuroCents(Math.min(open, MAX_PRICE_CENTS))} an.`;
   if (form.choice === 'excluded' && !form.reason.trim())
     errors[rowFieldId(key, 'reason')] = 'Gib einen Grund an.';
   if (typeof cents !== 'number') return null;

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { timeInput } from '../golden/support/steps/shared';
 import { openContractFixture } from './open-fixture';
 
 const WRONG_IBAN = 'DE88 3704 0044 0532 0130 00';
@@ -390,7 +391,7 @@ test.describe('form parts', () => {
     const fields = [
       parts(page).getByRole('textbox', { name: 'Geschätzte Dauer' }).locator('..'),
       parts(page).getByRole('textbox', { name: 'Ein langer Name' }),
-      parts(page).getByRole('group', { name: 'Geplante Uhrzeit' }),
+      timeInput(parts(page), 'Geplante Uhrzeit').locator('..'),
     ];
     for (const field of fields) {
       await field.click();

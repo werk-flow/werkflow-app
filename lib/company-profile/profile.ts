@@ -1,5 +1,6 @@
 import { z } from '@/lib/zod';
 
+import { contactEmailError } from '@/lib/clients/contact-email';
 import type { ActionResult } from '@/lib/action-result';
 import { uuidSchema } from '@/lib/validation/uuid';
 
@@ -64,13 +65,19 @@ const companyProfileDetailsSchema = z.strictObject({
 
 export type CompanyProfileDetails = z.output<typeof companyProfileDetailsSchema>;
 
-export const saveCompanyProfileInputSchema = z.strictObject({
-  organizationId: uuidSchema,
-  expectedVersion: z.number().int().min(0),
-  details: companyProfileDetailsSchema,
-  /** One per opening of the form: a retry after a lost answer gets the first save's result. */
-  attemptKey: uuidSchema,
-});
+export const saveCompanyProfileInputSchema = z
+  .strictObject({
+    organizationId: uuidSchema,
+    expectedVersion: z.number().int().min(0),
+    details: companyProfileDetailsSchema,
+    /** One per opening of the form: a retry after a lost answer gets the first save's result. */
+    attemptKey: uuidSchema,
+  })
+  .superRefine(({ details }, ctx) => {
+    // Issued invoices also read the details schema. Only a new save checks a legacy address.
+    const message = contactEmailError(details.email);
+    if (message) ctx.addIssue({ code: 'custom', path: ['details', 'email'], message });
+  });
 export type SaveCompanyProfileInput = z.input<typeof saveCompanyProfileInputSchema>;
 export type SaveCompanyProfileResult = ActionResult<{ version: number }>;
 

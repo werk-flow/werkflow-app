@@ -50,7 +50,7 @@ import { readParkedCalendarJobs } from './parked-job-reads';
 import { readJobsOfClient, readJobsOfMember, type ClientJobs, type RelatedJobs } from './related-job-reads';
 import type { JobVisitPlan } from './visit-schedule';
 import { logError } from '@/lib/logging';
-import { CUSTOMER_REFERENCE_REFUSALS, jobPlanWriteFailure } from './write-refusals';
+import { CUSTOMER_REFERENCE_REFUSALS, isWorkHistoryRefusal, jobPlanWriteFailure } from './write-refusals';
 import { prepareJobUpdate } from './update-preparation';
 import { assessNewJob, JOB_CREATION_REFUSALS } from './creation';
 import {
@@ -301,15 +301,7 @@ export async function deleteJob(rawJobId: string): Promise<DeleteJobResult> {
     if (error) {
       // A take booked after the check: the ledger keeps it, so the delete is refused.
       if (isMaterialHistoryRefusal(error)) return { success: false, error: MATERIAL_HISTORY_EXISTS };
-      // Lifecycle events, blockers, dependencies, Arbeitsnachweise, requests, a Projektleitung or recorded
-      // time (app_private.prevent_historic_work_delete): the history stays, so the job does.
-      // A wholesaler order names the work and keeps it (migration 20271020140001).
-      if (
-        error.message === 'work_with_history_cannot_be_deleted' ||
-        (error.code === '23503' && error.message.includes('inventory_purchase_orders'))
-      ) {
-        return { success: false, error: 'work_history_exists' };
-      }
+      if (isWorkHistoryRefusal(error)) return { success: false, error: 'work_history_exists' };
       logError('Error deleting job:', error);
       return { success: false, error: 'delete_failed' };
     }

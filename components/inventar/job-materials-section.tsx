@@ -82,7 +82,7 @@ function useJobMaterialLines({
   // Field workers cannot router.refresh their way to fresh lines, so their
   // view refetches; managers keep the server-rendered props.
   const fieldView = useLiveView<JobMaterialLine[]>({
-    tables: ['job_material_lines', 'inventory_movements', 'inventory_stock_levels'],
+    tables: ['job_material_lines', 'inventory_movements', 'inventory_stock_levels', 'job_equipment_signals'],
     read: async ({ signal }): Promise<LiveViewResult<JobMaterialLine[]>> => {
       if (!jobId) return { ok: false };
       const result = await readInBackground('job-material-lines', { jobId }, signal);

@@ -15,21 +15,13 @@ import {
 } from '@/components/settings/wholesaler-connection-parts';
 import { StatusPill } from '@/components/ui/badge';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
+import { skeletonProps } from '@/components/ui/skeleton';
+import { EmptyStateSkeleton } from './empty-state-skeleton';
 import { SettingsFieldSkeleton } from './settings-card-skeleton';
 
 // The settings sections while they load. Each is built from its page's own
 // layout parts and fixed words, with a placeholder where data or a control
 // comes, so a card that changes changes its skeleton with it.
-
-function TextSkeleton({ text }: { text: string }): ReactElement {
-  return (
-    <Skeleton className="text-sm">
-      <span className="invisible">{text}</span>
-    </Skeleton>
-  );
-}
 
 /** A wholesaler's name while it loads: the length of an ordinary one. */
 const WHOLESALER_NAME = 'Großhandel Mustermann';
@@ -43,7 +35,7 @@ export function WholesalerSettingsSkeleton({ canEdit }: { canEdit: boolean }): R
   const passwordFields = [...(process.env.WERKFLOW_WHOLESALER_PASSWORD_FIELDS ?? '')].map(
     (flag) => flag === '1',
   );
-  if (passwordFields.length === 0) return <NoWholesalersSkeleton />;
+  if (passwordFields.length === 0) return <EmptyStateSkeleton {...NO_WHOLESALERS} />;
   if (!canEdit)
     return (
       <WholesalerAccessFlagsFrame>
@@ -112,37 +104,5 @@ function AccessPillSkeleton({ text }: { text: string }): ReactElement {
         </StatusPill>
       </span>
     </span>
-  );
-}
-
-/** The empty state's place, in its layout (components/ui/empty-state.tsx) and with its words. */
-function NoWholesalersSkeleton(): ReactElement {
-  return (
-    <div className="flex flex-col items-start gap-1.5 py-4 wrap-anywhere">
-      <TextSkeleton text={NO_WHOLESALERS.title} />
-      <Skeleton className="max-w-md text-action">
-        <span className="invisible">{`${NO_WHOLESALERS.reason} ${NO_WHOLESALERS.nextStep}`}</span>
-      </Skeleton>
-    </div>
-  );
-}
-
-/** A region that is usually empty: its hidden empty state gives the height, and the placeholder claims nothing. */
-export function EmptyRegionSkeleton({
-  children,
-  className,
-}: {
-  children: ReactElement;
-  className?: string;
-}): ReactElement {
-  return (
-    <div className="relative">
-      <div className="invisible">{children}</div>
-      <div className={cn('absolute inset-0 flex flex-col items-center justify-center gap-3', className)}>
-        <Skeleton className="size-12 rounded-full" />
-        <Skeleton className="h-5 w-48" />
-        <Skeleton className="h-4 w-64 max-w-full" />
-      </div>
-    </div>
   );
 }

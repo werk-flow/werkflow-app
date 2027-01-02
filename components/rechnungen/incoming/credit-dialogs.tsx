@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { useFormDraft } from '@/hooks/use-form-draft';
-import { formatEuroCents as euro } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents as euro } from '@/lib/document-rendering/format';
 import { readApprovedNotes, type CreditIntent } from '@/lib/incoming-invoices/credit-actions';
 import { creditError, type creditProposal } from '@/lib/incoming-invoices/credit-copy';
 import type { ApprovedNote, OpenCredit } from '@/lib/incoming-invoices/credit-reads';

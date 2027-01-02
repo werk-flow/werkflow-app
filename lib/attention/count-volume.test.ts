@@ -644,7 +644,7 @@ if (ISOLATED) {
     revalidateTag: () => undefined,
     updateTag: () => undefined,
   }));
-  const { getAttentionCounts } = await import('./actions');
+  const { getAttentionCounts, getAttentionOverview } = await import('./actions');
 
   const { readCompleteRows } = await import('@/lib/supabase/query-batches');
   const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
@@ -727,6 +727,25 @@ if (ISOLATED) {
           profiles: 1,
         });
       }
+    });
+
+    test('unpaired break entries keep their kind and Berlin time in the approval queue', async () => {
+      const { result } = await rowsRead('buero', { pending: 0, history: 0 }, () => {
+        const entry = scoped({ user_id: COLLEAGUE, status: 'pending', created_at: RECENT, job_id: null });
+        world.set('time_entries', [
+          { ...entry, id: uuid(17, 1), entry_type: 'break_start', timestamp: '2026-10-13T10:15:00Z' },
+          { ...entry, id: uuid(17, 2), entry_type: 'break_end', timestamp: '2026-10-13T10:30:00Z' },
+        ]);
+        return getAttentionOverview();
+      });
+      expect(result).toMatchObject({
+        overview: {
+          tasks: [
+            { sourceId: uuid(17, 1), time: 'Pausenbeginn: 12:15' },
+            { sourceId: uuid(17, 2), time: 'Pausenende: 12:30' },
+          ],
+        },
+      });
     });
 
     test('a planted derivation that reads the whole history fails the budget', async () => {

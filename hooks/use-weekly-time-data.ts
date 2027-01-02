@@ -45,10 +45,11 @@ function weekSnapshotOf(
 /** A read's week: its targets become the fallback of later reads only once it commits, never when dropped. */
 function committedWeek(
   snapshot: WeekSnapshot,
-  fallbackTargets: RefObject<DailyTarget[] | undefined>,
+  scope: string,
+  fallbackTargets: RefObject<{ scope: string; targets: DailyTarget[] | undefined }>,
 ): LiveViewResult<WeekSnapshot> {
   const onCommit = () => {
-    fallbackTargets.current = snapshot.weekTargets;
+    fallbackTargets.current = { scope, targets: snapshot.weekTargets };
   };
   return { ok: true, data: snapshot, onCommit };
 }
@@ -94,10 +95,9 @@ export function useWeeklyTimeData({
   initialWeekLabel,
   initialWeekTargets,
 }: UseWeeklyTimeDataOptions) {
-  // Last successfully resolved targets: a transiently failed targets refetch
-  // must not silently degrade the surface back to the fixed eight-hour
-  // fallback while the entries fetch succeeded.
-  const lastKnownTargetsRef = useRef<DailyTarget[] | undefined>(initialWeekTargets);
+  // A break rule changes the week's totals but leaves the person's targets valid.
+  const scope = `${organizationId}:${userId}`;
+  const lastKnownTargetsRef = useRef({ scope, targets: initialWeekTargets });
 
   const { livePolicy, policyStale, retryPolicy } = useLiveBreakPolicy(organizationId, breakPolicy, enabled);
 
@@ -122,7 +122,7 @@ export function useWeeklyTimeData({
       const { monday, sunday } = getWeekBounds();
 
       if (!organizationId || !userId) {
-        return { ok: true, data: weekSnapshotOf([], lastKnownTargetsRef.current, monday) };
+        return { ok: true, data: weekSnapshotOf([], undefined, monday) };
       }
 
       const [result, targetsResult] = await Promise.all([
@@ -143,12 +143,12 @@ export function useWeeklyTimeData({
         return { ok: false, error: result.error };
       }
 
-      const nextTargets = targetsResult.success
-        ? targetsResult.targets
-        : targetsOfWeek(lastKnownTargetsRef.current, monday);
+      const known = lastKnownTargetsRef.current;
+      const fallback = known.scope === scope ? known.targets : initialWeekTargets;
+      const nextTargets = targetsResult.success ? targetsResult.targets : targetsOfWeek(fallback, monday);
       const weekData = buildWeeklyTimeData(result.entries || [], monday, livePolicy, nextTargets);
       const snapshot = weekSnapshotOf(weekData, nextTargets, monday, !targetsResult.success);
-      return committedWeek(snapshot, lastKnownTargetsRef);
+      return committedWeek(snapshot, scope, lastKnownTargetsRef);
     },
     initialData: initialWeekData
       ? {
@@ -160,7 +160,7 @@ export function useWeeklyTimeData({
         }
       : undefined,
     enabled,
-    resetKey: `${organizationId}:${userId}:${breakPolicyKey(livePolicy)}`,
+    resetKey: `${scope}:${breakPolicyKey(livePolicy)}`,
   });
 
   const { replace: retryWeek } = view;

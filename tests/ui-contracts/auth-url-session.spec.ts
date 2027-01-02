@@ -1,45 +1,16 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import type { AuthUrlFixtureName } from './auth-url-boundaries';
+import { accessToken, contractSession, sessionCookie } from './contract-session';
 import { CONTRACT_SESSION_COOKIE, CONTRACT_SUPABASE_URL } from './supabase-contract-env';
 import { answerHeldWrite, loadContractBundle, openContractFixture } from './open-fixture';
 
 const STORED_ACCOUNT = '00000000-0000-4000-8000-000000000001';
 const LINKED_ACCOUNT = '00000000-0000-4000-8000-000000000002';
-/** An unsigned token shaped like an Auth access token; the client reads its expiry and subject. */
-function accessToken(account: string): string {
-  const part = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const claims = {
-    sub: account,
-    aud: 'authenticated',
-    role: 'authenticated',
-    exp: Math.floor(Date.now() / 1000) + 3600,
-  };
-  return `${part({ alg: 'HS256', typ: 'JWT' })}.${part(claims)}.${part({ unsigned: true })}`;
-}
 
 /** Tokens of another account in the fragment of a link to an ordinary page. */
 function tokenFragment(): string {
   return `#access_token=${accessToken(LINKED_ACCOUNT)}&refresh_token=linked-refresh&expires_in=3600&token_type=bearer&type=recovery`;
-}
-
-function storedSessionCookie(): string {
-  const session = {
-    access_token: accessToken(STORED_ACCOUNT),
-    refresh_token: 'stored-refresh',
-    token_type: 'bearer',
-    expires_in: 3600,
-    expires_at: Math.floor(Date.now() / 1000) + 3600,
-    user: {
-      id: STORED_ACCOUNT,
-      aud: 'authenticated',
-      role: 'authenticated',
-      app_metadata: {},
-      user_metadata: {},
-      created_at: '2026-01-01T00:00:00.000Z',
-    },
-  };
-  return `base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
 }
 
 /** The account a bearer token names, as Auth would answer `/user` for it. */
@@ -93,9 +64,7 @@ async function openWithTokenLink(
     }),
   );
   if (storedSession) {
-    await page
-      .context()
-      .addCookies([{ name: CONTRACT_SESSION_COOKIE, value: storedSessionCookie(), url: 'http://localhost' }]);
+    await page.context().addCookies([sessionCookie(contractSession(STORED_ACCOUNT))]);
   }
   await page.goto(`http://localhost/ui-contracts${tokenFragment()}`);
   await page.evaluate((name) => {

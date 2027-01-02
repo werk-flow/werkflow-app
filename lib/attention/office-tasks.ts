@@ -7,8 +7,10 @@ import 'server-only';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import type { ActionContext } from '@/lib/org/action-context';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { formatBerlinTime } from '@/lib/utils';
 import { formatProfileName } from '@/lib/members/profile-name';
 import { getPendingChangeRequests, getPendingSessions } from '@/lib/time-tracking/review-actions';
+import type { PendingSession } from '@/lib/time-tracking/types';
 import { readCorrectionRequestList } from '@/lib/time-corrections/request-list';
 import { TIME_CORRECTION_KIND_LABELS } from '@/lib/time-corrections/types';
 import { readInBatches } from '@/lib/supabase/query-batches';
@@ -61,6 +63,16 @@ function unavailableQueue(error: unknown) {
   return { success: false as const };
 }
 
+function sessionTime({ clockIn, clockOut, breaks }: PendingSession): string | null {
+  if (clockIn && clockOut)
+    return `${formatBerlinTime(clockIn.timestamp)}–${formatBerlinTime(clockOut.timestamp)}`;
+  if (clockIn) return `Einstempeln: ${formatBerlinTime(clockIn.timestamp)}`;
+  if (clockOut) return `Ausstempeln: ${formatBerlinTime(clockOut.timestamp)}`;
+  const [entry] = breaks;
+  if (!entry) return null;
+  return `${entry.entryType === 'break_start' ? 'Pausenbeginn' : 'Pausenende'}: ${formatBerlinTime(entry.timestamp)}`;
+}
+
 export async function deriveApprovalTasks(
   context: ActionContext,
   { approvals, office }: Pick<AttentionFirstSets, 'approvals' | 'office'>,
@@ -88,6 +100,7 @@ export async function deriveApprovalTasks(
         sourceId: session.id,
         personName: [session.firstName, session.lastName].filter(Boolean).join(' ') || 'Unbekannt',
         date: session.date,
+        time: sessionTime(session),
         jobTitle: session.jobTitle,
         openSinceDays: openSinceDaysAt(session.createdAt, businessToday),
       });

@@ -124,7 +124,7 @@ function MonthPartner({ data, close, saved }: { data: Snapshot; close: () => voi
       return {
         kind: 'name' as const,
         title: shorten ? 'Name für DATEV kürzen' : 'Name für DATEV ändern',
-        description: `${name}.${limit} In WerkFlow und auf der Rechnung bleibt er, wie er ist.`,
+        description: `Der Name „${name}“ bleibt in WerkFlow und auf der Rechnung unverändert.${limit}`,
         initial: { name: account.name ?? finding.value ?? '' },
       };
     }

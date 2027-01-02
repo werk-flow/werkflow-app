@@ -104,15 +104,25 @@ export function ListResultFrame({
   const summary = (
     <ResultSummary title={title} status={status} subtitle={subtitle} meta={meta} loading={loading} />
   );
+  const interactive = Boolean(link || onToggle);
   return (
     <div {...unconfirmedMarker(pending)} className={cn(selected && '-mx-4 bg-accent px-4 sm:-mx-6 sm:px-6')}>
       <div className={cn(indented && 'pl-4')}>
-        <div className="flex min-w-0 items-center gap-3">
+        {/* The pointed line fills like the selected row, its menu included: out to the page's edges
+            and back in, past the indent too, so its parts keep their place. */}
+        <div
+          className={cn(
+            'flex min-w-0 items-center gap-3',
+            interactive && '-mx-4 px-4 sm:-mx-6 sm:px-6',
+            interactive && indented && '-ml-8 pl-8 sm:-ml-10 sm:pl-10',
+            interactive && !selected && 'transition-colors hover:bg-hover',
+          )}
+        >
           {loading && leading ? <div className="invisible">{leading}</div> : leading}
           <ListRow
             variant="result"
             className={cn('min-w-0 flex-1', below && 'pb-2')}
-            interactive={Boolean(link || onToggle)}
+            interactive={interactive && 'line'}
             onClick={onToggle}
             skeleton={loading}
             asChild={Boolean(link && !loading)}

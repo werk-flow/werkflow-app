@@ -5,6 +5,7 @@ import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import type { ActionFailure } from '@/lib/action-result';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import { contactTelHref } from '@/lib/clients/contact-phone';
+import { billingReviewHref } from '@/lib/orders/billing-types';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import { HANDOVER_BACK, HANDOVER_FALLBACK } from './work-handover-frame';
 import { workHandoverGatesOf } from './work-handover-gates';
@@ -43,7 +44,7 @@ export function WorkHandoverPage({
   }
   const { workspace } = result;
   const { targetType, targetId, targetSnapshot } = workspace;
-  // Built here on the server: the review's client graph stays off the shared route helper.
+  // Build links on the server so prefetching the review skips the route helpers and billing schemas.
   const workHref =
     targetType === 'job'
       ? jobDetailHref({ id: targetId, jobNumber: targetSnapshot.number })
@@ -55,6 +56,7 @@ export function WorkHandoverPage({
         initialWorkspace={workspace}
         gates={workHandoverGatesOf(workspace.gateSnapshot)}
         callHref={callHref}
+        billingHref={billingReviewHref(workspace)}
         facts={workHandoverFacts(workspace, callHref)}
         workLink={<WorkHandoverWorkLink targetType={targetType} href={workHref} />}
         nextStep={<WorkHandoverNextStep targetType={targetType} href={workHref} />}

@@ -311,6 +311,26 @@ test('a failed document read shows in the files and in the document choice of a 
   }
 });
 
+test('a numbered report signature stays in the documents and out of field and office photos', () => {
+  const signature = contractDocument('signature', 'Unterschrift.png');
+  signature.category = 'photo';
+  signature.displayName = 'Unterschrift (1).png';
+  const documents = [
+    signature,
+    contractDocument('pump', 'Pumpe.png'),
+    contractDocument('plate', 'Typenschild.png'),
+  ];
+  const field = renderDetails(
+    <JobFilesSection jobId={job.id} documents={documents} evidenceRequirements={[]} readOnly={false} />,
+  );
+  const [photos, files] = field.split('aria-label="Dokumente"');
+  expect(photos?.replace(/<[^>]+>/g, '')).toContain('Fotos2');
+  expect(photos).not.toContain('Unterschrift');
+  expect(files).toContain(signature.displayName);
+  expect(files).toContain('Unterschrift · 64 B');
+  expect(renderDetails(projectPage(null, [job], true, { documents }))).toContain('2 Fotos · 02.11.2026');
+});
+
 test('the office project keeps its photos together and says its schedule beside one lamp group', () => {
   const documents = ['Plan.pdf', 'Kessel.png', 'Pumpe.png'].map((name) => contractDocument(name, name));
   const office = renderDetails(projectPage(null, [job], true, { documents }));

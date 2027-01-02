@@ -8,7 +8,7 @@ import {
   seedPendingManualInterval,
 } from '../../golden/support/db/time-tracking';
 import { pressKey } from '../../golden/support/steps/interaction';
-import { dialogBody, SHARED_COPY, visibleText } from '../../golden/support/steps/shared';
+import { dialogBody, SHARED_COPY, typeIntoTimeInput, visibleText } from '../../golden/support/steps/shared';
 import {
   calendarTimeCorrectionDialog,
   fillOwnPastTime,
@@ -16,7 +16,6 @@ import {
   submitCalendarTimeCorrection,
   TIME_CORRECTION_COPY,
   timeCorrectionCard,
-  typeIntoTimeGroup,
 } from '../../golden/support/steps/time-corrections';
 import {
   approvePendingTimeEntry,
@@ -51,7 +50,7 @@ import {
 import { createJob } from '../../golden/support/steps/work-creation';
 import { getJobIdByNumber } from '../../golden/support/db/work';
 import { berlinDateAtOffset } from '../../golden/support/date-ownership';
-import { clockOutTimeGroup, moveCalendarBlockToMember, visibleCalendarTimeBlock } from '../support/a1-steps';
+import { clockOutTimeInput, moveCalendarBlockToMember, visibleCalendarTimeBlock } from '../support/a1-steps';
 import { nextFrames } from '../support/layout-measure';
 
 function dateDigits(date: string): string {
@@ -205,9 +204,9 @@ test.describe('A1 Zeiterfassung @AUDIT-W1-A1', () => {
     const scrolledSaveBox = expectDefined(await saveEntry.boundingBox(), 'the scrolled save button box');
     expect(Math.abs(scrolledSaveBox.y - initialSaveBox.y)).toBeLessThanOrEqual(1);
     await adminPage.setViewportSize(originalViewport);
-    const clockOutTime = clockOutTimeGroup(editDialog);
+    const clockOutTime = clockOutTimeInput(editDialog);
     await expect(clockOutTime).toBeVisible();
-    await typeIntoTimeGroup(editDialog, clockOutTime, '1130');
+    await typeIntoTimeInput(editDialog, clockOutTime, '1130');
     await expect(
       editDialog.locator('form').getByRole('button', { name: SHARED_COPY.action.save, exact: true }),
     ).toBeVisible();

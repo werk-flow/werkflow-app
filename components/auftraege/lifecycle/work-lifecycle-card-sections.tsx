@@ -120,7 +120,10 @@ function UnmetDependencies({ count }: { count: number }): ReactElement {
   return (
     <p className="flex items-center gap-2 text-sm text-warning-text">
       <LockKeyhole className="size-4 shrink-0" />
-      {count} offene Voraussetzung(en) beeinflussen die nächste Änderung.
+      {count === 1
+        ? '1 offene Voraussetzung beeinflusst'
+        : `${count} offene Voraussetzungen beeinflussen`}{' '}
+      die nächste Änderung.
     </p>
   );
 }
