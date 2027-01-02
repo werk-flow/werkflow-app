@@ -3,7 +3,7 @@ import {
   OwnQualificationNote,
   OwnQualificationRowsSkeleton,
   OwnTeamNamesSkeleton,
-} from '@/components/mitarbeiter/own-qualification-rows';
+} from '@/components/mitarbeiter/own-qualification-frame';
 import { Section } from '@/components/shared/section';
 
 /** The two sections and the note below them. The skeleton shows them too: both titles are known while loading. */
