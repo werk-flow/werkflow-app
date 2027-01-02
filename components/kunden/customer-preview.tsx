@@ -4,7 +4,7 @@ import { ArrowUpRight, CalendarClock, Mail, MapPin, Phone } from 'lucide-react';
 import Link from 'next/link';
 
 import { jobDate } from '@/components/auftraege/list/job-date';
-import { phoneSummary, projectDates } from '@/components/auftraege/list/unified-auftraege-display';
+import { phoneStatus, phoneSummary, projectDates } from '@/components/auftraege/list/unified-auftraege-display';
 import { FactLine } from '@/components/shared/fact-line';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { ListPreview, ListResultRow } from '@/components/shared/list-rows';
@@ -127,16 +127,26 @@ function PreviewContacts({
   );
 }
 
+const PARKED = (
+  <StatusPill domain="job" state="geparkt">
+    Geparkt
+  </StatusPill>
+);
+
 /** The pane is as narrow as a phone, so its work reads in the phone's rows. */
 function PreviewWorkRow({ record, visit }: PreviewData['work'][number]) {
   const job = 'jobNumber' in record;
   const title = job ? getJobDisplayTitle(record) : getProjectDisplayTitle(record);
   const date = job ? jobDate({ job: record, visit: visit ?? undefined }) : projectDates(record);
+  // Parked work waits on purpose, so its row leaves out how far it is.
+  const parked = (job ? record.status : record.statusOverride) === 'geparkt';
+  const { status, meta } = phoneSummary(record, date ?? 'Ohne Termin');
   return (
     <ListResultRow
       title={title}
       link={{ href: job ? jobDetailHref(record) : projectDetailHref(record), prefetch: false, title }}
-      {...phoneSummary(record, date ?? 'Ohne Termin')}
+      status={parked ? phoneStatus(PARKED) : status}
+      meta={meta}
     />
   );
 }
@@ -178,7 +188,7 @@ function PreviewWork({
         kind: 'ready',
         content: (
           <div className="grid gap-3 text-action">
-            <ul className="min-w-0 divide-y">
+            <ul className="-mt-2 min-w-0 divide-y">
               {work.map(({ record, visit }) => (
                 <li key={record.id}>
                   <PreviewWorkRow record={record} visit={visit} />
@@ -209,7 +219,7 @@ function DetailsSkeleton() {
         state={{
           kind: 'loading',
           skeleton: (
-            <div className="divide-y">
+            <div className="-mt-2 divide-y">
               {[0, 1].map((row) => (
                 <ListResultSkeleton
                   key={row}

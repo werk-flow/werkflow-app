@@ -106,7 +106,9 @@ test('the customer preview names what is due and calls only through the contact 
   await expect(pane.getByRole('listitem').filter({ hasText: 'Pumpe tauschen' })).toContainText(
     'Nächster Einsatz',
   );
-  await expect(pane.getByRole('listitem').filter({ hasText: 'Speicher entkalken' })).toContainText('Geparkt');
+  const parked = pane.getByRole('listitem').filter({ hasText: 'Speicher entkalken' });
+  await expect(parked).toContainText('Geparkt');
+  await expect(parked).not.toContainText('Nicht begonnen');
   await expect(pane.getByRole('link', { name: 'Alle 7 Aufträge & Projekte anzeigen' })).toHaveAttribute(
     'href',
     `/kunden/${CURRENT_ID}#arbeit`,

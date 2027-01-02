@@ -105,7 +105,7 @@ export function InvoiceRows({
                 }}
                 {...rowIntentPrefetch(() => router.prefetch(`/rechnungen/${entry.id}`))}
               >
-                <TableCell className="wrap-anywhere tabular-nums">
+                <TableCell identity className="wrap-anywhere tabular-nums">
                   {/* A real link inside the clickable row for keyboard users and middle-click. */}
                   <Link
                     href={invoicePath(entry)}
