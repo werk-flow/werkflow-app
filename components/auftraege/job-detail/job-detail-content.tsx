@@ -13,7 +13,7 @@ import type { WorkBillingParties } from '@/lib/billing-parties/types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { isJobTimeEventRelevant, JOB_TIME_LIVE_TABLES } from '@/lib/time-tracking/job-time-live-tables';
 import { useLiveView } from '@/hooks/use-live-view';
-import { getJobDisplayTitle, type JobWithDetails, type Project } from '@/lib/jobs/types';
+import { getJobDisplayTitle, type JobWithDetails } from '@/lib/jobs/types';
 
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
@@ -21,6 +21,7 @@ import { useJobMainParts, jobSideParts } from './job-detail-columns';
 import { JobChargingBasisSection, JobOrdersSection } from './job-order-sections';
 import { WorkLeadSection } from '../project-detail/work-lead-section';
 import { JobDetailContentDialogs, useJobDetailDialogVisibility } from './job-detail-content-dialogs';
+import type { JobParentProject } from './job-detail-relation-dialogs';
 import { HeldUntilHydrated } from './held-until-hydrated';
 import { ProjectLeadFact, type ProjectLead } from './job-record-facts';
 import { JobRecord } from './job-record';
@@ -99,7 +100,7 @@ function JobRecordedTimeProvider({ jobId, children }: { jobId: string; children:
 interface JobDetailContentProps extends JobServerReads {
   job: JobWithDetails;
   projectLead?: ProjectLead;
-  parentProject?: Pick<Project, 'id' | 'name' | 'projectNumber'>;
+  parentProject?: JobParentProject;
   /** The page's own refresh failed: everything here is its last read, inert below its notice. */
   pageStale: boolean;
   /** Received IDS baskets for this job, waiting for a takeover. */

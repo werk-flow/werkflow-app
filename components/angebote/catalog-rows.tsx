@@ -5,44 +5,10 @@ import { ListPageRows } from '@/components/shared/list-page';
 import { ListEndControl } from '@/components/shared/list-result-frame';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow } from '@/components/ui/list-row';
-import { PlainButton } from '@/components/ui/plain-button';
 import { ListTableFrame, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import type { useRowPreview } from '@/components/shared/list-preview';
 
 export type RowPreview<T> = ReturnType<typeof useRowPreview<T>>;
-
-/** The control in a table row that opens the preview by keyboard; plain words where no preview fits. */
-export function PreviewOpener<Entry extends { id: string }>({
-  entry,
-  preview,
-  label,
-  className,
-  children,
-}: {
-  entry: Entry;
-  preview: RowPreview<Entry>;
-  /** Names the record, after „Vorschau:“. */
-  label: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  const { preview: show, current: shown, opener } = preview;
-  if (!show) return <span className={className}>{children}</span>;
-  return (
-    <PlainButton
-      ref={shown === entry ? opener : null}
-      aria-label={`Vorschau: ${label}`}
-      aria-pressed={shown === entry}
-      className={className}
-      onClick={(event) => {
-        event.stopPropagation();
-        show(entry.id);
-      }}
-    >
-      {children}
-    </PlainButton>
-  );
-}
 
 /** One catalog record on a phone: the whole row opens it, and its menu has a target of its own. */
 export function CatalogPhoneRow({

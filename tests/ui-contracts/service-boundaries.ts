@@ -63,7 +63,8 @@ function initializeServiceBoundaries(): void {
         return browserFetch(input, init);
       // Billing contracts answer the real background reader at the HTTP boundary.
       if (
-        window.uiContractFixture.startsWith('maintenance-billing') &&
+        (window.uiContractFixture.startsWith('maintenance-billing') ||
+          window.uiContractFixture === 'maintenance-page') &&
         typeof input === 'string' &&
         input.startsWith('/api/background-read?') &&
         (init?.method ?? 'GET') === 'GET'

@@ -13,10 +13,7 @@ import {
   recordMaintenanceBillingDecision,
   reverseMaintenanceBillingDecision,
 } from '@/lib/maintenance/billing-actions';
-import {
-  isMaintenanceBillingAccessRefusal,
-  type MaintenanceBillingRow,
-} from '@/lib/maintenance/billing-types';
+import { isMaintenanceAccessRefusal, type MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -75,7 +72,7 @@ function useBillingDecision({ target, onSaving, onFailed, onDenied, onSaved }: B
     try {
       const result = await saveBillingTarget(target, key, { invoiceNumber, billingDay, reason });
       if (!result.success) {
-        if (isMaintenanceBillingAccessRefusal(result.error)) {
+        if (isMaintenanceAccessRefusal(result.error)) {
           onDenied();
           return;
         }
@@ -95,7 +92,7 @@ function useBillingDecision({ target, onSaving, onFailed, onDenied, onSaved }: B
       }
       onSaved();
     } catch (error) {
-      if (isMaintenanceBillingAccessRefusal(error)) {
+      if (isMaintenanceAccessRefusal(error)) {
         onDenied();
         return;
       }

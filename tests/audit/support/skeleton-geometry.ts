@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { writeJsonAtomically } from '../../../lib/testing/runner/file-lock';
 import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
 import { createAdminClient } from '../../golden/support/db/shared';
+import { seedProblemReport } from '../../golden/support/db/problem-reports';
 import { seedApprovedManualInterval } from '../../golden/support/db/time-tracking';
 import { currentRunKey } from '../../golden/support/run-state';
 import { expect, type TestInfo } from '@playwright/test';
@@ -20,6 +21,7 @@ import { giveJobsTheirUsualRows } from './ordinary-job';
 import { giveProjectItsUsualRows } from './ordinary-project';
 import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
+import { giveMaintenanceItsOrdinaryWork } from './maintenance-fixtures';
 import { readSkeletonGeometry, stopSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
 import { accountingWrite, invoiceCases } from '../../../lib/settings/accounting';
 import { shiftIsoDateByDays } from '../../../lib/personnel/types';
@@ -116,9 +118,10 @@ async function giveAccountingItsFirstSave({ world }: SurfaceContext): Promise<vo
 }
 
 /**
- * Admin's start leaves room for the four figures of the week. A company sees „Noch keine Wochenzahlen“ in their
- * place only until its first number. A reviewed entry of a past week is one, and no list or calendar of today
- * shows it. Every view's case shares the world, so a later case finds the entry already there.
+ * Admin's start leaves room for the four figures of the week, and the Wochenzahlen for their table. A company
+ * sees „Noch keine Wochenzahlen“ in their place only until its first number. A reviewed entry of a past week
+ * is one, and no list or calendar of today shows it. Every view's case shares the world, so a later case
+ * finds the entry already there.
  */
 async function giveCompanyItsFirstNumber({ world, businessDate }: SurfaceContext): Promise<void> {
   const { count } = await createAdminClient()
@@ -133,6 +136,19 @@ async function giveCompanyItsFirstNumber({ world, businessDate }: SurfaceContext
     date: shiftIsoDateByDays(businessDate, -14),
     from: '08:00',
     to: '12:00',
+  });
+}
+
+/** „Meine Meldungen“ leaves room for reports, and each role sees only its own. A repeated call keeps the first one. */
+async function giveMemberTheirFirstReport(
+  { world, businessDate }: SurfaceContext,
+  role: CaptureSpec['role'],
+): Promise<void> {
+  await seedProblemReport({
+    orgId: world.orgId,
+    reporterId: world.users[role].id,
+    description: `Die Liste lädt nicht. (${role})`,
+    createdAt: `${shiftIsoDateByDays(businessDate, -14)}T08:00:00.000Z`,
   });
 }
 
@@ -155,8 +171,11 @@ export async function captureSkeletonGeometry(
     await giveProjectItsUsualRows(context.world);
   if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
   if (capture.route === '/anfragen/[requestId]') await giveRequestItsFirstEntry(context);
+  if (capture.route === '/service/wartung') await giveMaintenanceItsOrdinaryWork(context);
   if (capture.route === '/einstellungen/buchhaltung') await giveAccountingItsFirstSave(context);
-  if (capture.route === '/dashboard' && capture.role === 'admin') await giveCompanyItsFirstNumber(context);
+  if (capture.route === '/kennzahlen' || (capture.route === '/dashboard' && capture.role === 'admin'))
+    await giveCompanyItsFirstNumber(context);
+  if (capture.route === '/meldungen') await giveMemberTheirFirstReport(context, capture.role);
   const accepted: readonly string[] = baseline;
   const view = capture.view;
   if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');

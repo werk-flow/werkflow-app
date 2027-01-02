@@ -1,0 +1,52 @@
+{
+  "screens": ["admin-wartung-abrechnung"],
+  "files": [
+    "app/(app)/service/(lists)/wartung/page.tsx",
+    "app/(app)/service/(lists)/wartung/loading.tsx",
+    "components/loading-states/maintenance-page-skeleton.tsx",
+    "components/service/maintenance-content.tsx",
+    "components/service/maintenance-results.tsx",
+    "components/service/maintenance-filters.tsx",
+    "components/service/maintenance-menu.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "figures", "tools", "tabs", "results", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "figures": ["plain-button"],
+        "primary": ["button"],
+        "tools": ["input", "button"],
+        "results": ["list-row"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "figures", ["tabs", "tools"], "filters", "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "figures": ["plain-button"],
+        "primary": ["button"],
+        "tools": ["input"],
+        "filters": ["button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "figures", ["tabs", "tools"], "filters", "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "figures": ["plain-button"],
+        "primary": ["button"],
+        "tools": ["input"],
+        "filters": ["button"]
+      }
+    }
+  }
+}

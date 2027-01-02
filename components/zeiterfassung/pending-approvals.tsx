@@ -169,16 +169,11 @@ function pendingApprovalReviews({
   };
 
   // The read after the review covers the review's own echo (rule 8 of the freshness contract).
-  const reviewAndCover = async (seen: SeenEntry[], decision: 'approved' | 'rejected') => {
-    const result = await reviewEntries(seen, decision);
-    if (result.success && result.stamp)
-      echoes.expect(
-        reviewSaveEcho(
-          seen.map(({ id }) => id),
-          result.stamp,
-        ),
-      );
-    return result;
+  const reviewAndCover = (seen: SeenEntry[], decision: 'approved' | 'rejected') => {
+    const ids = seen.map(({ id }) => id);
+    return echoes.track('time_entries', ids, reviewEntries(seen, decision), (result) =>
+      result.success && result.stamp ? reviewSaveEcho(ids, result.stamp) : null,
+    );
   };
 
   const reviewPendingSession = (session: PendingSession, decision: 'approved' | 'rejected') =>
@@ -267,7 +262,7 @@ export function PendingApprovals({
 
   const view = useLiveView<PendingApprovalData>({
     tables: ['time_entries', 'entry_change_requests'],
-    eventFilter: (event) => !echoes.covers(event),
+    saveEchoes: echoes,
     read: ({ signal }) => readPendingApprovalData(organizationId, isAdmin, signal),
     resetKey: `${organizationId}:${isAdmin ? 'admin' : 'manager'}`,
   });

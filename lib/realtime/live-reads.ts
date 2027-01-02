@@ -55,6 +55,8 @@ export type LiveReads = {
    * never held.
    */
   request: (kind: LiveReadRequest) => Promise<void>;
+  /** An optimistic overlay keeps a current event read. A refresh still supersedes it on save. */
+  invalidate: () => void;
   /** Aborts the read in flight and drops its follow-up; neither commits. */
   discard: () => void;
 };
@@ -72,6 +74,8 @@ type InFlightRead = {
 
 export function createLiveReads<Result>(options: LiveReadsOptions<Result>): LiveReads {
   let inFlight: InFlightRead | null = null;
+  // An event can share a read or a follow-up with a refresh. It stays owed until the batch settles.
+  let eventPending = false;
 
   const mayCommit = (read: InFlightRead): boolean =>
     inFlight === read && !read.dropResult && read.readKey === options.readKey();
@@ -93,6 +97,7 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
     if (!read.followUp || (!read.dropResult && options.holdFollowUp())) {
       answer(read.waiters);
       read.followUp?.resolve();
+      eventPending = false;
       options.reading(false);
       return;
     }
@@ -121,8 +126,22 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
     void run(read);
   };
 
+  const discard = (keepEvents: boolean): void => {
+    const current = inFlight;
+    // The overlay protects pending rows. A queued refresh or a newer event needs a fresh result.
+    if (keepEvents && current?.eventOnly && !current.followUp) return;
+    inFlight = null;
+    current?.controller.abort();
+    if (current) answer(current.waiters);
+    current?.followUp?.resolve();
+    if (keepEvents && eventPending && !options.holdFollowUp()) return start([], true);
+    eventPending = false;
+    options.reading(false);
+  };
+
   return {
     request: (kind) => {
+      if (kind === 'event') eventPending = true;
       const current = inFlight;
       if (current && kind !== 'replace' && current.readKey === options.readKey()) {
         if (kind === 'refresh') current.dropResult = true;
@@ -141,13 +160,7 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
       start(waiters, kind === 'event' && (!current || (current.eventOnly && !current.dropResult)));
       return promise;
     },
-    discard: () => {
-      const current = inFlight;
-      inFlight = null;
-      current?.controller.abort();
-      if (current) answer(current.waiters);
-      current?.followUp?.resolve();
-      options.reading(false);
-    },
+    invalidate: () => discard(true),
+    discard: () => discard(false),
   };
 }

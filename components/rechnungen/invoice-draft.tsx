@@ -1,7 +1,6 @@
 import { hasPrepaymentSkonto } from '@/lib/invoices/prepayment-skonto';
-import { draftActionOf, type InvoiceRelease } from '@/lib/invoices/release';
+import type { InvoiceRelease } from '@/lib/invoices/release';
 import { isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
-import { canAdminister } from '@/lib/org/can-administer';
 import { InvoiceChainRows } from './invoice-chain';
 import { DeductionsContent } from './invoice-deductions';
 import { InvoiceEditor } from './invoice-editor-lazy';
@@ -9,46 +8,39 @@ import { InvoiceFormFrame } from './invoice-form-frame';
 import { InvoiceDraftMenu, InvoiceFacts } from './invoice-header';
 import { InstalmentsContent } from './invoice-instalments';
 import { PrepaymentSkontoContent } from './invoice-prepayment-skonto';
-import { InvoiceReleaseNotice, ReturnInvoiceButton } from './invoice-release';
+import { InvoiceReturnNotice } from './invoice-release';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 
-/** An invoice before its issue: a draft with its fields, or one that waits for the Admin's release. */
+/** A draft with its fields. One that waits for the Admin's release is a record (invoice-waiting.tsx). */
 export function InvoiceDraft({
   invoice,
-  release,
-  role,
+  returned,
+  submits,
   title,
 }: {
   invoice: InvoiceDetail;
-  release: InvoiceRelease;
-  role: 'admin' | 'buero';
+  returned: InvoiceRelease['returned'];
+  /** Büro's draft while invoices need a release: it is submitted, not issued. */
+  submits: boolean;
   title: string;
 }) {
-  const isAdmin = canAdminister(role);
-  const waiting = release.submission !== null;
   return (
     <InvoiceFormFrame
       title={title}
-      badges={<InvoiceStatusBadge status={invoice.status} submitted={waiting} />}
-      actions={
-        !waiting ? (
-          <InvoiceDraftMenu invoice={invoice} />
-        ) : (
-          isAdmin && <ReturnInvoiceButton invoice={invoice} />
-        )
-      }
+      badges={<InvoiceStatusBadge status={invoice.status} />}
+      actions={<InvoiceDraftMenu invoice={invoice} />}
     >
-      <InvoiceReleaseNotice release={release} isAdmin={isAdmin} />
+      <InvoiceReturnNotice returned={returned} />
       <InvoiceEditor
         invoice={invoice}
-        action={draftActionOf(role, release)}
+        submits={submits}
         facts={<InvoiceFacts invoice={invoice} />}
         settlement={[
           ...(hasPrepaymentSkonto(invoice)
             ? [
                 {
                   title: 'Skonto für Anzahlung',
-                  fields: <PrepaymentSkontoContent invoice={invoice} editable={!waiting} />,
+                  fields: <PrepaymentSkontoContent invoice={invoice} editable />,
                 },
               ]
             : []),

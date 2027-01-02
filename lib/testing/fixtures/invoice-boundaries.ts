@@ -429,5 +429,5 @@ for (const [role, stored] of [
   assert.ok(shownEditor, `${role}: the draft has no editor`);
   assert.deepEqual(field(shownEditor, 'props', 'invoice'), field(editor, 'props', 'invoice'));
   assert.equal(field(shownEditor, 'props', 'invoice', 'kind'), 'anzahlungsrechnung');
-  assert.equal(field(shownEditor, 'props', 'action'), 'issue', `${role}: the draft cannot be issued`);
+  assert.equal(field(shownEditor, 'props', 'submits'), false, `${role}: the draft cannot be issued`);
 }

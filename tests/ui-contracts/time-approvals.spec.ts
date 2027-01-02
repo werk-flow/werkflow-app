@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { addSecondSession } from './time-approval-support';
 
 // The time-entry, change-request and correction approval cards leave with the
 // click. Until the server answers, nothing claims success; a refusal brings
@@ -135,29 +136,6 @@ test('a refused correction comes back with the reason and never confirms', async
   await expect(page.getByRole('alert')).toHaveText('Die Entscheidung konnte nicht gespeichert werden.');
   expect(await page.evaluate(() => window.uiContractTimeApprovals.corrections)).toHaveLength(1);
 });
-
-/** A second pending session with entries of its own, so the bulk action exists. */
-async function addSecondSession(page: Page) {
-  await page.evaluate(() => {
-    const state = window.uiContractTimeApprovals;
-    const [session] = state.sessions;
-    if (!session?.clockIn || !session.clockOut)
-      throw new Error('The fixture starts with one pending session.');
-    const entryIds = ['contract-second-in', 'contract-second-out'];
-    const [startId = '', endId = ''] = entryIds;
-    state.sessions = [
-      session,
-      {
-        ...session,
-        id: 'contract-second-session',
-        clockIn: { ...session.clockIn, id: startId },
-        clockOut: { ...session.clockOut, id: endId },
-        entryIds,
-      },
-    ];
-  });
-  await page.getByRole('button', { name: 'Anträge aktualisieren', exact: true }).click();
-}
 
 const LIST_CHANGED =
   'Die Liste hat sich geändert. Prüfe die Zeiten und entscheide erneut. Es wurde nichts geändert.';

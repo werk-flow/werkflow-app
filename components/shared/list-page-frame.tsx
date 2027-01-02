@@ -101,7 +101,7 @@ function PhoneSummaryEnd({
 }: {
   refresh: ComponentProps<typeof RefreshButton> | undefined;
   loading: boolean;
-  menu: ReactElement | undefined;
+  menu: ReactElement | null | undefined;
 }) {
   return (
     <div className="flex h-5 items-center md:hidden">
@@ -129,7 +129,7 @@ interface ListPageFrameProps {
   /** With a phone filter beside search, refresh shares the summary line. */
   phoneRefresh?: ComponentProps<typeof RefreshButton>;
   /** The list's rare actions as one icon button: beside the primary, on a phone at the end of the summary line. */
-  menu?: ReactElement;
+  menu?: ReactElement | null;
   /** Null while the list offers no action: the rows keep their place and their scroll position. */
   primary?: Primary | null;
   /** Keep area links mounted across lists, including those without a create action. */

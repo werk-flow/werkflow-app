@@ -1,4 +1,5 @@
 import { prepareAccountingMonths } from '../accounting-months-fixture';
+import { maintenanceTab } from '../../../golden/support/steps/service';
 import { periodOpenLinks } from '../../../golden/support/steps/time-area';
 import { uploadInvoices, uploadLayer } from '../invoice-steps';
 import { dismissDialog } from '../../../golden/support/steps/interaction';
@@ -320,6 +321,13 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: ({ records }) => `/rechnungen/${records.id('invoice', 'gestellt')}`,
     shows: ['Per Post an Familie Hartmann-Lindner.', 'USt. 19 % auf 3.468,00 €'],
     empty: ['Noch keine Zahlung'],
+  },
+  {
+    id: 'admin-rechnung-wartet',
+    role: 'admin',
+    route: '/rechnungen/[invoiceId]',
+    at: ({ records }) => `/rechnungen/${records.id('invoice', 'wartet')}`,
+    shows: ['Zur Freigabe vorgelegt', 'Kindertagesstätte Siebenschläferwiese'],
   },
   {
     id: 'admin-buchhaltung-monat',
@@ -731,7 +739,32 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'admin-wartung',
     role: 'admin',
     route: '/service/wartung',
+    captureWidths: [1920, 1280, 375],
     shows: ['Lüftungsgerät Werkstatthalle'],
+  },
+  {
+    id: 'admin-wartung-plaene',
+    role: 'admin',
+    route: '/service/wartung',
+    captureWidths: [1920, 1280, 375],
+    prepare: (page) => maintenanceTab(page, 'plans').click(),
+    shows: ['Jährliche Wartung Wärmeerzeuger', 'Lüftungsgerät Werkstatthalle'],
+  },
+  {
+    id: 'admin-wartung-vertraege',
+    role: 'admin',
+    route: '/service/wartung',
+    captureWidths: [1920, 1280, 375],
+    prepare: (page) => maintenanceTab(page, 'coverages').click(),
+    shows: ['W-0187'],
+  },
+  {
+    id: 'admin-wartung-abrechnung',
+    role: 'admin',
+    route: '/service/wartung',
+    captureWidths: [1920, 1280, 375],
+    prepare: (page) => maintenanceTab(page, 'billing').click(),
+    shows: ['In Sykasoft abgerechnet'],
   },
   {
     id: 'admin-wartungsvertrag',

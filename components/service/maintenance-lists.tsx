@@ -3,6 +3,7 @@
 import type { ReactElement } from 'react';
 import Link from 'next/link';
 
+import { PreviewOpener } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,10 @@ import {
   formatMaintenanceDate,
   MaintenanceCell,
   MaintenanceRows,
+  PREVIEW_OPENER,
+  previewOnClick,
   type MaintenanceColumn,
+  type MaintenanceRowPreview,
 } from './maintenance-rows';
 
 const COVERAGE_COLUMNS: readonly MaintenanceColumn[] = [
@@ -33,7 +37,7 @@ const COVERAGE_COLUMNS: readonly MaintenanceColumn[] = [
 
 export type MaintenanceCoverage = MaintenanceWorkspace['coverages'][number];
 
-const ALL_SITES = 'Alle Einsatzorte';
+export const ALL_SITES = 'Alle Einsatzorte';
 
 /** How many running plans a contract holds, in words. */
 function runningPlansLabel(count: number): string {
@@ -41,8 +45,10 @@ function runningPlansLabel(count: number): string {
   return count === 1 ? '1 laufender Plan' : `${count} laufende Pläne`;
 }
 
+const NO_REFERENCE = 'Keine Referenz';
+
 function Reference({ value }: { value: string | null }): ReactElement {
-  return <>{value ?? 'Keine Referenz'}</>;
+  return <>{value ?? NO_REFERENCE}</>;
 }
 const SAVING_CONTRACT = 'Wartungsvertrag wird gespeichert';
 
@@ -94,7 +100,7 @@ type CoverageRowProps = {
   onDocumentsClick: (coverage: MaintenanceCoverage) => void;
 };
 
-const coveragePill = (coverage: MaintenanceCoverage): ReactElement => (
+export const coveragePill = (coverage: MaintenanceCoverage): ReactElement => (
   <StatusPill domain="maintenanceCoverage" state={coverage.status}>
     {MAINTENANCE_COVERAGE_STATUS_LABELS[coverage.status]}
   </StatusPill>
@@ -144,10 +150,19 @@ function StackedCoverage(props: CoverageRowProps): ReactElement {
   );
 }
 
-function CoverageRow(props: CoverageRowProps): ReactElement {
+function CoverageRow({
+  preview,
+  ...props
+}: CoverageRowProps & { preview: MaintenanceRowPreview }): ReactElement {
   const { coverage } = props;
   return (
-    <TableRow data-testid="maintenance-coverage-row" className="text-action">
+    <TableRow
+      data-testid="maintenance-coverage-row"
+      className="text-action"
+      interactive={Boolean(preview.preview)}
+      open={preview.current?.id === coverage.id}
+      onClick={previewOnClick(coverage.id, preview)}
+    >
       <MaintenanceCell>
         <div className="text-sm font-semibold">
           <Link
@@ -158,7 +173,14 @@ function CoverageRow(props: CoverageRowProps): ReactElement {
           </Link>
         </div>
         <div className="text-xs text-muted-foreground">
-          <Reference value={coverage.reference} />
+          <PreviewOpener
+            className={PREVIEW_OPENER}
+            entry={coverage}
+            label={`${coverage.coverageNumber}, ${coverage.reference ?? NO_REFERENCE}`}
+            preview={preview}
+          >
+            <Reference value={coverage.reference} />
+          </PreviewOpener>
         </div>
         <div className="mt-1 flex">{coveragePill(coverage)}</div>
       </MaintenanceCell>
@@ -190,6 +212,7 @@ export function MaintenanceCoverageList({
   onFollowUpClick,
   onDocumentsClick,
   onCreate,
+  preview,
 }: {
   coverages: MaintenanceCoverage[];
   /** False while the organization has no contract at all, whatever the search. */
@@ -199,6 +222,7 @@ export function MaintenanceCoverageList({
   onFollowUpClick: (coverage: MaintenanceCoverage) => void;
   onDocumentsClick: (coverage: MaintenanceCoverage) => void;
   onCreate: () => void;
+  preview: MaintenanceRowPreview;
 }): ReactElement {
   if (coverages.length === 0 && pendingCoverages.length === 0 && hasAnyCoverage) {
     return (
@@ -248,6 +272,7 @@ export function MaintenanceCoverageList({
           coverage={coverage}
           onFollowUpClick={onFollowUpClick}
           onDocumentsClick={onDocumentsClick}
+          preview={preview}
         />
       ))}
     </MaintenanceRows>

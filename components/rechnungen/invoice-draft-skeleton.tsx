@@ -13,6 +13,7 @@ import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { INVOICES_CRUMB } from '@/lib/invoices/types';
 import { DraftFact, DraftHalf, DraftLineFrame } from './invoice-draft-frame';
+import { InvoiceWaitingSkeleton } from './invoice-waiting-skeleton';
 import { InvoicePageSkeleton } from './invoices-skeleton';
 
 const AMOUNTS = ['Menge', 'Einheit', 'Einzelpreis netto', 'USt.'];
@@ -168,10 +169,11 @@ function InvoiceDraftSkeleton({ title }: { title: string }) {
 }
 
 /**
- * The invoice page while it loads: a draft's form where a control of the app opened a draft, otherwise an
- * issued invoice. An address opened directly does not say which it is.
+ * The invoice page while it loads: a draft's form or a waiting invoice where a control of the app opened one,
+ * otherwise an issued invoice. An address opened directly does not say which it is.
  */
 export function InvoiceLoading() {
   const preview = useRecordPreview();
-  return preview?.shape === 'form' ? <InvoiceDraftSkeleton title={preview.title} /> : <InvoicePageSkeleton />;
+  if (preview?.shape === 'form') return <InvoiceDraftSkeleton title={preview.title} />;
+  return preview?.shape === 'waiting' ? <InvoiceWaitingSkeleton /> : <InvoicePageSkeleton />;
 }

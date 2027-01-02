@@ -38,6 +38,8 @@ declare global {
       takenNumber?: string;
       /** The numbers of the created jobs. */
       createdNumbers: string[];
+      /** The job belongs to a project, which a route refresh brings with a colleague's customer. */
+      inProject?: boolean;
     };
   }
 }
@@ -63,6 +65,8 @@ export function lazyDialog<P extends { open: boolean; onOpenChange: (open: boole
 }
 
 const MEMBER = '9a000000-0000-4000-8000-000000000201';
+const PROJECT = '9a000000-0000-4000-8000-000000000205';
+const PROJECT_SITE = '9a000000-0000-4000-8000-000000000206';
 const COLLEAGUES_SITE = '9a000000-0000-4000-8000-000000000202';
 const COLLEAGUES_CLIENT = '9a000000-0000-4000-8000-000000000203';
 const COLLEAGUES_PROJECT = '9a000000-0000-4000-8000-000000000204';
@@ -140,7 +144,7 @@ export async function updateJobAssignments(
 /** The job page's other writes, which this contract never reaches. */
 export const deleteJob = unexpectedWrite;
 export async function updateProject(projectId: string, input: unknown) {
-  if (!window.uiContractOfficeProject) return unexpectedWrite();
+  if (!window.uiContractOfficeProject && !window.uiContractWarnings?.inProject) return unexpectedWrite();
   const refusal = await holdWrite('update-project', { projectId, input });
   return { success: false, error: refusal ?? 'update_failed' };
 }
@@ -200,6 +204,18 @@ function JobPage(): ReactElement {
     displayTitle: job.title,
     applyLiveJobPatch: (patch) => setLiveJob((current) => ({ ...current, ...patch })),
   });
+  // The project has an Einsatzort that its job does not name, so a save that compares the job's values shows.
+  const { clientId, siteId, contactId } = liveJob;
+  const parentProject = contract().inProject
+    ? {
+        id: PROJECT,
+        name: 'Badsanierung',
+        projectNumber: 'P-2026-0003',
+        clientId,
+        siteId: siteId ?? PROJECT_SITE,
+        contactId,
+      }
+    : undefined;
   return (
     <main>
       <h1>Komponentenverträge</h1>
@@ -212,7 +228,7 @@ function JobPage(): ReactElement {
       <JobDetailContentDialogs
         dialogs={dialogs}
         liveJob={liveJob}
-        parentProject={undefined}
+        parentProject={parentProject}
         projectInfo={null}
         displayTitle={job.title}
         members={members}
