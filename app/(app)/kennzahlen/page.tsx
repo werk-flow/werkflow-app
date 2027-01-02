@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import { WeeklyNumbersPage } from '@/components/kennzahlen/weekly-numbers-page';
-import { KENNZAHLEN_TITLE } from '@/components/loading-states/kennzahlen-page-skeleton';
+import { KENNZAHLEN_HEADER } from '@/components/loading-states/kennzahlen-page-skeleton';
 import { ListPage } from '@/components/shared/list-page';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { readWeeklyOutcomeNumbers } from '@/lib/weekly-numbers/reads';
@@ -15,7 +15,7 @@ export default async function KennzahlenPage() {
 
   if (!membership) {
     return (
-      <ListPage title={KENNZAHLEN_TITLE}>
+      <ListPage title={KENNZAHLEN_HEADER.title} back={KENNZAHLEN_HEADER.back}>
         <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>
       </ListPage>
     );

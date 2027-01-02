@@ -26,6 +26,18 @@ export function ListPanesPage({ title, children }: { title: ReactNode; children:
   );
 }
 
+/** A title whose words change while the page is open. `room`, the longest of them, sets its height unseen. */
+export function ListPanesTitle({ room, children }: { room: string; children: string }) {
+  return (
+    <span className="grid grid-cols-1 items-center">
+      <span className="col-start-1 row-start-1">{children}</span>
+      <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+        {room}
+      </span>
+    </span>
+  );
+}
+
 /** The same page without panes, for a person whose organization is not resolved. */
 export function ListPanesPlain({ children }: { children: ReactNode }) {
   return (

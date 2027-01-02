@@ -4,7 +4,7 @@ The owner reads, once a week, whether work is slipping and whether the team work
 
 ## Current Product Baseline
 
-Only Admin opens „Wochenzahlen“ (`/kennzahlen`), from the sidebar or from the start page. Büro and field workers see neither entry nor link; the server sends them to the dashboard before any read and refuses its reader for them as well. The reader takes the organization and the role from the caller's membership, never from the client.
+Only Admin opens „Wochenzahlen“ (`/kennzahlen`), from the start page; the sidebar has no entry for it and marks „Start“. Büro and field workers see no link; the server sends them to the dashboard before any read and refuses its reader for them as well. The reader takes the organization and the role from the caller's membership, never from the client.
 
 Admin's start page (`/dashboard`) shows four numbers of the running week with a link to the page: overdue in total, handovers released, and the two shares recorded digitally. They read through the same reader, alone and in the browser: a changed record reads the figures again, and that read never asks for the calendar, which follows its own records. While they load or after a failed read, the calendar and the tasks stay usable.
 

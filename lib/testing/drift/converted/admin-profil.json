@@ -5,7 +5,10 @@
     "app/(app)/einstellungen/profil/loading.tsx",
     "components/loading-states/profile-settings-skeleton.tsx",
     "components/settings/profile-settings-form.tsx",
-    "components/settings/profile-avatar-section.tsx"
+    "components/settings/profile-avatar-section.tsx",
+    "components/mitarbeiter/own-qualifications.tsx",
+    "components/mitarbeiter/own-qualification-overview.tsx",
+    "components/mitarbeiter/own-qualification-sections.tsx"
   ],
   "layout": {
     "pattern": "form",

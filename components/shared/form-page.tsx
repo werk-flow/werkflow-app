@@ -87,6 +87,7 @@ export function FormGroupsLayout<const Id extends string>({
   groups,
   primary,
   stale,
+  children,
 }: {
   header: Header;
   groups: readonly FormGroupProps<Id>[];
@@ -96,6 +97,8 @@ export function FormGroupsLayout<const Id extends string>({
    * groups up to that one. Pass it while the read is fine too, so the drafts survive the failure.
    */
   stale?: NonNullable<FormGroupProps['stale']> & { through?: NoInfer<Id> };
+  /** What the page shows below its forms and nobody fills in here. It has a read of its own. */
+  children?: ReactNode;
 }) {
   const last = stale?.through ? groups.findIndex((group) => group.id === stale.through) : groups.length - 1;
   return (
@@ -114,6 +117,12 @@ export function FormGroupsLayout<const Id extends string>({
           />
         );
       })}
+      {children && (
+        <>
+          <Separator className="not-first:mt-7.5" />
+          <div className="min-w-0 not-first:mt-7.5">{children}</div>
+        </>
+      )}
     </FormGroupsPage>
   );
 }

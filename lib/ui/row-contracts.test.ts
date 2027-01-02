@@ -84,7 +84,7 @@ const PAIRS = [
   ['components/kunden/clients-table.tsx', 'components/kunden/clients-table-frame.tsx'],
   ['components/mitarbeiter/invitations-table.tsx', 'components/mitarbeiter/invitations-table-columns.tsx'],
   ['components/mitarbeiter/members-table.tsx', 'components/mitarbeiter/members-table-columns.tsx'],
-  ['components/mitarbeiter/own-qualification-rows.tsx'],
+  ['components/mitarbeiter/own-qualification-rows.tsx', 'components/mitarbeiter/own-qualification-frame.tsx'],
   [
     'components/problem-reports/own-problem-report-list.tsx',
     'components/problem-reports/own-problem-report-columns.tsx',
@@ -299,10 +299,12 @@ const classList = (node: ts.JsxElement): string[] => {
 /**
  * Some lists swap later than `md`: beside the sidebar a tablet has no room for a wide table. Exactly two
  * children of one element trade places at one width: the stacked rows show below it, the table from it on,
- * never both and never neither. The Wartung lists swap at 48rem of their own width, the time history at `xl`.
+ * never both and never neither. The Wartung lists and a person's own
+ * qualifications swap at 48rem of their own width, the time history at `xl`.
  */
 const SWAPS = [
   { container: '@container/maintenance', from: '@3xl/maintenance' },
+  { container: '@container', from: '@3xl' },
   { container: undefined, from: 'xl' },
 ];
 

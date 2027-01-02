@@ -786,13 +786,6 @@
     "vacation_requests"
   ],
   "app/(app)/mitarbeiter/page.tsx": ["school_days", "sickness_reports", "vacation_requests"],
-  "app/(app)/qualifikationen/page.tsx": [
-    "employee_records",
-    "organization_members",
-    "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
-    "profiles"
-  ],
   "app/(app)/rechnungen/[invoiceId]/page.tsx": [
     "documents",
     "employee_records",

@@ -19,7 +19,6 @@ Rechnungen
 Team
 Zeiterfassung
 Mitarbeiter
-Qualifikationen
 Betrieb
 Kunden
 Inventar
@@ -38,7 +37,6 @@ Entry: /angebote
 Entry: /rechnungen
 Entry: /zeiterfassung
 Entry: /mitarbeiter
-Entry: /qualifikationen
 Entry: /kunden
 Entry: /inventar
 Entry: /dokumente

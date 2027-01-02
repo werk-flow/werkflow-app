@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
@@ -96,16 +96,28 @@ function useNameGroup(profile: UserProfile): FormGroupProps<typeof NAME_GROUP.id
   };
 }
 
-/** Einstellungen → Profil, for every role: the person's picture, then the name. */
-export function ProfileSettings() {
+/** Einstellungen → Profil, for every role: the person's picture, then the name, then their qualifications (`children`). */
+export function ProfileSettings({ children }: { children: ReactNode }) {
   const { profile, isLoading, readFailed, refreshProfile, shellVersion } = useUserProfile();
-  if (profile) return <LoadedProfile key={profile.id} profile={profile} />;
+  if (profile) {
+    return (
+      <LoadedProfile key={profile.id} profile={profile}>
+        {children}
+      </LoadedProfile>
+    );
+  }
   // A failed read is no empty profile: nobody may fill in and save an invented one.
-  if (readFailed || !isLoading) return <FailedProfile key={shellVersion} onRetry={refreshProfile} />;
-  return <ProfileSettingsSkeleton />;
+  if (readFailed || !isLoading) {
+    return (
+      <FailedProfile key={shellVersion} onRetry={refreshProfile}>
+        {children}
+      </FailedProfile>
+    );
+  }
+  return <ProfileSettingsSkeleton>{children}</ProfileSettingsSkeleton>;
 }
 
-function LoadedProfile({ profile }: { profile: UserProfile }) {
+function LoadedProfile({ profile, children }: { profile: UserProfile; children: ReactNode }) {
   const { readFailed, refreshProfile } = useUserProfile();
   const header = useSettingsHeader('profil');
   const nameGroup = useNameGroup(profile);
@@ -122,11 +134,13 @@ function LoadedProfile({ profile }: { profile: UserProfile }) {
         },
         nameGroup,
       ]}
-    />
+    >
+      {children}
+    </FormGroupsLayout>
   );
 }
 
-function FailedProfile({ onRetry }: { onRetry: () => Promise<void> }) {
+function FailedProfile({ onRetry, children }: { onRetry: () => Promise<void>; children: ReactNode }) {
   // Both groups retry the same read. A second press joins the first one.
   const pending = useRef<Promise<void> | null>(null);
   function retry() {
@@ -149,6 +163,8 @@ function FailedProfile({ onRetry }: { onRetry: () => Promise<void> }) {
           state: { kind: 'failed', message: 'Dein Name konnte nicht geladen werden', retry },
         },
       ]}
-    />
+    >
+      {children}
+    </FormGroupsLayout>
   );
 }

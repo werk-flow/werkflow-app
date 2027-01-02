@@ -226,10 +226,8 @@ async function checkAttention() {
   mock.module('@/components/organization/organization-context', () => ({
     useOrganization: () => ({ activeOrgId: organizationId }),
   }));
-  mock.module('@/components/shared/list-page-frame', () => ({
-    ListContentFrame: () => null,
-    ListPageRows: () => null,
-  }));
+  const section = { ...(await import('@/components/shared/section')) };
+  mock.module('@/components/shared/section', () => ({ ...section, RegionContent: nothing }));
   const counts = { actionableCount: 0, approvalsCount: 0, unreadNotificationCount: 0 };
   const readCounts = async (url: Parameters<typeof fetch>[0]) => {
     reads.push(String(url));

@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
+import { readSkeletonGeometry, startSkeletonGeometry } from '@/lib/testing/skeleton-geometry/recorder';
+import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 const PNG =
@@ -351,3 +354,41 @@ for (const source of ['browser', 'browser failure', 'shell failure'] as const)
     await expect(firstName(page)).toHaveValue('Mara');
     expect(await page.evaluate(() => window.profileWorld.storage)).toEqual([]);
   });
+
+// The settings keep their navigation beside the page from 1024 px, so the column is narrower there than its window.
+for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+  test(`the member's own qualifications load in place and fit below the form at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(() => {
+      window.sidebarFitRole = 'employee';
+      window.sidebarSettings = 'section';
+      if (location.pathname === '/ui-contracts')
+        history.replaceState(null, '', '/einstellungen/konto-sicherheit');
+    });
+    await openContractFixture(page, 'sidebar-fit', {
+      stylesheet: true,
+      heading: 'Konto & Sicherheit',
+      extraCss: appFonts(),
+    });
+    await page.evaluate(() => document.fonts.ready);
+    await page.getByRole('link', { name: 'Profil', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Meine Qualifikationen' })).toBeVisible();
+    await expect(page.getByTestId('own-qualification-card')).toHaveCount(0);
+    await startSkeletonGeometry(page);
+    const loading = await readSkeletonGeometry(page);
+    await page.evaluate(() => window.sidebarSettingsLoaded?.());
+    await expect(firstName(page)).toBeVisible();
+    const ready = await readSkeletonGeometry(page);
+    expect(frameBreaches(loading, ready)).toEqual([]);
+    const qualifications = page.getByRole('region', { name: 'Meine Qualifikationen' });
+    await expect(qualifications.getByTestId('own-qualification-card').filter({ visible: true })).toHaveCount(
+      3,
+    );
+    const hidden = await qualifications
+      .locator('div')
+      .evaluateAll((boxes) => Math.max(...boxes.map((box) => box.scrollWidth - box.clientWidth)));
+    expect(hidden, 'no part scrolls sideways').toBeLessThanOrEqual(1);
+  });
+}

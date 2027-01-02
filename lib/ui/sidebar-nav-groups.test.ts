@@ -35,6 +35,20 @@ test.each(['admin', 'buero'] as const)('the %s office opens templates under the 
   expect(current('/auftraege/AUF-1')).toEqual(['/auftraege']);
 });
 
+test.each([...Constants.public.Enums.org_role])(
+  'the %s sidebar leaves the weekly numbers to the start page and the own qualifications to the profile',
+  (role) => {
+    const links = navItemsFor(role);
+    const marked = (route: string) =>
+      links.filter((item) => isNavItemActive(item, route)).map((item) => item.href);
+    expect(links.map((item) => item.href)).not.toContain('/kennzahlen');
+    expect(links.map((item) => item.href)).not.toContain('/qualifikationen');
+    // Only an admin reaches the weekly numbers.
+    if (role === 'admin') expect(marked('/kennzahlen')).toEqual(['/dashboard']);
+    expect(marked('/qualifikationen')).toEqual([]);
+  },
+);
+
 test('WerkFlow KI joins the area of the link it follows', () => {
   const tasks = navItemsFor('employee').find(({ href }) => href === '/aufgaben');
   expect(tasks?.group).toBe(aiNavEntry([]).group);
@@ -43,6 +57,6 @@ test('WerkFlow KI joins the area of the link it follows', () => {
 test('a field worker reads one area of their own, the calendar first', () => {
   expect(areas('employee')).toEqual([
     ['Start', ['/dashboard', '/aufgaben']],
-    ['Meine Arbeit', ['/kalender', '/auftraege', '/zeiterfassung', '/inventar', '/qualifikationen']],
+    ['Meine Arbeit', ['/kalender', '/auftraege', '/zeiterfassung', '/inventar']],
   ]);
 });

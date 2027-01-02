@@ -6,6 +6,7 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountingMonthFixture } from './accounting-month-fixture';
 import { WholesalerRoute } from './wholesaler-settings-fixture';
 import { MaintenanceContractFixture } from './maintenance-contract-boundaries';
+import { OWN_QUALIFICATIONS } from './own-qualifications-fixture';
 import { AccountSecuritySettings } from '@/components/settings/account-security-settings';
 import { AccountSecuritySkeleton } from '@/components/loading-states/account-security-skeleton';
 import type { EmailChangeWizardState } from '@/lib/settings/email-change.types';
@@ -315,7 +316,7 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   if (ownsFrame && section.slug === 'mitarbeiter')
     return loading ? <PersonnelSettingsSkeleton /> : <PersonnelRoute />;
   if (ownsFrame && section.slug === 'profil')
-    return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
+    return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings>{OWN_QUALIFICATIONS}</ProfileSettings>;
   if (ownsFrame && section.slug === 'zeiterfassung')
     return loading ? <TimeSettingsSkeleton /> : <TimeRoute />;
   if (ownsFrame && section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;

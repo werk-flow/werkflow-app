@@ -24,6 +24,11 @@ export function startWallClockInterval(onTick: () => void, periodMs: number): ()
   };
 }
 
+/** A `useSyncExternalStore` source for text that changes with the hour. */
+export function subscribeToHour(onTick: () => void): () => void {
+  return startWallClockInterval(onTick, 60 * 60 * 1000);
+}
+
 // The stored instant while it is younger than one period, else the clock: a
 // tick that starts again after a pause shows the current time at once, and a
 // fresh seed costs no second render.
