@@ -14,6 +14,7 @@ import { mountFixture } from '../mount-fixture';
 function DismissFixture() {
   const [attachment, setAttachment] = useState<File | null>(null);
   const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [search, setSearch] = useState('');
   const [value, setValue] = useState('1');
   const [kind, setKind] = useState('Montage');
@@ -25,7 +26,7 @@ function DismissFixture() {
       <h1>Komponentenverträge</h1>
       <Button onClick={() => setOpen(true)}>Bearbeiten</Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent dismissal={saved ? 'saved' : undefined}>
           <DialogTitle>Termin</DialogTitle>
           <DialogDescription>Wähle einen Kunden und ein Datum.</DialogDescription>
           <form>
@@ -66,6 +67,9 @@ function DismissFixture() {
               fileName={attachment?.name ?? null}
               onSelect={setAttachment}
             />
+            <Button type="button" onClick={() => setSaved(true)}>
+              {saved ? 'Gespeichert' : 'Speichern'}
+            </Button>
           </form>
         </DialogContent>
       </Dialog>

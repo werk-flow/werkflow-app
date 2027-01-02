@@ -3,6 +3,25 @@ import { openContractFixture } from './open-fixture';
 
 const title = 'Ungespeicherte Änderungen verwerfen?';
 
+test('one Escape closes a saved result even if the question started loading before success', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'dialog-dismiss', { stylesheet: true });
+  const edit = page.getByRole('button', { name: 'Bearbeiten' });
+  await edit.click();
+  await page.getByLabel('Notiz').fill('Später');
+  // Finish the save in the same turn, before the lazy import can resolve.
+  await page.getByRole('button', { name: 'Speichern' }).evaluate((button: HTMLButtonElement) => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    button.click();
+  });
+  await expect(
+    page.getByRole('dialog', { includeHidden: true }).getByText('Gespeichert', { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeFocused();
+});
+
 test.describe('phone sheet', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
 

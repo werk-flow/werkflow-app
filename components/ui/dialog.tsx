@@ -237,6 +237,7 @@ type Dismissal = 'keeps-draft' | 'asks-itself' | 'saved' | { keepsDraft: () => P
 function useDialogEdits(pending: boolean, dismissal: Dismissal | undefined, close: () => void) {
   const dirty = React.useRef<boolean | Promise<boolean>>(false);
   const [question, setQuestion] = React.useState<Question | null>(null);
+  if (dismissal === 'saved' && question) setQuestion(null);
   React.useLayoutEffect(() => {
     if (dismissal === 'saved') dirty.current = false;
   }, [dismissal]);
