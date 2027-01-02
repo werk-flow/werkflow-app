@@ -83,7 +83,7 @@ test('a year of three digits is refused at „Speichern“, marked and focused, 
   await expect(picker).toHaveAttribute('data-invalid', 'true');
   await expect(picker).toBeFocused();
   await expect(picker).toHaveAccessibleDescription(
-    'Gib ein Belegdatum zwischen dem 01.01.1900 und dem 07.11.2027 ein.',
+    'Gib ein Belegdatum zwischen dem 01.01.1900 und dem 07.11.2027 ein. Pflichtfeld',
   );
 
   // Completing the year clears the mark and saves.
@@ -108,7 +108,7 @@ test('„Festschreiben“ with an unsaved document date files nothing and marks 
   await expect(picker).toHaveAttribute('data-invalid', 'true');
   await expect(picker).toBeFocused();
   await expect(picker).toHaveAccessibleDescription(
-    'Speichere das Belegdatum oder setz es zurück, bevor du die Datei festschreibst.',
+    'Speichere das Belegdatum oder setz es zurück, bevor du die Datei festschreibst. Pflichtfeld',
   );
 
   // Resetting puts the stored date back, and filing then files the date shown.

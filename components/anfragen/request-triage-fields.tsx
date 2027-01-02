@@ -88,6 +88,7 @@ export function RequestTriageFields({ idPrefix, form }: RequestTriageFieldsProps
       <Field
         density="form"
         label="Eingangszeit"
+        required={idPrefix === 'edit-request'}
         htmlFor={`${idPrefix}-received-at-date`}
         error={receivedAtError}
       >
