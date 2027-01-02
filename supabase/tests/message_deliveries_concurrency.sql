@@ -29,11 +29,7 @@ begin
       values (actor,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',
         'send-race-'||n||'@example.test','',now(),'{}','{"first_name":"Kim","last_name":"Example"}',now(),now());
     insert into public.organizations (id,name,admin_id,unique_code) values (org,'Fixture '||n,actor,'MSGRAC'||n);
-    if n<=5 then
-      -- Five times 133 reservations leave room for one more.
-      insert into public.message_deliveries (organization_id,attempt_key,channel,parts,reserved_micro_usd)
-        select org,gen_random_uuid(),'whatsapp',1,60000 from generate_series(1,133);
-    else
+    if n>5 then
       insert into public.automation_releases (organization_id) values (org);
       insert into public.message_senders (organization_id,whatsapp_sender) values (org,'Fixture');
       insert into public.photo_cases (id,organization_id,customer_name,attempt_key)
@@ -49,12 +45,34 @@ create function pg_temp.reserve(n int) returns text language sql as $$
     '1641aaaa-0000-4000-8000-00000000001%1$s','1641aaaa-0000-4000-8000-00000000000%1$s',
     '1641aaaa-0000-4000-8000-00000000001%1$s',repeat('%1$s',64),gen_random_uuid(),'whatsapp',1)$call$,n);
 $$;
-do $$
+do $race$
 declare
   pid2 int;
   result text;
 begin
-  perform dblink_exec('first_send','begin; set local role service_role');
+  perform dblink_exec('first_send',$fill$
+    begin;
+    do $$
+    declare
+      month_start_berlin timestamptz := date_trunc('month',now(),'Europe/Berlin');
+      remaining bigint;
+    begin
+      -- Even an otherwise empty stack starts with one prior charge. Roll it back with a failed setup.
+      insert into public.message_deliveries (organization_id,attempt_key,channel,parts,reserved_micro_usd)
+        select '1641aaaa-0000-4000-8000-000000000011',gen_random_uuid(),'whatsapp',1,60000
+        where (select coalesce(sum(reserved_micro_usd),0) from public.message_deliveries where created_at>=month_start_berlin)=0
+          and not exists (select 1 from app_private.deleted_message_charges where month_start=month_start_berlin);
+      select 40000000 - coalesce(sum(reserved_micro_usd),0) -
+        coalesce((select reserved_micro_usd from app_private.deleted_message_charges where month_start=month_start_berlin),0)
+        into remaining from public.message_deliveries where created_at>=month_start_berlin;
+      if remaining<60000 then raise exception 'test stack has no message budget left for the race'; end if;
+      -- Spread the filler across five organizations and leave exactly one message.
+      insert into public.message_deliveries (organization_id,attempt_key,channel,parts,reserved_micro_usd)
+        select ('1641aaaa-0000-4000-8000-00000000001'||(1+n%5))::uuid,gen_random_uuid(),'whatsapp',1,60000
+        from generate_series(1,remaining/60000-1) n;
+    end $$;
+    set local role service_role;
+  $fill$);
   perform dblink_exec('next_send','set role service_role');
   select pid into pid2 from dblink('next_send','select pg_backend_pid()') as second(pid integer);
   select outcome into result from dblink('first_send',pg_temp.reserve(6)) as first(outcome text);
@@ -73,7 +91,12 @@ begin
   select outcome into result from dblink('first_send',pg_temp.reserve(7)) as second(outcome text);
   perform dblink_exec('first_send','rollback');
   if result is distinct from 'budget_exhausted' then raise exception 'organization deletion freed shared money'; end if;
-end $$;
+exception when others then
+  -- Discard open transactions before cleaning up anything the winner committed.
+  perform dblink_disconnect('next_send'),dblink_disconnect('first_send');
+  perform dblink_exec('dbname=postgres user=postgres',statement) from cleanup;
+  raise;
+end $race$;
 select dblink_exec('first_send',statement) from cleanup;
 select dblink_disconnect('first_send'),dblink_disconnect('next_send');
 rollback;
