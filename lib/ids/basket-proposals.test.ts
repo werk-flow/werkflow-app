@@ -95,7 +95,10 @@ describe('an article counts a line in its own or its reference purchase unit', (
     expect(articleFitsUnit(null, { unit: 'meter', purchaseUnit: null })).toBe(false);
   });
 
-  test('the mark names both units in German', () => {
+  test('the mark distinguishes different units from an unrecognized shop code for the same unit', () => {
+    expect(unitMismatchMessage('Std.', 'hour')).toBe(
+      'Einheit passt nicht: WerkFlow kann „Std.“ aus dem Shop keiner Einheit des Artikels zuordnen',
+    );
     expect(unitMismatchMessage('Packung', 'package')).toBe(
       'Einheit passt nicht: WerkFlow kann „Packung“ aus dem Shop keiner Einheit des Artikels zuordnen',
     );

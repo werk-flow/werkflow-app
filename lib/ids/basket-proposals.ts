@@ -1,4 +1,5 @@
 import { getInventoryUnitLabel } from '@/lib/inventory/types';
+import { normalizeInventoryUnitInput } from '@/lib/inventory/units';
 import type {
   IdsBasketArticle,
   IdsBasketChoice,
@@ -94,7 +95,7 @@ export function articleFitsUnit(
 /** „Einheit passt nicht: Shop liefert Dutzend, Artikel zählt in Stück“. */
 export function unitMismatchMessage(lineUnitLabel: string, articleUnit: string): string {
   const articleLabel = getInventoryUnitLabel(articleUnit);
-  if (lineUnitLabel === articleLabel)
+  if (lineUnitLabel === articleLabel || normalizeInventoryUnitInput(lineUnitLabel) === articleUnit)
     return `Einheit passt nicht: WerkFlow kann „${lineUnitLabel}“ aus dem Shop keiner Einheit des Artikels zuordnen`;
   return `Einheit passt nicht: Shop liefert ${lineUnitLabel}, Artikel zählt in ${articleLabel}`;
 }
