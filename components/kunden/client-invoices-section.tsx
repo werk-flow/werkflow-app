@@ -64,33 +64,29 @@ function InvoiceRecordRows({ clientId, invoices }: { clientId: string; invoices:
   return (
     <CustomerList>
       <CustomerRows>
-        {invoices.entries.map((entry) => {
-          const title = [numberLabel(entry), kindLabel(entry)].filter(Boolean).join(' · ');
-          return (
-            <RecordRow
-              key={entry.id}
-              kind="file"
-              icon="offer"
-              title={title}
-              // The amount leads: a narrow row cuts the end of this line.
-              meta={[
-                formatScreenEuroCents(entry.grossCents),
-                refersToLabel(entry),
-                entry.recipientName && `Rechnung an ${entry.recipientName}`,
-                `geändert ${formatGermanDate(entry.updatedAt)}`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-              status={<InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />}
-              link={{
-                href: invoicePath(entry),
-                prefetch: false,
-                onNavigate: () => onOpen(entry),
-                'aria-label': `Rechnung öffnen: ${title}`,
-              }}
-            />
-          );
-        })}
+        {invoices.entries.map((entry) => (
+          <RecordRow
+            key={entry.id}
+            kind="file"
+            icon="offer"
+            title={[numberLabel(entry), kindLabel(entry)].filter(Boolean).join(' · ')}
+            // The amount leads: a narrow row cuts the end of this line.
+            meta={[
+              formatScreenEuroCents(entry.grossCents),
+              refersToLabel(entry),
+              entry.recipientName && `Rechnung an ${entry.recipientName}`,
+              `geändert ${formatGermanDate(entry.updatedAt)}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            status={<InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />}
+            link={{
+              href: invoicePath(entry),
+              prefetch: false,
+              onNavigate: () => onOpen(entry),
+            }}
+          />
+        ))}
       </CustomerRows>
       {invoices.total > invoices.entries.length && (
         <TextLink href={`/rechnungen?kunde=${clientId}`}>Alle {invoices.total} Rechnungen anzeigen</TextLink>

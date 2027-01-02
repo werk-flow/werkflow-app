@@ -159,12 +159,12 @@ test('the customer page lists its invoices, links to all of them and keeps a fai
 }) => {
   await openContractFixture(page, 'customer-work', { stylesheet: true });
   const record = page.getByRole('group', { name: 'Geladene Arbeit' });
-  const row = record.getByRole('link', { name: 'Rechnung öffnen: RE-2037-011' });
-  await expect(row).toContainText('1.234,56');
+  // The name holds the status and the amount: they tell two drafts without a number apart.
+  const row = record.getByRole('link', { name: /RE-2037-011.*Ausgestellt.*1\.234,56/ });
   await expect(row).toContainText('Rechnung an Hausverwaltung Lindenhof GmbH');
   await expect(record.getByRole('link', { name: 'Alle 6 Rechnungen anzeigen' })).toHaveAttribute(
     'href',
-    /^\/rechnungen\?kunde=.+/,
+    '/rechnungen?kunde=10000000-0000-4000-8000-000000000003',
   );
   const toggle = page.getByRole('button', { name: 'Rechnungen umschalten' });
   const retry = record.getByRole('button', { name: 'Erneut versuchen' });
