@@ -80,6 +80,7 @@ function useConfirmStep(step: ConfirmActionStep, isOpen: boolean, close: () => v
 export function ConfirmActionDialog({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   trigger,
   title,
   description,
@@ -90,6 +91,7 @@ export function ConfirmActionDialog({
   ...step
 }: ConfirmActionStep & {
   open?: boolean | undefined;
+  onCloseAutoFocus?: ((event: Event) => void) | undefined;
   onOpenChange?: ((open: boolean) => void) | undefined;
   /** The control that opens the dialog; it takes the trigger's role through `asChild`. */
   trigger?: ReactNode;
@@ -112,7 +114,7 @@ export function ConfirmActionDialog({
   return (
     <AlertDialog open={isOpen} onOpenChange={changeOpen} pending={isPending}>
       {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {/* A div, so a description may hold its own paragraphs or a list. */}

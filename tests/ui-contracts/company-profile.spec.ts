@@ -213,3 +213,25 @@ test('a read that failed from the start offers neither the form nor a file, and 
   await expect(main.getByRole('button', { name: 'Hochladen' })).toHaveCount(0);
   await expect(main.getByRole('link', { name: 'Muster-E-Rechnung (ZUGFeRD-PDF)' })).toBeVisible();
 });
+
+test('a malformed letterhead email stays at its field without saving and can be cleared', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'company-profile');
+  const email = page.getByLabel('E-Mail', { exact: true });
+  const save = page.getByRole('button', { name: 'Angaben speichern' });
+  await email.fill('falsch');
+  await save.click();
+  await expect(email).toBeFocused();
+  await expect(email).toHaveAccessibleDescription(
+    'Bitte gib eine gültige E-Mail-Adresse ein oder lass das Feld leer.',
+  );
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+  await email.fill(' ');
+  await save.click();
+  await expectHeldWrite(page, 'save-company-profile');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    details: { email: '' },
+  });
+  await answerHeldWrite(page, null);
+});

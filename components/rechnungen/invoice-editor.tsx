@@ -19,6 +19,7 @@ import {
   emptyLine,
   parseDraftForm,
   parseDraftLines,
+  TERM_FIELD_IDS,
   type DraftForm,
 } from '@/lib/invoices/draft-form';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
@@ -101,8 +102,7 @@ function InvoiceEditorForm({ invoice, submits, facts, settlement, related }: Req
   const { form, setForm } = draft;
   // Why the last save or submit was refused. The next press of either clears it.
   const [error, setError] = useState<string | null>(null);
-  // What the last „Ausstellen“ found at fault; the draft stays a draft.
-  const [findings, setFindings] = useState<IssueFinding[]>([]);
+  const { feedback, dateErrors, showFindings } = useDraftFindings(draft);
   const { save, errors, isPending } = useDraftSave(invoice, draft, setError);
   const positions = usePositionsSection(draft, errors, isPending);
   const typedOn = { ...invoice, version: draft.baseVersion };
@@ -118,11 +118,11 @@ function InvoiceEditorForm({ invoice, submits, facts, settlement, related }: Req
               <SubmitInvoiceButton
                 invoice={typedOn}
                 unsaved={draft.dirty}
-                onFindings={setFindings}
+                onFindings={showFindings}
                 onError={setError}
               />
             ) : (
-              <IssueInvoiceButton invoice={typedOn} unsaved={draft.dirty} onFindings={setFindings} />
+              <IssueInvoiceButton invoice={typedOn} unsaved={draft.dirty} onFindings={showFindings} />
             )}
           </>
         ),
@@ -144,22 +144,54 @@ function InvoiceEditorForm({ invoice, submits, facts, settlement, related }: Req
                     verloren.
                   </ReloadNotice>
                 )}
-                <IssueFindings findings={findings} />
                 {facts}
               </>
             ),
           },
           positions,
           ...settlement,
-          ...termsSections({ form, onChange: setForm, errors, disabled: isPending }),
+          ...termsSections({
+            form,
+            onChange: setForm,
+            errors: { ...dateErrors, ...errors },
+            disabled: isPending,
+          }),
           ...related,
         ],
+        feedback,
         onSubmit: save,
         submit: { label: 'Speichern', pending: isPending },
         error,
       }}
     />
   );
+}
+
+const MISSING_DATE = {
+  [TERM_FIELD_IDS.serviceStart]: 'Gib das Leistungsdatum oder den Beginn des Leistungszeitraums ein.',
+};
+
+/** Both submission and issue check the saved version. An empty start always fails that check. */
+function useDraftFindings({ baseVersion, form }: ReturnType<typeof useDraftState>) {
+  const [checked, setChecked] = useState<{ version: number; findings: IssueFinding[] } | null>(null);
+  const findings = checked?.version === baseVersion ? checked.findings : [];
+  const summary = useRef<HTMLDivElement>(null);
+  return {
+    showFindings(next: IssueFinding[], close?: Event) {
+      setChecked({ version: baseVersion, findings: next });
+      if (!next.length) return;
+      if (!form.serviceStart) {
+        focusFirstInvalidField(MISSING_DATE);
+        if (document.activeElement?.id === TERM_FIELD_IDS.serviceStart) close?.preventDefault();
+      } else requestAnimationFrame(() => summary.current?.scrollIntoView({ block: 'nearest' }));
+    },
+    dateErrors: findings.length && !form.serviceStart ? MISSING_DATE : {},
+    feedback: findings.length > 0 && (
+      <div ref={summary}>
+        <IssueFindings findings={findings} />
+      </div>
+    ),
+  };
 }
 
 /** The save of the whole draft: a refused one keeps the text, marks its fields and says why. */

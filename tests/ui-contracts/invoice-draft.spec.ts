@@ -199,7 +199,9 @@ test('Enter in a field of a Schlussrechnung saves the draft and never removes it
   await expectHeldWrite(page, 'saveInvoiceDraft');
 });
 
-test('„Ausstellen“ sends what the page showed, and the findings stand over the fields', async ({ page }) => {
+test('„Ausstellen“ sends what the page showed, and the findings stand above the actions', async ({
+  page,
+}) => {
   await openDraft(page, 'final', { heading: 'Schlussrechnung' });
   await main(page).getByRole('button', { name: 'Ausstellen' }).click();
   await page
@@ -217,8 +219,7 @@ test('„Ausstellen“ sends what the page showed, and the findings stand over t
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   const findings = page.getByRole('alert').filter({ hasText: 'Die Rechnung besteht die Prüfung nicht' });
   await expect(findings.getByRole('link', { name: /^Rechnungsempfänger: Name/ })).toBeVisible();
-  const facts = main(page).getByRole('group', { name: 'Kunde' });
-  expect((await box(findings)).y).toBeLessThan((await box(facts)).y);
+  await expect(formFeedback(page).getByRole('alert')).toBeInViewport({ ratio: 1 });
 });
 
 test('typed text survives a failed refresh, and a newer version waits for the reload', async ({ page }) => {
@@ -712,5 +713,68 @@ for (const example of ['final', 'returned', 'waiting', 'waiting-final'] as const
       heading: example.endsWith('final') ? 'Schlussrechnung' : 'Rechnungsentwurf',
     });
     await expectNoAxeViolations(page, `invoice-draft ${example}`, { include: 'main' });
+  });
+}
+
+for (const [draft, action, write, width] of [
+  ['submitMissingDate', 'Zur Freigabe vorlegen', 'submitInvoiceForRelease', 375],
+  ['missingDate', 'Ausstellen', 'issueInvoice', 1280],
+  ['missingDate', 'Ausstellen', 'issueInvoice', 375],
+] as const) {
+  test(`${action} focuses a missing service date and keeps every finding at the buttons at ${width}`, async ({
+    page,
+  }) => {
+    await openDraft(page, draft, { width });
+    const activate = (button: Locator) => (width === 375 ? button.click() : button.press('Enter'));
+    await activate(main(page).getByRole('button', { name: action, exact: true }));
+    if (write === 'issueInvoice') await activate(page.getByRole('button', { name: 'Jetzt ausstellen' }));
+    await expectHeldWrite(page, write);
+    await answerHeldWrite(page, 'incomplete');
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    const date = page.getByRole('group', { name: 'Leistungsdatum', exact: true });
+    await expect(date).toBeFocused();
+    await expect(date).toBeInViewport({ ratio: 1 });
+    await expect(date).toHaveAccessibleDescription(/Leistungsdatum/);
+    const reasons = formFeedback(page).getByRole('listitem');
+    await expect(reasons).toHaveText([
+      'Leistungsdatum oder Leistungszeitraum',
+      /Anschrift des Rechnungsempfängers/,
+    ]);
+    await expect(reasons.getByRole('link')).toHaveAttribute('href', '/kunden/kunde-1');
+    await formFeedback(page).scrollIntoViewIfNeeded();
+    await expect(formFeedback(page).getByRole('list')).toBeInViewport({ ratio: 1 });
+  });
+}
+
+for (const input of ['keyboard', 'pointer'] as const) {
+  test(`issuing by ${input} keeps focus inside on failure and returns it on dismissal or success`, async ({
+    page,
+  }) => {
+    await openDraft(page, 'draft');
+    const activate = (button: Locator) => (input === 'keyboard' ? button.press('Enter') : button.click());
+    const opener = main(page).getByRole('button', { name: 'Ausstellen', exact: true });
+    const dialog = page.getByRole('alertdialog');
+    const confirm = dialog.getByRole('button', { name: 'Jetzt ausstellen' });
+    await activate(opener);
+    await activate(dialog.getByRole('button', { name: 'Abbrechen' }));
+    await expect(opener).toBeFocused();
+    await activate(opener);
+    await activate(confirm);
+    await expectHeldWrite(page, 'issueInvoice');
+    await answerHeldWrite(page, 'issue_failed');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+    await activate(opener);
+    await activate(confirm);
+    await expectHeldWrite(page, 'issueInvoice', 'issueInvoice');
+    await page.evaluate(() => {
+      window.uiContractInvoiceDraft = 'issued';
+    });
+    await answerHeldWrite(page, 'issued');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toHaveCount(0);
+    await expect(main(page).getByRole('link', { name: 'Original öffnen', exact: true })).toBeFocused();
   });
 }

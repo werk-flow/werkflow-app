@@ -130,6 +130,16 @@ export function WorkLifecycleReadinessSection({
   onRetry: () => Promise<unknown>;
 }) {
   const titleId = useId();
+  // A scheduled visit counts as planned even after it ends. Readiness looks ahead only.
+  const checks = snapshot.readiness;
+  const dimensions =
+    checks?.unplannedReason === 'no_visit' && snapshot.isPlanned
+      ? checks.dimensions.map((check) =>
+          check.key === 'capacity' || check.key === 'qualification'
+            ? { ...check, details: ['Kein weiterer Termin geplant.'] }
+            : check,
+        )
+      : checks?.dimensions;
   const Heading = officeChecks ? 'h2' : 'h3';
   return (
     <section className="space-y-2" aria-labelledby={titleId}>
@@ -140,11 +150,11 @@ export function WorkLifecycleReadinessSection({
         <SectionError title="Die Einsatzbereitschaft konnte nicht geladen werden" onRetry={onRetry}>
           Es wird nichts als erfüllt angenommen.
         </SectionError>
-      ) : officeChecks && snapshot.readiness ? (
-        officeChecks(snapshot.readiness.dimensions, onRetry)
-      ) : snapshot.readiness ? (
+      ) : officeChecks && dimensions ? (
+        officeChecks(dimensions, onRetry)
+      ) : dimensions ? (
         <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
-          {snapshot.readiness.dimensions.map((dimension) => (
+          {dimensions.map((dimension) => (
             <div key={dimension.key} className="border-t py-3 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">{dimension.label}</span>

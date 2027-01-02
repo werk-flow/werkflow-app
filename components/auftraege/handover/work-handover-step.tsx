@@ -1,6 +1,6 @@
 'use client';
 
-import { Download } from 'lucide-react';
+import { ClipboardCheck, Download } from 'lucide-react';
 
 import type { RecordStep } from '@/components/shared/record-groups';
 import { WORK_HANDOVER_READINESS_LABELS, type WorkHandoverWorkspace } from '@/lib/work-handover/types';
@@ -35,6 +35,7 @@ export function workHandoverStep(
   workspace: WorkHandoverWorkspace,
   review: WorkHandoverReview,
   actions: WorkHandoverActions,
+  billingHref: string | null,
 ): RecordStep {
   const { activeClocks, preview, canEdit, canPreview, isBusy, anyBusy } = review;
   const feedback = <FeedbackText feedback={stepFeedback(workspace, review)} />;
@@ -67,20 +68,30 @@ export function workHandoverStep(
       feedback,
     };
   const { currentReleaseDocumentId, currentReleaseNumber, commercialReadiness } = workspace;
-  return {
+  const download = currentReleaseDocumentId && {
+    label: 'Dokument herunterladen',
+    icon: Download,
+    id: 'dokument',
+    onClick: () => actions.downloadReleaseDocument(currentReleaseDocumentId),
+    pending: isBusy('document'),
+    disabled: anyBusy,
+  };
+  const released = {
     title: currentReleaseNumber ? `Freigabe ${currentReleaseNumber}` : 'Freigegeben',
     detail: commercialReadiness && WORK_HANDOVER_READINESS_LABELS[commercialReadiness],
-    ...(currentReleaseDocumentId && {
-      action: {
-        label: 'Dokument herunterladen',
-        icon: Download,
-        id: 'dokument',
-        outline: true,
-        onClick: () => actions.downloadReleaseDocument(currentReleaseDocumentId),
-        pending: isBusy('document'),
-        disabled: anyBusy,
-      },
-    }),
     feedback,
   };
+  // A named or delegated handover reviewer may be a field worker.
+  if (billingHref && commercialReadiness === 'ready_for_commercial_review')
+    return {
+      ...released,
+      action: {
+        id: 'abrechnung',
+        icon: ClipboardCheck,
+        label: 'Abrechnung prüfen',
+        href: billingHref,
+      },
+      secondary: download ? [download] : [],
+    };
+  return { ...released, ...(download && { action: { ...download, outline: true } }) };
 }

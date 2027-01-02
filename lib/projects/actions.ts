@@ -38,7 +38,11 @@ import { PROJECT_CREATION_REFUSALS, projectCreationColumns } from './creation';
 import { prepareProjectUpdate } from './update-preparation';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { toJson } from '@/lib/supabase/json';
-import { CUSTOMER_REFERENCE_REFUSALS, workWriteFailure } from '@/lib/jobs/write-refusals';
+import {
+  CUSTOMER_REFERENCE_REFUSALS,
+  isWorkHistoryRefusal,
+  workWriteFailure,
+} from '@/lib/jobs/write-refusals';
 
 const PROJECT_UPDATE_REFUSALS = [
   'not_authorized',
@@ -201,15 +205,7 @@ export async function deleteProject(rawProjectId: string): Promise<DeleteProject
     if (error) {
       // A take booked after the check: the ledger keeps it, so the delete is refused.
       if (isMaterialHistoryRefusal(error)) return { success: false, error: MATERIAL_HISTORY_EXISTS };
-      // Lifecycle events, blockers, dependencies, Arbeitsnachweise, requests or a Projektleitung
-      // (app_private.prevent_historic_work_delete): the history stays, so the project does.
-      // A wholesaler order names the work and keeps it (migration 20271020140001).
-      if (
-        error.message === 'work_with_history_cannot_be_deleted' ||
-        (error.code === '23503' && error.message.includes('inventory_purchase_orders'))
-      ) {
-        return { success: false, error: 'work_history_exists' };
-      }
+      if (isWorkHistoryRefusal(error)) return { success: false, error: 'work_history_exists' };
       logError('Error deleting project:', error);
       return { success: false, error: 'delete_failed' };
     }

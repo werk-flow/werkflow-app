@@ -32,6 +32,30 @@ async function bookUse(page: import('@playwright/test').Page) {
   return { line, dialog, quantity };
 }
 
+test('reopening a use shows the refreshed article name, unit and type', async ({ page }) => {
+  await openContractFixture(page, 'material-use-off-page');
+  const line = page.getByTestId('job-material-line');
+  const use = line.getByRole('button', { name: 'Verbraucht', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Verbrauch buchen', exact: true });
+  await use.click();
+  await expect(dialog).toContainText('Kupferrohr 15 mm');
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await page.evaluate((event) => {
+    window.uiContractMaterial.lines = window.uiContractMaterial.lines.map((entry) => ({
+      ...entry,
+      itemName: 'Kupferrohr 15 × 1 mm',
+      unit: 'meter',
+      itemType: 'consumable',
+    }));
+    window.dispatchEvent(new Event(event));
+  }, ROUTE_REFRESH_EVENT);
+  await expect(line).toContainText('Kupferrohr 15 × 1 mm');
+  await use.click();
+  await expect(dialog).toContainText('Kupferrohr 15 × 1 mm');
+  await expect(dialog).toContainText('Verbrauchsmaterial');
+  await expect(dialog).toContainText('2 Meter als verbraucht');
+});
+
 test('a refused use restores the line and reopens the dialog with the reason', async ({ page }) => {
   const { line, dialog, quantity } = await bookUse(page);
 

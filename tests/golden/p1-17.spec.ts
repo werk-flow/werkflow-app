@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './support/fixtures';
 import { berlinDateAtOffset } from './support/date-ownership';
@@ -70,7 +70,7 @@ async function completeWithManagerOverride(page: Page, jobNumber: string): Promi
   });
 }
 
-async function releaseCurrentDraft(page: Page): Promise<string> {
+async function releaseCurrentDraft(page: Page, fieldPack?: Locator): Promise<string> {
   const section = workHandoverSection(page);
   await selectAllHandoverSources(section);
   // No „Entwurf speichern“: the preview saves the selection as the draft
@@ -86,6 +86,7 @@ async function releaseCurrentDraft(page: Page): Promise<string> {
   const preview = await popupPromise;
   await preview.waitForLoadState('domcontentloaded');
   await expect(handoverMessage(section, 'previewCreated')).toBeVisible();
+  if (fieldPack) await expect(fieldPack).toContainText(handoverStateLabel('draft'));
   const html = await readPopupBodyText(preview);
   await handoverAction(section, 'release').click();
   await expect(handoverMessage(section, 'released')).toBeVisible();
@@ -303,7 +304,10 @@ test.describe('P1-17 field execution and office handover @P1-17 @GG-04', () => {
       await handoverReviewLink(adminPage).click();
       const section = workHandoverSection(adminPage);
       await expect(section).not.toContainText(internalTitle);
-      const previewText = await releaseCurrentDraft(adminPage);
+      const fieldPack = await openFieldWorkPack(employeePage, jobNumber);
+      await fieldPackTab(fieldPack, 'order').click();
+      await expect(fieldPack).toContainText(handoverStateLabel('missing'));
+      const previewText = await releaseCurrentDraft(adminPage, fieldPack);
       expect(previewText).toContain(customerName);
       expect(previewText).toContain(contactName);
       expect(previewText).not.toContain(internalSecret);
@@ -320,8 +324,6 @@ test.describe('P1-17 field execution and office handover @P1-17 @GG-04', () => {
         target_snapshot: expect.objectContaining({ customerName, contactName }),
       });
 
-      const fieldPack = await openFieldWorkPack(employeePage, jobNumber);
-      await fieldPackTab(fieldPack, 'order').click();
       await expect(fieldPack).toContainText(handoverStateLabel('released'));
       await expect(fieldPackButton(fieldPack, 'handoverDocument')).toBeVisible();
     });

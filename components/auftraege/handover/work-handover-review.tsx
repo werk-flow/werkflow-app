@@ -2,6 +2,8 @@
 
 import type { ReactElement } from 'react';
 
+import { useOrganization } from '@/components/organization/organization-context';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { contactActions } from '@/components/shared/contact-actions';
 import type { RecordGroups } from '@/components/shared/record-groups';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
@@ -26,6 +28,7 @@ export function WorkHandoverSection({
   initialWorkspace,
   gates,
   callHref,
+  billingHref,
   facts,
   workLink,
   nextStep,
@@ -34,12 +37,15 @@ export function WorkHandoverSection({
   gates: WorkHandoverGates;
   /** The finished call link of the contact, or null without a number to dial. */
   callHref: string | null;
+  billingHref: string;
   /** `workHandoverFacts` and `WorkHandoverWorkLink`, rendered by the server page. */
   facts: NonNullable<RecordGroups['facts']>;
   workLink: ReactElement;
   /** `WorkHandoverNextStep`, shown while nothing can be handed over. */
   nextStep: ReactElement;
 }): ReactElement {
+  const { activeOrg } = useOrganization();
+  const canReviewBilling = activeOrg !== null && canDoOfficeWork(activeOrg.role);
   const review = useWorkHandoverReview(initialWorkspace, gates);
   const actions = createWorkHandoverActions(initialWorkspace, review);
   const { packageState, staleSourceCount, targetSnapshot } = initialWorkspace;
@@ -71,7 +77,7 @@ export function WorkHandoverSection({
           callHref,
           address: targetSnapshot.siteAddress,
         }),
-        next: workHandoverStep(initialWorkspace, review, actions),
+        next: workHandoverStep(initialWorkspace, review, actions, canReviewBilling ? billingHref : null),
         main: [
           ...(staleSourceCount > 0
             ? [{ id: 'veraltet', region: <WorkHandoverStaleSources count={staleSourceCount} /> }]

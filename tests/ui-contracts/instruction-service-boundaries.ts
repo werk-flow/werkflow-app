@@ -42,7 +42,7 @@ const firstStep: JobInstructionItemWithDetails = {
   updatedAt: '2026-10-04T08:00:00.000Z',
   lastStatusChangedBy: null,
   lastStatusChangedAt: null,
-  creator: null,
+  creator: { userId: 'user-1', firstName: 'Anne', lastName: 'Alt', email: null, avatarPath: null },
   lastStatusChangedByProfile: null,
   evidenceRequirements: [],
   predecessors: [],

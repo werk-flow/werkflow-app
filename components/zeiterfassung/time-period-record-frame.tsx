@@ -50,6 +50,7 @@ export function TimePeriodDetailSkeleton() {
       variant="standard"
       state={{
         kind: 'loading',
+        unnumbered: true,
         shortTitle: true,
         badges: true,
         customer: true,

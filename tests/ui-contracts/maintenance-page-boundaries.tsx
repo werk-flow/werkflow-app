@@ -50,7 +50,10 @@ function workspace(input: Record<string, string>): MaintenanceWorkspace {
     rows.filter((row) => row.clientName.includes(search));
   const due = found(DUE);
   const shownDue = due.filter((item) => !overdueOnly || item.overdue);
-  const plans = found(PLANS);
+  const plans = PLANS.filter((row) => row.planNumber.includes(search) || row.clientName.includes(search)).map(
+    (row) =>
+      row.status === 'terminated' ? { ...row, openDueCount: 0, archivedAt: '2037-01-03T10:00:00Z' } : row,
+  );
   const coverages = found(COVERAGES);
   return {
     plans: page(plans, planPage),

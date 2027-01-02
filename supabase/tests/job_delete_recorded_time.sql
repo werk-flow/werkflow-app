@@ -10,7 +10,7 @@ set local role postgres;
 -- request that waits for its decision. Decided-against and withdrawn requests keep
 -- nothing, and the whole organization can still be deleted. A correction cannot name
 -- a job that is gone, unless the corrected time already named it, and never a job of
--- another organization.
+-- another organization. A step that was ever ticked keeps its job or project in the same way.
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at
@@ -35,7 +35,7 @@ where organization_id = '12100000-0000-4000-8000-000000000010';
 
 create temporary table test_jobs (name text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 insert into test_jobs (name) values ('no time'), ('entry'), ('approved'), ('replaced'), ('replacing'),
-  ('waiting'), ('without hyphens'), ('clarify'), ('revised'), ('rejected'), ('withdrawn'), ('gone'), ('foreign');
+  ('waiting'), ('without hyphens'), ('clarify'), ('revised'), ('rejected'), ('withdrawn'), ('gone'), ('ticked'), ('foreign');
 insert into public.jobs (id, organization_id, title, created_by)
 select id,
   case when name = 'foreign' then '12100000-0000-4000-8000-000000000011'::uuid
@@ -176,6 +176,31 @@ $$;
 select pg_temp.expect_kept(name)
 from unnest(array['entry', 'approved', 'replaced', 'replacing', 'waiting', 'without hyphens', 'revised']) name;
 select pg_temp.expect_deleted(name) from unnest(array['no time', 'clarify', 'rejected', 'withdrawn']) name;
+
+-- Taking the tick back keeps its history. The delete actions read this message
+-- (isWorkHistoryRefusal in lib/jobs/write-refusals.ts).
+do $$
+declare
+  c_admin constant uuid := '12100000-0000-4000-8000-000000000001';
+  c_org constant uuid := '12100000-0000-4000-8000-000000000010';
+  v_project uuid;
+  v_step uuid;
+begin
+  insert into public.projects (organization_id, project_number, name, created_by)
+  values (c_org, 'P-2026-901', 'Projekt mit erledigtem Schritt', c_admin) returning id into v_project;
+  insert into public.job_instruction_items (organization_id, job_id, content, created_by)
+  values (c_org, pg_temp.job('ticked')::uuid, 'Ventil prüfen', c_admin) returning id into v_step;
+  perform public.set_instruction_item_completion(c_org, c_admin, v_step, 0, true);
+  perform public.set_instruction_item_completion(c_org, c_admin, v_step, 1, false);
+  insert into public.job_instruction_items (organization_id, project_id, content, created_by)
+  values (c_org, v_project, 'Ventil prüfen', c_admin) returning id into v_step;
+  perform public.set_instruction_item_completion(c_org, c_admin, v_step, 0, true);
+  perform pg_temp.expect_refusal('deleting a job with a ticked step',
+    format('delete from public.jobs where id = %L', pg_temp.job('ticked')), 'planning history is append-only');
+  perform pg_temp.expect_refusal('deleting a project with a ticked step',
+    format('delete from public.projects where id = %L', v_project), 'planning history is append-only');
+end;
+$$;
 
 select pg_temp.expect_refusal('a correction for a deleted job',
   'select pg_temp.file(20, pg_temp.job(''no time''))', 'time_correction_stale_source');

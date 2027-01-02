@@ -153,7 +153,7 @@ test('the record names its contract, its site and each plan, and leads on from t
   await expect(overdue).toContainText(
     'ANL-2026-001 · Gasbrennwertkessel, ANL-2026-002 · Kaskade aus drei Brennwertgeräten im Dachgeschoss',
   );
-  await expect(overdue).toHaveAttribute('href', '/service/wartung?q=WP-2026-1');
+  await expect(overdue).toHaveAttribute('href', '/service/wartung?q=WP-2026-1&tab=plans');
   await main.getByRole('button', { name: 'Weiter' }).click();
   expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
     '/service/wartung/vertraege/WDV-2026-007?page=2',

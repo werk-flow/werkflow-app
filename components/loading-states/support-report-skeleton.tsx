@@ -13,7 +13,7 @@ export function SupportReportPageSkeleton() {
       variant="standard"
       back={SUPPORT_QUEUE_CRUMB}
       eyebrow={SUPPORT_AREA}
-      fallback={REPORT_PAGE.fallback}
+      number={null}
       refresh={REPORT_PAGE.refresh}
       state={{
         kind: 'loading',

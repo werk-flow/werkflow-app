@@ -18,7 +18,7 @@ export function OfferDetailSkeleton() {
     <RecordPageFrame
       variant="standard"
       back={OFFERS_CRUMB}
-      fallback="Angebot"
+      number={null}
       state={{ kind: 'loading', badges: true, customer: true }}
     />
   );
