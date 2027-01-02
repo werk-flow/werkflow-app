@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { Trash2 } from 'lucide-react';
 import { JOB_BACK, JOB_BOARD, JOB_CALL, JOB_EDIT, JOB_INVOICE, JOB_ROUTE } from './job-record-labels';
@@ -14,12 +14,11 @@ import { RecordTitle } from '@/components/shared/record-title';
 import { RecordPage } from '@/components/shared/record-page';
 import { UsableContent } from '@/components/shared/usable-content';
 import { LiveDot } from '@/components/ui/live-dot';
-import { StatusPill } from '@/components/ui/badge';
-import { lazyCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-button';
+import { lazyCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-loader';
 import { formatSiteAddress } from '@/lib/clients/types';
 import type { JobWithDetails } from '@/lib/jobs/types';
 import { phoneHref, routeHref } from '@/lib/ui/contact-links';
-import { jobStatusPill } from '../job-status';
+import { JobStatusPill } from '../job-status-pill';
 import type { JobSections } from './job-detail-content';
 import {
   lazyDeleteJobDialog,
@@ -32,7 +31,7 @@ type JobRecordProps = OfficeRecord & {
   parentNumber?: string | null | undefined;
   title: string;
   active: boolean;
-  kiPanel: ReactNode;
+  kiPanel: ReactElement | undefined;
   dialogs: ReturnType<typeof useJobDetailDialogVisibility>;
   parts: JobSections;
 };
@@ -88,7 +87,7 @@ function jobIdentity({ job, title, active, kiPanel, status }: JobRecordProps) {
     address: address && <RecordTitle title={address} />,
     badges: (
       <>
-        {status ?? <StatusPill {...jobStatusPill(job)} />}
+        {status ?? <JobStatusPill job={job} />}
         {active && <LiveDot />}
       </>
     ),
@@ -96,32 +95,29 @@ function jobIdentity({ job, title, active, kiPanel, status }: JobRecordProps) {
       ...(phone ? [{ id: 'call', ...JOB_CALL, href: phoneHref(phone) }] : []),
       ...(address ? [{ id: 'route', ...JOB_ROUTE, href: routeHref(address) }] : []),
     ],
-    ...(kiPanel && { utility: <div className="mt-2">{kiPanel}</div> }),
+    ...(kiPanel && { utility: kiPanel }),
   };
 }
 
 function visitDate(date: string) {
   const sameYear = date.slice(0, 4) === formatBerlin(new Date(), 'date').slice(-4);
-  const label = formatBerlin(date, sameYear ? 'weekdayDayMonth' : 'weekdayDate').replace('., ', ' ');
-  if (sameYear) return label;
-  // Keep the year and the start on two lines in the narrow date column.
-  return (
-    <>
-      <span className="sm:hidden">{formatBerlin(date, 'date')}</span>
-      <span className="hidden sm:inline">{label}</span>
-    </>
-  );
+  return {
+    label: formatBerlin(date, sameYear ? 'weekdayDayMonth' : 'weekdayDate').replace('., ', ' '),
+    // Keep the year and the start on two lines in the narrow date column.
+    short: sameYear ? undefined : formatBerlin(date, 'date'),
+  };
 }
 
 function visits(job: JobWithDetails) {
   const count = job.scheduledVisitCount;
   const several = count !== undefined && !jobFormEditsSchedule(count);
   const date = job.plannedDate;
+  const shown = date ? visitDate(date) : null;
   const schedule = several ? 'Mehrere Termine' : 'Geplanter Termin';
   return (
     <Section
       title="Einsätze"
-      {...(count !== undefined && { count })}
+      count={count}
       action={{ ...JOB_BOARD, href: date ? `/kalender?date=${date}` : '/kalender', link: IntentLink }}
       state={{
         kind: 'ready',
@@ -129,8 +125,9 @@ function visits(job: JobWithDetails) {
           <RecordRow
             kind="dated"
             visit
-            date={date}
-            {...(date && { dateContent: visitDate(date), time: job.plannedTime?.slice(0, 5) ?? 'Ganztägig' })}
+            date={shown?.label ?? null}
+            phoneLabel={shown?.short}
+            time={date ? (job.plannedTime?.slice(0, 5) ?? 'Ganztägig') : undefined}
             title={date ? schedule : 'Kein Termin geplant'}
             status={null}
           />

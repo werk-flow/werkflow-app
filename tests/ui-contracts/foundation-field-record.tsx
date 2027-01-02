@@ -20,6 +20,7 @@ export function FieldRecordFixture({
       title="Wärmepumpe prüfen"
       status="In Ausführung"
       goal="Prüfe den Anlagendruck."
+      tools={<Button variant="outline">Mit KI zusammenfassen</Button>}
       place="Musterstraße 1"
       quick={<Button variant="outline">Route</Button>}
       contact={contact}

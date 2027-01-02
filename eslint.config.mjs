@@ -1909,7 +1909,7 @@ const eslintConfig = defineConfig([
       'hooks/use-live-view.ts',
       'hooks/use-realtime-router-refresh.ts',
       'components/realtime/realtime-provider.tsx',
-      'components/auftraege/project-detail/project-detail-content.tsx',
+      'components/auftraege/project-detail/use-project-detail-state.ts',
     ],
     rules: {
       'no-restricted-imports': importRestrictions(),

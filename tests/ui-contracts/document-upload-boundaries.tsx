@@ -336,7 +336,12 @@ export function JobFilesContractFixture(): React.JSX.Element {
   return (
     <BannerProvider>
       <main>
-        <JobFilesSection jobId="contract-job" documents={useContractFiles()} readOnly={false} />
+        <JobFilesSection
+          jobId="contract-job"
+          documents={useContractFiles()}
+          evidenceRequirements={[]}
+          readOnly={false}
+        />
       </main>
     </BannerProvider>
   );

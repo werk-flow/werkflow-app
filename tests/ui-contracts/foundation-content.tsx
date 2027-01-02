@@ -44,7 +44,6 @@ import { CalendarHeaderSkeleton } from '@/components/loading-states/kalender-pag
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { EntityLinkCard } from '@/components/shared/entity-link-card';
 import { IosInstallHint } from '@/components/shared/ios-install-hint';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { MetadataSection } from '@/components/shared/metadata-section';
@@ -574,12 +573,10 @@ export function PageBlock() {
                     <CardTitle>Verknüpft</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <EntityLinkCard
-                      title="Heizungsanlage"
-                      href="#anlage"
-                      icon={<Wrench className="size-4" />}
-                      metadata={[{ label: 'Baujahr', value: '2014' }]}
-                    />
+                    <p className="flex items-center gap-2 text-sm">
+                      <Wrench className="size-4" />
+                      Heizungsanlage
+                    </p>
                     <Separator className="my-4" />
                     <AiMarkdown text={'**WerkFlow KI** schreibt Text mit:\n\n- Listen\n- `Code`'} />
                   </CardContent>

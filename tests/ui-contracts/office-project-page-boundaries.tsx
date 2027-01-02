@@ -15,6 +15,7 @@ import { OrganizationProvider } from '@/components/organization/organization-con
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { BannerProvider } from '@/components/ui/banner';
+import { ActiveJobsContext } from '@/hooks/use-active-jobs';
 import type { Job, Project } from '@/lib/jobs/types';
 import { extraOfferWork } from '@/lib/orders/extra-types';
 import { initialParties } from './billing-parties-service-boundaries';
@@ -64,6 +65,9 @@ declare global {
     };
   }
 }
+
+/** Someone works on the second job right now. */
+const running = { activeJobIds: new Set(['job-2']), activeProjectIds: new Set<string>(), isLoading: false };
 
 /** The frame the office's route shows when the project's own read failed. */
 const projectFailure = (
@@ -251,7 +255,7 @@ function serverAnswer() {
       ? ('failed' as const)
       : empty
         ? null
-        : { label: 'Anfrage AN-2026-042', href: '/anfragen/request' },
+        : { id: 'request', number: 'AN-2026-042', summary: 'Heizung erneuern' },
     scopeSection: empty ? null : scopeSections(project.id, client.name, project.name),
     officeFacts: {
       location: failed.includes('location') ? null : { site, contact },
@@ -276,16 +280,27 @@ function ProjectPage({ answer }: { answer: ReturnType<typeof serverAnswer> }) {
       <OfficeProjectPage readKey={answer.readKey} failure={answer.failure} />
     );
   const { readKey, page, office } = answer;
-  if (!employee) return <OfficeProjectPage {...page} {...office} readKey={readKey} />;
+  const { officeFacts, originRequest, ...regions } = office;
+  if (!employee)
+    return (
+      <OfficeProjectPage
+        content={{ ...page, ...regions }}
+        readKey={readKey}
+        officeFacts={officeFacts}
+        originRequest={originRequest}
+      />
+    );
   // The server gives an employee only their own jobs with their files, and neither the team nor the material.
   return (
     <ProjectDetailContent
-      {...page}
-      jobs={page.jobs.slice(1, 2)}
-      jobDocumentGroups={page.jobDocumentGroups?.slice(1) ?? null}
-      members={[]}
-      materialSummary={null}
-      scopeSection={null}
+      content={{
+        ...page,
+        jobs: page.jobs.slice(1),
+        jobDocumentGroups: page.jobDocumentGroups?.slice(1) ?? null,
+        members: [],
+        materialSummary: null,
+        scopeSection: null,
+      }}
       ledOverview={null}
     />
   );
@@ -308,7 +323,9 @@ export function OfficeProjectPageFixture(): React.JSX.Element {
           initialActiveOrgCookieNeedsSync={false}
         >
           <RealtimeProvider>
-            <ProjectPage answer={answer} />
+            <ActiveJobsContext value={running}>
+              <ProjectPage answer={answer} />
+            </ActiveJobsContext>
           </RealtimeProvider>
         </OrganizationProvider>
       </main>

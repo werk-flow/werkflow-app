@@ -3,7 +3,7 @@ import { PageBody, PageShell } from './page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const JOB = {
-  main: ['h-262.5 md:h-203.5 @4xl/detail:h-174.5 @6xl/detail:h-164.5'],
+  main: ['h-254 md:h-193 @4xl/detail:h-164 @6xl/detail:h-154'],
   side: ['h-187 md:h-168 @4xl/detail:h-96'],
 };
 // Some columns are several blocks, because their heights are then ones the stylesheet has anyway.

@@ -2,7 +2,10 @@
 // refresh, from a region's own retry too, renders the page again with what the server then answers.
 import { useEffect, useState } from 'react';
 
-import { OfficeJobPage } from '@/components/auftraege/job-detail/job-detail-content-loader';
+import {
+  OfficeJobPage,
+  type OfficeJobContent,
+} from '@/components/auftraege/job-detail/job-detail-content-loader';
 import {
   JobChargingBasisSection,
   JobOrdersSection,
@@ -17,11 +20,13 @@ import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider } from '@/components/ui/banner';
+import { customerContractRow } from './customer-boundaries';
 import { contractDocument } from './document-upload-boundaries';
 import { job as firstJob } from './example-job';
 import { projectOrder } from './office-project-example';
 import { instructionSteps } from './instruction-service-boundaries';
 import './lifecycle-boundaries';
+import { firstOpenWorkspace } from './example-handover';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { materialContractItem, materialContractLocation, takenContractLine } from './material-boundaries';
 import { approvedCustomerReport } from './work-artifact-boundaries';
@@ -30,12 +35,20 @@ declare global {
   interface Window {
     uiContractOfficeJob?: {
       /** The reads that fail in the next answer; `job` fails the whole page. */
-      failed: (keyof JobServerReads | 'job' | 'lifecycleSnapshot' | 'orders')[];
+      failed: (
+        | keyof JobServerReads
+        | 'job'
+        | 'lifecycleSnapshot'
+        | 'orders'
+        | 'originRequest'
+        | 'handoverWorkspace'
+      )[];
       /** The report has a newer version, which no Realtime event announced. */
       revised?: boolean;
       /** The address names the second of two jobs. */
       other?: boolean;
-      employee?: boolean;
+      /** The work is done and the office person reviews its Übergabe. */
+      handoverDue?: boolean;
       reportedExtra?: boolean;
       /** The job plans no material yet. */
       noMaterial?: boolean;
@@ -87,17 +100,22 @@ function serverAnswer() {
   const {
     failed = [],
     other = false,
-    employee = false,
     revised = false,
+    handoverDue = false,
     reportedExtra = false,
     noMaterial = false,
   } = window.uiContractOfficeJob ?? {};
   const readKey = other ? 'AUF-2026-156' : 'AUF-2026-155';
   if (failed.includes('job'))
     return { readKey, failure: <RegionLoadError title="Der Auftrag konnte nicht geladen werden" /> };
-  const job: JobWithDetails = other
-    ? { ...firstJob, id: OTHER_JOB, jobNumber: readKey, title: 'Pumpe tauschen' }
-    : { ...firstJob, jobNumber: readKey };
+  const job: JobWithDetails = {
+    ...firstJob,
+    ...(other && { id: OTHER_JOB, title: 'Pumpe tauschen' }),
+    jobNumber: readKey,
+    // „Anrufen“ and „Route“ show only for a job with a phone number and an address.
+    client: { ...customerContractRow('Familie Beispiel'), phone: '030 000000' },
+    location: 'Werkstraße 12, 10115 Berlin',
+  };
   const name = other ? 'Zweiter' : 'Erster';
   const approved = approvedCustomerReport();
   const report = {
@@ -132,14 +150,14 @@ function serverAnswer() {
   if (noMaterial) reads.materialLines = [];
   for (const read of failed) {
     if (read === 'workLeadPanel') reads[read] = 'failed';
-    else if (read !== 'job' && read !== 'lifecycleSnapshot' && read !== 'orders') reads[read] = null;
+    else if (read in reads) Object.assign(reads, { [read]: null });
   }
+  // The page and the card's own read answer from one Arbeitsstand.
+  if (handoverDue) window.uiContractLifecycle.snapshot.executionState = 'execution_complete';
   const { snapshot } = window.uiContractLifecycle;
-  return {
-    readKey,
+  const content: OfficeJobContent = {
     job,
     ...reads,
-    isAdminOrManager: !employee,
     currentUserId: firstJob.createdBy,
     lifecycleSnapshot: failed.includes('lifecycleSnapshot')
       ? null
@@ -152,9 +170,17 @@ function serverAnswer() {
         },
     ordersSection: orderSections(job.id, failed.includes('orders'), reportedExtra),
     waitingIdsBaskets: reportedExtra ? [{ id: 'basket', supplierName: 'Rohrhandel Weserland' }] : [],
-    handoverWorkspace: 'not_reviewer' as const,
+    originRequest: failed.includes('originRequest')
+      ? ('failed' as const)
+      : { id: 'request', number: 'AN-2026-041', summary: 'Heizkörper werden nicht warm' },
+    handoverWorkspace: failed.includes('handoverWorkspace')
+      ? null
+      : handoverDue
+        ? { ...firstOpenWorkspace(false), targetId: job.id, packageState: 'draft' as const }
+        : ('not_reviewer' as const),
     requestEntries: [],
   };
+  return { readKey, content };
 }
 
 export function OfficeJobPageFixture(): React.JSX.Element {

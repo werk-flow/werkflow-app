@@ -22,8 +22,11 @@ export function PageShell({
   className,
   pattern,
   rail,
+  'data-testid': testId,
   children,
 }: {
+  /** Names the page for the tests. */
+  'data-testid'?: string | undefined;
   /** An area keeps its navigation beside the whole page, outside its scroll region. */
   rail?: ReactNode;
   pattern?: 'list-page' | 'chat-page' | 'record-page' | 'form';
@@ -32,6 +35,7 @@ export function PageShell({
 }) {
   const page = (
     <div
+      data-testid={testId}
       {...(pattern ? { 'data-pattern': pattern } : {})}
       className={cn('flex h-full min-w-0 flex-col overflow-hidden', className)}
     >
