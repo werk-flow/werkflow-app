@@ -85,7 +85,7 @@ for (const width of [375, 700, 1280]) {
       const before = await dialog.boundingBox();
       await page.evaluate(
         (choices) => window.releaseShop?.(choices),
-        result === 'failed' ? 'failed' : result === 'connected' ? [NORDROHR] : [],
+        result === 'failed' ? null : result === 'connected' ? [NORDROHR] : [],
       );
       if (result === 'failed')
         await expect(dialog.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();

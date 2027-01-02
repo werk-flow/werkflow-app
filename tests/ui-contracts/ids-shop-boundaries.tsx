@@ -14,7 +14,7 @@ type IdsShopContract = {
 declare global {
   interface Window {
     uiContractIdsShop: IdsShopContract;
-    releaseShop?: (result: WholesalerAccessFlag[] | 'failed') => void;
+    releaseShop?: (result: WholesalerAccessFlag[] | null) => void;
   }
 }
 
@@ -34,9 +34,7 @@ function readShopChoicesContract(signal?: AbortSignal): Promise<unknown> {
     return new Promise((resolve, reject) => {
       window.releaseShop = (wholesalers) =>
         resolve(
-          wholesalers === 'failed'
-            ? { success: false, error: 'load_failed' }
-            : { success: true, wholesalers },
+          wholesalers === null ? { success: false, error: 'load_failed' } : { success: true, wholesalers },
         );
       signal?.addEventListener('abort', () => reject(signal.reason));
     });
