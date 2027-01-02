@@ -5,8 +5,9 @@ import { formatFileSize } from '@/lib/documents/format';
 import { DOCUMENT_CATEGORY_LABELS, type OrganizationDocument } from '@/lib/documents/types';
 import { getUploaderName } from './document-library-file-labels';
 
-/** An image file: it has a picture to show, whatever category it was filed under. */
 export function isPhoto(document: OrganizationDocument): boolean {
+  // The web signature ticket enforces this original name and the phone sends it too. Display names can be numbered.
+  if (document.category === 'photo' && document.originalFileName === 'Unterschrift.png') return false;
   return document.mimeType?.startsWith('image/') ?? false;
 }
 
