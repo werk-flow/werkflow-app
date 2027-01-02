@@ -223,8 +223,10 @@ const STATUS_CHANGES: {
       await page.getByRole('button', { name: 'Vorschau', exact: true }).press('Enter');
       const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-0042' });
       await expect(dialog.locator('iframe')).toHaveAttribute('src', /^blob:/);
-      await dialog.getByRole('combobox', { name: 'Gesendet per' }).click();
+      const sentBy = dialog.getByRole('combobox', { name: 'Gesendet per' });
+      await sentBy.click();
       await page.getByRole('option', { name: 'Heruntergeladen', exact: true }).click();
+      await expect(sentBy).toBeFocused();
       await dialog.getByRole('button', { name: 'Als gesendet festhalten', exact: true }).press('Enter');
       await expectHeldWrite(page, 'send-offer');
     },
@@ -238,8 +240,10 @@ const STATUS_CHANGES: {
       await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).press('Enter');
       const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
       await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
-      await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+      const acceptedBy = dialog.getByRole('combobox', { name: 'Angenommen per' });
+      await acceptedBy.click();
       await page.getByRole('option', { name: 'Telefon', exact: true }).click();
+      await expect(acceptedBy).toBeFocused();
       await dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }).press('Enter');
       await expectHeldWrite(page, 'accept-offer');
     },
