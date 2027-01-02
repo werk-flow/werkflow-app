@@ -51,8 +51,9 @@ function isAllowedContactHref(channel: PendingContact['channel'], href: string):
  */
 async function checkContact(
   clientId: string,
-  input: Pick<PendingContact, 'contactId' | 'channel'>,
+  input: Pick<PendingContact, 'contactId' | 'channel' | 'href'>,
 ): Promise<{ warnings: CommunicationWarningCode[] } | { failure: string }> {
+  if (!isAllowedContactHref(input.channel, input.href)) return { failure: CONTACT_LINK_INVALID };
   const result = await evaluateCustomerCommunicationGuidance(clientId, {
     contactId: input.contactId,
     channel: input.channel,
@@ -144,6 +145,18 @@ function ContactGuardWarningsAndReason({
   );
 }
 
+/** False once the customer left the screen: a late answer then calls nobody, as another one may stand there. */
+function useShown() {
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  return shown;
+}
+
 export function useCommunicationContactGuard({ clientId }: { clientId: string }) {
   const { showBanner } = useBanner();
   const [pendingContact, setPendingContact] = useState<PendingContact | null>(null);
@@ -157,20 +170,9 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
   // spinner beside that contact so the click visibly did something. The
   // customer's own number and e-mail stand on two lines, each with its channel as id.
   const { run: runCheck, isBusy: isCheckingContact } = useBusyIds();
-  // An answer after the customer left the screen calls nobody: another one may stand there now.
-  const shown = useRef(true);
-  useEffect(() => {
-    shown.current = true;
-    return () => {
-      shown.current = false;
-    };
-  }, []);
+  const shown = useShown();
 
   function requestContact(input: Omit<PendingContact, 'warnings'>) {
-    if (!isAllowedContactHref(input.channel, input.href)) {
-      showBanner({ variant: 'error', message: CONTACT_LINK_INVALID });
-      return;
-    }
     void runCheck(input.contactId ?? input.channel, async () => {
       const checked = await checkContact(clientId, input);
       if (!shown.current) return;

@@ -1,6 +1,6 @@
 'use client';
 
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 
 import { useRowPreview } from '@/components/shared/list-preview';
 import { ListPreviewSkeleton } from '@/components/shared/list-result-frame';
@@ -21,15 +21,15 @@ export type PreviewedCustomers = {
 
 /**
  * The customer beside the list: the first row's, until another is chosen. `loaded` holds the page's own rows
- * until the list has reported, and is null after a failed read.
+ * until the list has reported through `onListed`, and is null after a failed read.
  */
 export function useCustomerPreview(
-  listed: PreviewedCustomers | null,
   loaded: readonly CustomerListItem[] | null,
   scope: string,
   archived: boolean,
 ) {
-  const live = listed?.scope === scope ? listed : undefined;
+  const [listed, onListed] = useState<PreviewedCustomers | null>(null);
+  const live = loaded && listed?.scope === scope ? listed : undefined;
   const { current, opener, preview, close } = useRowPreview(
     live?.clients ?? loaded,
     (client) => client.id,
@@ -55,5 +55,5 @@ export function useCustomerPreview(
       )}
     </Suspense>
   );
-  return { preview: rows, detail };
+  return { preview: rows, detail, onListed };
 }

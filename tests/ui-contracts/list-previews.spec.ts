@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { CUSTOMER_PREVIEW, INVOICE_PREVIEW } from './list-preview-data';
 import { customerRowActionsButton } from '../golden/support/steps/customers';
+import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The customer and the invoice list with the chosen row's preview beside them; each preview read is held
@@ -139,7 +140,7 @@ test('a removed customer leaves the preview, and an outdated list takes its numb
   await page.getByRole('alertdialog').getByRole('button', { name: 'Archivieren' }).click();
   await expectHeldWrite(page, 'archiveClient');
   await answerHeldWrite(page, null);
-  await expect(page.getByText('Die Kundenliste konnte nicht aktualisiert werden.')).toBeVisible();
+  await expect(visibleText(page, 'Die Kundenliste konnte nicht aktualisiert werden.')).toBeVisible();
   await expect(pane.getByRole('heading', { name: 'Aktueller Stand' })).toBeVisible();
   const number = pane.getByText('0561 5550199');
   await expect(number).toBeVisible();
@@ -280,12 +281,13 @@ for (const [fixture, heading] of PREVIEW_LISTS)
   test(`nothing in a row cuts off the focus ring of its preview button: ${fixture}`, async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await openContractFixture(page, fixture, { stylesheet: true, ...(heading && { heading }) });
-    const opener = page.getByRole('button', { name: /^Vorschau: / }).first();
-    await expect(opener).toBeVisible();
-    const clipping = await opener.evaluate((button) => {
+    const openers = page.getByRole('button', { name: /^Vorschau: / });
+    await expect(openers).not.toHaveCount(0);
+    const clipping = await openers.evaluateAll((buttons) => {
       const clips: string[] = [];
-      for (let box = button.parentElement; box && box.tagName !== 'TR'; box = box.parentElement)
-        if (getComputedStyle(box).overflow !== 'visible') clips.push(box.className);
+      for (const button of buttons)
+        for (let box = button.parentElement; box && box.tagName !== 'TR'; box = box.parentElement)
+          if (getComputedStyle(box).overflow !== 'visible') clips.push(box.className);
       return clips;
     });
     expect(clipping).toEqual([]);

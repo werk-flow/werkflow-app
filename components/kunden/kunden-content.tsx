@@ -52,6 +52,16 @@ interface KundenContentProps {
 const getClientId = (client: CustomerListItem) => client.id;
 // The server orders by name; the optimistic row lands where the real one will.
 
+/** Keeps the last good rows on a failed refresh, never across queries or scopes. */
+function useLastGoodPage(snapshot: KundenContentProps['snapshot'], key: string) {
+  const initial = { key, source: snapshot, ...snapshot, refreshFailed: false };
+  const [current, setCurrent] = useState(initial);
+  if (current.key !== key || (!current.clients && snapshot.clients)) setCurrent(initial);
+  else if (!snapshot.clients && current.source !== snapshot)
+    setCurrent({ ...current, source: snapshot, refreshFailed: true });
+  return [current, setCurrent] as const;
+}
+
 /**
  * The tabs, the search and the pager outlive the keyed rows below. Each
  * committed view, page or search remounts the rows so live and optimistic
@@ -75,16 +85,9 @@ export function KundenContent(props: KundenContentProps) {
     navigation.navigate({ ansicht: value === 'aktiv' ? null : value, page: 1 });
   };
   const key = `${scopeKey}:${view}:${page}:${searchQuery}`;
-  // Keep the editor and the last good rows on a failed refresh, never across queries or scopes.
-  const { snapshot } = props;
-  const initial = { key, source: snapshot, ...snapshot, refreshFailed: false };
-  const [current, setCurrent] = useState(initial);
-  if (current.key !== key || (!current.clients && snapshot.clients)) setCurrent(initial);
-  else if (!snapshot.clients && current.source !== snapshot)
-    setCurrent({ ...current, source: snapshot, refreshFailed: true });
+  const [current, setCurrent] = useLastGoodPage(props.snapshot, key);
   const { clients, total } = current;
-  const [listed, setListed] = useState<PreviewedCustomers | null>(null);
-  const { preview, detail } = useCustomerPreview(clients && listed, clients, key, view === 'archiviert');
+  const { preview, detail, onListed } = useCustomerPreview(clients, key, view === 'archiviert');
   return (
     <KundenFrame
       summary={
@@ -118,7 +121,7 @@ export function KundenContent(props: KundenContentProps) {
                       scope: key,
                     }}
                     preview={preview}
-                    onListed={setListed}
+                    onListed={onListed}
                     replaceRows={replaceRows}
                     onResetSearch={() => onChange('')}
                   />
