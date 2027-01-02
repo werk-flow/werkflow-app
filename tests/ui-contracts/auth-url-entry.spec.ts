@@ -162,6 +162,20 @@ test('a refused password keeps the form, a link whose session ended offers a new
   await expect(page.getByPlaceholder('Neues Passwort', { exact: true })).toHaveCount(0);
 });
 
+test('a link whose session Auth no longer renews offers a new one at the first save', async ({ page }) => {
+  await page.route(`${CONTRACT_SUPABASE_URL}/auth/v1/token**`, (route) =>
+    route.fulfill(refusal(400, 'validation_failed')),
+  );
+  await page.context().addCookies([sessionCookie(contractSession(ACCOUNT))]);
+  await openEntry(page, 'reset');
+  await expect(page.getByRole('button', { name: 'Passwort zurücksetzen' })).toBeVisible();
+  // The access token runs out while the form stands open.
+  await page.context().addCookies([sessionCookie(contractSession(ACCOUNT, LONG_EXPIRED))]);
+  await submitPasswords(page, 'Sommer2027', 'Sommer2027');
+  await expect(page.getByRole('link', { name: 'Neuen Link anfordern' })).toBeVisible();
+  await expect(page.getByPlaceholder('Neues Passwort', { exact: true })).toHaveCount(0);
+});
+
 test('a code goes out again only after the wait, which then starts anew, and the form stays where it is', async ({
   page,
 }) => {

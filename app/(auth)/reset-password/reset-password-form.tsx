@@ -1,5 +1,6 @@
 'use client';
 
+import type { AuthError } from '@supabase/supabase-js';
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -128,6 +129,20 @@ function watchRecoveryToken({
   };
 }
 
+/**
+ * Whether a refused save means that the link's session is over. Auth says `validation_failed` both about a
+ * password, such as one that is too long, and about a stored token it cannot renew. Only after the second one
+ * auth-js has removed the session.
+ */
+async function hasLinkSessionEnded(
+  supabase: ReturnType<typeof createSupabaseBrowserClient>,
+  refusal: AuthError,
+): Promise<boolean> {
+  if (refusal.code !== 'validation_failed') return isRejectedIdentity(refusal);
+  const { data, error } = await supabase.auth.getSession();
+  return !error && !data.session;
+}
+
 /** Saves the new password, ends every session and leaves for the login page. */
 async function resetPasswordAndLeave({
   supabase,
@@ -154,8 +169,7 @@ async function resetPasswordAndLeave({
       });
 
       if (updateError) {
-        // `validation_failed` is about the password here, such as one that is too long: the form stays.
-        if (updateError.code !== 'validation_failed' && isRejectedIdentity(updateError)) {
+        if (await hasLinkSessionEnded(supabase, updateError)) {
           refuseLink('Der Link ist abgelaufen oder ungültig. Bitte fordere einen neuen Link an.');
         } else {
           // Translate password errors to user-friendly German messages
