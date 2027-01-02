@@ -1,4 +1,4 @@
--- A corrected customer, site or contact signals the open job page of everybody
+-- A corrected customer, site, contact or material name signals the open job page of everybody
 -- assigned to it (docs/technical/realtime-and-caching.md, "Realtime model";
 -- werk-flow/werkflow-planning#1119). Runs inside one transaction and rolls back.
 --
@@ -71,6 +71,17 @@ from (values
   ('55', '33', '10', '08'),
   ('56', '34', '11', '06')
 ) as team(n, job, org, person);
+-- Two jobs share an article. Only one names the Lager. The cancelled and
+-- foreign lines refer to both but neither belongs in a field read.
+insert into public.inventory_items (id, organization_id, name) values
+('fc000000-0000-4000-8000-000000000060', 'fc000000-0000-4000-8000-000000000010', 'Rohr');
+insert into public.inventory_locations (id, organization_id, name) values
+('fc000000-0000-4000-8000-000000000061', 'fc000000-0000-4000-8000-000000000010', 'Halle');
+insert into public.job_material_lines (job_id, organization_id, item_id, preferred_location_id, status)
+select job.id, job.organization_id, 'fc000000-0000-4000-8000-000000000060',
+  case when line.n <> '32' then 'fc000000-0000-4000-8000-000000000061'::uuid end, line.status
+from (values ('30', 'planned'), ('32', 'taken'), ('33', 'cancelled'), ('34', 'planned')) line(n, status)
+join public.jobs job on job.id = ('fc000000-0000-4000-8000-0000000000' || line.n)::uuid;
 set local session_replication_role = origin;
 
 -- Capture the writes themselves: now() is the same throughout this transaction.
@@ -92,6 +103,10 @@ declare
 begin
   truncate written_signals;
   case p_table
+    when 'item' then update public.inventory_items set name = p_changes->>'name'
+      where organization_id = org and id = 'fc000000-0000-4000-8000-000000000060';
+    when 'location' then update public.inventory_locations set name = p_changes->>'name'
+      where organization_id = org and id = 'fc000000-0000-4000-8000-000000000061';
     when 'client' then perform public.update_client_master(actor, org, 'fc000000-0000-4000-8000-000000000020', p_changes);
     when 'site' then perform public.update_client_site(actor, org, 'fc000000-0000-4000-8000-000000000021', p_changes);
     when 'contact' then perform public.update_client_contact(actor, org, 'fc000000-0000-4000-8000-000000000023', p_changes);
@@ -118,6 +133,10 @@ begin
     ('contact', '{"name":"Frau Muster"}', '50,51'),
     ('contact', '{"role":"Hausmeisterin"}', '50,51'),
     ('contact', '{"phone":"030 7654321"}', '50,51'),
+    ('item', '{"name":"Kupferrohr"}', '50,51,53'),
+    ('location', '{"name":"Halle Nord"}', '50,51'),
+    ('item', '{"name":"Kupferrohr"}', 'none'),
+    ('location', '{"name":"Halle Nord"}', 'none'),
     -- The same value again, and what the field page never shows.
     ('client', '{"phone":"030 1234567"}', 'none'),
     ('client', '{"email":"buero@example.test","notes":"Zahlt spät","address":"Postfach 1","customer_number":"K-FCS"}', 'none'),
@@ -151,6 +170,14 @@ select pg_temp.expect_signals('fc000000-0000-4000-8000-000000000009', 1, 'a fini
 select pg_temp.expect_signals('fc000000-0000-4000-8000-000000000008', 0, 'an employee without an affected job reads nothing');
 select pg_temp.expect_signals('fc000000-0000-4000-8000-000000000006', 0, 'another organization''s employee reads nothing');
 select pg_temp.expect_signals('fc000000-0000-4000-8000-000000000005', 0, 'another organization''s admin reads nothing');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"fc000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$ begin
+  if exists (select 1 from public.inventory_items) or exists (select 1 from public.inventory_locations)
+  then raise exception 'an assigned employee must not see the inventory behind the signal'; end if;
+end $$;
+reset role;
 
 -- Off the job: the signal goes with the assignment, and no new one is written.
 delete from public.job_assignments where id = 'fc000000-0000-4000-8000-000000000051';
