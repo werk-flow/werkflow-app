@@ -3,6 +3,7 @@
 import { useReducer } from 'react';
 import { OwnQualificationRows, OwnTeamNames } from '@/components/mitarbeiter/own-qualification-rows';
 import { OwnQualificationSections } from '@/components/mitarbeiter/own-qualification-sections';
+import { KeptRecordRegion } from '@/components/shared/kept-record';
 import { RegionContent } from '@/components/shared/section';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -10,6 +11,7 @@ import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import type { OwnQualificationProfile } from '@/lib/qualifications/types';
 
+/** Live, also after a refresh that failed: the last read stays below the notice and the next change reads again. */
 export function OwnQualificationOverview({ profile }: { profile: OwnQualificationProfile | null }) {
   const [, renderNewBusinessDay] = useReducer((day: number) => day + 1, 0);
   useBusinessDayRefresh(renderNewBusinessDay);
@@ -27,6 +29,14 @@ export function OwnQualificationOverview({ profile }: { profile: OwnQualificatio
     ],
   });
   useBusinessDayRefresh(scheduleRefresh, 'afterFirstMinute');
+  return (
+    <KeptRecordRegion>
+      <OwnQualificationContent profile={profile} />
+    </KeptRecordRegion>
+  );
+}
+
+function OwnQualificationContent({ profile }: { profile: OwnQualificationProfile | null }) {
   if (!profile) {
     return (
       <RegionContent

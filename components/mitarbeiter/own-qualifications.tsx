@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
 import { OwnQualificationSectionsSkeleton } from '@/components/mitarbeiter/own-qualification-sections';
+import { KeptRecord } from '@/components/shared/kept-record';
 import { RegionContent } from '@/components/shared/section';
 import { getCachedUser } from '@/lib/data/cached';
 import { getOwnQualificationProfile } from '@/lib/qualifications/actions';
@@ -15,11 +16,16 @@ async function OwnQualificationsData() {
   if (!user) redirect('/login');
 
   const result = await getOwnQualificationProfile();
-  if (result.success) return <OwnQualificationOverview profile={result.data} />;
   return (
-    <RegionContent
-      state={{ kind: 'failed', message: 'Deine Qualifikationen konnten nicht geladen werden' }}
-    />
+    <KeptRecord recordId={user.id} failed={!result.success}>
+      {result.success ? (
+        <OwnQualificationOverview profile={result.data} />
+      ) : (
+        <RegionContent
+          state={{ kind: 'failed', message: 'Deine Qualifikationen konnten nicht geladen werden' }}
+        />
+      )}
+    </KeptRecord>
   );
 }
 

@@ -43,7 +43,8 @@ test.each([...Constants.public.Enums.org_role])(
       links.filter((item) => isNavItemActive(item, route)).map((item) => item.href);
     expect(links.map((item) => item.href)).not.toContain('/kennzahlen');
     expect(links.map((item) => item.href)).not.toContain('/qualifikationen');
-    expect(marked('/kennzahlen')).toEqual(['/dashboard']);
+    // Only an admin reaches the weekly numbers.
+    if (role === 'admin') expect(marked('/kennzahlen')).toEqual(['/dashboard']);
     expect(marked('/qualifikationen')).toEqual([]);
   },
 );

@@ -307,8 +307,9 @@ export function AppShell({
               </MobileDrawer>
               {/* Clipped, not hidden: a hidden frame still scrolls when a page's unseen absolute control (a file
                   input, a select's native twin) reaches below it. Selection bars dock to this frame, so the page
-                  body itself stays unpositioned. */}
-              <div className="relative min-h-0 min-w-0 flex-1 overflow-clip">
+                  body itself stays unpositioned. `--shell-actions` is what the page's first line leaves free at its
+                  end for the phone's search and report, in an organization switch's loading screen too. */}
+              <div className="relative min-h-0 min-w-0 flex-1 overflow-clip [--shell-actions:--spacing(20)] md:[--shell-actions:0px]">
                 <PhoneTools />
                 <main
                   ref={mainRef}
@@ -319,8 +320,6 @@ export function AppShell({
                   className={cn(
                     // A failed page has no header to hold the phone's search and report: it starts below them.
                     'h-full overflow-hidden max-md:not-has-[header]:pt-13',
-                    // What the page's first line leaves free at its end for the phone's search and report.
-                    '[--shell-actions:--spacing(20)] md:[--shell-actions:0px]',
                     isSwitchingOrg && 'pointer-events-none opacity-0',
                   )}
                 >
