@@ -121,26 +121,44 @@ test('the check of the link holds the place of the password form, out of reach u
   expect(await places(page)).toEqual(checking);
 });
 
-test('a confirmation that differs marks its field until either password changes', async ({ page }) => {
+/** Auth's answer to a save it refuses; the client reads the code, never the sentence. */
+const refusal = (status: number, code: string) => ({
+  status,
+  headers: CORS,
+  json: { error_code: code, msg: 'Password or token is invalid' },
+});
+
+test('a confirmation that differs marks its field alone until either password changes', async ({ page }) => {
+  await page.route(`${CONTRACT_SUPABASE_URL}/auth/v1/user**`, (route) =>
+    route.fulfill(refusal(422, 'same_password')),
+  );
   await page.context().addCookies([sessionCookie(contractSession(ACCOUNT))]);
   await openEntry(page, 'reset');
+  const alert = page.getByRole('alert');
+  await submitPasswords(page, 'Sommer2027', 'Sommer2027');
+  await expect(alert).toHaveCount(1);
   const mismatch = getPasswordConfirmationError({ password: 'Sommer2027', confirmPassword: 'Sommer202' });
   await submitPasswords(page, 'Sommer2027', 'Sommer202');
   const confirmation = page.getByPlaceholder('Passwort wiederholen', { exact: true });
   await expect(confirmation).toBeFocused();
   await expect(confirmation).toHaveAccessibleDescription(mismatch ?? '');
+  await expect(alert).toHaveText([mismatch ?? '']);
   await page.getByPlaceholder('Neues Passwort', { exact: true }).fill('Sommer2028');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(confirmation).toHaveAccessibleDescription('');
 });
 
-test('a link that expired before the save offers a new link instead of the form', async ({ page }) => {
-  await page.route(`${CONTRACT_SUPABASE_URL}/auth/v1/user**`, (route) =>
-    route.fulfill({ status: 403, headers: CORS, json: { code: 'bad_jwt', message: 'token is expired' } }),
-  );
+test('a refused password keeps the form, a link whose session ended offers a new one', async ({ page }) => {
+  let answer = refusal(422, 'validation_failed');
+  await page.route(`${CONTRACT_SUPABASE_URL}/auth/v1/user**`, (route) => route.fulfill(answer));
   await page.context().addCookies([sessionCookie(contractSession(ACCOUNT))]);
   await openEntry(page, 'reset');
+  const newLink = page.getByRole('link', { name: 'Neuen Link anfordern' });
   await submitPasswords(page, 'Sommer2027', 'Sommer2027');
-  await expect(page.getByRole('link', { name: 'Neuen Link anfordern' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(1);
+  await expect(newLink).toHaveCount(0);
+  answer = refusal(403, 'session_not_found');
+  await submitPasswords(page, 'Sommer2027', 'Sommer2027');
+  await expect(newLink).toBeVisible();
   await expect(page.getByPlaceholder('Neues Passwort', { exact: true })).toHaveCount(0);
 });
 

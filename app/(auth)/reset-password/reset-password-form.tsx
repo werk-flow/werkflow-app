@@ -10,6 +10,7 @@ import { StandaloneActions } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { clearEmailChangeChallengeQuietly } from '@/hooks/use-sign-out';
+import { isRejectedIdentity } from '@/lib/auth/identity-errors';
 import { clearServiceWorkerCaches } from '@/lib/offline/service-worker-caches';
 import { logError } from '@/lib/logging';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -153,8 +154,8 @@ async function resetPasswordAndLeave({
       });
 
       if (updateError) {
-        // Check for specific error types
-        if (updateError.message?.includes('expired') || updateError.message?.includes('invalid')) {
+        // `validation_failed` is about the password here, such as one that is too long: the form stays.
+        if (updateError.code !== 'validation_failed' && isRejectedIdentity(updateError)) {
           refuseLink('Der Link ist abgelaufen oder ungültig. Bitte fordere einen neuen Link an.');
         } else {
           // Translate password errors to user-friendly German messages

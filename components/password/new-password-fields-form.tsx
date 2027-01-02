@@ -88,7 +88,7 @@ function ConfirmPasswordField({ control }: { control: Control<PasswordWithConfir
 }
 
 export function NewPasswordFieldsForm(props: NewPasswordFieldsFormProps) {
-  const { formError = null, onSubmit } = props;
+  const { onSubmit } = props;
 
   const form = useForm<PasswordWithConfirmationValues>({
     resolver: zodResolver(passwordWithConfirmationSchema),
@@ -116,6 +116,10 @@ export function NewPasswordFieldsForm(props: NewPasswordFieldsFormProps) {
 
     await onSubmit(values);
   });
+
+  // Nothing was sent for a confirmation that differs, so the answer to an earlier password says nothing here.
+  const differs = form.formState.errors.confirmPassword?.type === MISMATCH;
+  const formError = (!differs && props.formError) || null;
 
   const fields = (
     <>
