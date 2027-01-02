@@ -543,6 +543,54 @@ test('reference edits spare ordinary freshness journeys but still qualify measur
   expect(newDeadline.qualify(ordinary).fingerprint).not.toBe(before.qualify(ordinary).fingerprint);
 });
 
+test('a redrawn visual reference keeps the SQL and component passes and voids the groups that can read it', () => {
+  const root = temporaryDirectory('werkflow-visual-references-');
+  const reference = 'tests/audit/visual/references.spec.ts-snapshots/kunde-desktop-light-linux.png';
+  const sources: Record<string, string> = {
+    'tests/audit/visual/references.spec.ts': 'export const references = true;',
+    'tests/ui-contracts/people.spec.ts': 'export const people = true;',
+    'supabase/tests/people.sql': 'select 1;',
+    'tsconfig.json': '{}',
+    // An import the graph cannot resolve gives every group the whole repository as input.
+    'lib/unowned.ts': "import './missing';",
+    'lib/plain.ts': 'export const plain = true;',
+    [reference]: 'before',
+  };
+  for (const [file, contents] of Object.entries(sources)) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), contents);
+  }
+  const snapshot: InputSnapshot = {
+    version: 1,
+    environment: hashValue('local'),
+    files: Object.fromEntries(Object.entries(sources).map(([file, contents]) => [file, hashValue(contents)])),
+  };
+  const group = (kind: TestGroup['kind'], file: string): TestGroup => ({
+    ...groups[0],
+    id: `${kind}:people`,
+    kind,
+    files: [file],
+  });
+  const registered = [
+    group('sql', 'supabase/tests/people.sql'),
+    group('ui', 'tests/ui-contracts/people.spec.ts'),
+    group('static', 'tsconfig.json'),
+    group('audit', 'tests/audit/visual/references.spec.ts'),
+  ];
+  const voidedBy = (file: string) => {
+    const before = createGroupQualification(root, registered, snapshot);
+    const after = createGroupQualification(root, registered, {
+      ...snapshot,
+      files: { ...snapshot.files, [file]: hashValue('changed') },
+    });
+    return registered
+      .filter((entry) => after.qualify(entry).fingerprint !== before.qualify(entry).fingerprint)
+      .map(({ kind }) => kind);
+  };
+  expect(voidedBy(reference)).toEqual(['static', 'audit']);
+  expect(voidedBy('lib/plain.ts')).toEqual(['sql', 'ui', 'static']);
+});
+
 test('pilot evidence changes with orchestration even without a test import; unchanged pilot evidence stays reusable', () => {
   const root = temporaryDirectory('werkflow-pilot-inputs-');
   const pilot: TestGroup = { ...groups[0], id: 'golden:p1-24a' };
