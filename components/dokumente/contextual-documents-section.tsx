@@ -17,6 +17,7 @@ import {
 import { cn } from '@/lib/utils';
 import { ContextualDocumentsEmptyState } from './contextual-documents-empty-state';
 import { ContextualDocumentRowMenu } from './contextual-documents-row-menu';
+import { technicianAccessHint } from './technician-access-hint';
 import {
   useContextualDocumentsSectionState,
   type ContextualDocumentsSectionState,
@@ -311,10 +312,16 @@ type DocumentReadDialogsProps = {
   retryStale: ContextualDocumentsSectionProps['retryStale'];
   section: ContextualDocumentsSectionState;
   documentTarget: DocumentContextTarget;
+  canManage: boolean;
 };
 
 /** The dialogs of everyone who sees the files: the upload and the viewer. */
-export function DocumentReadDialogs({ section, documentTarget, retryStale }: DocumentReadDialogsProps) {
+export function DocumentReadDialogs({
+  section,
+  documentTarget,
+  canManage,
+  retryStale,
+}: DocumentReadDialogsProps) {
   const { uploads, showFeedback, setViewerDocument } = section;
   // Stable close handlers: a lazy dialog's wait restarts when its handler changes.
   const closeViewer = useCallback(
@@ -330,6 +337,7 @@ export function DocumentReadDialogs({ section, documentTarget, retryStale }: Doc
         onOpenChange={uploads.setUploadDialogOpen}
         items={uploads.uploadItems}
         target={documentTarget}
+        accessHint={canManage ? technicianAccessHint(documentTarget.kind, 'Dateien') : null}
         retryStale={retryStale}
         onComplete={(failedCount, uploadedDocuments) => {
           if (failedCount > 0) {
@@ -474,7 +482,12 @@ export function ContextualDocumentsSection({
         groupPhotos={groupPhotos}
       />
 
-      <DocumentReadDialogs section={section} documentTarget={documentTarget} retryStale={retryStale} />
+      <DocumentReadDialogs
+        section={section}
+        documentTarget={documentTarget}
+        canManage={canManage}
+        retryStale={retryStale}
+      />
       {canManage && (
         <DocumentManageDialogs section={section} contextLabel={contextLabel} retryStale={retryStale} />
       )}
