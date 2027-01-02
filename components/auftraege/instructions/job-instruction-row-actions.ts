@@ -108,6 +108,8 @@ export function createJobInstructionRowActions({
       const result = await runOnRow(item.id, () => deleteJobInstructionItem({ itemId: item.id }));
       if (!result.success) {
         showErrorBanner(getJobInstructionErrorMessage(result.error));
+        // Somebody ticked the step meanwhile: the row then shows it.
+        if (result.error === 'instruction_item_was_completed') await syncItemsFromServer();
         return;
       }
       setItems((currentItems) => currentItems.filter((entry) => entry.id !== item.id));

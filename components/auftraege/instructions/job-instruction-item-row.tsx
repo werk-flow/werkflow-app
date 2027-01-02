@@ -241,7 +241,7 @@ function JobInstructionItemRowButtons({
         label="Schritt löschen"
         className="text-muted-foreground hover:text-destructive"
         onClick={() => handleDeleteItem(item)}
-        disabled={isRowBusy}
+        disabled={isRowBusy || item.completionVersion > 0}
       >
         <Trash2 className="size-3.5" />
       </Button>

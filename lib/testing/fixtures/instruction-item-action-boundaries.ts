@@ -191,6 +191,14 @@ assert.deepEqual(await actions.deleteJobInstructionItem({ itemId: itemIds[1] ?? 
   success: false,
   error: 'delete_failed',
 });
+// Why a step stays reaches the office as its own answer.
+for (const refusal of ['instruction_item_was_completed', 'instruction_item_is_referenced']) {
+  world.rpc = () => ({ data: null, error: { message: refusal } });
+  assert.deepEqual(await actions.deleteJobInstructionItem({ itemId: itemIds[1] ?? '' }), {
+    success: false,
+    error: refusal,
+  });
+}
 
 // An assigned employee ticking an item of finished work: the function refuses,
 // and the action answers with the shared refusal, not a generic failure.

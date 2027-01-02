@@ -377,6 +377,89 @@ select pg_temp.expect_refusal('delete of a foreign item', $sql$
 $sql$, 'item_not_found');
 select pg_temp.assert_work_unchanged('the refused calls');
 
+-- A step somebody ticked once, or one an Arbeitsnachweis or a Voraussetzung names, stays, and the refusal says which.
+create function pg_temp.expect_step_kept(p_label text, p_item_id uuid, p_refusal text) returns void
+language plpgsql as $$
+declare
+  org constant uuid := '26104150-0000-0000-0000-000000000010';
+  v_before jsonb := (select jsonb_agg(to_jsonb(item) order by item.id)
+    from public.job_instruction_items item where item.organization_id = org);
+begin
+  perform pg_temp.expect_refusal(p_label,
+    format('select public.delete_instruction_item(%L, %L)', org, p_item_id), p_refusal);
+  if (select jsonb_agg(to_jsonb(item) order by item.id)
+      from public.job_instruction_items item where item.organization_id = org) is distinct from v_before
+  then raise exception '% changed the steps', p_label; end if;
+end;
+$$;
+grant execute on function pg_temp.expect_step_kept(text, uuid, text) to service_role;
+
+savepoint before_step;
+do $$
+declare
+  org constant uuid := '26104150-0000-0000-0000-000000000010';
+  office constant uuid := '26104150-0000-0000-0000-000000000004';
+  list record;
+  noted_id uuid;
+  plain_id uuid;
+  dependency public.work_dependencies;
+  kept uuid[];
+begin
+  for list in select * from (values
+    ('Auftrag', '26104150-0000-0000-0000-000000000051'::uuid, null::uuid,
+      '26104150-0000-0000-0000-000000000060'::uuid, '26104150-0000-0000-0000-000000000061'::uuid),
+    ('Projekt', null, '26104150-0000-0000-0000-000000000040',
+      '26104150-0000-0000-0000-000000000063', '26104150-0000-0000-0000-000000000064')
+  ) entry(owner, job_id, project_id, ticked_id, required_id)
+  loop
+    perform public.set_instruction_item_completion(org, office, list.ticked_id, 0, true);
+    perform pg_temp.expect_step_kept(list.owner || ': a ticked step', list.ticked_id,
+      'instruction_item_was_completed');
+    perform public.set_instruction_item_completion(org, office, list.ticked_id, 1, false);
+    perform pg_temp.expect_step_kept(list.owner || ': a step whose tick was taken back', list.ticked_id,
+      'instruction_item_was_completed');
+
+    dependency := public.upsert_work_dependency(org, office, null, null, list.job_id, list.project_id,
+      null, null, list.required_id, null, null, 'warning');
+    perform pg_temp.expect_step_kept(list.owner || ': a step named by a Voraussetzung', list.required_id,
+      'instruction_item_is_referenced');
+    perform public.remove_work_dependency(org, office, dependency.id, dependency.version, 'No longer needed');
+    perform pg_temp.expect_step_kept(list.owner || ': a step named by a removed Voraussetzung', list.required_id,
+      'instruction_item_is_referenced');
+
+    noted_id := public.create_instruction_item_once(org, office, gen_random_uuid(), list.job_id,
+      list.project_id, 'Noted', null);
+    perform public.create_work_artifact_revision(
+      p_organization_id => org, p_actor_id => office, p_artifact_id => gen_random_uuid(),
+      p_revision_id => gen_random_uuid(), p_expected_version => null, p_job_id => list.job_id,
+      p_project_id => list.project_id, p_kind => 'work_report', p_visibility => 'internal_only',
+      p_captured_at => now(), p_title => 'Report',
+      p_content => jsonb_build_object('performedWork', 'Done', 'instructionItemId', noted_id),
+      p_corrects_revision_id => null, p_correction_reason => null, p_submit => false,
+      p_submit_action_id => null);
+    perform pg_temp.expect_step_kept(list.owner || ': a step named by an Arbeitsnachweis', noted_id,
+      'instruction_item_is_referenced');
+    perform public.set_instruction_item_completion(org, office, noted_id, 0, true);
+    perform pg_temp.expect_step_kept(list.owner || ': a ticked step named by an Arbeitsnachweis', noted_id,
+      'instruction_item_was_completed');
+
+    -- Beside them, a step nobody ticked and nothing names goes, and the rest is numbered again.
+    kept := (select array_agg(item.id order by item.sort_order) from public.job_instruction_items item
+      where item.job_id = list.job_id or item.project_id = list.project_id);
+    plain_id := public.create_instruction_item_once(org, office, gen_random_uuid(), list.job_id,
+      list.project_id, 'Plain', list.ticked_id);
+    perform public.delete_instruction_item(org, plain_id);
+    if (select array_agg(item.id order by item.sort_order) from public.job_instruction_items item
+        where item.job_id = list.job_id or item.project_id = list.project_id) is distinct from kept
+      or (select array_agg(item.sort_order::bigint order by item.sort_order) from public.job_instruction_items item
+        where item.job_id = list.job_id or item.project_id = list.project_id)
+        is distinct from (select array_agg(place - 1 order by place) from generate_series(1::bigint, cardinality(kept)) place)
+    then raise exception '%: the plain step did not go alone', list.owner; end if;
+  end loop;
+end;
+$$;
+rollback to before_step;
+
 -- Project edits compare the fields the dialog opened with (20271222120228).
 create function pg_temp.edit_project(p_changes jsonb, p_actor uuid default '26104150-0000-0000-0000-000000000001')
 returns public.projects language sql as $$

@@ -850,3 +850,52 @@ test.describe('Back', () => {
     expect(await cardReads(page)).toBe(1);
   });
 });
+
+const DELETE = 'deleteJobInstructionItem';
+const WAS_COMPLETED = 'Der Schritt kann nicht gelöscht werden, damit klar bleibt, wer ihn wann abgehakt hat.';
+const deleteButton = (page: Page, name: string) =>
+  row(page, name).getByRole('button', { name: 'Schritt löschen' });
+
+test('a step somebody ticked offers no delete, also after the tick was taken back', async ({ page }) => {
+  await openJob(page);
+  await renderPage(page, { 'item-2': { isCompleted: false, completionVersion: 1 } });
+  await expect(deleteButton(page, 'Leitung entleeren')).toBeDisabled();
+  await expect(deleteButton(page, 'Absperrventil prüfen')).toBeEnabled();
+});
+
+test('a delete refused because a colleague just ticked the step says so and shows the tick', async ({
+  page,
+}) => {
+  await openJob(page);
+  await deleteButton(page, 'Absperrventil prüfen').click();
+  await expectHeldWrite(page, DELETE);
+  await answerHeldWrite(page, 'instruction_item_was_completed');
+  await expect(page.getByRole('alert')).toContainText(WAS_COMPLETED);
+  await expect.poll(() => stepReads(page)).toBe(1);
+  await answerStepRead(page, { 'item-1': { isCompleted: true, completionVersion: 1 } });
+  await expect(valve(page)).toBeChecked();
+  await expect(deleteButton(page, 'Absperrventil prüfen')).toBeDisabled();
+});
+
+test('a delete refused because other work names the step says which', async ({ page }) => {
+  await openJob(page);
+  await deleteButton(page, 'Absperrventil prüfen').click();
+  await expectHeldWrite(page, DELETE);
+  await answerHeldWrite(page, 'instruction_item_is_referenced');
+  await expect(page.getByRole('alert')).toContainText(
+    'Der Schritt kann nicht gelöscht werden, weil er als Voraussetzung festgelegt wurde oder ein Arbeitsnachweis dafür vorliegt.',
+  );
+  await expect(valve(page)).toBeVisible();
+});
+
+test('details opened while the own tick is saved say why the step stays once it is', async ({ page }) => {
+  await openJob(page);
+  await valve(page).click();
+  await expectHeldWrite(page, TICK);
+  await row(page, 'Absperrventil prüfen').getByRole('button', { name: 'Schrittdetails bearbeiten' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Schrittdetails bearbeiten' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(WAS_COMPLETED)).toHaveCount(0);
+  await answerHeldWrite(page, null);
+  await expect(dialog.getByText(WAS_COMPLETED)).toBeVisible();
+});

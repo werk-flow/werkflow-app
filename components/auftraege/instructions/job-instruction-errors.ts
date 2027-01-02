@@ -1,10 +1,17 @@
 import { describeFailure, SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 
+/** Why a step that was ticked once stays: the refused delete says it, and the step's details do beforehand. */
+export const COMPLETED_STEP_STAYS =
+  'Der Schritt kann nicht gelöscht werden, damit klar bleibt, wer ihn wann abgehakt hat.';
+
 export const ERROR_MESSAGES = {
   content_required: 'Bitte gib einen Text für den Schritt ein.',
   create_failed: 'Der Schritt konnte nicht erstellt werden.',
   update_failed: 'Der Schritt konnte nicht gespeichert werden.',
   delete_failed: 'Der Schritt konnte nicht gelöscht werden.',
+  instruction_item_was_completed: COMPLETED_STEP_STAYS,
+  instruction_item_is_referenced:
+    'Der Schritt kann nicht gelöscht werden, weil er als Voraussetzung festgelegt wurde oder ein Arbeitsnachweis dafür vorliegt.',
   toggle_failed: 'Der Status konnte nicht geändert werden.',
   instruction_predecessor_incomplete: 'Schließe zuerst alle vorausgehenden Schritte ab.',
   instruction_item_stale_version: 'Der Schritt wurde inzwischen geändert. Die Ansicht wird aktualisiert.',
