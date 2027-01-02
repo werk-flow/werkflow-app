@@ -146,19 +146,26 @@ for (const width of [375, 1280, 1920])
         await capture('reversal');
       });
       async function openRepairs(page: Page, info: TestInfo) {
+        let hour = 10;
+        const december = () => new Date(Date.UTC(2026, 11, 2, hour));
+        await page.clock.install({ time: december() });
         const month = await openMonth(page, info);
         const dialog = page.getByRole('dialog');
         const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
-        const dismissSaved = async () => {
+        const answerAndDismiss = async (view: Window['monthView']) => {
           const banner = page.getByRole('alert').filter({ hasText: 'Die Angaben wurden gespeichert.' });
-          // A click waits for drawn frames, and the notice closes by itself after 3 s. A key press does not wait.
+          // The notice closes by itself after 3 s, so page time stands still until the test has closed it.
+          hour += 1;
+          await page.clock.pauseAt(december());
+          await month.answer(view);
           await banner.getByRole('button', { name: 'Hinweis schließen' }).press('Enter');
           await expect(banner).toHaveCount(0);
+          await page.clock.resume();
         };
-        return { ...month, dialog, save, dismissSaved };
+        return { ...month, dialog, save, answerAndDismiss };
       }
       test(`@ACCEPT accounting month repairs numbers ${role} ${width} ${scheme}`, async ({ page }, info) => {
-        const { main, capture, assign, calls, answer, dialog, dismissSaved } = await openRepairs(page, info);
+        const { main, capture, assign, calls, dialog, answerAndDismiss } = await openRepairs(page, info);
         await assign.press('Enter');
         const bakery = dialog.getByRole('textbox', { name: /Bäckerei/ });
         const family = dialog.getByRole('textbox', { name: /Familie/ });
@@ -191,15 +198,14 @@ for (const width of [375, 1280, 1920])
         await family.fill('10189');
         await batch.click();
         await expectHeldWrite(page, 'numbers', 'numbers', 'numbers');
-        await answer('name');
+        await answerAndDismiss('name');
         const saved = await calls();
         expect(saved[1]).toEqual(saved[0]);
-        await dismissSaved();
         await expect(dialog).toHaveCount(0);
         await expect(main.getByRole('button', { name: 'Name kürzen' })).toBeVisible();
       });
       test(`@ACCEPT accounting month repairs name ${role} ${width} ${scheme}`, async ({ page }, info) => {
-        const { main, capture, calls, answer, dialog, save, dismissSaved } = await openRepairs(page, info);
+        const { main, capture, calls, dialog, save, answerAndDismiss } = await openRepairs(page, info);
         await monthView(page, 'characters');
         await main.getByRole('button', { name: 'Name ändern' }).click();
         const name = dialog.getByRole('textbox', { name: 'Name für DATEV' });
@@ -231,12 +237,11 @@ for (const width of [375, 1280, 1920])
           version: 2,
           details: { name: 'WBG Neuhausen und Umgebung eG', city: 'Kiel', vat_id: 'DE123456789' },
         });
-        await answer('address');
-        await dismissSaved();
+        await answerAndDismiss('address');
         await expect(main.getByRole('button', { name: 'Adresse ändern' })).toBeVisible();
       });
       test(`@ACCEPT accounting month repairs address ${role} ${width} ${scheme}`, async ({ page }, info) => {
-        const { main, capture, finish, calls, answer, dialog, save, dismissSaved } = await openRepairs(
+        const { main, capture, finish, calls, dialog, save, answerAndDismiss } = await openRepairs(
           page,
           info,
         );
@@ -264,8 +269,7 @@ for (const width of [375, 1280, 1920])
             vat_id: 'DE123456789',
           },
         });
-        await answer('number');
-        await dismissSaved();
+        await answerAndDismiss('number');
         await main.getByRole('button', { name: 'Nummer ändern' }).click();
         const number = dialog.getByRole('textbox', { name: 'Debitorennummer' });
         await expect(number).toBeFocused();
@@ -275,8 +279,7 @@ for (const width of [375, 1280, 1920])
         await save.click();
         await expect(dialog.getByRole('button', { name: 'Speichert…' })).toBeDisabled();
         expect((await calls()).at(-1)).toMatchObject({ number: '100028', details: null });
-        await answer('ready');
-        await dismissSaved();
+        await answerAndDismiss('ready');
         await expect(dialog).toHaveCount(0);
         await expect(finish).toBeEnabled();
       });
