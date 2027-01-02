@@ -440,6 +440,55 @@ test('a refused photo upload on a job the person lost marks the draft without se
   expect(sent).toEqual([]);
 });
 
+async function refuseDeviceWrites(page: Page) {
+  const put = await page.evaluateHandle(() => IDBObjectStore.prototype.put);
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    };
+  });
+  return () =>
+    page.evaluate((original) => {
+      IDBObjectStore.prototype.put = original;
+    }, put);
+}
+
+test('a rejected device write asks until the next edit reaches storage', async ({ page }) => {
+  await openContractFixture(page, 'work-artifact-report');
+  await page.getByRole('button', { name: 'Neu', exact: true }).click();
+  const restore = await refuseDeviceWrites(page);
+  const title = page.getByRole('textbox', { name: 'Titel', exact: true });
+  await title.fill('Wartung');
+  await expect(page.getByRole('dialog').getByText(/Der Speicher dieses Geräts ist voll\./)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Zurück' }).click();
+  await expect(title).toHaveValue('Wartung');
+  await restore();
+  await title.fill('Wartung Heizung');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(draftRow(page, 'Wartung Heizung')).toBeVisible();
+});
+
+test('a held device write that fails after Escape leaves the report behind the question', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'work-artifact-report');
+  await page.getByRole('button', { name: 'Neu', exact: true }).click();
+  const title = page.getByRole('textbox', { name: 'Titel', exact: true });
+  await expect(title).toBeVisible();
+  await holdDraftStoreOpens(page);
+  await refuseDeviceWrites(page);
+  await title.fill('Wartung');
+  await expect.poll(() => heldOpens(page)).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(title).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await endDraftStoreHold(page);
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Zurück' }).click();
+  await expect(title).toHaveValue('Wartung');
+});
+
 test('a full device shows that the photo was not stored, and the photo is not listed', async ({ page }) => {
   await openContractFixture(page, 'work-artifact-report');
   await page.getByRole('button', { name: 'Neu', exact: true }).click();
@@ -447,11 +496,7 @@ test('a full device shows that the photo was not stored, and the photo is not li
   await dialog.getByRole('textbox', { name: 'Titel', exact: true }).fill('Wartung Heizung');
   // The field's label names the button that opens the camera.
   await expect(dialog.getByRole('button', { name: 'Fotos', exact: true })).toHaveText('Foto aufnehmen');
-  await page.evaluate(() => {
-    IDBObjectStore.prototype.put = () => {
-      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
-    };
-  });
+  await refuseDeviceWrites(page);
   await dialog
     .getByTestId('artifact-photo-input')
     .setInputFiles({ name: 'foto-1.png', mimeType: 'image/png', buffer: PHOTO });

@@ -139,7 +139,7 @@ export function CreateSiteDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent size="md">
+      <DialogContent size="md" dismissal="keeps-draft">
         <DialogHeader>
           <DialogTitle>Einsatzort anlegen</DialogTitle>
           <DialogDescription>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useDialogChange } from '@/components/ui/open-dialog-context';
 import type { ClassValue } from 'clsx';
 import type { ComponentProps, MouseEvent, ReactElement } from 'react';
 import { Minus, Plus, type LucideIcon } from 'lucide-react';
@@ -159,12 +160,13 @@ export function QuantityStepper({
   className,
 }: QuantityStepperProps) {
   const field = useFieldContext();
+  const commit = useDialogChange(value, onChange);
   const numericValue = parseDecimalInput(value);
 
   // Three fractional digits, the precision of every stored quantity
   // (`numeric(12,3)`), so stepping 0,125 by one gives 1,125 rather than 1,13.
   function update(nextValue: number) {
-    onChange(formatDecimalDe(Math.max(min, Math.round(nextValue * 1000) / 1000), 3));
+    commit(formatDecimalDe(Math.max(min, Math.round(nextValue * 1000) / 1000), 3));
   }
 
   const decrease = {

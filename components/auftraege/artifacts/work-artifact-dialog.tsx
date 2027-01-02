@@ -22,8 +22,8 @@ import {
   type WorkArtifactTarget,
   type WorkArtifactTimeSourceOption,
 } from '@/lib/work-artifacts/types';
-import { DeviceDraftKeeper } from './device-draft-keeper';
-import type { DeviceDraftHandle, DraftDevice, RestoredDraft } from './use-device-drafts';
+import { DeviceDraftKeeper, type KeptDraft } from './device-draft-keeper';
+import type { DraftDevice, RestoredDraft } from './use-device-drafts';
 import { useWorkArtifactCustomerActions } from './use-work-artifact-customer-actions';
 import { useWorkArtifactEditor, type WorkArtifactEditor } from './use-work-artifact-editor';
 import { useWorkArtifactLinks } from './use-work-artifact-links';
@@ -69,7 +69,7 @@ export type WorkArtifactDialogProps = WorkArtifactTarget & {
 function WorkArtifactDialog(props: WorkArtifactDialogProps) {
   const { readOnly } = props;
   const artifactFormId = useId();
-  const { editor, save, review, customer, links, keeper } = useWorkArtifactDialogActions(props);
+  const { editor, save, review, customer, links, keeper, keepsDraft } = useWorkArtifactDialogActions(props);
   const { detail, loading, editing, isBusy, anyBusy, currentRevision } = editor;
   const { requestClose } = customer;
 
@@ -81,7 +81,7 @@ function WorkArtifactDialog(props: WorkArtifactDialogProps) {
       }}
       pending={anyBusy}
     >
-      <DialogContent size="4xl" dismissal={keeper ? 'keeps-draft' : undefined}>
+      <DialogContent size="4xl" dismissal={keeper ? { keepsDraft } : undefined}>
         <DialogHeader>
           <DialogTitle>
             {detail ? (currentRevision?.title ?? 'Arbeitsnachweis') : 'Arbeitsnachweis erstellen'}
@@ -171,10 +171,11 @@ function useWorkArtifactDialogActions({
     restored: restoredDraft?.form ?? null,
   });
   // The keeper of the new Arbeitsnachweis as a draft on this device, while the form shows one.
-  const deviceDraft = useRef<DeviceDraftHandle | null>(null);
-  const [setDeviceDraft] = useState(() => (handle: DeviceDraftHandle | null) => {
+  const deviceDraft = useRef<KeptDraft | null>(null);
+  const [setDeviceDraft] = useState(() => (handle: KeptDraft | null) => {
     deviceDraft.current = handle;
   });
+  const keepsDraft = () => deviceDraft.current?.settled() ?? Promise.resolve(false);
   const keeper =
     draftDevice && targetType === 'job' && artifactId === null && !readOnly && editor.detail === null ? (
       <DeviceDraftKeeper
@@ -191,7 +192,7 @@ function useWorkArtifactDialogActions({
   const review = useWorkArtifactReviewActions(editor);
   const customer = useWorkArtifactCustomerActions({ targetType, targetId, editor, onClose });
   const links = useWorkArtifactLinks({ editor, review, timeEntryOptions });
-  return { editor, save, review, customer, links, keeper };
+  return { editor, save, review, customer, links, keeper, keepsDraft };
 }
 
 function workArtifactDialogDescription(

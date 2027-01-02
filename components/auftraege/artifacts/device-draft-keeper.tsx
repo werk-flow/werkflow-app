@@ -78,7 +78,7 @@ function textChange(
 /** The writes of one draft, one after the other, so the last change is the one that stays. */
 function useDraftWrites(device: DraftDevice, artifactId: string) {
   const [deviceSaveError, setDeviceSaveError] = useState<string | null>(null);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const queue = useRef<ReturnType<DraftWrite>>(Promise.resolve(null));
   const write: DraftWrite = (change) => {
     // Before the write: a tab that dies right after it still finds its draft on the next page.
     device.noteHeld(true);
@@ -99,8 +99,11 @@ function useDraftWrites(device: DraftDevice, artifactId: string) {
     queue.current = result;
     return result;
   };
-  /** Settles once every write queued so far has reached the device or failed. */
-  const settled = useCallback((): Promise<void> => queue.current.then(() => undefined), []);
+  /** A rejected write or a seal in another tab leaves edits only in this form. */
+  const settled = useCallback(async () => {
+    const stored = await queue.current;
+    return !!stored && stored !== 'not_stored' && !stored.sealed;
+  }, []);
   return { write, settled, deviceSaveError };
 }
 
@@ -170,6 +173,8 @@ const SEND_REFUSALS: Record<Exclude<DraftSendOutcome, 'sent' | 'waiting'>, strin
     'Dieser Entwurf wurde inzwischen in einem anderen Fenster geändert oder gesendet. Deine Eingaben hier sind noch nicht gespeichert und bleiben im Formular.',
 };
 
+export type KeptDraft = DeviceDraftHandle & { settled: () => Promise<boolean> };
+
 type DeviceDraftKeeperProps = {
   editor: WorkArtifactEditor;
   device: DraftDevice;
@@ -179,7 +184,7 @@ type DeviceDraftKeeperProps = {
   /** The stored draft the dialog was opened with. */
   restored: RestoredDraft | null;
   /** Tells the dialog's save how to reach this keeper while it is mounted, and null when it is gone. */
-  onHandle: (handle: DeviceDraftHandle | null) => void;
+  onHandle: (handle: KeptDraft | null) => void;
   onClose: () => void;
 };
 
@@ -253,6 +258,7 @@ export function DeviceDraftKeeper(props: DeviceDraftKeeperProps) {
   // The dialog's save reaches the keeper of this render; without a keeper it saves on the server alone.
   useEffect(() => {
     onHandle({
+      settled,
       // The write waits behind every queued one, so a photo just taken counts once it is stored, and
       // reads, writes and decides in one transaction: no other tab's photo or seal comes in between.
       prepareSave: async () => {

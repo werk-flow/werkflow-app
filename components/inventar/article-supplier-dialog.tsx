@@ -143,7 +143,12 @@ function SupplierPickerField({
         }}
         createLabel="Neuen Lieferanten anlegen"
         renderCreateDialog={({ open, onOpenChange, onCreated }) => (
-          <SupplierQuickCreateDialog open={open} onOpenChange={onOpenChange} onCreated={onCreated} />
+          <SupplierQuickCreateDialog
+            dismissal="keeps-draft"
+            open={open}
+            onOpenChange={onOpenChange}
+            onCreated={onCreated}
+          />
         )}
         onCreated={(supplier) =>
           setForm({ ...form, supplierId: NEW_SUPPLIER_VALUE, supplierName: supplier.name })

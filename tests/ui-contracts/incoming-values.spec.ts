@@ -432,3 +432,15 @@ test('only the supplier review asks before discarding a changed assignment', asy
     await expect(supplier).toContainText('Nord');
   }
 });
+
+test('a new supplier name in invoice assignment would be lost and asks before closing', async ({ page }) => {
+  await mount(page, 'standard');
+  await page.getByRole('button', { name: 'Lieferant zuordnen' }).click();
+  await page.getByRole('combobox', { name: 'Lieferant' }).click();
+  await page.getByRole('button', { name: 'Neuen Lieferanten anlegen' }).click();
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('Nord');
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Zurück' }).click();
+  await expect(name).toHaveValue('Nord');
+});

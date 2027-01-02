@@ -74,6 +74,8 @@ test('the result lists the rejected row even after more than a hundred accepted 
   await dialog.getByRole('button', { name: 'Jetzt buchen', exact: true }).click();
   await expect(dialog.getByText('Unbekannte Einheit: „Fass“.', { exact: true })).toBeVisible();
   await expect(dialog.getByText('Pressfitting 0', { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });
 
 test('a second Enter neither books an unread preview nor closes an unread result', async ({ page }) => {

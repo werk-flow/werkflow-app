@@ -1,5 +1,6 @@
 'use client';
 
+import { useDialogChange } from '@/components/ui/open-dialog-context';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Plus, type LucideIcon } from 'lucide-react';
 
@@ -83,9 +84,10 @@ export function SelectWithCreate<T>({
 
   const options = useMemo(() => mergedItems.map(getOption), [mergedItems, getOption]);
 
+  const commit = useDialogChange(value, onValueChange);
   function handleCreated(item: T) {
     setLocalItems((current) => [...current, item]);
-    onValueChange(getOption(item).value);
+    commit(getOption(item).value);
     onCreated?.(item);
   }
 

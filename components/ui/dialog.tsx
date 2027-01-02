@@ -204,7 +204,16 @@ function useEditEvents(edited: () => void, pending: boolean) {
     },
     onClickCapture(event: React.MouseEvent<HTMLElement>) {
       focus.onClickCapture(event);
-      if (local(event)?.closest('[role=checkbox], [role=switch], [aria-pressed]')) edited();
+      if (local(event)?.closest('[role=checkbox], [role=switch]')) edited();
+    },
+    onClick(event: React.MouseEvent) {
+      const button = local(event)?.closest('[aria-pressed]');
+      if (!button) return;
+      // The child's click has queued its update. A selected option may stay selected.
+      const was = button.ariaPressed;
+      queueMicrotask(() => {
+        if (button.ariaPressed !== was) edited();
+      });
     },
     onKeyDownCapture(event: React.KeyboardEvent<HTMLElement>) {
       focus.onKeyDownCapture(event);
@@ -217,18 +226,38 @@ function useEditEvents(edited: () => void, pending: boolean) {
   };
 }
 
-function useDialogEdits(pending: boolean, safeToClose: boolean) {
-  const dirty = React.useRef(false);
+type Dismissal = 'keeps-draft' | 'asks-itself' | 'saved' | { keepsDraft: () => Promise<boolean> };
+
+function useDialogEdits(pending: boolean, dismissal: Dismissal | undefined, close: () => void) {
+  const dirty = React.useRef<boolean | Promise<boolean>>(false);
   const [asking, setAsking] = React.useState(false);
+  React.useLayoutEffect(() => {
+    if (dismissal === 'saved') dirty.current = false;
+  }, [dismissal]);
   const edited = React.useCallback(() => {
-    if (!safeToClose) dirty.current = true;
-  }, [safeToClose]);
-  const dismiss = (event: Event) => {
-    if (pending) event.preventDefault();
-    if (event.defaultPrevented || safeToClose || !dirty.current) return;
-    event.preventDefault();
+    dirty.current = true;
+  }, []);
+  const ask = () => {
     question.preload();
     setAsking(true);
+  };
+  const dismiss = (event: Event, outside?: Event) => {
+    if (pending) event.preventDefault();
+    if (outside && !(outside instanceof PointerEvent)) return;
+    if (event.defaultPrevented || typeof dismissal === 'string' || !dirty.current) return;
+    event.preventDefault();
+    // A mouse press would otherwise blur the question's safe answer.
+    outside?.preventDefault();
+    if (!dismissal) return ask();
+    // A later edit or reopening cancels this attempt to leave.
+    const check = dismissal.keepsDraft();
+    dirty.current = check;
+    void check.then((stored) => {
+      if (dirty.current !== check) return;
+      dirty.current = !stored;
+      if (stored) close();
+      else ask();
+    });
   };
   return {
     edited,
@@ -253,11 +282,11 @@ const DialogContent = React.forwardRef<
      */
     placement?: DialogPlacement;
     /**
-     * 'keeps-draft' restores the draft on reopen.
+     * 'keeps-draft' restores the draft on reopen. An async store checks its last write with keepsDraft.
      * 'asks-itself' means onOpenChange already asks before discarding it.
      * 'saved' shows only the result of a successful save.
      */
-    dismissal?: 'keeps-draft' | 'asks-itself' | 'saved' | undefined;
+    dismissal?: Dismissal | undefined;
     /** Fixed workspace for tabbed forms; only the body scrolls as content changes. */
     workspace?: boolean;
     /** Desktop width of a centered dialog. */
@@ -297,7 +326,8 @@ const DialogContent = React.forwardRef<
   ) => {
     const pending = React.useContext(DialogPendingContext);
     const close = React.useRef<HTMLButtonElement>(null);
-    const edits = useDialogEdits(pending, !!dismissal);
+    const discard = () => close.current?.click();
+    const edits = useDialogEdits(pending, dismissal, discard);
     const returnFocus = useReturnFocus({
       onOpenAutoFocus: (event) => {
         edits.reset();
@@ -327,12 +357,7 @@ const DialogContent = React.forwardRef<
           }}
           onInteractOutside={(event) => {
             onInteractOutside?.(event);
-            const pointer = event.detail.originalEvent;
-            if (pointer instanceof PointerEvent) {
-              edits.dismiss(event);
-              // A mouse press would otherwise blur the question's safe answer.
-              if (event.defaultPrevented) pointer.preventDefault();
-            }
+            edits.dismiss(event, event.detail.originalEvent);
           }}
         >
           {/* Suspends Realtime router refreshes while open. Must sit INSIDE the
@@ -342,7 +367,7 @@ const DialogContent = React.forwardRef<
           {/* Mobile drag handle */}
           <div className="mx-auto h-1.5 w-12 shrink-0 rounded-full bg-muted sm:hidden" />
           <DialogEditContext.Provider value={edits.edited}>{children}</DialogEditContext.Provider>
-          {edits.asking && <AskBeforeDiscard back={edits.back} discard={() => close.current?.click()} />}
+          {edits.asking && <AskBeforeDiscard back={edits.back} discard={discard} />}
           <DialogPrimitive.Close
             ref={close}
             data-slot="dialog-close"
