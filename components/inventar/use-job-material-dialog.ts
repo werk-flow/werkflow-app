@@ -228,8 +228,14 @@ function openUseDialog(
   setDialog: Dispatch<SetStateAction<MaterialDialogState | null>>,
 ): void {
   const item = itemFromLine(line);
-  // The row names its article and unit from the picker; keep a richer entry when one is loaded.
-  setPickerItems((current) => (current.some((entry) => entry.id === item.id) ? current : [...current, item]));
+  // The line may have refreshed since the last opening. Keep stock and other catalog details.
+  setPickerItems((current) => {
+    const loaded = current.find((entry) => entry.id === item.id);
+    if (!loaded) return [...current, item];
+    return mergePickerItems(current, [
+      { ...loaded, name: item.name, unit: item.unit, itemType: item.itemType },
+    ]);
+  });
   setDialog({
     mode: 'use',
     rows: [buildDialogRow(item, [], 'use', line)],
