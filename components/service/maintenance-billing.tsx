@@ -15,7 +15,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TableRow } from '@/components/ui/table';
 import { useBanner } from '@/components/ui/banner';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { ListPagination, ListPaginationSkeleton } from '@/components/shared/list-pagination';
+import { PageActionUnavailable } from '@/components/shared/page-action';
+import { RegionContent, type RegionState } from '@/components/shared/section';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { MAINTENANCE_SCOPE_OUTCOME_LABELS } from '@/lib/maintenance/types';
 import type { MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
@@ -25,6 +26,7 @@ import {
   MaintenanceCell,
   MaintenanceRows,
   MaintenanceRowsSkeleton,
+  PAGER_LINE,
   RecordText,
   TWO_LINES,
   type MaintenanceColumn,
@@ -37,14 +39,31 @@ export type BillingView = ReturnType<typeof useMaintenanceBilling>;
 export function MaintenanceOfficeBoundary({ children }: { children: ReactNode }) {
   const { activeOrg, refreshMemberships } = useOrganization();
   if (!activeOrg || !canDoOfficeWork(activeOrg.role))
-    return <SectionError title="Du hast keinen Zugriff auf die Wartung" onRetry={refreshMemberships} />;
+    return (
+      <>
+        <PageActionUnavailable />
+        <SectionError title="Du hast keinen Zugriff auf die Wartung" onRetry={refreshMemberships} />
+      </>
+    );
   return <Fragment key={activeOrg.orgId}>{children}</Fragment>;
 }
+
+/**
+ * The outcome's pill above the report's state, which takes two lines in its narrow column, with the deeper
+ * bottom padding of the loaded cells.
+ */
+const OUTCOME_AND_REPORT = (
+  <>
+    <Skeleton className="h-5.5 w-20" />
+    <Skeleton className="mt-1 h-3 w-24 max-w-full" />
+    <Skeleton className="mt-1 mb-1.5 h-3 w-24 max-w-full" />
+  </>
+);
 
 const BILLING_COLUMNS: readonly MaintenanceColumn[] = [
   { id: 'visit', header: 'Besuch', className: 'max-w-0', width: '26%', skeleton: TWO_LINES },
   { id: 'equipment', header: 'Anlage & Plan', className: 'max-w-0', skeleton: TWO_LINES },
-  { id: 'outcome', header: 'Ergebnis', className: 'max-w-0', width: '10rem', skeleton: TWO_LINES },
+  { id: 'outcome', header: 'Ergebnis', className: 'max-w-0', width: '10rem', skeleton: OUTCOME_AND_REPORT },
   {
     id: 'billing',
     header: 'Abrechnung',
@@ -209,7 +228,7 @@ function BillingRow({ row, onAction, unconfirmed }: BillingRowProps) {
 
 function BillingRowsSkeleton() {
   return (
-    <div>
+    <>
       <MaintenanceRowsSkeleton
         columns={BILLING_COLUMNS}
         rows={3}
@@ -219,33 +238,31 @@ function BillingRowsSkeleton() {
           </ButtonSkeleton>
         }
       />
-      <ListPaginationSkeleton />
-    </div>
+      {PAGER_LINE}
+    </>
   );
 }
 
-/** The state switch stays usable while its rows load and after a failed read; a refused role sees neither. */
+/** The visits of the chosen state. The page keeps the switch between the states, and the pager. */
 export function MaintenanceBilling({
   view,
+  pastEnd,
   onClearSearch,
 }: {
   view: BillingView;
+  /** The way back from a page after the last one. */
+  pastEnd: RegionState | null;
   onClearSearch: () => void;
 }) {
-  const { live, settled } = view;
+  const { live } = view;
   if (live.data === null)
     return <SectionError title="Du hast keinen Zugriff auf die Abrechnung." onRetry={live.replace} />;
-  return (
-    <>
-      <BillingStateToggle settled={settled} openCount={live.data?.openCount} onChange={view.changeState} />
-      {live.data ? (
-        <MaintenanceBillingContent view={view} total={live.data.total} onClearSearch={onClearSearch} />
-      ) : live.isLoading ? (
-        <BillingRowsSkeleton />
-      ) : (
-        <SectionError title="Die Abrechnung konnte nicht geladen werden." onRetry={live.replace} />
-      )}
-    </>
+  if (live.data)
+    return <MaintenanceBillingContent view={view} pastEnd={pastEnd} onClearSearch={onClearSearch} />;
+  return live.isLoading ? (
+    <BillingRowsSkeleton />
+  ) : (
+    <SectionError title="Die Abrechnung konnte nicht geladen werden." onRetry={live.replace} />
   );
 }
 
@@ -257,9 +274,7 @@ function discardRefusedBillingPage(
   view.rows.revert(jobId, 'Die Entscheidung wurde abgelehnt. Lade die Abrechnung neu.', (message) =>
     showBanner({ message, variant: 'error' }),
   );
-  view.live.invalidate();
-  view.live.setData(() => null);
-  void view.live.refresh();
+  view.discard();
 }
 
 /** A search without a match clears; the settled view points to the open one; an empty open view is done. */
@@ -293,7 +308,7 @@ function BillingEmpty({
   return <EmptyState title={title} reason="Jeder abgeschlossene Wartungsbesuch ist abgerechnet." done />;
 }
 
-function BillingStateToggle({
+export function BillingStateToggle({
   settled,
   openCount,
   onChange,
@@ -301,7 +316,7 @@ function BillingStateToggle({
   settled: boolean;
   /** Unknown until the first read answers. */
   openCount: number | undefined;
-  onChange: BillingView['changeState'];
+  onChange: (settled: boolean) => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Abrechnungsstand">
@@ -310,7 +325,7 @@ function BillingStateToggle({
         size="sm"
         variant={settled ? 'ghost' : 'selected'}
         aria-pressed={!settled}
-        onClick={() => onChange('open')}
+        onClick={() => onChange(false)}
       >
         Offen <TabCount>{openCount}</TabCount>
       </Button>
@@ -319,7 +334,7 @@ function BillingStateToggle({
         size="sm"
         variant={settled ? 'selected' : 'ghost'}
         aria-pressed={settled}
-        onClick={() => onChange('settled')}
+        onClick={() => onChange(true)}
       >
         Erledigt
       </Button>
@@ -342,14 +357,10 @@ const withoutDecision = (row: MaintenanceBillingRow): MaintenanceBillingRow => (
 
 function MaintenanceBillingContent({
   view,
-  total,
+  pastEnd,
   onClearSearch,
-}: {
-  view: BillingView;
-  total: number;
-  onClearSearch: () => void;
-}) {
-  const { live, rows, page, settled, searched } = view;
+}: Parameters<typeof MaintenanceBilling>[0]) {
+  const { live, rows, settled, searched } = view;
   const [target, setTarget] = useState<BillingTarget | null>(null);
   const router = useRouter();
   const { showBanner } = useBanner();
@@ -372,16 +383,11 @@ function MaintenanceBillingContent({
               <BillingRow key={item.job_id} row={item} unconfirmed={isOptimistic} onAction={setTarget} />
             ))}
           </MaintenanceRows>
+        ) : pastEnd ? (
+          <RegionContent state={pastEnd} />
         ) : (
           <BillingEmpty searched={searched} settled={settled} onClearSearch={onClearSearch} />
         )}
-        <ListPagination
-          label="Abzurechnende Wartungen"
-          page={page}
-          total={total}
-          busy={view.busy}
-          onPageChange={view.changePage}
-        />
       </StaleRegion>
       {target && (
         <MaintenanceBillingDialog

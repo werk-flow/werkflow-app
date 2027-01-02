@@ -1,6 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
 import { MaintenanceCoverageFollowUpDialog } from '@/components/service/maintenance-coverage-follow-up-dialog';
-import { MaintenanceCreateButtons } from '@/components/service/maintenance-create';
 import { MaintenanceDueActionDialog } from '@/components/service/maintenance-due-action-dialog';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -125,6 +124,8 @@ export const createMaintenanceCoverage = (input: unknown) => answerDueWrite('cre
 export const setMaintenancePlanCoverage = (input: unknown) => answerDueWrite('plan-coverage', input);
 export const createMaintenancePlan = (input: unknown) => answerDueWrite('create-plan', input);
 export const reviseMaintenancePlan = (input: unknown) => answerDueWrite('revise-plan', input);
+export const transitionMaintenancePlan = (input: unknown) => answerDueWrite('transition-plan', input);
+export const setMaintenancePlanArchived = (input: unknown) => answerDueWrite('archive-plan', input);
 
 // `@/lib/customer-relationships/actions`
 export const createCustomerFollowUp = (clientId: string, input: unknown, attemptKey: string) =>
@@ -134,13 +135,6 @@ export function MaintenanceDialogContractFixture() {
   const [open, setOpen] = useState(false);
   const followUpAttempt = useCreateAttemptKeys();
   const currentOwners = useSyncExternalStore(subscribeOwners, () => owners);
-  if (window.uiContractFixture === 'maintenance-create')
-    return (
-      <BannerProvider>
-        <h1>Komponentenverträge</h1>
-        <MaintenanceCreateButtons templates={[]} />
-      </BannerProvider>
-    );
   return (
     <BannerProvider>
       <h1>Komponentenverträge</h1>

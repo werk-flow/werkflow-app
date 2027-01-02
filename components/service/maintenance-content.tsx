@@ -1,482 +1,362 @@
 'use client';
 
-import { useState, type ReactElement } from 'react';
+import { useState, type ComponentProps, type ReactElement } from 'react';
 
 import { useOrganization } from '@/components/organization/organization-context';
-import { ListPagination } from '@/components/shared/list-pagination';
-import { useBanner } from '@/components/ui/banner';
+import { ListPagePager } from '@/components/shared/list-page';
+import { pagePastTheEnd } from '@/components/shared/list-pagination';
+import { useRowPreview } from '@/components/shared/list-preview';
+import { PageActionUnavailable, usePageAction, usePageActionLoader } from '@/components/shared/page-action';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { SearchInput } from '@/components/ui/search-input';
-import { TabsContent } from '@/components/ui/tabs';
-import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
-import { useCreateAttemptKeys, type CreateAttemptKeys } from '@/hooks/use-payload-attempt-key';
+import { useCreateAttemptKeys } from '@/hooks/use-payload-attempt-key';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { readInBackground } from '@/lib/data/background-read-client';
-import { MEMBER_ACCESS_TABLES } from '@/lib/realtime/tables';
-import type { MaintenanceCatalogs, MaintenancePlanItem, MaintenanceWorkspace } from '@/lib/maintenance/types';
+import { isMaintenanceAccessRefusal } from '@/lib/maintenance/billing-types';
+import type { MaintenanceCatalogs, MaintenanceWorkspace } from '@/lib/maintenance/types';
 import {
   MAINTENANCE_DUE_FILTER_PARAM,
   MAINTENANCE_OVERDUE_FILTER_VALUE,
   MAINTENANCE_PAGE_PARAMS,
   type MaintenanceWorkspaceQuery,
 } from '@/lib/maintenance/workspace-page';
-import { MaintenanceOfficeBoundary, type BillingView } from './maintenance-billing';
+import { MEMBER_ACCESS_TABLES } from '@/lib/realtime/tables';
+import { lastListPage } from '@/lib/ui/list-pagination';
+import { MaintenanceBilling, MaintenanceOfficeBoundary } from './maintenance-billing';
+import { billingFilter, dueFilter } from './maintenance-filters';
+import { MaintenanceContentFrame, maintenanceFigures, type MaintenanceTab } from './maintenance-list-frame';
+import { MaintenancePlanDialog } from './maintenance-plan-dialog';
+import { MaintenancePreview, maintenancePreviewRows } from './maintenance-preview';
+import { MaintenanceResults } from './maintenance-results';
+import { ServiceListCount } from './service-list-frame';
 import { useMaintenanceBilling } from './use-maintenance-billing';
-import {
-  MaintenanceTabsShell,
-  MaintenanceWorkspaceFailure,
-  type MaintenanceTab,
-} from './maintenance-tabs-shell';
-import { MaintenanceCoverageDocumentsDialog } from './maintenance-coverage-documents-dialog';
-import { MaintenanceCoverageFollowUpDialog } from './maintenance-coverage-follow-up-dialog';
-import { MaintenanceCreateDialogs, type MaintenanceCreation } from './maintenance-create';
-import { MaintenanceDueActionDialog } from './maintenance-due-action-dialog';
-import { MaintenanceDueFilter, MaintenanceDueList, type DueAction } from './maintenance-due-list';
-import { MaintenanceCoverageList, type MaintenanceCoverage } from './maintenance-lists';
-import { MaintenancePlanCards, type PlanAction } from './maintenance-plan-cards';
-import { MaintenancePlanDialogs } from './maintenance-plan-dialogs';
-import { useMaintenancePendingCreates } from './use-maintenance-pending-creates';
+import { maintenanceSubmissions } from './use-maintenance-pending-creates';
+import { useCommittedPage } from './use-service-list';
 
-type MaintenanceList = keyof typeof MAINTENANCE_PAGE_PARAMS;
+const PAGE_PARAMS = { ...MAINTENANCE_PAGE_PARAMS, billing: 'billingPage' };
+const FIRST_PAGES = Object.fromEntries(Object.values(PAGE_PARAMS).map((param) => [param, null]));
 
-/** URL state owns server paging; the typed search and chosen tab survive pending navigation. */
-export function MaintenanceContent(props: Parameters<typeof MaintenanceOfficeContent>[0]): ReactElement {
-  // The page reads who can take over a follow-up, outside the lists' live view.
-  useRealtimeRouterRefresh({ tables: MEMBER_ACCESS_TABLES });
-  return (
-    <MaintenanceOfficeBoundary>
-      <MaintenanceOfficeContent {...props} />
-    </MaintenanceOfficeBoundary>
-  );
-}
+/** What the pager and the count call the rows of each tab. */
+const TAB_WORDS: Record<MaintenanceTab, { pager: string; one: string; many: string }> = {
+  due: { pager: 'Fälligkeiten', one: 'Fälligkeit', many: 'Fälligkeiten' },
+  plans: { pager: 'Wartungspläne', one: 'Plan', many: 'Pläne' },
+  coverages: { pager: 'Wartungsverträge', one: 'Vertrag', many: 'Verträge' },
+  billing: { pager: 'Abzurechnende Wartungen', one: 'Wartungsbesuch', many: 'Wartungsbesuche' },
+};
 
-function MaintenanceOfficeContent({
-  initial,
-  catalogs,
-  query,
-}: {
+// The plan dialog comes with this page, so the header's button has nothing to wait for.
+const DIALOG_READY = () => undefined;
+
+/** The search and the filters while their read is under way; the URL owns them afterwards. */
+type Edit = { search: string; overdueOnly: boolean; settled: boolean };
+
+type ContentProps = {
   initial: MaintenanceWorkspace | null;
   /** Null: the catalog read failed; the dialog fields that need it show the failure. */
   catalogs: MaintenanceCatalogs | null;
   query: MaintenanceWorkspaceQuery;
-}): ReactElement {
-  const navigation = useListNavigation();
-  const [search, setSearch] = useState(query.search);
-  const [tab, setTab] = useState<MaintenanceTab>('due');
-  // Above the keyed workspace, so a search after a lost answer keeps the attempt.
-  const followUpAttempt = useCreateAttemptKeys();
-  const billing = useMaintenanceBilling(query.search, tab === 'billing', navigation);
-  const shownSearch = navigation.busy ? search : query.search;
+};
 
-  function changeSearch(value: string): void {
-    setSearch(value);
-    navigation.navigate(
-      {
-        q: value,
-        billingPage: null,
-        [MAINTENANCE_PAGE_PARAMS.due]: null,
-        [MAINTENANCE_PAGE_PARAMS.plans]: null,
-        [MAINTENANCE_PAGE_PARAMS.coverages]: null,
-      },
-      250,
-    );
-  }
-
+export function MaintenanceContent({ initial, catalogs, query }: ContentProps): ReactElement {
+  // The page reads who can take over a follow-up, outside the lists' live view.
+  useRealtimeRouterRefresh({ tables: MEMBER_ACCESS_TABLES });
   return (
-    <>
-      <SearchInput
-        value={shownSearch}
-        onValueChange={changeSearch}
-        aria-label="Wartung durchsuchen"
-        placeholder="Plan, Kunde, Einsatzort, Auftrag oder Anlage suchen…"
-      />
-      <MaintenanceWorkspaceView
-        key={`${query.search}|${query.overdueOnly}|${query.duePage}|${query.planPage}|${query.coveragePage}`}
-        billing={billing}
-        followUpAttempt={followUpAttempt}
-        initial={initial}
-        catalogs={catalogs}
-        query={query}
-        tab={tab}
-        onTabChange={setTab}
-        busy={navigation.busy}
-        onPageChange={(list, page) => navigation.navigate({ [MAINTENANCE_PAGE_PARAMS[list]]: page })}
-        onOverdueOnlyChange={(overdueOnly) =>
-          navigation.navigate({
-            [MAINTENANCE_DUE_FILTER_PARAM]: overdueOnly ? MAINTENANCE_OVERDUE_FILTER_VALUE : null,
-            [MAINTENANCE_PAGE_PARAMS.due]: null,
-          })
-        }
-        onResetSearch={(overdueToo) => {
-          setSearch('');
-          navigation.navigate({
-            q: null,
-            billingPage: null,
-            ...(overdueToo ? { [MAINTENANCE_DUE_FILTER_PARAM]: null } : {}),
-            [MAINTENANCE_PAGE_PARAMS.due]: null,
-            [MAINTENANCE_PAGE_PARAMS.plans]: null,
-            [MAINTENANCE_PAGE_PARAMS.coverages]: null,
-          });
-        }}
-      />
-    </>
+    <MaintenanceOfficeBoundary>
+      <MaintenanceOfficeContent initial={initial} catalogs={catalogs} query={query} />
+    </MaintenanceOfficeBoundary>
   );
 }
 
-function useMaintenanceDialogTargets() {
-  const [coverageDocuments, setCoverageDocuments] = useState<MaintenanceCoverage | null>(null);
-  const [coverageFollowUp, setCoverageFollowUp] = useState<MaintenanceCoverage | null>(null);
-  const [editPlan, setEditPlan] = useState<MaintenancePlanItem | null>(null);
-  const [contractPlan, setContractPlan] = useState<MaintenancePlanItem | null>(null);
-  const [planAction, setPlanAction] = useState<PlanAction | null>(null);
-  const [dueAction, setDueAction] = useState<DueAction | null>(null);
-  const [create, setCreate] = useState<MaintenanceCreation | null>(null);
+/** The tab, and what the URL says about the search, the filters and the page of each list. */
+function useMaintenanceView(query: MaintenanceWorkspaceQuery) {
+  const { busy, navigate } = useListNavigation();
+  const [tab, setTab] = useState<MaintenanceTab>('due');
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const billing = useMaintenanceBilling(query.search, tab === 'billing', edit?.settled);
+  if (!busy && edit) setEdit(null);
+  const shown: Edit = edit ?? {
+    search: query.search,
+    overdueOnly: query.overdueOnly,
+    settled: billing.settled,
+  };
+  const page = {
+    due: query.duePage,
+    plans: query.planPage,
+    coverages: query.coveragePage,
+    billing: billing.page,
+  }[tab];
+
+  function changeSearch(search: string): void {
+    setEdit({ ...shown, search });
+    navigate({ q: search, ...FIRST_PAGES }, 250);
+  }
+  function changeOverdueOnly(overdueOnly: boolean): void {
+    setEdit({ ...shown, overdueOnly });
+    navigate({
+      [MAINTENANCE_DUE_FILTER_PARAM]: overdueOnly ? MAINTENANCE_OVERDUE_FILTER_VALUE : null,
+      [PAGE_PARAMS.due]: null,
+    });
+  }
+  function changeSettled(settled: boolean): void {
+    setEdit({ ...shown, settled });
+    navigate({ billingState: settled ? 'settled' : null, [PAGE_PARAMS.billing]: null });
+  }
   return {
-    coverageDocuments,
-    setCoverageDocuments,
-    coverageFollowUp,
-    setCoverageFollowUp,
-    editPlan,
-    setEditPlan,
-    contractPlan,
-    setContractPlan,
-    planAction,
-    setPlanAction,
-    dueAction,
-    setDueAction,
-    create,
-    setCreate,
+    busy,
+    tab,
+    setTab,
+    billing,
+    shown,
+    page,
+    changeSearch,
+    changeOverdueOnly,
+    changeSettled,
+    openPage: (next: number) => navigate({ [PAGE_PARAMS[tab]]: next }),
+    /** A figure shows exactly the rows it counts; the search stays. */
+    openFigure(next: MaintenanceTab): void {
+      setTab(next);
+      if (next === 'due' && !shown.overdueOnly) changeOverdueOnly(true);
+      if (next === 'billing' && shown.settled) changeSettled(false);
+    },
+    clearSearch(): void {
+      setEdit({ ...shown, search: '' });
+      navigate({ q: null, ...FIRST_PAGES });
+    },
+    clearDueFilters(): void {
+      setEdit({ ...shown, search: '', overdueOnly: false });
+      navigate({ q: null, [MAINTENANCE_DUE_FILTER_PARAM]: null, ...FIRST_PAGES });
+    },
   };
 }
 
-type MaintenanceDialogTargets = ReturnType<typeof useMaintenanceDialogTargets>;
+type MaintenanceView = ReturnType<typeof useMaintenanceView>;
 
-type MaintenanceTabsProps = {
-  billing: BillingView;
-  stale: boolean;
-  onRetry: () => Promise<void>;
-  workspace: MaintenanceWorkspace | null;
-  query: MaintenanceWorkspaceQuery;
-  tab: MaintenanceTab;
-  onTabChange: (tab: MaintenanceTab) => void;
-  busy: boolean;
-  onPageChange: (list: MaintenanceList, page: number) => void;
-  onOverdueOnlyChange: (overdueOnly: boolean) => void;
-  onResetSearch: (overdueToo: boolean) => void; // Only Fälligkeiten's reset also clears „Überfällig“.
-  isBusy: (id: string) => boolean;
-  pendingPlans: ReturnType<typeof useMaintenancePendingCreates>['pendingPlans'];
-  pendingCoverages: ReturnType<typeof useMaintenancePendingCreates>['pendingCoverages'];
-  targets: MaintenanceDialogTargets;
+/** The numbers of the last read that succeeded. Null after a failed one: only the rows say they are stale. */
+type Totals = MaintenanceWorkspace['totals'] | null;
+
+/** How many rows the chosen tab has in all. */
+function TabTotal({ view: { tab, billing }, totals }: { view: MaintenanceView; totals: Totals }) {
+  const total =
+    tab === 'billing' ? (billing.live.isStale ? undefined : billing.live.data?.total) : totals?.[tab].total;
+  return <ServiceListCount total={total} noun={total === 1 ? TAB_WORDS[tab].one : TAB_WORDS[tab].many} />;
+}
+
+/** Only two tabs have a filter. Without any due work, or without access, there is nothing to filter. */
+function tabFilter(
+  { tab, shown, billing, ...view }: MaintenanceView,
+  workspace: MaintenanceWorkspace | null,
+  totals: Totals,
+) {
+  if (tab === 'due' && workspace?.totals.due.hasAny)
+    return dueFilter(shown.overdueOnly, totals?.due.overdue, view.changeOverdueOnly);
+  if (tab === 'billing' && billing.live.data !== null)
+    return billingFilter(shown.settled, billing.openCount ?? undefined, view.changeSettled);
+  return null;
+}
+
+function tabCounts({ billing }: MaintenanceView, totals: Totals) {
+  return {
+    ...(totals && {
+      due: totals.due.total,
+      plans: totals.plans.total,
+      coverages: totals.coverages.total,
+    }),
+    ...(typeof billing.openCount === 'number' && { billing: billing.openCount }),
+  };
+}
+
+type WorkspaceProps = Pick<
+  ComponentProps<typeof MaintenanceResults>,
+  'workspace' | 'catalogs' | 'query' | 'preview' | 'stale' | 'pastEnd' | 'followUpAttempt' | 'onCreatePlan'
+> & {
+  view: MaintenanceView;
+  onCommit: (workspace: MaintenanceWorkspace | null) => void;
+  onRefused: () => void;
 };
 
-function MaintenanceDueTab({
-  workspace,
-  query,
-  busy,
-  onPageChange,
-  onOverdueOnlyChange,
-  onResetFilters,
-  onOpenPlans,
-  isBusy,
-  onDueActionClick,
-}: {
-  workspace: MaintenanceWorkspace;
-  query: MaintenanceWorkspaceQuery;
-  busy: boolean;
-  onPageChange: (page: number) => void;
-  onOverdueOnlyChange: (overdueOnly: boolean) => void;
-  onResetFilters: () => void;
-  onOpenPlans: () => void;
-  isBusy: (id: string) => boolean;
-  onDueActionClick: (action: DueAction) => void;
-}): ReactElement {
-  return (
-    <>
-      {/* Without any due work there is nothing to filter. */}
-      {workspace.totals.due.hasAny && (
-        <MaintenanceDueFilter
-          overdueOnly={query.overdueOnly}
-          overdueCount={workspace.totals.due.overdue}
-          busy={busy}
-          onChange={onOverdueOnlyChange}
-        />
-      )}
-      <MaintenanceDueList
-        openDue={workspace.dueWork}
-        hasAnyDue={workspace.totals.due.hasAny}
-        overdueOnly={query.overdueOnly}
-        onResetFilters={onResetFilters}
-        onOpenPlans={onOpenPlans}
-        isBusy={isBusy}
-        onDueActionClick={onDueActionClick}
-      />
-      <ListPagination
-        label="Fälligkeiten"
-        page={query.duePage}
-        total={workspace.totals.due.total}
-        busy={busy}
-        onPageChange={onPageChange}
-      />
-    </>
-  );
-}
-
-function MaintenanceCoveragesTab({
-  workspace,
-  query,
-  busy,
-  onPageChange,
-  onResetSearch,
-  pendingCoverages,
-  targets,
-}: Pick<MaintenanceTabsProps, 'query' | 'busy' | 'pendingCoverages' | 'targets'> & {
-  workspace: MaintenanceWorkspace;
-  onPageChange: (page: number) => void;
-  onResetSearch: () => void;
-}): ReactElement {
-  return (
-    <>
-      <MaintenanceCoverageList
-        coverages={workspace.coverages}
-        hasAnyCoverage={workspace.totals.coverages.hasAny}
-        onResetSearch={onResetSearch}
-        pendingCoverages={pendingCoverages}
-        onFollowUpClick={targets.setCoverageFollowUp}
-        onDocumentsClick={targets.setCoverageDocuments}
-        onCreate={() => targets.setCreate('coverage')}
-      />
-      <ListPagination
-        label="Wartungsverträge"
-        page={query.coveragePage}
-        total={workspace.totals.coverages.total}
-        busy={busy}
-        onPageChange={onPageChange}
-      />
-    </>
-  );
-}
-
-function MaintenanceTabs({
-  billing,
-  stale,
-  onRetry,
-  workspace,
-  query,
-  tab,
-  onTabChange,
-  busy,
-  onPageChange,
-  onOverdueOnlyChange,
-  onResetSearch,
-  isBusy,
-  pendingPlans,
-  pendingCoverages,
-  targets,
-}: MaintenanceTabsProps): ReactElement {
-  return (
-    <MaintenanceTabsShell
-      tab={tab}
-      onTabChange={onTabChange}
-      totals={workspace?.totals ?? null}
-      billing={billing}
-      onClearSearch={() => onResetSearch(false)}
-    >
-      {workspace ? (
-        <StaleRegion stale={stale && tab !== 'billing'} onRetry={onRetry}>
-          <TabsContent value="due" className="space-y-3">
-            <MaintenanceDueTab
-              workspace={workspace}
-              query={query}
-              busy={busy}
-              onPageChange={(page) => onPageChange('due', page)}
-              onOverdueOnlyChange={onOverdueOnlyChange}
-              onResetFilters={() => onResetSearch(true)}
-              onOpenPlans={() => onTabChange('plans')}
-              isBusy={isBusy}
-              onDueActionClick={targets.setDueAction}
-            />
-          </TabsContent>
-          <TabsContent value="plans" className="space-y-3">
-            <MaintenancePlanCards
-              plans={workspace.plans}
-              hasAnyPlan={workspace.totals.plans.hasAny}
-              onResetSearch={() => onResetSearch(false)}
-              pendingPlans={pendingPlans}
-              isBusy={isBusy}
-              onEditClick={targets.setEditPlan}
-              onContractClick={targets.setContractPlan}
-              onActionClick={targets.setPlanAction}
-              onCreate={() => targets.setCreate('plan')}
-            />
-            <ListPagination
-              label="Wartungspläne"
-              page={query.planPage}
-              total={workspace.totals.plans.total}
-              busy={busy}
-              onPageChange={(page) => onPageChange('plans', page)}
-            />
-          </TabsContent>
-          <TabsContent value="coverages" className="space-y-3">
-            <MaintenanceCoveragesTab
-              workspace={workspace}
-              query={query}
-              busy={busy}
-              onPageChange={(page) => onPageChange('coverages', page)}
-              onResetSearch={() => onResetSearch(false)}
-              pendingCoverages={pendingCoverages}
-              targets={targets}
-            />
-          </TabsContent>
-        </StaleRegion>
-      ) : (
-        <MaintenanceWorkspaceFailure />
-      )}
-    </MaintenanceTabsShell>
-  );
-}
-
-function MaintenanceWorkspaceDialogs({
-  targets,
-  followUpAttempt,
-  currentActorId,
-  catalogs,
-  settleOn,
-}: {
-  targets: MaintenanceDialogTargets;
-  followUpAttempt: CreateAttemptKeys;
-  currentActorId: MaintenanceWorkspace['currentActorId'];
-  catalogs: MaintenanceCatalogs | null;
-  settleOn: (id: string) => () => void;
-}): ReactElement {
-  const { coverageDocuments, setCoverageDocuments, coverageFollowUp, setCoverageFollowUp } = targets;
-  const { dueAction, setDueAction } = targets;
-  return (
-    <>
-      {coverageDocuments && (
-        <MaintenanceCoverageDocumentsDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setCoverageDocuments(null);
-          }}
-          coverage={coverageDocuments}
-        />
-      )}
-      {coverageFollowUp && (
-        <MaintenanceCoverageFollowUpDialog
-          open
-          attempt={followUpAttempt}
-          onOpenChange={(open) => {
-            if (!open) setCoverageFollowUp(null);
-          }}
-          coverage={coverageFollowUp}
-          currentActorId={currentActorId}
-          owners={catalogs?.followUpOwners ?? null}
-        />
-      )}
-      <MaintenancePlanDialogs targets={targets} catalogs={catalogs} settleOn={settleOn} />
-      <MaintenanceCreateDialogs
-        create={targets.create}
-        onClose={() => targets.setCreate(null)}
-        templates={catalogs?.templates ?? null}
-      />
-      {dueAction && (
-        <MaintenanceDueActionDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setDueAction(null);
-          }}
-          due={dueAction.due}
-          defaultAction={dueAction.defaultAction}
-          plannedDurationMinutes={dueAction.due.plannedDurationMinutes}
-          currentActorId={currentActorId}
-          owners={catalogs?.followUpOwners ?? null}
-          onSaved={settleOn(dueAction.due.id)}
-        />
-      )}
-    </>
-  );
-}
-
-type MaintenanceTabsRouteProps = Pick<
-  MaintenanceTabsProps,
-  | 'billing'
-  | 'query'
-  | 'tab'
-  | 'onTabChange'
-  | 'busy'
-  | 'onPageChange'
-  | 'onOverdueOnlyChange'
-  | 'onResetSearch'
->;
-
+/** The three lists of one committed query, and their live read outside the dialogs' Server Action queue. */
 function MaintenanceWorkspaceView({
-  followUpAttempt,
-  initial,
-  catalogs,
-  ...routeProps
-}: MaintenanceTabsRouteProps & {
-  followUpAttempt: CreateAttemptKeys;
-  initial: MaintenanceWorkspace | null;
-  catalogs: MaintenanceCatalogs | null;
-}): ReactElement {
-  const { query } = routeProps;
+  view,
+  workspace,
+  query,
+  onCommit,
+  onRefused,
+  ...props
+}: WorkspaceProps): ReactElement {
   const { activeOrgId } = useOrganization();
-  const targets = useMaintenanceDialogTargets();
-  // Reuse the first-render reader outside the dialogs' Server Action queue.
   const live = useLiveView({
     tables: ['maintenance_coverages', 'maintenance_plans', 'maintenance_due_work'],
-    initialData: initial,
+    initialData: workspace,
     read: async ({ signal }) => {
-      if (!activeOrgId) return { ok: false as const };
+      if (!activeOrgId) return { ok: false as const, onCommit: () => onCommit(null) };
       const result = await readInBackground(
         'maintenance-workspace',
         { ...query, organizationId: activeOrgId },
         signal,
       );
-      return result.success
-        ? { ok: true as const, data: result.workspace }
-        : { ok: false as const, error: result.error };
+      if (result.success)
+        return { ok: true as const, data: result.workspace, onCommit: () => onCommit(result.workspace) };
+      const refused = isMaintenanceAccessRefusal(result.error);
+      return {
+        ok: false as const,
+        error: result.error,
+        onCommit: refused ? onRefused : () => onCommit(null),
+      };
     },
   });
-  // The server seed owns the toolbar too; only a route retry recovers an initial failure.
-  const workspace = initial === null ? null : (live.data ?? initial);
-  const { showBanner } = useBanner();
-  // Row- and card-scoped settle window after a dialog action: the touched
-  // plan or due row shows the indicator until the live read lands.
-  const settling = useBusyIds();
-  const settleOn = (id: string) => () => void settling.run(id, live.refresh);
-  const liveRefresh = live.refresh;
-  const liveInvalidate = live.invalidate;
-  const { pendingPlans, pendingCoverages } = useMaintenancePendingCreates({
-    workspace,
-    liveRefresh,
-    liveInvalidate,
-    showBanner,
-  });
+  return (
+    <MaintenanceResults
+      workspace={workspace}
+      live={live}
+      catalogs={props.catalogs}
+      query={query}
+      tab={view.tab}
+      preview={props.preview}
+      stale={props.stale || live.isStale}
+      switching={view.tab === 'due' && view.shown.overdueOnly !== query.overdueOnly}
+      pastEnd={props.pastEnd}
+      followUpAttempt={props.followUpAttempt}
+      onOpenPlans={() => view.setTab('plans')}
+      onClearSearch={view.clearSearch}
+      onClearDueFilters={view.clearDueFilters}
+      onCreatePlan={props.onCreatePlan}
+    />
+  );
+}
 
+/**
+ * The rows of the chosen tab. The three lists stay mounted beside the billing rows, so a creation
+ * that still saves is not lost; only their own read decides whether they can show.
+ */
+function MaintenanceTabResults({
+  listKey,
+  view,
+  workspace,
+  ...props
+}: Omit<WorkspaceProps, 'workspace' | 'followUpAttempt'> & {
+  listKey: string;
+  workspace: MaintenanceWorkspace | null;
+}): ReactElement {
+  const { tab, billing } = view;
+  // Above the keyed workspace, so a search after a lost answer keeps the attempt.
+  const followUpAttempt = useCreateAttemptKeys();
   return (
     <>
-      <MaintenanceTabs
-        {...routeProps}
-        stale={live.isStale}
-        onRetry={live.replace}
-        workspace={workspace}
-        isBusy={settling.isBusy}
-        pendingPlans={pendingPlans}
-        pendingCoverages={pendingCoverages}
-        targets={targets}
-      />
-      {workspace && (
-        <MaintenanceWorkspaceDialogs
-          targets={targets}
+      {tab === 'billing' && (
+        <MaintenanceBilling view={billing} pastEnd={props.pastEnd} onClearSearch={view.clearSearch} />
+      )}
+      {workspace ? (
+        <MaintenanceWorkspaceView
+          key={listKey}
+          view={view}
+          workspace={workspace}
+          catalogs={props.catalogs}
+          query={props.query}
+          preview={props.preview}
+          stale={props.stale}
+          pastEnd={props.pastEnd}
           followUpAttempt={followUpAttempt}
-          currentActorId={workspace.currentActorId}
-          catalogs={catalogs}
-          settleOn={settleOn}
+          onCommit={props.onCommit}
+          onRefused={props.onRefused}
+          onCreatePlan={props.onCreatePlan}
+        />
+      ) : (
+        tab !== 'billing' && <RegionLoadError title="Die Wartungsübersicht konnte nicht geladen werden" />
+      )}
+    </>
+  );
+}
+
+/** The way back to the first page, for an address behind the last one. */
+function pastEndState(
+  total: number | undefined,
+  page: number,
+  openPage: (page: number) => void,
+): WorkspaceProps['pastEnd'] {
+  return total !== undefined && page > lastListPage(total) ? pagePastTheEnd(() => openPage(1)) : null;
+}
+
+/** URL state owns server paging; the typed search and chosen tab survive pending navigation. */
+function MaintenanceOfficeContent({ initial, catalogs, query }: ContentProps): ReactElement {
+  const { open, setOpen } = usePageAction();
+  usePageActionLoader(DIALOG_READY, false);
+  const view = useMaintenanceView(query);
+  const { tab, billing, shown, page, openPage } = view;
+  const key = `${query.search}|${query.overdueOnly}|${query.duePage}|${query.planPage}|${query.coveragePage}`;
+  const { page: workspace, stale, commitPage, discardPage } = useCommittedPage(key, initial);
+  const preview = useRowPreview<{ id: string }>(
+    workspace && maintenancePreviewRows(workspace, tab),
+    (item) => item.id,
+    `${key}|${tab}`,
+  );
+
+  const total = tab === 'billing' ? billing.live.data?.total : workspace?.totals[tab].total;
+  const totals = workspace && !stale.stale ? workspace.totals : null;
+  const pastEnd = pastEndState(total, page, openPage);
+  return (
+    <>
+      {!workspace && <PageActionUnavailable />}
+      {workspace && open && (
+        <MaintenancePlanDialog
+          open
+          onOpenChange={setOpen}
+          templates={catalogs?.templates ?? null}
+          onSubmitted={maintenanceSubmissions.announce}
         />
       )}
+      <TabTotal view={view} totals={totals} />
+      <MaintenanceContentFrame
+        figures={maintenanceFigures({
+          totals,
+          openCount: billing.openCount,
+          onOpen: view.openFigure,
+        })}
+        controls={{
+          search: { value: shown.search, onChange: view.changeSearch },
+          tabs: { value: tab, onChange: view.setTab, counts: tabCounts(view, totals) },
+        }}
+        filter={tabFilter(view, workspace, totals)}
+        results={{
+          kind: 'ready',
+          content: (
+            <MaintenanceTabResults
+              listKey={key}
+              view={view}
+              workspace={workspace}
+              catalogs={catalogs}
+              query={query}
+              preview={preview}
+              stale={stale.stale}
+              pastEnd={pastEnd}
+              onCommit={commitPage}
+              onRefused={discardPage}
+              onCreatePlan={() => setOpen(true)}
+            />
+          ),
+        }}
+        pagination={
+          total !== undefined &&
+          !pastEnd && (
+            <ListPagePager
+              label={TAB_WORDS[tab].pager}
+              page={page}
+              total={total}
+              busy={view.busy}
+              onPageChange={openPage}
+            />
+          )
+        }
+        detail={
+          workspace &&
+          preview.current && (
+            <StaleRegion stale={stale.stale} onRetry={stale.onRetry} notice={null}>
+              <MaintenancePreview workspace={workspace} id={preview.current.id} onClose={preview.close} />
+            </StaleRegion>
+          )
+        }
+      />
     </>
   );
 }

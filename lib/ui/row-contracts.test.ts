@@ -109,14 +109,15 @@ const PAIRS = [
   ],
 ] as const;
 
-// The row lists of the Wartung page and their one skeleton. A row is a component of its own, in a table
-// and stacked, so no key, identity or click marks it: every row of these files counts.
+// The row lists of the Wartung page, each with the file that draws its placeholders through the one
+// skeleton they share. A row is a component of its own, in a table and stacked, so no key, identity or
+// click marks it: every row of these files counts.
 const MAINTENANCE_ROWS = 'components/service/maintenance-rows.tsx';
 const MAINTENANCE_LISTS = [
-  'components/service/maintenance-due-list.tsx',
-  'components/service/maintenance-billing.tsx',
-  'components/service/service-report-list.tsx',
-];
+  ['components/service/maintenance-due-list.tsx', 'components/service/maintenance-due-list.tsx'],
+  ['components/service/maintenance-billing.tsx', 'components/service/maintenance-billing.tsx'],
+  ['components/service/service-report-list.tsx', 'components/service/service-report-list-skeleton.tsx'],
+] as const;
 
 // This tab renders the page's personnel payload synchronously. The route's
 // initial member tab owns its skeleton; personnel rows still require cards.
@@ -161,6 +162,8 @@ function interaction(node: Opening): string {
   const source = expression.getText();
   // A committed row is interactive; a temporary optimistic ID cannot open.
   if (source === '!isPending') return 'true';
+  // A row that only shows its preview acts on a click where a preview fits, as its placeholder says.
+  if (source === 'Boolean(preview.preview)' || source === 'previewFits') return 'preview';
   // A library row at rest selects; only a running drag that dims or targets it takes that away.
   if (source === "drag ? undefined : 'select'") return 'select';
   if (source === 'true' || source === 'false') return source;
@@ -215,8 +218,8 @@ function maintenanceRows(source: string): MaintenanceRow[] {
   function visit(node: ts.Node): void {
     if (isOpening(node)) {
       const name = node.tagName.getText();
-      if (name === 'TableRow' || name === 'SkeletonRows')
-        rows.push({ kind: 'table', skeleton: name === 'SkeletonRows', value: interaction(node) });
+      if (name === 'TableRow' || name === 'MaintenanceRowsSkeleton')
+        rows.push({ kind: 'table', skeleton: name !== 'TableRow', value: interaction(node) });
       // A stacked row opens what its link names, or what stands below it.
       if (name === 'ListResultRow')
         rows.push({
@@ -232,9 +235,9 @@ function maintenanceRows(source: string): MaintenanceRow[] {
 }
 
 /** The renderings of a list on the Wartung page whose loaded rows are missing or act unlike their skeleton. */
-function maintenanceMismatches(list: string, skeleton: string): string[] {
+function maintenanceMismatches(list: string, placeholders: string, skeleton: string): string[] {
   const live = maintenanceRows(list).filter((row) => !row.skeleton);
-  const loading = maintenanceRows(skeleton).filter((row) => row.skeleton);
+  const loading = maintenanceRows(placeholders + skeleton).filter((row) => row.skeleton);
   const values = (rows: MaintenanceRow[], kind: string) =>
     [...new Set(rows.filter((row) => row.kind === kind).map((row) => row.value))].join();
   return ['table', 'stacked'].filter((kind) => {
@@ -439,17 +442,20 @@ describe('row interaction and mobile-table contracts', () => {
     });
   }
 
-  for (const file of MAINTENANCE_LISTS) {
+  for (const [file, placeholderFile] of MAINTENANCE_LISTS) {
     test(`${file} matches live and skeleton interaction, in the table and stacked`, () => {
       const list = sources.get(file) ?? '';
       const skeleton = sources.get(MAINTENANCE_ROWS) ?? '';
-      expect(maintenanceMismatches(list, skeleton)).toEqual([]);
+      const mismatches = (changed: string) =>
+        maintenanceMismatches(changed, sources.get(placeholderFile) ?? '', skeleton);
+      expect(skeleton).toContain('<SkeletonRows columns={columns} rows={rows} interactive={interactive} />');
+      expect(mismatches(list)).toEqual([]);
       // One rendering that starts to act on a click without its skeleton is found.
       const table = list.replaceAll('<TableRow', '<TableRow interactive');
-      expect(maintenanceMismatches(table, skeleton)).toEqual(['table']);
+      expect(mismatches(table)).toEqual(['table']);
       const stacked = list.replaceAll('<ListResultRow', '<ListResultRow link={link}');
-      expect(maintenanceMismatches(stacked, skeleton)).toEqual(['stacked']);
-      expect(maintenanceMismatches('', skeleton)).toEqual(['table', 'stacked']);
+      expect(mismatches(stacked)).toEqual(['stacked']);
+      expect(mismatches('')).toEqual(['table', 'stacked']);
     });
   }
 

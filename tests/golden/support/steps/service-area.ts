@@ -41,6 +41,8 @@ export function equipmentListSearch(page: Page): Locator {
 /** A create dialog of the service area, its first input and its submit. */
 type ServiceDialogForm = {
   open: string;
+  /** The header keeps it behind „Weitere Aktionen“. */
+  inMenu?: true;
   title: string;
   input: string;
   save: string;
@@ -70,6 +72,7 @@ const SERVICE_DIALOG_FORMS: Record<string, readonly ServiceDialogForm[]> = {
   '/service/wartung': [
     {
       open: MAINTENANCE_FORM_COPY.createCoverage,
+      inMenu: true,
       title: MAINTENANCE_FORM_COPY.createCoverage,
       input: '#coverage-reference',
       save: MAINTENANCE_FORM_COPY.saveCoverage,
@@ -100,8 +103,20 @@ export function serviceCaseCaptureButton(scope: Page | Locator): Locator {
   return scope.getByRole('button', { name: SERVICE_CASE_ACTION, exact: true });
 }
 
-export function serviceFormTrigger(page: Page, form: ServiceDialogForm): Locator {
-  return page.getByRole('button', { name: form.open, exact: true });
+/** The „Weitere Aktionen“ menu of the page header; the rows of a list have their own. */
+export function serviceHeaderMenu(page: Page): Locator {
+  return page.locator('header').getByRole('button', { name: 'Weitere Aktionen', exact: true });
+}
+
+/** The menu entry that records a contract, with the header's menu open. */
+export async function maintenanceCoverageCreateEntry(page: Page): Promise<Locator> {
+  await serviceHeaderMenu(page).click();
+  return page.getByRole('menuitem', { name: MAINTENANCE_FORM_COPY.createCoverage, exact: true });
+}
+
+export async function openServiceForm(page: Page, form: ServiceDialogForm): Promise<void> {
+  if (form.inMenu) await serviceHeaderMenu(page).click();
+  await page.getByRole(form.inMenu ? 'menuitem' : 'button', { name: form.open, exact: true }).click();
 }
 
 export function serviceFormDialog(page: Page, form: ServiceDialogForm): Locator {

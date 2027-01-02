@@ -1,12 +1,20 @@
 Service
+0
+Fälligkeiten
+Wartungsplan anlegen
 Servicefälle
 Anlagen & Geräte
 Wartung
 Bereitschaft
-Wartung
-Wiederkehrende Wartung pro Einsatzort planen, fällige Arbeit in Aufträge überführen und mit versionierten Nachweisen abschließen.
-Wartungsvertrag erfassen
-Wartungsplan anlegen
+0
+Pläne
+Anzeigen
+0
+Verträge
+Anzeigen
+0
+Abrechnung offen
+Anzeigen
 Fälligkeiten
 0
 Pläne

@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+
+import { PlainButton } from '@/components/ui/plain-button';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 /**
@@ -29,6 +31,12 @@ function useKeptRow<T>(rows: readonly T[] | null, keyOf: (row: T) => string, sco
 
 const NARROW_LIST = '(width < 96rem)';
 
+/** Whether a row can open beside its list, for the rows and their placeholders. */
+export function useRowPreviewFits(): boolean {
+  // The server cannot know the width: it draws the preview, and CSS hides it until the page hydrates.
+  return !useMediaQuery(NARROW_LIST);
+}
+
 /**
  * The row open beside a list that `ListContentFrame` draws, with a button to close it. Below its 2xl width
  * no row is open, and `preview` is missing: a row then opens its page. A window made narrow and wide again
@@ -39,8 +47,7 @@ export function useRowPreview<T, Opener extends HTMLElement = HTMLButtonElement>
   keyOf: (row: T) => string,
   scope: string,
 ) {
-  // The server cannot know the width: it draws the preview, and CSS hides it until the page hydrates.
-  const narrow = useMediaQuery(NARROW_LIST);
+  const narrow = !useRowPreviewFits();
   const opener = useRef<Opener>(null);
   const { current, choose } = useKeptRow(rows, keyOf, scope);
   // A closed preview stays closed until the scope changes or a row is chosen.
@@ -66,6 +73,39 @@ export function useRowPreview<T, Opener extends HTMLElement = HTMLButtonElement>
       setClosed(scope);
     },
   };
+}
+
+/** The control in a table row that opens the preview by keyboard; plain words where no preview fits. */
+export function PreviewOpener<Entry extends { id: string }>({
+  entry,
+  preview: { current, opener, preview: show },
+  label,
+  className,
+  children,
+}: {
+  entry: Entry;
+  preview: ReturnType<typeof useRowPreview<Entry>>;
+  /** Names the record, after „Vorschau:“. It holds the words the button shows. */
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  if (!show) return <span className={className}>{children}</span>;
+  const shown = current?.id === entry.id;
+  return (
+    <PlainButton
+      ref={shown ? opener : null}
+      aria-label={`Vorschau: ${label}`}
+      aria-pressed={shown}
+      className={className}
+      onClick={(event) => {
+        event.stopPropagation();
+        show(entry.id);
+      }}
+    >
+      {children}
+    </PlainButton>
+  );
 }
 
 /** The preview beside a list, chosen by focus, click or hover; `useKeptRow` says which row it keeps. */

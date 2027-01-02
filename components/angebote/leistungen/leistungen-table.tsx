@@ -2,12 +2,8 @@
 
 import { Archive, ArchiveRestore, Euro, Pencil } from 'lucide-react';
 
-import {
-  CatalogPhoneRow,
-  CatalogRows,
-  PreviewOpener,
-  type RowPreview,
-} from '@/components/angebote/catalog-rows';
+import { CatalogPhoneRow, CatalogRows, type RowPreview } from '@/components/angebote/catalog-rows';
+import { PreviewOpener } from '@/components/shared/list-preview';
 import { ArchivedPill, RowNameButton, type ArchivableRowActions } from '@/components/shared/archivable-row';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';

@@ -50,8 +50,8 @@ export const billingPageSchema = z.object({
 export type MaintenanceBillingRow = z.infer<typeof billingRowSchema>;
 export type MaintenanceBillingPage = z.infer<typeof billingPageSchema>;
 
-/** Definitive refusals discard held billing details; a transport failure does not. */
-export function isMaintenanceBillingAccessRefusal(error: unknown): boolean {
+/** Definitive refusals discard the held maintenance and billing details; a transport failure does not. */
+export function isMaintenanceAccessRefusal(error: unknown): boolean {
   if (typeof error === 'object' && error !== null && 'status' in error)
     return error.status === 401 || error.status === 403;
   return (

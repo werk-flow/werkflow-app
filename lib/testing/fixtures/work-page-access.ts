@@ -373,34 +373,34 @@ assert.equal(
   coverageId,
 );
 
-// A failed workspace read keeps the authorized tab shell mounted, including after search navigation.
+// A failed workspace read keeps the authorized page mounted, including after search navigation: it takes
+// the creates back and still reads the billing.
 const workingRpc = world.rpc;
 assert.ok(workingRpc);
 world.rpc = (request) =>
   request.name === 'read_maintenance_workspace_page'
     ? { data: null, error: { message: 'workspace unavailable' } }
     : workingRpc(request);
-const { MaintenanceCreateButtons } = await import('@/components/service/maintenance-create');
 for (const q of ['workspace-read-fails', 'workspace-search-fails']) {
   const tree = await renderTree(() => MaintenancePage({ searchParams: Promise.resolve({ q }) }));
   assert.ok(
     tree.some((element) => field(element, 'props', 'initial') === null),
-    'failed workspace must keep the authorized billing tab shell mounted',
-  );
-  assert.ok(
-    !tree.some((element) => element.type === MaintenanceCreateButtons),
-    'failed workspace must not offer creates before its server read recovers',
+    'failed workspace must keep the authorized page mounted',
   );
 }
 world.rpc = workingRpc;
-const recovered = await renderTree(() =>
-  MaintenancePage({
-    searchParams: Promise.resolve({ q: 'workspace-read-fails' }),
-  }),
-);
-assert.ok(
-  recovered.some((element) => element.type === MaintenanceCreateButtons),
-  'route retry must restore the server toolbar with plan and coverage creates',
+assert.equal(
+  field(
+    await renderedProp(
+      () => MaintenancePage({ searchParams: Promise.resolve({ q: 'workspace-read-fails' }) }),
+      'initial',
+    ),
+    'coverages',
+    '0',
+    'id',
+  ),
+  coverageId,
+  'route retry must bring the workspace back',
 );
 
 // One read fails at a time, each read of the page in turn. The page keeps showing what it shows without

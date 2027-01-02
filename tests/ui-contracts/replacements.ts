@@ -550,6 +550,8 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
       if (
         args.importer.endsWith('use-list-navigation.ts') ||
+        args.importer.endsWith('maintenance-page-skeleton.tsx') ||
+        args.importer.endsWith('maintenance-switch-skeleton.tsx') ||
         args.importer.endsWith('/incoming/values-form.tsx') ||
         args.importer.endsWith('use-document-library-navigation.ts') ||
         args.importer.endsWith('job-event-popover.tsx') ||
@@ -780,7 +782,9 @@ export const contractReplacements: BunPlugin = {
       },
       (args) => {
         if (
-          /maintenance-billing(?:-dialog)?\.tsx$/.test(args.importer) ||
+          /(?:maintenance-(?:billing(?:-dialog)?|content|menu|results)|service-report-list)\.tsx$/.test(
+            args.importer,
+          ) ||
           /\/(?:use-maintenance-billing|use-client-option)\.ts$/.test(args.importer)
         )
           return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
@@ -790,7 +794,7 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve({ filter: /^@\/lib\/(?:maintenance|customer-relationships)\/actions$/ }, (args) => {
       if (
         args.importer.endsWith('maintenance-due-action-state.ts') ||
-        /(?:use-maintenance-(?:coverage|plan)-form\.ts|maintenance-plan-contract-dialog\.tsx)$/.test(
+        /(?:use-maintenance-(?:coverage|plan)-form\.ts|maintenance-plan-(?:contract|action)-dialog\.tsx)$/.test(
           args.importer,
         ) ||
         args.importer.endsWith('maintenance-coverage-follow-up-dialog.tsx')
@@ -821,6 +825,11 @@ export const contractReplacements: BunPlugin = {
         /components\/(settings\/organization-settings-form|org\/delete-org-dialog)\.tsx$/.test(args.importer)
       )
         return { path: join(import.meta.dir, 'organization-settings-service-boundaries.ts') };
+    });
+    // The completed visits' list files and opens reports; its contract does neither.
+    builder.onResolve({ filter: /^@\/lib\/(?:service-reports|documents)\/actions$/ }, (args) => {
+      if (args.importer.endsWith('service-report-list.tsx'))
+        return { path: join(import.meta.dir, 'service-report-delivery-boundaries.tsx') };
     });
     // A Servicebericht's „Versand“ sends and records through held stand-ins.
     builder.onResolve({ filter: /^@\/lib\/service-reports\/delivery-actions$/ }, (args) => {

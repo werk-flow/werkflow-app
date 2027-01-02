@@ -1,11 +1,7 @@
 'use client';
 
-import {
-  CatalogPhoneRow,
-  PreviewOpener,
-  type EditableRowProps,
-  type RowPreview,
-} from '@/components/angebote/catalog-rows';
+import { CatalogPhoneRow, type EditableRowProps, type RowPreview } from '@/components/angebote/catalog-rows';
+import { PreviewOpener } from '@/components/shared/list-preview';
 import { ArchivableRowMenu, ArchivedPill, RowNameButton } from '@/components/shared/archivable-row';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { TableCell, TableRow } from '@/components/ui/table';
