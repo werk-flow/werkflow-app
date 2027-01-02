@@ -26,6 +26,7 @@ export function InvoiceWaitingSkeleton() {
       fallback="Rechnung"
       state={{
         kind: 'loading',
+        unnumbered: true,
         badges: true,
         customer: true,
         next: {
