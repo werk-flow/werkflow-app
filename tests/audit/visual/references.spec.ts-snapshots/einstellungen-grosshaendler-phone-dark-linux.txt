@@ -1,14 +1,11 @@
-Einstellungen
+Großhändler
 Rechnungen
 Buchhaltung
 Großhändler
 Kalender
-Großhändler
-Hier speicherst du die Zugangsdaten deiner Großhändler, die WerkFlow für ihren Shop und ihre Preise nutzen wird. Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.
-Gilt für Haustechnik Krämer GmbH
 Großhandel Nordrohr
 Nicht eingerichtet
-Zugangsdaten können in dieser Umgebung nicht gespeichert werden.
+Passwort und Client-Secret werden verschlüsselt gespeichert und nie wieder angezeigt.
 Lieferant
 Neu anlegen: Großhandel Nordrohr
 Bestellungen und Preise dieses Großhändlers landen bei diesem Lieferanten.
@@ -19,3 +16,6 @@ Kundennummer
 Optional, wenn der Benutzername sie nicht schon enthält.
 Passwort
 Das Passwort deines Zugangs im Shop des Großhändlers. Ändere das Shop-Passwort, wenn jemand mit Admin- oder Büro-Zugang das Unternehmen verlässt.
+Client-Secret
+Optional. Nur nötig, wenn dein Großhändler dir eins für die Preisabfrage gegeben hat.
+Zugang speichern
