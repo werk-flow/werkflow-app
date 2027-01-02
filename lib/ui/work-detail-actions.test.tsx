@@ -327,6 +327,7 @@ test('a numbered report signature stays in the documents and out of field and of
   expect(photos?.replace(/<[^>]+>/g, '')).toContain('Fotos2');
   expect(photos).not.toContain('Unterschrift');
   expect(files).toContain(signature.displayName);
+  expect(files).toContain('Unterschrift · 64 B');
   expect(renderDetails(projectPage(null, [job], true, { documents }))).toContain('2 Fotos · 02.11.2026');
 });
 

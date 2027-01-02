@@ -5,16 +5,21 @@ import { formatFileSize } from '@/lib/documents/format';
 import { DOCUMENT_CATEGORY_LABELS, type OrganizationDocument } from '@/lib/documents/types';
 import { getUploaderName } from './document-library-file-labels';
 
+// The web signature ticket enforces this original name and the phone sends it too. Display names can be numbered.
+function isSignature(document: OrganizationDocument): boolean {
+  return document.category === 'photo' && document.originalFileName === 'Unterschrift.png';
+}
+
+/** Apart from signatures, an image counts as a photo whatever category it was filed under. */
 export function isPhoto(document: OrganizationDocument): boolean {
-  // The web signature ticket enforces this original name and the phone sends it too. Display names can be numbered.
-  if (document.category === 'photo' && document.originalFileName === 'Unterschrift.png') return false;
-  return document.mimeType?.startsWith('image/') ?? false;
+  return !isSignature(document) && (document.mimeType?.startsWith('image/') ?? false);
 }
 
 /** Category, size, date and links of a file, as its row and its photo tile's name say them. */
 export function documentFacts(document: OrganizationDocument): string {
+  const kind = isSignature(document) ? 'Unterschrift' : DOCUMENT_CATEGORY_LABELS[document.category];
   const links = document.links.length > 1 ? ` · ${document.links.length} Verknüpfungen` : '';
-  return `${DOCUMENT_CATEGORY_LABELS[document.category]} · ${formatFileSize(document.sizeBytes)} · ${formatDate(document.updatedAt)}${links}`;
+  return `${kind} · ${formatFileSize(document.sizeBytes)} · ${formatDate(document.updatedAt)}${links}`;
 }
 
 /**
