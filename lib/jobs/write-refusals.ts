@@ -13,6 +13,21 @@ export const CUSTOMER_REFERENCE_REFUSALS = [
 ] as const;
 
 /**
+ * Whether the database kept a job or project because of its history: lifecycle events, blockers,
+ * dependencies, Arbeitsnachweise, requests, a Projektleitung or recorded time
+ * (`app_private.prevent_historic_work_delete`), a step that was ever ticked
+ * (`app_private.prevent_planning_history_change`), or a wholesaler order that names the work
+ * (migration 20271020140001).
+ */
+export function isWorkHistoryRefusal(error: { code: string; message: string }): boolean {
+  return (
+    error.message === 'work_with_history_cannot_be_deleted' ||
+    error.message === 'planning history is append-only' ||
+    (error.code === '23503' && error.message.includes('inventory_purchase_orders'))
+  );
+}
+
+/**
  * The failure of a work write function: a refusal the function names is the
  * action's own code, anything else is logged and becomes the fallback.
  */

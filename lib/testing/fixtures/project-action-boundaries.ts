@@ -480,6 +480,21 @@ assert.equal(
 );
 world.tables.job_material_lines = [];
 
+// History the database keeps, such as a step that was ever ticked, refuses the delete with its reason.
+for (const refusal of [
+  { code: 'P0001', message: 'work_with_history_cannot_be_deleted' },
+  { code: 'P0001', message: 'planning history is append-only' },
+]) {
+  const beforeHistoryRefusal = databaseSnapshot();
+  world.beforeNextWrite = () => refusal;
+  assert.deepEqual(await actions.deleteProject(unassignedProjectId), {
+    success: false,
+    error: 'work_history_exists',
+  });
+  assert.equal(world.beforeNextWrite, null, 'the action reached its delete');
+  assert.equal(databaseSnapshot(), beforeHistoryRefusal, 'a refused delete keeps the project');
+}
+
 // Deleting removes exactly the named project.
 assert.deepEqual(await actions.deleteProject(unassignedProjectId), { success: true });
 assert.equal(projectById(unassignedProjectId), undefined);
