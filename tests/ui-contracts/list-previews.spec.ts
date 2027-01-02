@@ -168,6 +168,22 @@ test('a contact check that answers after another customer was chosen calls nobod
     .toEqual(['tel:05615550142']);
 });
 
+test('an exception saved after its customer left the screen calls nobody', async ({ page }) => {
+  const pane = await openCustomers(page, 1920);
+  await pane.getByRole('link', { name: '0561 5550199' }).click();
+  const check = page.getByRole('dialog', { name: 'Kontaktvorgabe prüfen' });
+  await check.getByRole('textbox', { name: 'Begründung für die Ausnahme' }).fill('Notdienst');
+  await check.getByRole('button', { name: 'Begründet fortfahren' }).click();
+  await expectHeldWrite(page, 'record-communication-exception');
+  await page.setViewportSize({ width: 1280, height: 1080 });
+  await expect(check).toHaveCount(0);
+  await answerHeldWrite(page, null);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await pane.getByRole('link', { name: '0561 5550199' }).click();
+  await expect(check).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractOpenedLinks ?? [])).toEqual([]);
+});
+
 test('a customer list without room for the preview loads none and its row opens the customer', async ({
   page,
 }) => {
@@ -221,7 +237,7 @@ test('a wide list shows the chosen invoice beside it and drops the late answer o
   expect(await navigations(page)).toEqual([]);
 });
 
-test('a changed invoice drops the read for its earlier state', async ({ page }) => {
+test('a changed invoice drops what was read of its earlier state', async ({ page }) => {
   const pane = await openInvoices(page, 1920);
   await expect.poll(() => reads(page)).toEqual([ISSUED_ID]);
   await page.getByRole('button', { name: 'Rechnung ändern' }).click();
@@ -230,6 +246,17 @@ test('a changed invoice drops the read for its earlier state', async ({ page }) 
   await expect(pane.getByText('Noch keine Positionen')).toHaveCount(0);
   await answer(page, 1, { success: true, preview: INVOICE_PREVIEW });
   await expect(pane.getByText('Monteurstunde')).toBeVisible();
+
+  // Its new amount stands alone until the next read answers, also when that read fails.
+  await page.getByRole('button', { name: 'Rechnung ändern' }).click();
+  await expect.poll(() => reads(page)).toHaveLength(3);
+  await expect(pane.getByText('Monteurstunde')).toHaveCount(0);
+  await expect(pane.getByText('Rechnung an')).toBeVisible();
+  await answer(page, 2, { success: false, error: 'load_failed' });
+  await expect(pane.getByRole('alert')).toBeVisible();
+  await expect(pane.getByText('Monteurstunde')).toHaveCount(0);
+  // The row knows only the recipient's name of today, not the one the invoice was issued to.
+  await expect(pane.getByText('Umbenannte Hausverwaltung')).toHaveCount(0);
 });
 
 test('a failed invoice preview keeps the row facts, repeats alone and then shows what the invoice bills', async ({

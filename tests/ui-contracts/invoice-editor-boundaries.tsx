@@ -254,7 +254,15 @@ export function InvoiceListContractFixture(): React.JSX.Element {
     <main className="px-4">
       <h1>Komponentenverträge</h1>
       <button onClick={() => setLong(true)}>Lange Nummern zeigen</button>
-      <button onClick={() => setListed({ ...LISTED, updatedAt: '2037-11-21T09:00:00Z' })}>
+      <button
+        onClick={() =>
+          setListed(({ updatedAt }) => ({
+            ...LISTED,
+            recipientName: 'Umbenannte Hausverwaltung',
+            updatedAt: new Date(Date.parse(updatedAt) + 60_000).toISOString(),
+          }))
+        }
+      >
         Rechnung ändern
       </button>
       <BannerProvider>

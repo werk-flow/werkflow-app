@@ -68,8 +68,8 @@ interface RecordExceptionAndContactInput {
   pendingContact: PendingContact;
   reason: string;
   attempt: PayloadAttemptKey;
-  /** Closes the guard right before the contact link opens. */
-  onContacting: () => void;
+  /** Closes the guard right before the contact link opens. False once the customer left the screen: no link opens then. */
+  onContacting: () => boolean;
 }
 
 /** Documents the reasoned exception, then opens the contact link. Answers why it did not, for the open guard. */
@@ -93,8 +93,7 @@ async function recordExceptionAndContact({
   const href = pendingContact.href;
   if (!isAllowedContactHref(channel, href)) return CONTACT_LINK_INVALID;
   attempt.settle();
-  onContacting();
-  loadDocument(href);
+  if (onContacting()) loadDocument(href);
   return null;
 }
 
@@ -202,7 +201,10 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
         pendingContact,
         reason,
         attempt,
-        onContacting: () => setPendingContact(null),
+        onContacting: () => {
+          setPendingContact(null);
+          return shown.current;
+        },
       });
       setException((current) => ({ ...current, failure }));
     });
