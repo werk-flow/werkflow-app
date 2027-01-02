@@ -5,7 +5,7 @@ import { useCallback, type ReactNode } from 'react';
 import { TextLink } from '@/components/ui/text-link';
 import { MetadataSaveError, savedAsOpened, type MetadataField } from '@/components/shared/metadata-section';
 import { updateJob } from '@/lib/jobs/actions';
-import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, JOB_IS_PARKED } from '@werkflow/copy/action-messages';
 import {
   calculatePlannedWorkingMinutes,
   formatMinutesAsHoursInput,
@@ -31,9 +31,11 @@ type JobDetailFieldContext = {
   updateJobWithApprovals: (input: Parameters<typeof updateJob>[1]) => ReturnType<typeof updateJob>;
 };
 
-/** A refused inline save: the section names a colleague's change, any other failure gets its general sentence. */
+/** A refused inline save: the section names a colleague's change or the parking, any other failure gets its general sentence. */
 function jobSaveError(error: string, message: string): Error {
-  return error === 'job_changed' ? new MetadataSaveError(CHANGED_MEANWHILE) : new Error(message);
+  if (error === 'job_changed') return new MetadataSaveError(CHANGED_MEANWHILE);
+  if (error === 'planning_job_parked') return new MetadataSaveError(JOB_IS_PARKED);
+  return new Error(message);
 }
 
 /** The job number and, when set, the number in the previous system; both change in the edit dialog. */

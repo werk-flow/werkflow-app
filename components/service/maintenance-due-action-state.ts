@@ -23,6 +23,9 @@ const DUE_ACTION_ERROR_MESSAGES: Record<string, string> = {
     'Das Abschlussdatum muss im Wartungsfenster liegen und darf nicht in der Zukunft liegen.',
   maintenance_due_batch_incompatible:
     'Diese Fälligkeiten können nicht in einem Auftrag zusammengeführt werden.',
+  // Only a date saved here belongs to the Fälligkeit, so this names no planning from the Parkplatz.
+  planning_job_parked:
+    'Der Auftrag ist geparkt. Öffne ihn, klicke auf „Weiterplanen“ und speichere den Termin danach hier.',
   maintenance_due_visit_missed_not_allowed:
     'Diese Fälligkeit hat keinen offenen Wartungsauftrag mehr. Bitte lade die Seite neu.',
   maintenance_next_action_owner_invalid: ASSIGNEE_UNAVAILABLE,
