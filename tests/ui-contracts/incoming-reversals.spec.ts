@@ -162,6 +162,11 @@ for (const [index, { kind, region, row, what, effect, missing, after }] of entri
     const locked = async () => {
       for (const menu of await menus(page).all()) await expect(menu).toBeDisabled();
       await expect(menus(page)).toHaveCount(3);
+      // Only the row that saves is busy. The others keep their dots.
+      for (const entry of entries)
+        await expect(
+          section(page, entry.region).getByRole('listitem').getByRole('button', { name: 'Aktionen öffnen' }),
+        ).toHaveJSProperty('ariaBusy', entry.kind === kind ? 'true' : null);
       await expect(button(page, 'Zahlung erfassen')).toBeDisabled();
     };
     await locked();
@@ -177,6 +182,25 @@ for (const [index, { kind, region, row, what, effect, missing, after }] of entri
     for (const menu of await menus(page).all()) await expect(menu).toBeEnabled();
   });
 }
+
+test('the amount stays beside the first line of a title that wraps', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await open(page);
+  const item = section(page, 'Zahlungen').getByRole('listitem');
+  const middle = (text: string) =>
+    item.getByText(text, { exact: true }).evaluate((element) => {
+      const [line] = element.getClientRects();
+      return line ? line.top + line.height / 2 : null;
+    });
+  // The number is the title's second line.
+  const [title, number, amount] = [
+    await middle('Verrechnet mit Gutschrift GS-30131'),
+    await middle('GS-30131'),
+    await middle('146,37 €'),
+  ];
+  expect(number).toBeGreaterThan(Number(title) + 10);
+  expect(Math.abs(Number(amount) - Number(title))).toBeLessThanOrEqual(2);
+});
 
 test('closing after a lost answer offers the entry again only from a newer read', async ({ page }) => {
   await open(page);
