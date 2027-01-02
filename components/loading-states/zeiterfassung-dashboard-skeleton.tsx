@@ -48,7 +48,7 @@ export function ZeiterfassungDashboardSkeleton() {
       aside={
         <>
           <OverviewPart>
-            <AbsenceSection title="Urlaub & Abwesenheit" loading>
+            <AbsenceSection title="Urlaub & Abwesenheit" withRequestPreview loading>
               <AbsencePanelSkeleton kind="vacation" />
             </AbsenceSection>
           </OverviewPart>
