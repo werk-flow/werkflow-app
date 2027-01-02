@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useForm, useWatch, type Control, type UseFormReturn } from 'react-hook-form';
 
 import { StandaloneActions, StandaloneFields } from '@/components/shared/standalone-form';
@@ -22,6 +22,9 @@ import {
 import { PasswordRequirements } from './PasswordRequirements';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 
+/** The error type of a confirmation that differs from the new password. */
+const MISMATCH = 'mismatch';
+
 type NewPasswordFieldsFormProps = {
   formError?: string | null;
   onSubmit: (values: PasswordWithConfirmationValues) => Promise<void> | void;
@@ -34,12 +37,10 @@ function NewPasswordField({
   form,
   strengthLevel,
   requirements,
-  clearValidationError,
 }: {
   form: UseFormReturn<PasswordWithConfirmationValues>;
   strengthLevel: number;
   requirements: PasswordRequirementFlags;
-  clearValidationError: () => void;
 }) {
   return (
     <FormField
@@ -58,8 +59,10 @@ function NewPasswordField({
             autoComplete="new-password"
             placeholder="Neues Passwort"
             onChange={(event) => {
-              clearValidationError();
               field.onChange(event);
+              // Only a submit compares the two, so the next edit of either withdraws its answer.
+              if (form.getFieldState('confirmPassword').error?.type === MISMATCH)
+                form.clearErrors('confirmPassword');
             }}
           />
           <PasswordStrengthMeter className="mt-2" level={strengthLevel} />
@@ -70,28 +73,14 @@ function NewPasswordField({
   );
 }
 
-function ConfirmPasswordField({
-  control,
-  clearValidationError,
-}: {
-  control: Control<PasswordWithConfirmationValues>;
-  clearValidationError: () => void;
-}) {
+function ConfirmPasswordField({ control }: { control: Control<PasswordWithConfirmationValues> }) {
   return (
     <FormField
       control={control}
       name="confirmPassword"
       render={({ field, fieldState }) => (
         <Field density="form" label="Passwort bestätigen" required error={fieldState.error?.message}>
-          <PasswordInput
-            {...field}
-            autoComplete="new-password"
-            placeholder="Passwort wiederholen"
-            onChange={(event) => {
-              clearValidationError();
-              field.onChange(event);
-            }}
-          />
+          <PasswordInput {...field} autoComplete="new-password" placeholder="Passwort wiederholen" />
         </Field>
       )}
     />
@@ -99,8 +88,7 @@ function ConfirmPasswordField({
 }
 
 export function NewPasswordFieldsForm(props: NewPasswordFieldsFormProps) {
-  const { formError, onSubmit } = props;
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const { formError = null, onSubmit } = props;
 
   const form = useForm<PasswordWithConfirmationValues>({
     resolver: zodResolver(passwordWithConfirmationSchema),
@@ -118,20 +106,11 @@ export function NewPasswordFieldsForm(props: NewPasswordFieldsFormProps) {
     }) ?? '';
   const requirements = useMemo(() => getPasswordRequirements(passwordValue), [passwordValue]);
   const strengthLevel = useMemo(() => getPasswordStrengthLevel(passwordValue), [passwordValue]);
-  const displayError = validationError ?? formError ?? null;
-
-  function clearValidationError() {
-    if (validationError) {
-      setValidationError(null);
-    }
-  }
 
   const handleSubmit = form.handleSubmit(async (values) => {
-    setValidationError(null);
-
     const confirmationError = getPasswordConfirmationError(values);
     if (confirmationError) {
-      setValidationError(confirmationError);
+      form.setError('confirmPassword', { type: MISMATCH, message: confirmationError }, { shouldFocus: true });
       return;
     }
 
@@ -140,13 +119,8 @@ export function NewPasswordFieldsForm(props: NewPasswordFieldsFormProps) {
 
   const fields = (
     <>
-      <NewPasswordField
-        form={form}
-        strengthLevel={strengthLevel}
-        requirements={requirements}
-        clearValidationError={clearValidationError}
-      />
-      <ConfirmPasswordField control={form.control} clearValidationError={clearValidationError} />
+      <NewPasswordField form={form} strengthLevel={strengthLevel} requirements={requirements} />
+      <ConfirmPasswordField control={form.control} />
     </>
   );
 
@@ -155,13 +129,13 @@ export function NewPasswordFieldsForm(props: NewPasswordFieldsFormProps) {
       {'footer' in props ? (
         <form className="grid gap-4" method="post" onSubmit={handleSubmit}>
           {fields}
-          <ErrorText>{displayError}</ErrorText>
+          <ErrorText>{formError}</ErrorText>
           {props.footer}
         </form>
       ) : (
         <form method="post" onSubmit={handleSubmit}>
           <StandaloneFields>{fields}</StandaloneFields>
-          <StandaloneActions error={displayError}>
+          <StandaloneActions error={formError}>
             <Button size="form-submit" type="submit" pending={props.isSubmitting}>
               {props.isSubmitting ? props.submittingLabel : props.submitLabel}
             </Button>

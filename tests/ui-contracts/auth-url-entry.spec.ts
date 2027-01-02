@@ -1,7 +1,9 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { codeResendWait } from '@/components/auth/entry-words';
+import { getPasswordConfirmationError } from '@/lib/validation/password';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
+import { contractSession, LONG_EXPIRED, sessionCookie } from './contract-session';
 import { CONTRACT_SUPABASE_URL } from './supabase-contract-env';
 
 // The reset and code pages in the sign-in layout's frame (auth-entry-boundaries.tsx). What a link's tokens may
@@ -28,6 +30,16 @@ async function openEntry(page: Page, view: keyof typeof HEADINGS): Promise<void>
     heading: HEADINGS[view],
   });
   await page.evaluate(() => document.fonts.ready);
+}
+
+const ACCOUNT = '00000000-0000-4000-8000-000000000001';
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+
+/** Presses the reset with both fields filled. */
+async function submitPasswords(page: Page, password: string, confirmation: string): Promise<void> {
+  await page.getByPlaceholder('Neues Passwort', { exact: true }).fill(password);
+  await page.getByPlaceholder('Passwort wiederholen', { exact: true }).fill(confirmation);
+  await page.getByRole('button', { name: 'Passwort zurücksetzen' }).click();
 }
 
 /** Shows the route's loading page, or the page again. */
@@ -89,6 +101,47 @@ test('a confirmation without an answer keeps the link and its button, and the ne
   await expect
     .poll(() => page.evaluate(() => window.uiContractServices.navigation))
     .toEqual(['/reset-password']);
+});
+
+test('the check of the link holds the place of the password form, out of reach until it ends', async ({
+  page,
+}) => {
+  let check: Route | undefined;
+  await page.route(`${CONTRACT_SUPABASE_URL}/auth/v1/token**`, (route) => void (check = route));
+  await page.context().addCookies([sessionCookie(contractSession(ACCOUNT, LONG_EXPIRED))]);
+  await openEntry(page, 'reset');
+  await expect(page.getByRole('main').getByText('Token wird überprüft…')).toBeVisible();
+  const submit = page.getByRole('button', { name: 'Passwort zurücksetzen' });
+  await expect(submit).toHaveCount(0);
+  const checking = await places(page);
+
+  await expect.poll(() => check !== undefined).toBe(true);
+  await check?.fulfill({ headers: CORS, json: contractSession(ACCOUNT) });
+  await expect(submit).toBeVisible();
+  expect(await places(page)).toEqual(checking);
+});
+
+test('a confirmation that differs marks its field until either password changes', async ({ page }) => {
+  await page.context().addCookies([sessionCookie(contractSession(ACCOUNT))]);
+  await openEntry(page, 'reset');
+  const mismatch = getPasswordConfirmationError({ password: 'Sommer2027', confirmPassword: 'Sommer202' });
+  await submitPasswords(page, 'Sommer2027', 'Sommer202');
+  const confirmation = page.getByPlaceholder('Passwort wiederholen', { exact: true });
+  await expect(confirmation).toBeFocused();
+  await expect(confirmation).toHaveAccessibleDescription(mismatch ?? '');
+  await page.getByPlaceholder('Neues Passwort', { exact: true }).fill('Sommer2028');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('a link that expired before the save offers a new link instead of the form', async ({ page }) => {
+  await page.route(`${CONTRACT_SUPABASE_URL}/auth/v1/user**`, (route) =>
+    route.fulfill({ status: 403, headers: CORS, json: { code: 'bad_jwt', message: 'token is expired' } }),
+  );
+  await page.context().addCookies([sessionCookie(contractSession(ACCOUNT))]);
+  await openEntry(page, 'reset');
+  await submitPasswords(page, 'Sommer2027', 'Sommer2027');
+  await expect(page.getByRole('link', { name: 'Neuen Link anfordern' })).toBeVisible();
+  await expect(page.getByPlaceholder('Neues Passwort', { exact: true })).toHaveCount(0);
 });
 
 test('a code goes out again only after the wait, which then starts anew, and the form stays where it is', async ({

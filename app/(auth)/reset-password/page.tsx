@@ -33,7 +33,7 @@ export default async function ResetPasswordPage({
   const email = session ? (await getCachedUser()).data.user?.email : undefined;
   return (
     <StandaloneForm title={RESET_TITLE} description={resetLead(email)}>
-      <ResetPasswordForm />
+      <ResetPasswordForm expectsForm={email !== undefined} />
     </StandaloneForm>
   );
 }

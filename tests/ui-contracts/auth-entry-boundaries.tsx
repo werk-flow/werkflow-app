@@ -36,7 +36,7 @@ function Screen(): React.JSX.Element {
     </StandaloneForm>
   ) : (
     <StandaloneForm title={RESET_TITLE} description={resetLead(address)}>
-      <ResetPasswordForm />
+      <ResetPasswordForm expectsForm />
     </StandaloneForm>
   );
 }
