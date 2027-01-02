@@ -139,14 +139,36 @@ assert.equal(world.rpcCalls.at(-1)?.args.p_parts, 1);
 assert.equal(world.rpcCalls.at(-1)?.args.p_attempt_key, reminder.attemptKey);
 reservation = 'sending';
 const request = { attemptKey: crypto.randomUUID(), wanted: 'Fixture', replaces: null };
-const further = await issuePhotoCaseLink({
+const followUp = {
   organizationId: office,
   caseId: own.id,
   channel: 'whatsapp',
   request,
-});
+} as const;
+const caller = { caller_phone: own.customer_phone };
+world.tables.photo_cases = [{ ...own, customer_phone: null, client_requests: caller }];
+const further = await issuePhotoCaseLink(followUp);
 assert.ok(further.success && further.link.delivery?.state === 'delivered');
 assert.equal(world.rpcCalls.at(-2)?.args.p_attempt_key, request.attemptKey);
+world.tables.message_deliveries = [
+  {
+    organization_id: office,
+    case_id: own.id,
+    attempt_key: request.attemptKey,
+    channel: followUp.channel,
+    ...further.link.delivery,
+  },
+];
+caller.caller_phone = '';
+const repeat = await issuePhotoCaseLink(followUp);
+assert.ok(repeat.success && repeat.link.message.includes(repeat.link.url));
+assert.deepEqual(
+  repeat.link.delivery,
+  further.link.delivery,
+  'clearing the phone must preserve the prior result',
+);
+assert.equal(world.rpcCalls.at(-1)?.name, 'ask_photo_case_customer');
+world.tables.photo_cases = [own];
 recordFails = true;
 const lost = await issuePhotoCaseLink({ ...reminder, attemptKey: crypto.randomUUID() });
 assert.ok(lost.success && lost.link.message.includes(lost.link.url));

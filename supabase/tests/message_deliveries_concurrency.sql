@@ -7,8 +7,13 @@ select dblink_connect('first_send','dbname=postgres user=postgres');
 select dblink_connect('next_send','dbname=postgres user=postgres');
 create temporary table cleanup (statement text) on commit drop;
 insert into cleanup values
-  ($sql$delete from public.organizations where id::text like '1641aaaa-0000-4000-8000-00000000001%'$sql$),
-  ($sql$delete from auth.users where id::text like '1641aaaa-0000-4000-8000-00000000000%'$sql$);
+  -- The fixture only reserves. Cancel its unsubmitted sends before removing the organizations.
+  ($sql$do $$ begin
+    perform public.record_message_result(organization_id,id,'refused',null,'message_refused')
+      from public.message_deliveries where organization_id::text like '1641aaaa-0000-4000-8000-00000000001%';
+    delete from public.organizations where id::text like '1641aaaa-0000-4000-8000-00000000001%';
+    delete from auth.users where id::text like '1641aaaa-0000-4000-8000-00000000000%';
+  end $$;$sql$);
 select dblink_exec('first_send',statement) from cleanup;
 select dblink_exec('first_send',$setup$
 do $$
@@ -25,7 +30,7 @@ begin
         'send-race-'||n||'@example.test','',now(),'{}','{"first_name":"Kim","last_name":"Example"}',now(),now());
     insert into public.organizations (id,name,admin_id,unique_code) values (org,'Fixture '||n,actor,'MSGRAC'||n);
     if n<=5 then
-      -- Five times 133 accepted messages leave room for one more.
+      -- Five times 133 reservations leave room for one more.
       insert into public.message_deliveries (organization_id,attempt_key,channel,parts,reserved_micro_usd)
         select org,gen_random_uuid(),'whatsapp',1,60000 from generate_series(1,133);
     else
@@ -60,6 +65,14 @@ begin
   perform dblink_exec('first_send','commit');
   select outcome into result from dblink_get_result('next_send') as second(outcome text);
   if result is distinct from 'budget_exhausted' then raise exception 'two organizations spent the last money'; end if;
+  perform dblink_exec('first_send',$remove$
+    begin;
+    delete from public.organizations where id='1641aaaa-0000-4000-8000-000000000016';
+    set local role service_role;
+  $remove$);
+  select outcome into result from dblink('first_send',pg_temp.reserve(7)) as second(outcome text);
+  perform dblink_exec('first_send','rollback');
+  if result is distinct from 'budget_exhausted' then raise exception 'organization deletion freed shared money'; end if;
 end $$;
 select dblink_exec('first_send',statement) from cleanup;
 select dblink_disconnect('first_send'),dblink_disconnect('next_send');

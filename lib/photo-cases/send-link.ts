@@ -88,7 +88,19 @@ export async function sendPhotoLink(admin: AdminClient, input: SendInput): Promi
     ).single();
     if (customer.error) throw customer.error;
     const to = destination(linkPhone(customer.data), input.channel);
-    if (!to) return { state: 'invalid_number' };
+    if (!to) {
+      // The office may have cleared the request's phone since the first press.
+      const { data, error } = await admin
+        .from('message_deliveries')
+        .select('id,state')
+        .eq('organization_id', input.organizationId)
+        .eq('case_id', customer.data.id)
+        .eq('attempt_key', input.attemptKey)
+        .eq('channel', input.channel)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? { id: data.id, state: stateSchema.parse(data.state) } : { state: 'invalid_number' };
+    }
     const { data, error } = await admin
       .rpc('reserve_message_delivery', {
         p_organization_id: input.organizationId,

@@ -53,6 +53,29 @@ create trigger emit_realtime_deletion after delete on public.message_deliveries
     pg_catalog.current_setting('app.deleting_organization_ids', true), ',')), false))
   execute function app_private.emit_realtime_deletion();
 
+-- Organization deletion removes every delivery. Keep just the anonymous total for the shared cap.
+create table app_private.deleted_message_charges (
+  month_start timestamptz primary key,
+  reserved_micro_usd bigint not null check (reserved_micro_usd > 0)
+);
+alter table app_private.deleted_message_charges enable row level security;
+revoke all on app_private.deleted_message_charges from public, anon, authenticated, service_role;
+grant select on app_private.deleted_message_charges to service_role;
+
+create function app_private.keep_deleted_message_charge()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into app_private.deleted_message_charges as charges (month_start,reserved_micro_usd)
+    values (date_trunc('month',old.created_at,'Europe/Berlin'),old.reserved_micro_usd)
+    on conflict (month_start) do update
+      set reserved_micro_usd=charges.reserved_micro_usd+excluded.reserved_micro_usd;
+  return old;
+end;
+$$;
+revoke all on function app_private.keep_deleted_message_charge() from public, anon, authenticated, service_role;
+create trigger keep_deleted_message_charge after delete on public.message_deliveries
+  for each row when (old.reserved_micro_usd>0) execute function app_private.keep_deleted_message_charge();
+
 -- Only the caller that inserted the row gets a sender. A replay gets a state, never permission to send.
 -- retry-key: own-comparison — the global spending lock orders claims by organization and key, checking case and channel independently of each fresh link's text
 create function public.reserve_message_delivery(
@@ -67,6 +90,7 @@ declare
   v_sender text;
   v_cost bigint;
   v_now timestamptz;
+  v_month_start timestamptz;
   v_global bigint;
   v_local bigint;
 begin
@@ -102,10 +126,13 @@ begin
     return query select null::uuid, 'case_limit'::text, null::text;
     return;
   end if;
-  select coalesce(sum(d.reserved_micro_usd),0),
+  -- One snapshot counts a concurrent deletion on exactly one side of the transfer.
+  v_month_start := date_trunc('month',v_now,'Europe/Berlin');
+  select coalesce(sum(d.reserved_micro_usd),0) +
+    coalesce((select c.reserved_micro_usd from app_private.deleted_message_charges c where c.month_start=v_month_start),0),
     coalesce(sum(d.reserved_micro_usd) filter (where d.organization_id=p_organization_id),0)
     into v_global,v_local from public.message_deliveries d
-    where d.created_at>=date_trunc('month',v_now,'Europe/Berlin');
+    where d.created_at>=v_month_start;
   if v_global+v_cost>40000000 or v_local+v_cost>8000000 then
     return query select null::uuid, 'budget_exhausted'::text, null::text;
     return;
