@@ -28,10 +28,15 @@ const aufwandJob = '95700000-0000-4000-8000-000000000202';
 const foreignJob = '95700000-0000-4000-8000-000000000209';
 /** A job whose project's order supersedes its own Festpreis. */
 const supersededJob = '95700000-0000-4000-8000-000000000203';
+/** A job „nach Aufwand“ on which nobody has worked yet. */
+const untouchedJob = '95700000-0000-4000-8000-000000000204';
+/** A Festpreis job of which no step billed anything yet, and on which nobody has worked. */
+const freshJob = '95700000-0000-4000-8000-000000000205';
 const lena = '95700000-0000-4000-8000-000000000301';
 const monteurstunde = '95700000-0000-4000-8000-000000000401';
 const festpreisV1 = '95700000-0000-4000-8000-000000000501';
 const festpreisV2 = '95700000-0000-4000-8000-000000000502';
+const freshFestpreis = '95700000-0000-4000-8000-000000000506';
 const aufwandV1 = '95700000-0000-4000-8000-000000000503';
 const pipeLine = '95700000-0000-4000-8000-000000000601';
 const pipeItem = '95700000-0000-4000-8000-000000000602';
@@ -51,6 +56,8 @@ const world = installActionWorld({
     job(festpreisJob, ORGANIZATION_A, 'AUF-1'),
     job(aufwandJob, ORGANIZATION_A, 'AUF-2'),
     job(supersededJob, ORGANIZATION_A, 'AUF-3'),
+    job(untouchedJob, ORGANIZATION_A, 'AUF-4'),
+    job(freshJob, ORGANIZATION_A, 'AUF-5'),
     job(foreignJob, ORGANIZATION_B, 'AUF-9'),
   ],
   projects: [],
@@ -108,7 +115,7 @@ const world = installActionWorld({
   ],
 });
 
-// Lena's approved 2 h on whichever job the review reads.
+// Lena's approved 2 h on whichever job the review reads, but the two on which nobody has worked.
 function approved(
   id: string,
   jobId: string,
@@ -137,7 +144,7 @@ mock.module('@/lib/time-tracking/entry-read-actions', () => ({
     entries: [
       approved('95700000-0000-4000-8000-000000000801', jobId, 'clock_in', '2026-11-30T07:00:00.000Z'),
       approved('95700000-0000-4000-8000-000000000802', jobId, 'clock_out', '2026-11-30T09:00:00.000Z'),
-    ].slice(0, ended ? 2 : 1),
+    ].slice(0, jobId === untouchedJob || jobId === freshJob ? 0 : ended ? 2 : 1),
     participants: [],
   }),
   getTimeEntriesForProjectJobs: async () => ({ success: true, jobs: [] }),
@@ -182,6 +189,19 @@ const versions: Record<string, unknown[]> = {
       kind: 'festpreis',
       fixedPriceCents: 48000,
       fixedPriceText: 'Spülkasten tauschen',
+    }),
+  ],
+  [freshJob]: [
+    version(freshFestpreis, 1, {
+      kind: 'festpreis',
+      fixedPriceCents: 48000,
+      fixedPriceText: 'Spülkasten tauschen',
+    }),
+  ],
+  [untouchedJob]: [
+    version('95700000-0000-4000-8000-000000000505', 1, {
+      kind: 'nach_aufwand',
+      pricing: { condition: null, materialDiscountTenths: 0, rates: [] },
     }),
   ],
   [aufwandJob]: [
@@ -407,6 +427,29 @@ for (const role of ['admin', 'buero'] as const) {
       { kind: 'material', price: 1350, cost: 800, rateLeistungId: null, includedIn: null },
     ],
   );
+
+  // Before any work the review still names the basis, so its page says that nothing is to bill yet.
+  const untouched = await readBillingReview(work(untouchedJob));
+  assert.ok(untouched.success);
+  assert.deepEqual(
+    [untouched.review.chargingBasis, untouched.review.time, untouched.review.material],
+    [{ kind: 'nach_aufwand', version: 1 }, [], []],
+  );
+
+  // Before the first step a Festpreis is open in full, also without any work: the review offers all of it.
+  const fresh = await readBillingReview(work(freshJob));
+  assert.ok(fresh.success);
+  assert.deepEqual([fresh.review.steps, fresh.review.time, fresh.review.material], [[], [], []]);
+  assert.deepEqual(fresh.review.chargingBasis, { kind: 'festpreis', version: 1 });
+  assert.deepEqual(fresh.review.festpreis, {
+    id: freshFestpreis,
+    version: 1,
+    name: 'Spülkasten tauschen',
+    fixedPriceCents: 48000,
+    handedOn: { billable: 0, excluded: 0 },
+    taxRateBasisPoints: 1900,
+    unitLabel: 'psch',
+  });
 
   // A job whose project holds an order is covered by the project's Auftragsumfang: its own Festpreis
   // is neither read nor billable, as on its page.

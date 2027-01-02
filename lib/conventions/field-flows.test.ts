@@ -344,6 +344,23 @@ test('every scroll gives a slow phone the minute the other waits give it', () =>
   ).toEqual([scroll]);
 });
 
+// A run may cross midnight in Berlin, and a visit's page then says „Stand gestern, 23:59“. Heute never does,
+// because its day ends at midnight.
+const AGE = /: "?((?:Offline · )?Stand [^"\n]*)/g;
+const failsAfterMidnight = (source: string): boolean =>
+  [...source.matchAll(AGE)].some(
+    ([, age = '']) => !new RegExp(`^(?:${age})$`).test(age.replace(/Stand .*/, 'Stand gestern, 23:59')),
+  );
+
+test('no flow on the page of a visit fails because its run crosses midnight', () => {
+  const sources = [...readFlows('flows'), ...readFlows('steps')].filter(([name]) => name !== 'heute.yaml');
+  expect(sources.flatMap(([name, source]) => (failsAfterMidnight(source) ? [name] : []))).toEqual([]);
+  expect(sources.flatMap(([, source]) => source.match(AGE) ?? []).length).toBeGreaterThan(1);
+  expect(failsAfterMidnight('- assertVisible: Offline · Stand ..:..\n')).toBe(true);
+  expect(failsAfterMidnight('- assertVisible: Stand ..:..\n')).toBe(true);
+  expect(failsAfterMidnight('- assertVisible: Stand (gestern, )?..:..\n')).toBe(false);
+});
+
 // Without the pulls the flow still passes on a phone, and nothing else pulls Heute without signal.
 test('Heute pulls once without signal and once after it is back', () => {
   const [, commands] = flowSchema.parse(Bun.YAML.parse(tree.files.get('heute.yaml') ?? ''));
@@ -367,7 +384,12 @@ test('Heute pulls once without signal and once after it is back', () => {
 // its failure ends the job. These lines of run.ts carry that; a filter or a lost platform changes one.
 const RUNS_EVERY_FLOW = [
   "await logged( name, MAESTRO, [ ...['--device', id, 'test', '--test-output-dir', results], ...['-e', `APP_ID=${applicationId}`], ...(checks ? [join(import.meta.dir, 'steps/keyboard-ready.yaml')] : []), ...files, ],",
-  '} catch (error) { const driver = driverErrors(',
+  '} catch (error) { const xctest = new Map(',
+  'const next = secondStart({ platform, start, keyboard: checks, output: says(),',
+  "appCrashed: readdirSync(results, { encoding: 'utf8', recursive: true }).some( (file) => basename(file) === 'crash-report.txt', ), xctest, flows: files.map(",
+  'if (next) { if (next.earlierFailure) process.exitCode = 1;',
+  'console.warn(`::warning title=Maestro second start::${message}`);',
+  "appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${message}\\n`); restartIos(id); return maestro('flows-second-start', next.files, 2);",
   'if (!checks || !KEYBOARD_FAILED.test(says())) throw error;',
   "const folder = join(import.meta.dir, 'flows');",
   "const [choice, ...extra] = rest.filter((argument) => argument !== '--no-build' && argument !== '--queue');",
@@ -399,6 +421,9 @@ test('both device jobs run every flow of the folder and fail with Maestro', () =
   expect(
     lostLines(run.replace('throw new Error(`${name} ended', 'return void (`${name} ended')),
   ).toHaveLength(1);
+  expect(lostLines(run.replace('if (next.earlierFailure) process.exitCode = 1;', ''))).toHaveLength(1);
+  expect(lostLines(run.replace('next.files, 2', 'next.files, 1'))).toHaveLength(1);
+  expect(lostLines(run.replace('restartIos(id);', ''))).toHaveLength(1);
   // The proof that the stored day is encrypted runs behind the flows and fails the job too.
   expect(
     lostLines(run.replace('if (plain.length) throw new Error(', 'if (plain.length) console.warn(')),

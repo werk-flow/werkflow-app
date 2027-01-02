@@ -3,7 +3,7 @@
 // check:changed scans components/zeiterfassung/{entry-history*,time-area-frame,time-account-overview-lists,time-correction-dialog*}.tsx
 // check:changed scans components/zeiterfassung/{time-correction-dialog-*,use-time-correction-dialog}.ts
 // check:changed scans components/auftraege/artifacts/work-artifact-action-panel.tsx
-// check:changed scans lib/time-corrections/messages.ts
+// check:changed scans lib/time-corrections/{messages,types}.ts
 import { expect, test } from 'bun:test';
 import { germanSourceWords, sourceWords } from './source-words';
 
@@ -25,6 +25,7 @@ const WEB = [
   'components/zeiterfassung/use-time-correction-dialog.ts',
   'components/auftraege/artifacts/work-artifact-action-panel.tsx',
   'lib/time-corrections/messages.ts',
+  'lib/time-corrections/types.ts',
 ];
 
 /** The phone's own sentences, whole. */
@@ -33,6 +34,7 @@ const PHONES_OWN = [
   'In diesem Zeitraum hast du keine Zeiten erfasst.',
   'Sobald du die Zeiterfassung startest, stehen deine Zeiten hier.',
   'Du bist offline. Deine Zeiten und dein Zeitkonto stehen hier, sobald du wieder Empfang hast.',
+  'Im Browser antworten',
   'Zum Einreichen brauchst du Empfang.',
   'Eingaben verwerfen und Zeiten neu laden',
   'Diese Zeit ist schon so erfasst. Gib die richtige Zeit an.',

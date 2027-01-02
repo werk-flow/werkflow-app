@@ -412,9 +412,8 @@ const { OfficeProjectDownload, OfficeProjectPage } = await import(
   '@/components/auftraege/project-detail/office-project-loader'
 );
 const { ProjectDetailContent } = await import('@/components/auftraege/project-detail/project-detail-content');
-const { PageShell } = await import('@/components/shared/page-shell');
 const { RouteRedirect } = await import('@/components/shared/route-redirect');
-const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-overview');
+const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-page');
 type Shown = 'work' | 'lead page' | 'sent away' | 'failed';
 let readCount = 0;
 let failingRead = 0;
@@ -438,8 +437,7 @@ world.rpc = (request) => {
 /** Whether this is the page a field worker gets at that address. Their job pages have no component of their own. */
 function isFieldPage(page: Render, root: ReactElement): boolean {
   if (page === projectPage) return root.type === ProjectDetailContent;
-  if (page === jobPage) return field(root.props, 'data-testid') === 'field-work-pack';
-  return root.type === PageShell;
+  return field(root.props, 'data-testid') === 'field-work-pack';
 }
 
 /** What the page shows while its read number `failing` fails; 0 fails none, EVERY_READ all of them. */

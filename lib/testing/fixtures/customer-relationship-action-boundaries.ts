@@ -52,7 +52,7 @@ const attemptKey = '83000000-0000-4000-8000-000000000007';
 const callsFor = (clientId: string) =>
   [
     ['getCustomerRelationshipBundle', () => getCustomerRelationshipBundle(clientId)],
-    ['createCustomerFollowUp', () => createCustomerFollowUp(clientId, followUp)],
+    ['createCustomerFollowUp', () => createCustomerFollowUp(clientId, followUp, attemptKey)],
     ['updateCustomerFollowUp', () => updateCustomerFollowUp(clientId, foreignFollowUpId, followUp)],
     [
       'transitionCustomerFollowUp',
@@ -151,10 +151,25 @@ world.failingTables.add('employee_records');
 assert.deepEqual(await getCustomerRelationshipBundle(ownClientId), { success: false, error: 'load_failed' });
 world.failingTables.clear();
 
+const invalid = { success: false, error: 'input_invalid' };
+assert.deepEqual(await Reflect.apply(createCustomerFollowUp, null, [ownClientId, followUp]), invalid);
+assert.deepEqual(await createCustomerFollowUp(ownClientId, followUp, 'broken'), invalid);
+for (const [message, error] of [
+  ['attempt_changed', 'attempt_changed'],
+  ['not_authorized', 'not_authorized'],
+  ['follow_up_not_found', 'create_failed'],
+] as const) {
+  world.rpc = () => ({ data: null, error: { code: 'P0001', message } });
+  assert.deepEqual(await createCustomerFollowUp(ownClientId, followUp, attemptKey), {
+    success: false,
+    error,
+  });
+}
+
 // The refused owner reaches the caller of a create and of an update.
 world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'owner_not_found' } });
 for (const refused of [
-  await createCustomerFollowUp(ownClientId, followUp),
+  await createCustomerFollowUp(ownClientId, followUp, attemptKey),
   await updateCustomerFollowUp(ownClientId, foreignFollowUpId, followUp),
 ])
   assert.deepEqual(refused, { success: false, error: 'owner_not_found' });
@@ -308,12 +323,26 @@ assert.equal(storedAttempts.size, 1);
 // a reported failure makes the office create it again.
 world.tables.client_follow_ups = [];
 world.rpc = ({ name, args }) => {
-  assert.equal(name, 'create_client_follow_up');
-  world.tables.client_follow_ups?.push({ id: foreignFollowUpId, title: args.p_title, status: 'open' });
+  assert.equal(name, 'create_client_follow_up_once');
+  assert.deepEqual(args, {
+    p_organization_id: ORGANIZATION_A,
+    p_actor_id: CALLER_ID,
+    p_attempt_key: attemptKey,
+    p_client_id: ownClientId,
+    p_values: {
+      title: followUp.title,
+      note: '',
+      owner_user_id: ownerUserId,
+      due_at: followUp.dueAt,
+      source_type: 'site',
+      source_id: ownClientId,
+    },
+  });
+  const saved = { id: attemptKey, status: 'open', source_type: 'site', source_id: ownClientId };
+  world.tables.client_follow_ups?.push(saved);
   for (const table of ['organization_members', 'profiles', 'client_sites']) world.failingTables.add(table);
-  const saved = { id: foreignFollowUpId, status: 'open', source_type: 'site', source_id: args.p_source_id };
   return { data: saved, error: null };
 };
 const siteFollowUp = { ...followUp, sourceType: 'site', sourceId: ownClientId } as const;
-assert.deepEqual(await createCustomerFollowUp(ownClientId, siteFollowUp), { success: true });
+assert.deepEqual(await createCustomerFollowUp(ownClientId, siteFollowUp, attemptKey), { success: true });
 assert.equal(world.tables.client_follow_ups.length, 1);

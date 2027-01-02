@@ -210,7 +210,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
         ) : typeof utility === 'string' ? (
           <p className="mt-1 text-action text-muted-foreground">{utility}</p>
         ) : (
-          utility
+          utility && <div className="mt-2 empty:hidden">{utility}</div>
         )}
         {record?.feedback}
         <QuickActions state={state} />

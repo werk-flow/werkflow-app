@@ -2,7 +2,7 @@
 
 import type { ReactElement, ReactNode } from 'react';
 import { FieldNext } from '@/components/shared/field-record-slots';
-import { LogOut } from 'lucide-react';
+import { Square } from 'lucide-react';
 
 import { useClockState } from '@/components/clock-state-context';
 import { useBanner } from '@/components/ui/banner';
@@ -173,7 +173,7 @@ function RunningClockGate({
             pending={isPending}
             onClick={() => void run(endOwnTime)}
           >
-            <LogOut />
+            <Square />
             {endCompletes ? 'Zeit beenden und abschließen' : 'Zeit beenden'}
           </Button>
         </FieldNext>

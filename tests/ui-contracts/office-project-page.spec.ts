@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_STALE_NOTICE } from '@/components/shared/stale-region';
 import { textInDom } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
@@ -181,6 +181,30 @@ test('a failed project read keeps the last page of this project below one notice
   await refreshWith(page, { failed: ['project'], other: true });
   await expect(page.getByRole('alert')).toContainText('Das Projekt konnte nicht geladen werden');
   for (const name of ROWS) await expect(row(page, 'Erster', name)).toHaveCount(0);
+});
+
+test('an outdated region of a fully outdated page is as readable as the rest of the page', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [] }, true);
+  // The Arbeitsstand fails first, so its regions are already outdated when the whole page follows.
+  await refreshWith(page, { failed: ['lifecycleSnapshot'] });
+  await expect(staleRegions(page, 'Verlauf')).toHaveCount(1);
+  await refreshWith(page, { failed: ['project'] });
+  await expect(staleRegions(page, 'Verlauf')).toHaveCount(2);
+  // What the reader sees of an element: its own opacity times that of everything around it.
+  const visibility = (content: Locator) =>
+    content.evaluate((node) => {
+      let product = 1;
+      for (let part: Element | null = node; part; part = part.parentElement)
+        product *= Number(getComputedStyle(part).opacity);
+      return product;
+    });
+  const history = staleRegions(page, 'Verlauf').getByText('Automatische Ableitung', { exact: true });
+  await expect(history).toBeVisible();
+  const pageFade = await visibility(row(page, 'Erster', 'Bericht'));
+  expect(pageFade, 'an outdated page is faded').toBeLessThan(1);
+  expect(await visibility(history), 'its outdated region is not faded again').toBeCloseTo(pageFade, 5);
 });
 
 test('an outdated Arbeitsstand recommends no completion until its retry succeeds', async ({ page }) => {
@@ -405,4 +429,78 @@ test('an assigned employee sees their own job and none of the office’s facts o
     await expect(textInDom(page, office)).toHaveCount(0);
   for (const action of ['Auftrag hinzufügen', 'Zuweisen', 'Material planen', 'Bearbeiten'])
     await expect(main(page).getByRole('button', { name: action, exact: true })).toHaveCount(0);
+});
+
+test('an assigned employee returns to their own jobs and reads whose project it is above its state', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [], employee: true });
+  const back = main(page).getByRole('link', { name: 'Meine Aufträge', exact: true });
+  await expect(back).toHaveAttribute('href', '/auftraege');
+  await expect(main(page).getByRole('link', { name: 'Aufträge', exact: true })).toHaveCount(0);
+  await expect(main(page).locator('.record-summary')).toContainText('Familie Beispiel');
+});
+
+test('an employee’s jobs name their date and state, and only the running one is marked as running', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [], employee: true }, true);
+  const running = 'Jemand arbeitet gerade an diesem Auftrag';
+  const dated = listRow(page, 'AUF-2026-202');
+  await expect(dated).toContainText('18.01.2027');
+  await expect(dated).toContainText('Ganztägig');
+  await expect(dated.getByTitle(running)).toBeVisible();
+  const undated = listRow(page, 'AUF-2026-203');
+  await expect(undated).toContainText('Ohne Termin');
+  await expect(undated).not.toContainText('Ganztägig');
+  await expect(undated.getByTitle(running)).toHaveCount(0);
+});
+
+test('an employee’s files count only what they may open, after the jobs on a phone and beside them on a wide screen', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [], employee: true }, true);
+  const files = main(page).getByTestId('contextual-documents-section');
+  const facts = main(page).locator('[data-pattern-region="facts"]');
+  const jobs = main(page).locator('[data-pattern-region="main"]');
+  const place = (region: Locator) =>
+    region.evaluate((node) => {
+      const { x, y, right, bottom } = node.getBoundingClientRect();
+      return { x, y, right, bottom };
+    });
+  // Three files of the project and three of the employee's job: the other job's three stay out.
+  const heading = files.locator('[data-slot="contextual-documents-header"]');
+  await expect(heading.getByText('6', { exact: true })).toBeVisible();
+  for (const width of [375, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [job, fact, file] = [await place(jobs), await place(facts), await place(files)];
+    if (width === 375) {
+      expect(file.y, 'the files follow the jobs').toBeGreaterThanOrEqual(job.bottom);
+      expect(fact.y, 'the facts follow the files').toBeGreaterThanOrEqual(file.bottom);
+    } else if (width === 1280) {
+      expect(file.x, 'the files share the facts’ column').toBeCloseTo(fact.x, 0);
+      expect(file.y).toBeGreaterThanOrEqual(fact.bottom);
+    } else expect(file.x, 'the files have the right column').toBeGreaterThanOrEqual(job.right);
+    const outside = await facts.evaluate(
+      (column) =>
+        Array.from(column.querySelectorAll('[data-slot="badge"]')).filter(
+          (pill) => pill.getBoundingClientRect().right > column.getBoundingClientRect().right,
+        ).length,
+    );
+    expect(outside, `state pills across the facts’ edge at ${width}`).toBe(0);
+  }
+});
+
+test('on a phone the employee finds their job before the project’s facts, and the customer opens nothing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openProject(page, { failed: [], employee: true });
+  const job = main(page).getByRole('link', { name: /AUF-2026-202/ });
+  const customer = main(page).getByText('Telefon: 030 000000', { exact: true });
+  const [jobBox, customerBox] = [await job.boundingBox(), await customer.boundingBox()];
+  if (!jobBox || !customerBox) throw new Error('The page shows the job and the customer.');
+  expect(jobBox.y + jobBox.height).toBeLessThanOrEqual(customerBox.y);
+  // The customer's page sends an employee away.
+  await expect(main(page).locator('a[href^="/kunden"]')).toHaveCount(0);
 });

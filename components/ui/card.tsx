@@ -4,7 +4,7 @@ import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn } from '@/lib/utils';
 
 /** The same frame on a native link or a static card, without another component boundary. */
-export function cardProps(className?: string) {
+function cardProps(className?: string) {
   return {
     'data-slot': 'card',
     className: cn(

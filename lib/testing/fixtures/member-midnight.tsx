@@ -280,7 +280,6 @@ async function checkJob() {
         job={{ ...job, id: jobId, organizationId }}
         members={[]}
         currentUserId={adminId}
-        isAdminOrManager
         pageStale={false}
         instructionItems={[]}
         initialArtifacts={[]}

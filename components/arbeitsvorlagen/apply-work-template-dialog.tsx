@@ -4,7 +4,6 @@ import { type ReactElement } from 'react';
 
 import { lazyQualificationWarningDialog } from '@/components/auftraege/shared/qualification-warning-dialog-lazy';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
@@ -187,7 +186,7 @@ function WorkTemplatePreviewSummary({
   onAllowAdditionalChange: (allowAdditional: boolean) => void;
 }) {
   return (
-    <Card className="gap-0 bg-panel p-4 text-sm">
+    <div className="rounded-lg bg-panel p-4 text-sm">
       <p className="font-medium">
         {preview.name} · Version {preview.versionNumber}
       </p>
@@ -208,6 +207,6 @@ function WorkTemplatePreviewSummary({
           <span>Weitere Vorlage ergänzen. Vorhandene Planung bleibt bestehen.</span>
         </label>
       )}
-    </Card>
+    </div>
   );
 }

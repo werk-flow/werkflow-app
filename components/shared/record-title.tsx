@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useOrganization } from '@/components/organization/organization-context';
@@ -80,11 +80,11 @@ function ExpandableTitle({ title }: { title: string }) {
       onClick={() => setExpanded(!expanded)}
     >
       {text}
-      {expanded ? (
-        <ChevronUp aria-hidden className="mt-1 size-5 shrink-0" />
-      ) : (
-        <ChevronDown aria-hidden className="mt-1 size-5 shrink-0" />
-      )}
+      {/* ChevronDown here duplicates list controls in the Arbeitsvorlagen prefetch. */}
+      <ChevronRight
+        aria-hidden
+        className={cn('mt-1 size-5 shrink-0', expanded ? 'rotate-270' : 'rotate-90')}
+      />
     </PlainButton>
   );
 }

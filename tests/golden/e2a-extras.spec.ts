@@ -9,28 +9,34 @@ import {
   readJobExtras,
   seedExtraRates,
   seedJobLead,
+  sendExtraOffer,
   submitChangeNachweis,
 } from './support/db/order-extras';
 import {
   approveWorkArtifact,
   beginWorkArtifact,
+  closeWorkArtifactDialog,
   fillWorkArtifactAuthorizationFacts,
   selectWorkArtifactAuthorization,
   selectWorkArtifactPriceBasis,
   submitWorkArtifactAndClose,
+  workArtifactDialog,
+  workArtifactEntry,
   workArtifactField,
 } from './support/spec-helpers/work-artifact-dialog';
 import { openRolePage } from './support/streamed-content';
-import { recordOfferAcceptance } from './support/steps/angebote';
+import { settled } from './support/steps/interaction';
+import { offerEditor, recordOfferAcceptance } from './support/steps/angebote';
 import { workScope } from './support/steps/offer-conversion';
 import {
   createExtraOfferFromCard,
   extraCard,
+  EXTRA_LABELS,
   FIELD_TIME_AND_MATERIAL_CHANGE,
   officeChangeHeading,
   takeExtraStep,
 } from './support/steps/order-extras';
-import { confirmed, expectGone, textInDom } from './support/steps/shared';
+import { confirmed, expectGone, sectionErrors, textInDom, visibleText } from './support/steps/shared';
 import { fieldPackTab } from './support/steps/work-field-pack';
 
 // E2a — Nachträge (@E2A-K15, werk-flow/werkflow-planning#755): on a job with an
@@ -74,6 +80,11 @@ test.describe('E2a Nachträge @E2A-K15', () => {
     try {
       await test.step('Der Monteur erfasst den Nachweis mit der Zusage der Kundin, nach Aufwand', async () => {
         await employeePage.goto(jobRoute);
+        await workArtifactEntry(employeePage, OFFERED).click();
+        const submitted = workArtifactDialog(employeePage);
+        await expect(visibleText(submitted, EXTRA_LABELS.onRecord, true)).toBeVisible();
+        await closeWorkArtifactDialog(submitted);
+        await expect(submitted).toBeHidden();
         const dialog = await beginWorkArtifact(employeePage, {
           kind: 'change_work',
           title: byEffort,
@@ -126,8 +137,17 @@ test.describe('E2a Nachträge @E2A-K15', () => {
       await test.step('Das Büro bepreist den zweiten per Nachtragsangebot und gibt ihn frei', async () => {
         await createExtraOfferFromCard(bueroPage, OFFERED);
         const { offerId } = await readExtraOffer(world, job.workId, OFFERED);
-        // The editor, preview and sending are the offer journeys' (e2a-estimator); the Annahme is the office's here.
-        await priceExtraOffer(world, offerId, 'gesendet');
+        await priceExtraOffer(world, offerId);
+        await bueroPage.reload();
+        const main = bueroPage.getByRole('main');
+        await expect(
+          main.getByRole('heading', { name: officeChangeHeading(OFFERED), exact: true }),
+        ).toBeVisible();
+        const editor = offerEditor(bueroPage);
+        await expect(editor).toBeVisible();
+        await settled(editor);
+        await expect(sectionErrors(main)).toHaveCount(0);
+        await sendExtraOffer(world, offerId);
         await bueroPage.reload();
         await recordOfferAcceptance(bueroPage, {
           revision: 1,
@@ -139,6 +159,9 @@ test.describe('E2a Nachträge @E2A-K15', () => {
         await bueroPage.goto(jobRoute);
         await takeExtraStep(bueroPage, OFFERED, 'released');
         await expect(confirmed(workScope(bueroPage))).toContainText(EXTRA_OFFER_SHOWN.positionPrice);
+        await expect(
+          visibleText(confirmed(workScope(bueroPage)), EXTRA_LABELS.releasedTotal, true),
+        ).toBeVisible();
         expect(await readJobExtras(world, job.workId)).toContainEqual(
           expect.objectContaining({
             title: OFFERED,

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import { createElement, type ComponentProps } from 'react';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { createElement, isValidElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { inertRouter } from '@/lib/testing/inert-router';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree, shownElement } from './page-render';
 import { unpriced } from './reported-extra';
@@ -77,8 +79,8 @@ async function failedRecord() {
 async function openWithoutMembers() {
   const root = await shownElement(page);
   assert.equal(root.type, OfficeJobPage);
-  assert.equal(field(root.props, 'job', 'title'), job.title);
-  assert.equal(field(root.props, 'members'), null, 'the picker must learn of the failure');
+  assert.equal(field(root.props, 'content', 'job', 'title'), job.title);
+  assert.equal(field(root.props, 'content', 'members'), null, 'the picker must learn of the failure');
 }
 
 async function retryRecord() {
@@ -88,7 +90,7 @@ async function retryRecord() {
   const recovered = await refreshes.pop();
   assert.ok(recovered);
   assert.equal(recovered.type, OfficeJobPage, 'retry must restore the job');
-  assert.equal(field(recovered.props, 'job', 'title'), job.title);
+  assert.equal(field(recovered.props, 'content', 'job', 'title'), job.title);
 }
 
 for (const role of ['admin', 'buero'] as const) {
@@ -123,10 +125,11 @@ for (const released of [false, true]) {
     world.tables.jobs = [{ ...job, project_id: standalone ? null : project.id }];
     const root = await shownElement(page);
     assert.equal(root.type, OfficeJobPage);
-    assert.equal(field(root.props, 'instructionItems'), null);
-    assert.ok(root.props && typeof root.props === 'object');
-    assert.equal(Object.hasOwn(root.props, 'kiPanel'), released);
-    assert.equal(Object.hasOwn(root.props, 'workLeadPanel'), standalone);
+    assert.equal(field(root.props, 'content', 'instructionItems'), null);
+    const content = field(root.props, 'content');
+    assert.ok(content && typeof content === 'object');
+    assert.equal(Object.hasOwn(content, 'kiPanel'), released);
+    assert.equal(Object.hasOwn(content, 'workLeadPanel'), standalone);
   }
 }
 world.tables.projects = [{ ...project, project_number: 'P-2026-029' }];
@@ -227,12 +230,19 @@ world.rpc = ({ name, args }) => {
   }
   return { data: null, error: null };
 };
-const orderedPage = await renderTree(page);
-const office = orderedPage.find((element) => element.type === OfficeJobPage);
-assert.deepEqual(field(office, 'props', 'waitingIdsBaskets'), [
+/** The page hands the sections about the order over inside its content. */
+async function orderSections() {
+  const { props } = await shownElement(page);
+  const sections = field(props, 'content', 'ordersSection');
+  assert.ok(isValidElement(sections));
+  return renderTree(() => sections);
+}
+const office = await shownElement(page);
+assert.equal(office.type, OfficeJobPage);
+assert.deepEqual(field(office.props, 'content', 'waitingIdsBaskets'), [
   { id: basketId, supplierName: 'Rohrhandel Weserland' },
 ]);
-const section = orderedPage.find((element) => element.type === WorkOrdersSection);
+const section = (await orderSections()).find((element) => element.type === WorkOrdersSection);
 assert.deepEqual(field(section, 'props', 'skontoTerms'), [
   { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 },
 ]);
@@ -242,12 +252,39 @@ assert.equal(field(section, 'props', 'extras', 'items', '0', 'id'), unpriced.id)
 
 // A customer who chose no Skonto tier: the section says that none applies, so the page passes the empty list on.
 agreed = { tiers: [], chosenTier: null };
-const withoutSkonto = (await renderTree(page)).find((element) => element.type === WorkOrdersSection);
+const withoutSkonto = (await orderSections()).find((element) => element.type === WorkOrdersSection);
 assert.deepEqual(field(withoutSkonto, 'props', 'skontoTerms'), []);
 
 // A job without an offer shows its saved Festpreis, which carries both billing actions.
 world.tables.jobs = [{ ...job, job_charging_bases: [{ id: festpreisId }] }];
-const basis = (await renderTree(page)).find((element) => element.type === WorkChargingBasisSection);
-assert.equal(field(basis, 'props', 'order'), 'none');
-assert.deepEqual(field(basis, 'props', 'target'), { targetType: 'job', targetId: job.id });
-assert.equal(field(basis, 'props', 'bases', 'versions', '0', 'basis', 'fixedPriceCents'), 48000);
+const { BannerProvider } = await import('@/components/ui/banner');
+const { JobChargingBasisSection } = await import('@/components/auftraege/job-detail/job-order-sections');
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  const basis = (await orderSections()).find((element) => element.type === WorkChargingBasisSection);
+  assert.equal(field(basis, 'props', 'order'), 'none');
+  assert.deepEqual(field(basis, 'props', 'target'), { targetType: 'job', targetId: job.id });
+  assert.equal(field(basis, 'props', 'bases', 'versions', '0', 'basis', 'fixedPriceCents'), 48000);
+  // What the page hands over reaches the screen: the amount with both actions.
+  assert.ok(isValidElement<ComponentProps<typeof JobChargingBasisSection>>(basis));
+  const content = { children: createElement(JobChargingBasisSection, basis.props) };
+  const html = renderToStaticMarkup(
+    createElement(AppRouterContext.Provider, { value: inertRouter }, createElement(BannerProvider, content)),
+  );
+  assert.match(html, /480,00\s€/, `${role}: the Festpreis is missing`);
+  assert.match(html, />Abrechnung prüfen</, `${role}: no way to the review`);
+  assert.match(html, />Alles Offene abrechnen</, `${role}: no way to bill what is open`);
+}
+
+// A job without an order or material still shows its waiting basket.
+world.tables.jobs = [
+  {
+    ...job,
+    job_ids_baskets: [{ id: basketId, state: 'empfangen', supplier: { name: 'Rohrhandel Weserland' } }],
+  },
+];
+const unordered = await shownElement(page);
+assert.equal(unordered.type, OfficeJobPage);
+assert.deepEqual(field(unordered.props, 'content', 'waitingIdsBaskets'), [
+  { id: basketId, supplierName: 'Rohrhandel Weserland' },
+]);

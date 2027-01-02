@@ -74,7 +74,7 @@ if (process.env.PHONE_CLOCK_SHEET !== '1') {
   const { TextField } = await import('./components/ui/text-field');
   const { UpdateScreen } = await import('./components/update-screen');
   const { RUNNING_APP } = await import('./running-app');
-  const { openJobOnWeb, openTimeOnWeb } = await import('./components/web-pages');
+  const { openCorrectionsOnWeb, openJobOnWeb, openTimeOnWeb } = await import('./components/web-pages');
 
   test('report text and measurement inputs take a new default only on lock and unlock', () => {
     // Draw the same field again with each edit, keeping its hooks across the server renderer's redraws.
@@ -130,6 +130,8 @@ if (process.env.PHONE_CLOCK_SHEET !== '1') {
     expect(openURL).toHaveBeenCalledTimes(2);
     // Staging's API address refuses every page, so the browser needs the web's own.
     expect(openURL).toHaveBeenLastCalledWith(`${APP_VARIANTS.staging.webUrl}/zeiterfassung`);
+    expect(await openCorrectionsOnWeb()).toBeNull();
+    expect(openURL).toHaveBeenLastCalledWith(`${APP_VARIANTS.staging.webUrl}/zeiterfassung?tab=history`);
   });
 
   test('a job that no browser opens says so, and opens at the web’s own address', async () => {

@@ -93,6 +93,15 @@ test('a project order superseding an empty job review shows where du record new 
   await expect(save(page)).toHaveCount(0);
 });
 
+test('a job billed by effort shows its basis before anything is used or worked', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Aufwand ohne Verbrauch', exact: true }).click();
+  await expect(page.getByRole('main').getByText(/^Fassung 1: nach Aufwand\./)).toBeVisible();
+  await expect(visibleText(page, 'Noch kein Material verbraucht.')).toBeVisible();
+  await expect(visibleText(page, 'Noch keine freigegebene Zeit.')).toBeVisible();
+  await expect(textInDom(page, 'Noch kein Auftragsumfang')).toHaveCount(0);
+});
+
 test('a pristine billing form adopts the refreshed basis version and price before the first edit', async ({
   page,
 }) => {

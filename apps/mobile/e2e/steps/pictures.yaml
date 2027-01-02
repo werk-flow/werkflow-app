@@ -26,7 +26,7 @@ name: Pictures
     visible:
       id: screen-einsatz
     timeout: 60000
-- assertVisible: Stand ..:..
+- assertVisible: Stand (gestern, )?..:..
 - extendedWaitUntil:
     visible: Einsatz abschließen
     timeout: 60000

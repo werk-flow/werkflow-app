@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactElement, ReactNode } from 'react';
+import { createContext, useContext, type ReactElement, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { useRetryFocus } from '@/components/ui/retry-focus';
@@ -9,6 +9,9 @@ import { cn } from '@/lib/utils';
 
 export const DEFAULT_STALE_NOTICE =
   'Diese Angaben konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
+
+/** Whether a region around this one is outdated and already faded. */
+const Faded = createContext(false);
 
 /** As wide as `.record-body`, which also brings a page's bottom padding. */
 const RECORD_WIDTH = { maxWidth: 'calc(var(--spacing) * 420)' };
@@ -50,6 +53,7 @@ export function StaleRegion({
     await onRetry();
   });
   const pending = retry.isPending || retryPending;
+  const faded = useContext(Faded);
   const { ref: noticeRef, onRetry: keepFocus } = useRetryFocus(pending);
   const box = stale && notice !== null && (
     <div
@@ -93,10 +97,10 @@ export function StaleRegion({
       )}
       <div
         data-slot={stale ? 'stale-content' : undefined}
-        className={cn(className, fill && 'min-h-0 flex-1', stale && 'opacity-60')}
+        className={cn(className, fill && 'min-h-0 flex-1', stale && !faded && 'opacity-60')}
         inert={stale || undefined}
       >
-        {children}
+        <Faded value={faded || stale}>{children}</Faded>
       </div>
     </div>
   );

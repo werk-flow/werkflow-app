@@ -62,12 +62,23 @@ const entriesOf = (today: string, jobs: readonly string[], departure: string): E
     ...activity(day(3), ['07:05']),
     ...activity(day(2), ['08:00', '12:00'], { status: 'pending', isManual: true }),
     ...activity(day(2), ['13:00', '14:00'], { status: 'rejected', isManual: true }),
+    ...activity(day(2), ['14:30', '16:00'], {
+      pendingCorrection: {
+        requestId: 'd0000000-0000-4000-8000-000000000002',
+        kind: 'edit',
+        awaitsAnswer: true,
+      },
+    }),
     ...activity(day(1), [departure, '07:24'], { activityKind: 'travel' }),
     ...activity(day(1), ['07:24', '11:45'], { jobId: first }),
     ...activity(day(1), ['11:45', '12:15'], {}, 'break'),
     ...activity(day(1), ['12:15', '16:05'], {
       jobId: second,
-      pendingCorrection: { requestId: 'd0000000-0000-4000-8000-000000000001', kind: 'edit' },
+      pendingCorrection: {
+        requestId: 'd0000000-0000-4000-8000-000000000001',
+        kind: 'edit',
+        awaitsAnswer: false,
+      },
     }),
   ].sort((left, right) => left.timestamp.localeCompare(right.timestamp));
 };
@@ -189,7 +200,9 @@ export function createStandInCorrections() {
     entries: (today: string, jobs: readonly string[]): Entry[] =>
       entriesOf(today, jobs, departure).map((entry) => {
         const [requestId] = [...filed].find(([, { source }]) => source === entry.correctionSource?.id) ?? [];
-        return requestId ? { ...entry, pendingCorrection: { requestId, kind: 'edit' } } : entry;
+        return requestId
+          ? { ...entry, pendingCorrection: { requestId, kind: 'edit', awaitsAnswer: false } }
+          : entry;
       }),
   };
 }

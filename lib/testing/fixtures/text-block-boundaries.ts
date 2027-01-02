@@ -79,10 +79,16 @@ for (const kind of ['einleitung', 'position'] as const) {
     purpose: `text-${kind}`,
     query: 'Wartung',
   });
+  assert.equal(world.rpcCalls.at(-1)?.args.p_organization_id, ORGANIZATION_A);
   assert.equal(world.rpcCalls.at(-1)?.args.p_kind, kind);
   assert.equal(world.rpcCalls.at(-1)?.args.p_search, 'Wartung');
+  assert.equal(world.rpcCalls.at(-1)?.args.p_offset, 0, 'the first match would be left out');
   assert.ok(result.success);
-  assert.equal(result.options[0]?.description, 'Brenner reinigen.');
+  // The picker lists it by its name; its text is what the editor copies.
+  assert.deepEqual(
+    result.options.map(({ value, label, description }) => ({ value, label, description })),
+    [{ value: ownId, label: 'Wartung', description: 'Brenner reinigen.' }],
+  );
 }
 
 // Bad input never reaches the database: an unknown kind, an empty text, a new one at a version.

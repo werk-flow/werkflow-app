@@ -1,10 +1,9 @@
 'use client';
 
 import { formatBerlin } from '@/lib/utils';
-import { Clock3, LogIn, LogOut } from 'lucide-react';
+import { Clock, Play, Square } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 
-import { useFieldTab } from '@/components/shared/field-record-slots';
 import { useClockState } from '@/components/clock-state-context';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -20,7 +19,7 @@ import {
   type ActivityInterval,
 } from '@/lib/time-tracking/activity-intervals';
 import { intervalDurationLabel, intervalSpanLabel } from '@/lib/time-tracking/activity-interval-labels';
-import { SectionTitle } from '@/components/shared/section-title';
+import { sectionTitleProps } from '@/components/shared/section-title';
 
 /** Day, activity and span of one of the worker's times on this job. */
 function sessionLabel(interval: ActivityInterval): string {
@@ -39,9 +38,9 @@ function FieldWorkPackTimeSessions({ sessions }: { sessions: readonly ActivityIn
       nextStep="Sobald du stempelst, steht deine Zeit hier."
     />
   ) : (
-    <div className="mt-4 divide-y rounded-md border">
+    <div className="mt-4 divide-y">
       {sessions.map((session) => (
-        <div key={session.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+        <div key={session.id} className="flex items-center justify-between gap-3 py-2 text-sm">
           <div>
             <p className="font-medium tabular-nums">{sessionLabel(session)}</p>
             {session.status === 'pending' && (
@@ -128,13 +127,13 @@ function FieldWorkPackTimeHeader({
   onChangeClock: () => void;
   onChooseActivity: () => void;
 }): ReactElement {
-  const field = useFieldTab();
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <SectionTitle as="h2" id="field-time-heading" icon={<Clock3 className="size-4" />}>
+        <h2 id="field-time-heading" {...sectionTitleProps()}>
+          <Clock className="size-4" />
           Meine Zeit
-        </SectionTitle>
+        </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Zeiten bleiben von Planung und Material getrennt. Der erste Start kann den Arbeitsstand beginnen.
         </p>
@@ -143,12 +142,12 @@ function FieldWorkPackTimeHeader({
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            variant={field ? 'outline' : 'default'}
+            variant="outline"
             pending={isClockBusy}
             disabled={clockUnavailable}
             onClick={onChangeClock}
           >
-            {isClockedIntoThisJob ? <LogOut className="size-4" /> : <LogIn className="size-4" />}
+            {isClockedIntoThisJob ? <Square className="size-4" /> : <Play className="size-4" />}
             {isClockedIntoThisJob
               ? 'Arbeitszeit beenden'
               : isClockedIntoAnotherJob
@@ -161,7 +160,7 @@ function FieldWorkPackTimeHeader({
             disabled={isClockBusy || clockUnavailable}
             onClick={onChooseActivity}
           >
-            <Clock3 className="size-4" />
+            <Clock className="size-4" />
             Aktivität wählen
           </Button>
         </div>
@@ -251,7 +250,6 @@ export function FieldWorkPackTimeSection({
   loadError: boolean;
   readOnly: boolean;
 }): ReactElement {
-  const field = useFieldTab();
   const {
     state,
     statusError,
@@ -271,11 +269,7 @@ export function FieldWorkPackTimeSection({
   } = useFieldWorkPackTimeState({ jobId, currentUserId, entries });
 
   return (
-    <section
-      id="zeit"
-      className={field ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
-      aria-labelledby="field-time-heading"
-    >
+    <section id="zeit" aria-labelledby="field-time-heading">
       {state?.organizationId && (
         <TimeActivityDialog
           open={activityDialogOpen}

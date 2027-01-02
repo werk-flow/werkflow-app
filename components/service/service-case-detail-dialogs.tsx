@@ -1,5 +1,5 @@
 'use client';
-import { ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
+import { ANSWER_LOST, ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 
 import { useEffect, useState, type ReactElement } from 'react';
@@ -14,6 +14,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
+import type { CreateAttemptKeys } from '@/hooks/use-payload-attempt-key';
 import { useServerAction } from '@/hooks/use-server-action';
 import { createCustomerFollowUp } from '@/lib/customer-relationships/actions';
 import { parseBerlinDateTimeInput, tomorrowMorningInBerlin } from '@werkflow/domain/berlin';
@@ -296,13 +297,15 @@ export function ServiceCaseEvidenceDialog({
 }
 
 type FollowUpDialogProps = {
+  /** Kept by the page, so a save repeated after closing the dialog is still the same attempt. */
+  attempt: CreateAttemptKeys;
   workspace: ServiceCaseDetailWorkspace;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
 
 /** The follow-up's fields, their errors after a first submit, and the create. */
-function useServiceCaseFollowUpForm({ workspace, onOpenChange }: Omit<FollowUpDialogProps, 'open'>) {
+function useServiceCaseFollowUpForm({ attempt, workspace, onOpenChange }: Omit<FollowUpDialogProps, 'open'>) {
   const currentOwner = workspace.followUpOwners.find((owner) => owner.userId === workspace.currentActorId);
   const [title, setTitle] = useState(`Servicefall ${workspace.serviceCase.caseNumber} nachfassen`);
   const [note, setNote] = useState('');
@@ -314,24 +317,31 @@ function useServiceCaseFollowUpForm({ workspace, onOpenChange }: Omit<FollowUpDi
   const { run, isPending } = useServerAction(async () => {
     const dueDate = parseBerlinDateTimeInput(dueAt);
     if (!dueDate) return;
-    const result = await createCustomerFollowUp(workspace.serviceCase.clientId, {
+    const { clientId } = workspace.serviceCase;
+    const input = {
       title,
       note,
       ownerUserId,
       dueAt: dueDate.toISOString(),
       sourceType: 'service_case',
       sourceId: workspace.serviceCase.id,
-    }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
-    if (!result.success) {
+    } as const;
+    const payload = JSON.stringify({ clientId, input });
+    const key = attempt.keyFor(payload);
+    const result = await createCustomerFollowUp(clientId, input, key).catch(() => null);
+    if (!result?.success) {
       setError(
-        describeFailure(
-          result.error,
-          { owner_not_found: ASSIGNEE_UNAVAILABLE },
-          'Die Nachfassaktion konnte nicht angelegt werden.',
-        ),
+        result
+          ? describeFailure(
+              result.error,
+              { owner_not_found: ASSIGNEE_UNAVAILABLE },
+              'Die Nachfassaktion konnte nicht angelegt werden.',
+            )
+          : ANSWER_LOST,
       );
       return;
     }
+    attempt.answered(payload);
     onOpenChange(false);
     // The follow-up lives under Aufgaben, not on this page: the banner is the
     // only confirmation the user gets here.
@@ -422,8 +432,13 @@ function FollowUpFields({
   );
 }
 
-export function FollowUpDialog({ workspace, open, onOpenChange }: FollowUpDialogProps): ReactElement {
-  const form = useServiceCaseFollowUpForm({ workspace, onOpenChange });
+export function FollowUpDialog({
+  attempt,
+  workspace,
+  open,
+  onOpenChange,
+}: FollowUpDialogProps): ReactElement {
+  const form = useServiceCaseFollowUpForm({ attempt, workspace, onOpenChange });
   const { error, isPending, submit } = form;
   return (
     <DialogLayout

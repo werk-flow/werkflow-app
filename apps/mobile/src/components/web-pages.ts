@@ -19,6 +19,9 @@ const openOnWeb = (path: string, failed: string): Promise<string | null> =>
 
 /** The person's own time. */
 export const openTimeOnWeb = (): Promise<string | null> => openOnWeb('/zeiterfassung', WEB_OPEN_FAILED);
+/** The Verlauf, where the person answers the office's question about a Zeitkorrektur. */
+export const openCorrectionsOnWeb = (): Promise<string | null> =>
+  openOnWeb('/zeiterfassung?tab=history', WEB_OPEN_FAILED);
 /** A job by its number, or the jobs where the phone does not know it. */
 export const openJobOnWeb = (jobNumber: string | null): Promise<string | null> =>
   openOnWeb(jobNumber ? `/auftraege/${encodeURIComponent(jobNumber)}` : '/auftraege', PAGE_OPEN_FAILED);

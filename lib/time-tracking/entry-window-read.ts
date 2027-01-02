@@ -45,6 +45,10 @@ function markPendingCorrections(
       .filter((source) => source.sourceKind === 'correction_application')
       .map((source) => [source.sourceId, source]),
   );
+  // Several requests can name one entry. Its mark names one of them, and a question on any waits for the caller.
+  const askedSourceIds = new Set(
+    sources.filter((source) => source.awaitsCaller).map((source) => source.sourceId),
+  );
   return entries.map((entry) => {
     const pending =
       pendingByLegacyId.get(boundaryOf(entry).id) ??
@@ -55,6 +59,11 @@ function markPendingCorrections(
           ...entry,
           pendingCorrectionRequestId: pending.requestId,
           pendingCorrectionKind: pending.kind,
+          pendingCorrectionAwaitsCaller: [
+            boundaryOf(entry).id,
+            entry.canonicalSegmentId,
+            entry.correctionApplicationId,
+          ].some((id) => id && askedSourceIds.has(id)),
         }
       : entry;
   });

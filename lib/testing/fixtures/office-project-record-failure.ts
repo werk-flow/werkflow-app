@@ -83,7 +83,7 @@ async function retryRecord() {
   assert.equal(refreshes.length, 1, 'retry must refresh the route once');
   const recovered = (await refreshes.pop())?.find((element) => element.type === OfficeProjectPage);
   assert.ok(recovered, 'retry must restore the project');
-  assert.equal(field(recovered.props, 'project', 'name'), project.name);
+  assert.equal(field(recovered.props, 'content', 'project', 'name'), project.name);
 }
 
 for (const role of ['admin', 'buero'] as const) {
@@ -97,7 +97,7 @@ for (const role of ['admin', 'buero'] as const) {
   membersFail = true;
   const partial = await officePage();
   assert.ok(partial, 'a failed member read must keep the project open');
-  assert.equal(field(partial.props, 'members'), null, 'the picker must learn of the failure');
+  assert.equal(field(partial.props, 'content', 'members'), null, 'the picker must learn of the failure');
   membersFail = false;
   signInAs(world, role, ORGANIZATION_B);
   assert.equal(await refusal(page), 'route-redirect:/auftraege');
@@ -134,7 +134,11 @@ assert.ok(
 );
 const own = shown.find((element) => element.type === ProjectDetailContent);
 assert.ok(own, 'an assigned employee must see the project');
-assert.ok(own.props && typeof own.props === 'object');
-for (const office of ['officeFacts', 'originRequest', 'workLeadPanel'])
-  assert.ok(!Object.hasOwn(own.props, office), `${office} is for the office`);
+const content = field(own.props, 'content');
+assert.equal(field(content, 'project', 'id'), project.id);
+for (const props of [own.props, content]) {
+  assert.ok(props && typeof props === 'object');
+  for (const office of ['officeFacts', 'originRequest', 'workLeadPanel'])
+    assert.ok(!Object.hasOwn(props, office), `${office} is for the office`);
+}
 assert.ok(!world.rpcCalls.some(({ name }) => name === 'get_org_members_for_user'));

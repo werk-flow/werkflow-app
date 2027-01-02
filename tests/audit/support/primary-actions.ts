@@ -23,9 +23,7 @@ export function primaryView(
       : capture.view.kind === 'dialog'
         ? capture.view.opener
         : '';
-  // A page holding only its client reads shows its server-rendered actions, so the ready view's ceiling holds.
-  const state = capture.view.kind === 'page' && capture.view.clientLoading ? 'ready' : capture.state;
-  return `${capture.route}:${capture.view.kind}:${detail}:${state ?? 'ready'}`;
+  return `${capture.route}:${capture.view.kind}:${detail}:${capture.state ?? 'ready'}`;
 }
 
 /** Counts rendered primary actions separately in the main view and each portal. */

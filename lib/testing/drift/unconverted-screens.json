@@ -1,7 +1,6 @@
 [
   "admin-anfragen",
   "admin-angebote",
-  "admin-auftrag",
   "admin-einstellungen-auftraege",
   "admin-einstellungen-datenexport",
   "admin-einstellungen-mitarbeiter",
@@ -9,9 +8,5 @@
   "admin-kunde",
   "admin-mitarbeiterin",
   "admin-periode",
-  "admin-projekt",
-  "admin-projektauftrag",
-  "admin-wartung",
-  "employee-auftrag",
-  "employee-projektauftrag"
+  "admin-wartung"
 ]

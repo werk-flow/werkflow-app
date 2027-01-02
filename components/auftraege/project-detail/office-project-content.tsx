@@ -15,17 +15,16 @@ import type { OriginRequestLink } from '../shared/origin-request-line';
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
 import { lazyProjectDialogs } from './lazy-project-dialogs';
 import { OfficeProjectJobs } from './office-project-jobs';
-import {
-  ProjectEvidence,
-  ProjectTime,
-  useProjectDetailState,
-  type ProjectDetailState,
-  type ProjectPageProps,
-} from './project-detail-content';
 import { buildProjectDetailMetadataFields } from './project-detail-metadata-fields';
 import { projectHandover } from './project-detail-overview';
 import { ProjectRecord } from './project-record';
 import { ProjectRecordLoading } from './project-record-loading';
+import { ProjectEvidence, ProjectTime } from './project-regions';
+import {
+  useProjectDetailState,
+  type ProjectDetailState,
+  type ProjectPageProps,
+} from './use-project-detail-state';
 import {
   useProjectDetailDialogState,
   type ProjectDetailDialogState,
@@ -70,7 +69,6 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
     preload: lazyProjectDialogs.preload,
     pending: lazyProjectDialogs.useWaiting(dialogState.showCreateJob),
   };
-  const props = { content, state, dialogState };
   return (
     <HeldUntilHydrated>
       <WorkLifecycleCard
@@ -86,7 +84,9 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
             firstJob: liveJobs.length === 0 && !membersFailed ? firstJob : null,
             record: (work) => (
               <ProjectRecord
-                {...props}
+                content={content}
+                state={state}
+                dialogState={dialogState}
                 work={work}
                 jobs={
                   <OfficeProjectJobs
@@ -98,31 +98,31 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
                     membersFailed={membersFailed}
                   />
                 }
-                details={<ProjectFields {...props} />}
+                details={<ProjectFields content={content} state={state} />}
               >
                 {handoverFailed && !handover && (
                   <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />
                 )}
                 {handover && (
-                  <StaleRegion {...handoverRead.stale}>
+                  <StaleRegion stale={handoverRead.stale.stale} onRetry={handoverRead.stale.onRetry}>
                     {handover.summary(work.promotedAction === 'handover' ? 'promoted' : 'secondary')}
                   </StaleRegion>
                 )}
                 <WorkRequestEntriesSection bare kind="project" id={liveProject.id} />
                 {content.scopeSection}
                 <ProjectEvidence state={state} currentUserId={content.currentUserId} office />
-                <ProjectTime state={state} office />
+                <ProjectTime state={state} />
               </ProjectRecord>
             ),
           },
         }}
       />
-      <ProjectDialogs {...props} />
+      <ProjectDialogs content={content} state={state} dialogState={dialogState} />
     </HeldUntilHydrated>
   );
 }
 
-function ProjectFields({ content, state }: OfficeProjectProps) {
+function ProjectFields({ content, state }: Pick<OfficeProjectProps, 'content' | 'state'>) {
   const fields = buildProjectDetailMetadataFields({
     ...state,
     project: content.project,
@@ -139,7 +139,12 @@ function ProjectDialogs({ content, state, dialogState }: OfficeProjectProps) {
       onOpenChange={(open) => {
         if (!open) dialogState.closeAll();
       }}
-      {...{ liveProject, setLiveProject, liveJobs, setLiveJobs, liveClient, dialogState }}
+      liveProject={liveProject}
+      setLiveProject={setLiveProject}
+      liveJobs={liveJobs}
+      setLiveJobs={setLiveJobs}
+      liveClient={liveClient}
+      dialogState={dialogState}
       project={content.project}
       members={reads.members}
       completedCount={counts.completedJobCount}

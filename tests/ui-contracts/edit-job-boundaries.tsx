@@ -1,5 +1,5 @@
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 
 import { JobRecord } from '@/components/auftraege/job-detail/job-record';
 import { JobRouteRetry } from '@/components/auftraege/job-detail/job-route-retry';
@@ -18,7 +18,6 @@ import { EditJobDialog } from '@/components/auftraege/forms/edit-job-dialog';
 import { JobDetailOverview } from '@/components/auftraege/job-detail/job-detail-overview';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
-import { JobDetailHeader } from '@/components/auftraege/job-detail/job-detail-header';
 import { BannerProvider } from '@/components/ui/banner';
 import type { JobWithDetails } from '@/lib/jobs/types';
 import { customerContractRow } from './customer-boundaries';
@@ -41,38 +40,38 @@ declare global {
 }
 
 /**
- * The job page's header with its actions menu, and the edit dialog its „Bearbeiten“ opens.
+ * The office's job page, with the edit dialog its „Bearbeiten“ opens.
  * With saved relations, a route refresh brings a colleague's title and priority.
  */
 export function EditJobContractFixture(): React.JSX.Element {
-  const [editOpen, setEditOpen] = useState(false);
-  const [savedJob, setSavedJob] = useState(job);
-  useEffect(() => {
-    const refresh = () => setSavedJob({ ...job, title: 'Heizkörper tauschen', priority: 'hoch' });
-    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
-    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
-  }, []);
-  if (window.uiContractJobRecord)
-    return (
-      <BannerProvider>
-        <main>
-          <h1>Komponentenverträge</h1>
-          <OrganizationProvider
-            initialMemberships={[]}
-            initialActiveOrgId={null}
-            initialActiveOrgCookieNeedsSync={false}
-          >
-            <RealtimeProvider>
-              {window.uiContractJobRecord.endsWith('loading') ? (
-                <JobRecordLoading nested={window.uiContractJobRecord === 'project-loading'} />
-              ) : (
-                <OfficeRecordFixture />
-              )}
-            </RealtimeProvider>
-          </OrganizationProvider>
-        </main>
-      </BannerProvider>
-    );
+  const view = window.uiContractJobRecord;
+  return (
+    <BannerProvider>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <OrganizationProvider
+          initialMemberships={[]}
+          initialActiveOrgId={null}
+          initialActiveOrgCookieNeedsSync={false}
+        >
+          <RealtimeProvider>
+            {view?.endsWith('loading') ? (
+              <JobRecordLoading nested={view === 'project-loading'} />
+            ) : (
+              <OfficeRecordFixture />
+            )}
+          </RealtimeProvider>
+        </OrganizationProvider>
+      </main>
+    </BannerProvider>
+  );
+}
+
+function EditDialog({
+  job: savedJob,
+  open,
+  onOpenChange,
+}: Pick<ComponentProps<typeof EditJobDialog>, 'job' | 'open' | 'onOpenChange'>) {
   const shownJob = window.uiContractSavedRelations
     ? {
         ...savedJob,
@@ -81,59 +80,19 @@ export function EditJobContractFixture(): React.JSX.Element {
         contactId: '94000000-0000-4000-8000-000000000030',
         location: 'Lindenstraße 5, 10115 Berlin',
       }
-    : job;
+    : savedJob;
   return (
-    <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <JobDetailHeader
-          liveJob={shownJob}
-          projectInfo={null}
-          displayTitle={shownJob.title}
-          isJobActive={false}
-          isAdminOrManager
-          showEditDialog={editOpen}
-          handleEditDialogOpenChange={setEditOpen}
-          setShowDeleteDialog={() => undefined}
-        />
-        {window.uiContractVisit && (
-          <OrganizationProvider
-            initialMemberships={[]}
-            initialActiveOrgId={null}
-            initialActiveOrgCookieNeedsSync={false}
-          >
-            <RealtimeProvider>
-              <JobRouteRetry>
-                <JobDetailOverview
-                  liveJob={{ ...shownJob, ...window.uiContractVisit }}
-                  displayTitle={job.title}
-                  parentProject={undefined}
-                  editing={editOpen}
-                  openEditDialog={() => setEditOpen(true)}
-                  isAdminOrManager
-                  pageStale={false}
-                  lifecycleSnapshot={window.uiContractLifecycle.snapshot}
-                  handoverWorkspace="not_reviewer"
-                  originRequest={undefined}
-                  requestEntries={[]}
-                />
-              </JobRouteRetry>
-            </RealtimeProvider>
-          </OrganizationProvider>
-        )}
-        <EditJobDialog
-          job={shownJob}
-          open={editOpen}
-          onOpenChange={setEditOpen}
-          onSuccess={() => {
-            window.uiContractJobsHandedOver = (window.uiContractJobsHandedOver ?? 0) + 1;
-          }}
-          selectedClient={shownJob.clientId ? { id: shownJob.clientId, name: 'WEG Lindenstraße 5' } : null}
-          members={[]}
-          knownProject={undefined}
-        />
-      </main>
-    </BannerProvider>
+    <EditJobDialog
+      job={shownJob}
+      open={open}
+      onOpenChange={onOpenChange}
+      onSuccess={() => {
+        window.uiContractJobsHandedOver = (window.uiContractJobsHandedOver ?? 0) + 1;
+      }}
+      selectedClient={shownJob.clientId ? { id: shownJob.clientId, name: 'WEG Lindenstraße 5' } : null}
+      members={[]}
+      knownProject={undefined}
+    />
   );
 }
 
@@ -146,8 +105,13 @@ function OfficeRecordFixture() {
   const dialogs = useJobDetailDialogVisibility();
   // Every route refresh renders the page again, also with an unchanged answer.
   const [{ failed, materialReadiness }, setAnswer] = useState(routeAnswer);
+  const [savedJob, setSavedJob] = useState(job);
   useEffect(() => {
-    const refresh = () => setAnswer(routeAnswer());
+    const refresh = () => {
+      setAnswer(routeAnswer());
+      if (window.uiContractSavedRelations)
+        setSavedJob({ ...job, title: 'Heizkörper tauschen', priority: 'hoch' });
+    };
     window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);
@@ -156,7 +120,7 @@ function OfficeRecordFixture() {
     : undefined;
   const client = { ...customerContractRow('Familie Beispiel'), phone: '030 000000' };
   const work: JobWithDetails = {
-    ...job,
+    ...savedJob,
     project: parent ?? null,
     projectId: parent?.id ?? null,
     ...(window.uiContractLifecycle.snapshot.isLegacy && { status: 'fertig', executionState: null }),
@@ -187,14 +151,13 @@ function OfficeRecordFixture() {
   const route = materialReadiness === undefined ? snapshot : { ...snapshot, readiness: materialReadiness };
   return (
     <JobRouteRetry>
-      <JobDetailRefreshGate job={work} isAdminOrManager {...refreshHolds} />
+      <JobDetailRefreshGate job={work} {...refreshHolds} />
       <JobDetailOverview
         liveJob={work}
-        displayTitle={job.title}
+        displayTitle={work.title}
         parentProject={parent}
         editing={dialogs.showEditDialog}
         openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
-        isAdminOrManager
         pageStale={false}
         lifecycleSnapshot={failed ? null : route}
         handoverWorkspace={{ ...firstOpenWorkspace(false), executionState: 'not_started' }}
@@ -208,7 +171,7 @@ function OfficeRecordFixture() {
             title={work.title}
             active={false}
             dialogs={dialogs}
-            kiPanel={null}
+            kiPanel={undefined}
             parts={{
               client: <JobRelations job={work} onClient={() => dialogs.setShowClientDialog(true)} />,
               project: (
@@ -230,7 +193,7 @@ function OfficeRecordFixture() {
               files: empty,
               dispatch: empty,
               team: empty,
-              qualification: false,
+              qualification: empty,
               work: empty,
               time: empty,
               orders: null,
@@ -238,6 +201,11 @@ function OfficeRecordFixture() {
             }}
           />
         )}
+      />
+      <EditDialog
+        job={savedJob}
+        open={dialogs.showEditDialog}
+        onOpenChange={dialogs.handleEditDialogOpenChange}
       />
     </JobRouteRetry>
   );
