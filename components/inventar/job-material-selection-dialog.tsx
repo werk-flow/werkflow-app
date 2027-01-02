@@ -44,8 +44,10 @@ const SUBMIT_LABELS: Record<MaterialDialogMode, string> = {
 };
 
 type MaterialSelectionDialogProps = {
-  dialog: MaterialDialogState | null;
-  setDialog: (dialog: MaterialDialogState | null) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  dialog: MaterialDialogState;
+  setDialog: (dialog: MaterialDialogState) => void;
   items: InventoryPickerOption[];
   locations: InventoryLocation[];
   /** The catalog read of the page failed; the dialog keeps what it knows and retries. */
@@ -65,7 +67,7 @@ type MaterialSelectionDialogProps = {
 /** The changes the dialog makes to its open state; each clears the shown error. */
 function materialDialogEditor(
   currentDialog: MaterialDialogState,
-  setDialog: (dialog: MaterialDialogState | null) => void,
+  setDialog: MaterialSelectionDialogProps['setDialog'],
   {
     locations,
     mode,
@@ -205,15 +207,30 @@ function materialPositions(
 }
 
 export function MaterialSelectionDialog(props: MaterialSelectionDialogProps) {
-  const { dialog, setDialog, items, locations, catalogFailure, isSaving } = props;
-  if (!dialog) return null;
+  const { title, description } = getMaterialDialogCopy(props.dialog.mode);
+  const catalog = materialDialogCatalog(props.dialog);
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange} pending={props.isSaving}>
+      <DialogContent size={catalog === 'collapsed' || catalog === 'single' ? 'lg' : '4xl'}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <MaterialSelectionForm {...props} catalog={catalog} />
+      </DialogContent>
+    </Dialog>
+  );
+}
 
+// The portal keeps the rows during the exit animation and stops formatting stock once it closes.
+function MaterialSelectionForm(
+  props: MaterialSelectionDialogProps & { catalog: ReturnType<typeof materialDialogCatalog> },
+) {
+  const { dialog, setDialog, items, locations, catalogFailure, isSaving, catalog } = props;
   const { mode } = dialog;
-  const { title, description } = getMaterialDialogCopy(mode);
   // A use books on the line itself and picks nothing from the catalog.
   const pickerFailure = mode === 'use' ? null : catalogFailure;
   const canAddMultiple = mode === 'plan' || mode === 'take';
-  const catalog = materialDialogCatalog(dialog);
   const positions = materialPositions(dialog, items, locations);
   const canSubmit = mode !== 'take' || positions.every(({ row }) => row.locationId);
   const twoColumns = catalog === 'catalog' || catalog === 'locked';
@@ -221,71 +238,62 @@ export function MaterialSelectionDialog(props: MaterialSelectionDialogProps) {
   const editor = materialDialogEditor(dialog, setDialog, { locations, mode, canAddMultiple });
 
   return (
-    <Dialog open onOpenChange={(open) => !open && setDialog(null)} pending={isSaving}>
-      <DialogContent size={catalog === 'collapsed' || catalog === 'single' ? 'lg' : '4xl'}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (canSubmit) props.onSave();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <DialogBody
-            // The save sends the rows as they were; an edit made meanwhile would be lost.
-            inert={isSaving}
-            className={cn(
-              'grid grid-cols-1 gap-5 py-1',
-              twoColumns && 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.9fr)]',
-            )}
-          >
-            {pickerFailure && <SectionError failure={pickerFailure} className={fullWidth} />}
-            {catalog === 'catalog' && (
-              <MaterialCatalogColumn
-                {...props}
-                dialog={dialog}
-                catalogFailed={catalogFailure !== null}
-                showSupplier={props.isAdminOrManager}
-                editor={editor}
-              />
-            )}
-            {catalog === 'locked' && <LockedItemNotice />}
-
-            <SelectedMaterialPositions
-              positions={positions}
-              error={isSaving ? null : dialog.error}
-              canReportShortage={props.canReportShortage}
-              mode={mode}
-              canRemove={
-                (canAddMultiple || mode === 'edit') &&
-                (dialog.rows.length > 1 || (!canSubmit && catalog === 'catalog'))
-              }
-              onUpdateRow={editor.updateRow}
-              onRemoveRow={editor.removeRow}
-            />
-
-            {catalog === 'collapsed' && (
-              <FurtherMaterialButton onClick={() => editor.patchDialog({ catalogOpen: true })} />
-            )}
-            <ErrorText key={dialog.error?.attempt} className={fullWidth}>
-              {!dialog.error?.quantityKey && dialog.error?.message}
-            </ErrorText>
-          </DialogBody>
-
-          <MaterialDialogFooter
-            canSubmit={canSubmit}
-            mode={mode}
-            isSaving={isSaving}
-            onCancel={() => setDialog(null)}
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canSubmit) props.onSave();
+      }}
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <DialogBody
+        // The save sends the rows as they were; an edit made meanwhile would be lost.
+        inert={!props.open || isSaving}
+        className={cn(
+          'grid grid-cols-1 gap-5 py-1',
+          twoColumns && 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.9fr)]',
+        )}
+      >
+        {pickerFailure && <SectionError failure={pickerFailure} className={fullWidth} />}
+        {catalog === 'catalog' && (
+          <MaterialCatalogColumn
+            {...props}
+            dialog={dialog}
+            catalogFailed={catalogFailure !== null}
+            showSupplier={props.isAdminOrManager}
+            editor={editor}
           />
-        </form>
-      </DialogContent>
-    </Dialog>
+        )}
+        {catalog === 'locked' && <LockedItemNotice />}
+
+        <SelectedMaterialPositions
+          positions={positions}
+          error={isSaving ? null : dialog.error}
+          canReportShortage={props.canReportShortage}
+          mode={mode}
+          canRemove={
+            (canAddMultiple || mode === 'edit') &&
+            (dialog.rows.length > 1 || (!canSubmit && catalog === 'catalog'))
+          }
+          onUpdateRow={editor.updateRow}
+          onRemoveRow={editor.removeRow}
+        />
+
+        {catalog === 'collapsed' && (
+          <FurtherMaterialButton onClick={() => editor.patchDialog({ catalogOpen: true })} />
+        )}
+        <ErrorText key={dialog.error?.attempt} className={fullWidth}>
+          {!dialog.error?.quantityKey && dialog.error?.message}
+        </ErrorText>
+      </DialogBody>
+
+      <MaterialDialogFooter
+        canSubmit={canSubmit}
+        mode={mode}
+        isSaving={isSaving}
+        onCancel={() => props.onOpenChange(false)}
+      />
+    </form>
   );
 }
 

@@ -8,6 +8,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 import { IdsBasketWaitingLines } from './ids-basket-list';
 import { IdsShopAction } from './ids-shop-action';
+import { materialSelectionIntent } from './lazy-material-selection-dialog';
 
 /** The section heading with the plan and take commands. */
 export function jobMaterialsHeader({
@@ -53,6 +54,7 @@ export function jobMaterialsHeader({
           : {
               label: isPickerLoading ? 'Material wird geladen…' : 'Aus Lager entnehmen',
               icon: PackagePlus,
+              intent: materialSelectionIntent,
               onClick: onTake,
               pending: isPickerLoading,
             },
@@ -60,7 +62,14 @@ export function jobMaterialsHeader({
           <>
             {isUpdating && <InlinePending active label="Material wird aktualisiert" />}
             {isAdminOrManager && (
-              <Button variant="ghost" size="sm" flushStart onClick={onPlan} disabled={!hasPickerItems}>
+              <Button
+                {...materialSelectionIntent}
+                variant="ghost"
+                size="sm"
+                flushStart
+                onClick={onPlan}
+                disabled={!hasPickerItems}
+              >
                 <Plus />
                 Material planen
               </Button>
