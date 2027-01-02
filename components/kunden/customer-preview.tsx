@@ -4,7 +4,11 @@ import { ArrowUpRight, CalendarClock, Mail, MapPin, Phone } from 'lucide-react';
 import Link from 'next/link';
 
 import { jobDate } from '@/components/auftraege/list/job-date';
-import { phoneStatus, phoneSummary, projectDates } from '@/components/auftraege/list/unified-auftraege-display';
+import {
+  phoneStatus,
+  phoneSummary,
+  projectDates,
+} from '@/components/auftraege/list/unified-auftraege-display';
 import { FactLine } from '@/components/shared/fact-line';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { ListPreview, ListResultRow } from '@/components/shared/list-rows';
@@ -265,7 +269,7 @@ function CustomerPreviewDetails({ client, guard }: { client: CustomerListItem; g
       <DetailsSkeleton />
     ) : (
       <SectionError
-        title="Ansprechpartner, Aufträge und Nachfassaktionen konnten nicht geladen werden"
+        title="Ansprechpartner, offene Aufträge und Projekte sowie Nachfassaktionen konnten nicht geladen werden"
         onRetry={view.replace}
       />
     );

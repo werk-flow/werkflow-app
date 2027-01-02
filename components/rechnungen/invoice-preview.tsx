@@ -108,7 +108,10 @@ function InvoicePreviewDetails({ entry }: { entry: InvoiceListEntry }) {
     return (
       <>
         <PreviewFacts facts={own} />
-        <SectionError title="Daten und Positionen konnten nicht geladen werden" onRetry={view.replace} />
+        <SectionError
+          title="Rechnungsdaten und Positionen konnten nicht geladen werden"
+          onRetry={view.replace}
+        />
       </>
     );
   const read = [

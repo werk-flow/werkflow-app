@@ -91,7 +91,7 @@ test('the customer preview names what is due and calls only through the contact 
   await expect.poll(() => reads(page)).toHaveLength(1);
   await answer(page, 0, { success: false, error: 'load_failed' });
   await expect(pane.getByRole('alert')).toContainText(
-    'Ansprechpartner, Aufträge und Nachfassaktionen konnten nicht geladen werden',
+    'Ansprechpartner, offene Aufträge und Projekte sowie Nachfassaktionen konnten nicht geladen werden',
   );
   await pane.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect.poll(() => reads(page)).toHaveLength(2);
@@ -183,7 +183,9 @@ test('a failed invoice preview keeps the row facts, repeats alone and then shows
   const pane = await openInvoices(page, 1920);
   await expect.poll(() => reads(page)).toHaveLength(1);
   await answer(page, 0, { success: false, error: 'load_failed' });
-  await expect(pane.getByRole('alert')).toContainText('Daten und Positionen konnten nicht geladen werden');
+  await expect(pane.getByRole('alert')).toContainText(
+    'Rechnungsdaten und Positionen konnten nicht geladen werden',
+  );
   await expect(pane.getByText('-116,62')).toBeVisible();
   await pane.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect.poll(() => reads(page)).toHaveLength(2);
