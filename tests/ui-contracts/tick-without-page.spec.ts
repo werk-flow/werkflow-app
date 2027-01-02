@@ -885,6 +885,8 @@ test('a delete refused because other work names the step says which', async ({ p
   await expect(page.getByRole('alert')).toContainText(
     'Der Schritt kann nicht gelöscht werden, weil er als Voraussetzung festgelegt wurde oder ein Arbeitsnachweis dafür vorliegt.',
   );
+  // Nothing the list shows has changed, so it is not read again.
+  expect(await stepReads(page)).toBe(0);
   await expect(valve(page)).toBeVisible();
 });
 
