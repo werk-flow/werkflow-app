@@ -28,6 +28,7 @@ export function WorkHandoverSection({
   initialWorkspace,
   gates,
   callHref,
+  billingHref,
   facts,
   workLink,
   nextStep,
@@ -36,6 +37,7 @@ export function WorkHandoverSection({
   gates: WorkHandoverGates;
   /** The finished call link of the contact, or null without a number to dial. */
   callHref: string | null;
+  billingHref: string;
   /** `workHandoverFacts` and `WorkHandoverWorkLink`, rendered by the server page. */
   facts: NonNullable<RecordGroups['facts']>;
   workLink: ReactElement;
@@ -75,7 +77,7 @@ export function WorkHandoverSection({
           callHref,
           address: targetSnapshot.siteAddress,
         }),
-        next: workHandoverStep(initialWorkspace, review, actions, canReviewBilling),
+        next: workHandoverStep(initialWorkspace, review, actions, canReviewBilling ? billingHref : null),
         main: [
           ...(staleSourceCount > 0
             ? [{ id: 'veraltet', region: <WorkHandoverStaleSources count={staleSourceCount} /> }]

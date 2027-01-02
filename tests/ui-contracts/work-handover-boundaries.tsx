@@ -12,6 +12,7 @@ import { WorkHandoverSection } from '@/components/auftraege/handover/work-handov
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
 import { UserProfileProvider } from '@/components/user/user-profile-provider';
+import { billingReviewHref } from '@/lib/orders/billing-types';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import { firstOpenWorkspace } from './example-handover';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
@@ -75,6 +76,7 @@ export function WorkHandoverContractFixture(): React.JSX.Element {
             initialWorkspace={workspace}
             gates={gates}
             callHref={null}
+            billingHref={billingReviewHref(workspace)}
             facts={workHandoverFacts(workspace, null)}
             workLink={<WorkHandoverWorkLink targetType={workspace.targetType} href={JOB_HREF} />}
             nextStep={<WorkHandoverNextStep targetType={workspace.targetType} href={JOB_HREF} />}

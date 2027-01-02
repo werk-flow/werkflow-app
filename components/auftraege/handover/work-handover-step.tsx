@@ -3,7 +3,6 @@
 import { ClipboardCheck, Download } from 'lucide-react';
 
 import type { RecordStep } from '@/components/shared/record-groups';
-import { billingReviewHref } from '@/lib/orders/billing-types';
 import { WORK_HANDOVER_READINESS_LABELS, type WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkHandoverReview } from './use-work-handover-review';
 import type { WorkHandoverActions } from './work-handover-actions';
@@ -36,7 +35,7 @@ export function workHandoverStep(
   workspace: WorkHandoverWorkspace,
   review: WorkHandoverReview,
   actions: WorkHandoverActions,
-  canReviewBilling: boolean,
+  billingHref: string | null,
 ): RecordStep {
   const { activeClocks, preview, canEdit, canPreview, isBusy, anyBusy } = review;
   const feedback = <FeedbackText feedback={stepFeedback(workspace, review)} />;
@@ -83,14 +82,14 @@ export function workHandoverStep(
     feedback,
   };
   // A named or delegated handover reviewer may be a field worker.
-  if (canReviewBilling && commercialReadiness === 'ready_for_commercial_review')
+  if (billingHref && commercialReadiness === 'ready_for_commercial_review')
     return {
       ...released,
       action: {
         id: 'abrechnung',
         icon: ClipboardCheck,
         label: 'Abrechnung prüfen',
-        href: billingReviewHref(workspace),
+        href: billingHref,
       },
       secondary: download ? [download] : [],
     };
