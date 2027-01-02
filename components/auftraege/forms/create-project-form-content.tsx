@@ -5,6 +5,8 @@ import type { EmbeddedFormState } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { updateJob } from '@/lib/jobs/actions';
+import { pickedProjectJobs, syncProjectJobLinks } from '@/lib/jobs/project-job-links';
 import { createProject, type CreateProjectInput } from '@/lib/projects/actions';
 import { type Job, type Project } from '@/lib/jobs/types';
 import { useDraftClient, type ClientSelectItem } from '../shared/client-select-with-create';
@@ -17,7 +19,6 @@ import {
 import { useCreateProjectForm, type CreateProjectForm } from './use-create-project-form';
 import {
   CREATE_PROJECT_ERROR_MESSAGES,
-  linkJobsToProject,
   projectCreatedBanner,
   type CreateProjectSubmission,
 } from './create-project-submission';
@@ -102,9 +103,10 @@ function useCreateProjectSubmit(
     if (focusFirstInvalidField(fieldErrors)) return;
 
     const input = buildCreateProjectInput(form);
+    const selected = pickedProjectJobs(selectedJobIds, form.jobSearch.options);
 
     if (onSubmitDeferred) {
-      onSubmitDeferred({ input, linkedJobIds: selectedJobIds });
+      onSubmitDeferred({ input, selected });
       return;
     }
 
@@ -124,13 +126,14 @@ function useCreateProjectSubmit(
           return;
         }
 
-        const failedLinkCount = await linkJobsToProject(result.project.id, selectedJobIds);
-        showBanner(projectCreatedBanner(failedLinkCount));
-        resetForm();
-        await onSuccess?.({
-          project: result.project,
-          linkedJobIds: selectedJobIds,
+        const { linkedJobIds, failedJobIds } = await syncProjectJobLinks({
+          projectId: result.project.id,
+          selected,
+          updateJob,
         });
+        showBanner(projectCreatedBanner(failedJobIds.length));
+        resetForm();
+        await onSuccess?.({ project: result.project, linkedJobIds });
       } catch {
         setError('Ein unerwarteter Fehler ist aufgetreten.');
       }

@@ -107,12 +107,14 @@ const RELATION_FIELDS: readonly string[] = [
 
 /**
  * An edit with opened values names one for each field it changes, and no other. A new project or customer can
- * replace the customer, the Einsatzort and the Ansprechpartner, so that edit names all three.
+ * replace the customer, site and contact. Only a project picker may omit relations it cannot show.
  */
 function hasOpenedValues({ expected, ...edit }: z.output<typeof jobEditSchema>): boolean {
   if (!expected) return true;
+  const projectOnly = edit.projectId !== undefined && Object.keys(edit).length === 1;
   const relinks = edit.projectId !== undefined || edit.clientId !== undefined;
   return openedJobSchema.keyof().options.every((field) => {
+    if (projectOnly && RELATION_FIELDS.includes(field)) return true;
     const changes = edit[field] !== undefined || (relinks && RELATION_FIELDS.includes(field));
     return changes === (expected[field] !== undefined);
   });

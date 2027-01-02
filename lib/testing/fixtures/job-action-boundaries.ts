@@ -441,7 +441,11 @@ assert.deepEqual(
 // relation the link replaces with what the server read, keeping even an explicit null from the picker.
 const otherClientId = '53000000-0000-4000-8000-0000000000a4';
 const otherProjectId = '53000000-0000-4000-8000-0000000000a5';
-world.tables.projects?.push({ id: otherProjectId, organization_id: ORGANIZATION_A, client_id: otherClientId });
+world.tables.projects?.push({
+  id: otherProjectId,
+  organization_id: ORGANIZATION_A,
+  client_id: otherClientId,
+});
 sentChanges.length = 0;
 for (const edit of [
   { projectId: otherProjectId, expected: { projectId: null, clientId: null } },
@@ -463,7 +467,7 @@ assert.deepEqual(sentChanges, [
   { project_id: null, _expected: { project_id: projectId } },
 ]);
 world.tables.projects?.pop();
-// Only a project-only edit can omit the other relations. It still names the previous project.
+// Changing anything else requires the full set of relations. The previous project is always required for a link.
 for (const edit of [
   { clientId: '', expected: { clientId } },
   { projectId, expected: { clientId } },

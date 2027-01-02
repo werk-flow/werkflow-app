@@ -1,4 +1,4 @@
-import { updateJob } from '@/lib/jobs/actions';
+import type { PickedProjectJob } from '@/lib/jobs/project-job-links';
 import type { CreateProjectInput } from '@/lib/projects/actions';
 
 export const CREATE_PROJECT_ERROR_MESSAGES = {
@@ -16,17 +16,8 @@ export const CREATE_PROJECT_ERROR_MESSAGES = {
 /** A validated create request the landing list runs itself (deferred submit). */
 export type CreateProjectSubmission = {
   input: CreateProjectInput;
-  linkedJobIds: string[];
+  selected: PickedProjectJob[];
 };
-
-/** Links the selected jobs to the new project; returns how many links failed. */
-export async function linkJobsToProject(projectId: string, jobIds: string[]): Promise<number> {
-  if (jobIds.length === 0) return 0;
-  const linkResults = await Promise.allSettled(jobIds.map((jobId) => updateJob(jobId, { projectId })));
-  return linkResults.filter(
-    (entry) => entry.status === 'rejected' || (entry.status === 'fulfilled' && !entry.value.success),
-  ).length;
-}
 
 // Partially failed job links must stay visible (no-silent-failure rule);
 // the project itself exists at this point.

@@ -5,7 +5,8 @@ import { useCallback, useState } from 'react';
 import type { useBanner } from '@/components/ui/banner';
 import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import { useServerAction } from '@/hooks/use-server-action';
-import { createJob } from '@/lib/jobs/actions';
+import { syncProjectJobLinks } from '@/lib/jobs/project-job-links';
+import { createJob, updateJob } from '@/lib/jobs/actions';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { createProject } from '@/lib/projects/actions';
 import type { AssignmentApproval, AssignmentEvaluation } from '@/lib/qualifications/types';
@@ -20,7 +21,6 @@ import { CREATE_JOB_ERROR_MESSAGES, type CreateJobSubmission } from '../forms/cr
 import { isPlanningWarning, type RetryWithPlanningApproval } from '../forms/planning-warning-result';
 import {
   CREATE_PROJECT_ERROR_MESSAGES,
-  linkJobsToProject,
   projectCreatedBanner,
   type CreateProjectSubmission,
 } from '../forms/create-project-submission';
@@ -75,7 +75,7 @@ function useAuftraegeProjectCreate({
       const showError = (message: string) => showBanner({ variant: 'error', message });
       insertProject(tempId, buildProjectDraft(tempId, submission.input));
       // Linked jobs stop being entries of their own, and the page may not hold them all.
-      if (submission.linkedJobIds.length === 0) noteCreate(tempId);
+      if (submission.selected.length === 0) noteCreate(tempId);
       try {
         const result = await createProject(submission.input);
         if (!result.success) {
@@ -86,14 +86,15 @@ function useAuftraegeProjectCreate({
           );
           return;
         }
-        const failedLinkCount = await linkJobsToProject(result.project.id, submission.linkedJobIds);
+        const { linkedJobIds, failedJobIds } = await syncProjectJobLinks({
+          projectId: result.project.id,
+          selected: submission.selected,
+          updateJob,
+        });
         discardProject(tempId);
         noteConfirmed(tempId, result.project.id);
-        handleProjectCreated({
-          project: result.project,
-          linkedJobIds: submission.linkedJobIds,
-        });
-        showBanner(projectCreatedBanner(failedLinkCount));
+        handleProjectCreated({ project: result.project, linkedJobIds });
+        showBanner(projectCreatedBanner(failedJobIds.length));
       } catch {
         revertProject(
           tempId,

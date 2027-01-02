@@ -1,7 +1,7 @@
 // The office project page's Server Actions and the reads of its sections.
-import { answerReads } from './background-read-boundaries';
 import type { UpdateJobInput } from '@/lib/jobs/actions';
 import type { UpdateJobResult } from '@/lib/jobs/types';
+import { answerReads } from './background-read-boundaries';
 import { job } from './example-job';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 
@@ -11,8 +11,8 @@ export async function updateJob(jobId: string, input: UpdateJobInput): Promise<U
     window.uiContractWrites.calls.push({ kind: 'update-job', input: { jobId, input } });
     return { success: true, job: { ...job, projectId: input.projectId ?? null } };
   }
-  await holdWrite('update-job', { jobId, input });
-  return { success: false, error: 'job_changed' };
+  const refusal = await holdWrite('update-job', { jobId, input });
+  return { success: false, error: refusal ?? 'update_failed' };
 }
 export const deleteProject = unexpectedWrite;
 export const setProjectCapabilityRequirements = unexpectedWrite;
