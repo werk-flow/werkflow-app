@@ -11,20 +11,38 @@
     "pattern": "list-page",
     "375": {
       "rows": ["header", "results"],
-      "components": {
-        "results": ["list-row", "button"]
+      "nested": {
+        "results": {
+          "pattern": "form",
+          "rows": ["fields"],
+          "components": {
+            "fields": ["list-row", "button"]
+          }
+        }
       }
     },
     "1280": {
       "rows": ["header", "results"],
-      "components": {
-        "results": ["list-row", "button"]
+      "nested": {
+        "results": {
+          "pattern": "form",
+          "rows": ["fields"],
+          "components": {
+            "fields": ["list-row", "button"]
+          }
+        }
       }
     },
     "1920": {
       "rows": ["header", "results"],
-      "components": {
-        "results": ["list-row", "button"]
+      "nested": {
+        "results": {
+          "pattern": "form",
+          "rows": ["fields"],
+          "components": {
+            "fields": ["list-row", "button"]
+          }
+        }
       }
     }
   },

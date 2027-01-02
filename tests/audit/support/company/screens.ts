@@ -248,7 +248,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'employee',
     route: '/auftraege/projekt/[projectNumber]',
     at: project('007'),
-    shows: ['Strang 3 tauschen und spülen'],
+    shows: [/AUF-\d{4}-103 · Trinkwasserstränge Haus 3 erneuern/],
+    empty: [...NOTHING_HOLDS_UP, 'Noch keine Arbeitsnachweise erfasst'],
   },
   ...(['admin', 'buero'] as const).map((role) => ({
     id: `${role}-automationen`,
@@ -923,16 +924,23 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/einstellungen/auftraege-projekte',
     shows: ['Golden Test SHK Kirsch & Kirsch Wasser und Wärme'],
   },
-  ...(['admin', 'buero'] as const).map((role) => ({
-    id: `${role}-einstellungen-grosshaendler`,
-    role,
-    route: '/einstellungen/grosshaendler' as const,
-    // Nordrohr has a login and Westrohr has none.
+  // Nordrohr has a login and Westrohr has none.
+  {
+    id: 'admin-einstellungen-grosshaendler',
+    role: 'admin',
+    route: '/einstellungen/grosshaendler',
+    shows: [/Großhandel Nordrohr\s*Zugang eingerichtet/, /Großhandel Westrohr\s*Nicht eingerichtet/],
+    holds: ['sonnenberg', '40711'],
+  },
+  {
+    id: 'buero-einstellungen-grosshaendler',
+    role: 'buero',
+    route: '/einstellungen/grosshaendler',
     shows: [
       /Großhandel Nordrohr\s*Zugang eingerichtet: ja/,
       /Großhandel Westrohr\s*Zugang eingerichtet: nein/,
     ],
-  })),
+  },
   {
     id: 'admin-einstellungen-datenexport',
     role: 'admin',
