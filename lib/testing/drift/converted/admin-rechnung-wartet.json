@@ -1,0 +1,40 @@
+{
+  "screens": ["admin-rechnung-wartet"],
+  "files": [
+    "app/(app)/rechnungen/[invoiceId]/page.tsx",
+    "components/rechnungen/invoice-waiting.tsx",
+    "components/rechnungen/invoice-waiting-skeleton.tsx",
+    "components/rechnungen/invoice-record-regions.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": {
+      "rows": ["header", "main", "facts"],
+      "inside": {
+        "main": ["next"]
+      },
+      "components": {
+        "next": ["button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["facts", "main"]],
+      "inside": {
+        "main": ["next"]
+      },
+      "components": {
+        "next": ["button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["facts", "main", "side"]],
+      "inside": {
+        "main": ["next"]
+      },
+      "components": {
+        "next": ["button"]
+      }
+    }
+  },
+  "note": "The next step holds the release. A waiting invoice has no original yet, so the right column shows its texts only."
+}

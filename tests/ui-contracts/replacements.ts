@@ -768,7 +768,7 @@ export const contractReplacements: BunPlugin = {
       },
       (args) => {
         if (
-          /(?:invoice-(?:editor|catalog-line|issue|delivery|delivery-dialogs|number-series|kind-series|cancel|chain|deductions|instalments|prepayment-skonto|fact-link|record)|invoice-settings-form|invoice-release-setting|release-queue|release-queue-rows|invoices-content)\.tsx$/.test(
+          /(?:invoice-(?:editor|catalog-line|issue|delivery|delivery-dialogs|number-series|kind-series|cancel|chain|deductions|instalments|prepayment-skonto|fact-link|record|waiting)|invoice-settings-form|invoice-release-setting|release-queue|release-queue-rows|invoices-content)\.tsx$/.test(
             args.importer,
           )
         )

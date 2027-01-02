@@ -383,6 +383,23 @@ test('„Rechnung zurückgeben?“ keeps its note while the last read failed and
   await expectHeldWrite(page, 'returnInvoiceToDraft');
 });
 
+for (const [step, role] of [
+  ['Freigeben', 'alertdialog'],
+  ['Zurückgeben', 'dialog'],
+] as const) {
+  test(`Escape from „${step}“ over old data goes to the page's retry, as its step waits`, async ({
+    page,
+  }) => {
+    await openDraft(page, 'waiting');
+    await nextStep(page).getByRole('button', { name: step }).click();
+    await expect(page.getByRole(role)).toBeVisible();
+    await readAgain(page, 'failed');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole(role)).toHaveCount(0);
+    await expect(main(page).getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
+  });
+}
+
 // The refusal of a version the office did not see (stale_version), in the open dialog.
 const CHANGED_MEANWHILE =
   'Jemand hat die Rechnung inzwischen geändert. Lade die Seite neu und prüfe die Änderungen.';
@@ -413,7 +430,7 @@ test('„Zurückgeben“ never returns a version saved after its dialog opened, 
   const note = dialog.getByRole('textbox', { name: 'Hinweis fürs Büro' });
   await note.fill('Leistungszeitraum prüfen');
   await readAgain(page, 'newer');
-  await expect(lineBehindDialog(page)).toHaveValue('Meisterstunde');
+  await expect(textInDom(page, 'Meisterstunde')).not.toHaveCount(0);
   await dialog.getByRole('button', { name: 'Zurückgeben' }).click();
   await expectHeldWrite(page, 'returnInvoiceToDraft');
   expect((await writes(page))[0]?.input).toMatchObject({ expectedVersion: 3 });
@@ -435,22 +452,148 @@ test('an empty draft says how it starts', async ({ page }) => {
   await expect(main(page).getByRole('textbox', { name: 'Bezeichnung' })).toHaveCount(1);
 });
 
-test('a waiting invoice changes nothing: the Admin releases or returns it, Büro reads', async ({ page }) => {
-  await openDraft(page, 'waiting');
-  const fields = main(page).getByRole('textbox');
-  await expect(fields).not.toHaveCount(0);
-  expect(await fields.evaluateAll((all) => all.every((field) => field.matches(':disabled')))).toBe(true);
-  await expect(main(page).getByRole('button', { disabled: false })).toHaveText(['Zurückgeben', 'Freigeben']);
-  await expect(main(page).getByRole('link', { name: 'Vorschau' })).toBeVisible();
-  await main(page).getByRole('button', { name: 'Freigeben' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Freigeben' }).click();
-  await expectHeldWrite(page, 'issueInvoice');
+const SUBMITTED = 'Zur Freigabe vorgelegt von Max Mustermann am 19.11.2037, 09:05.';
+const nextStep = (page: Page) => main(page).locator('[data-pattern-region="next"]');
 
+test('a waiting invoice is a record: every figure and sentence to read, no field', async ({ page }) => {
+  await openDraft(page, 'waiting');
+  const text = await mainText(page);
+  expect(
+    [
+      SUBMITTED,
+      'Prüfe die Rechnung und gib sie frei, oder gib sie mit einem Hinweis zurück.',
+      'Zur Freigabe',
+      'Familie Sommer',
+      'Monteurstunde',
+      'Vielen Dank für den Auftrag. Wir berechnen die folgenden Leistungen:',
+      'Bitte überweise den Betrag auf das unten genannte Konto.',
+      'Leistung02.11.2037 bis 06.11.2037',
+      'Zahlungsziel14 Tage',
+    ].filter((part) => !text.includes(part)),
+  ).toEqual([]);
+  await expect(main(page).getByRole('textbox')).toHaveCount(0);
+
+  await openDraft(page, 'waiting-final', { heading: 'Schlussrechnung' });
+  const final = await mainText(page);
+  expect([SUBMITTED, ...FINAL_SAYS].filter((part) => !final.includes(part))).toEqual([]);
+  await expect(main(page).getByRole('textbox')).toHaveCount(0);
+  await expect(main(page).getByRole('button', { name: 'Skonto entfernen' })).toHaveCount(0);
+});
+
+test('a waiting Schlussrechnung with nothing left to pay names no term of payment, as its PDF will', async ({
+  page,
+}) => {
+  const terms = () =>
+    main(page)
+      .getByRole('region', { name: 'Leistung und Zahlung' })
+      .getByText(/^(Zahlungsziel|Skonto)$/);
+  await openDraft(page, 'waiting-settled', { heading: 'Schlussrechnung' });
+  await expect(visibleText(page, 'Zu zahlen')).toBeVisible();
+  expect(await mainText(page)).toContain('Zu zahlen0,00 €');
+  await expect(terms()).toHaveCount(0);
+  await openDraft(page, 'waiting-unknown', { heading: 'Schlussrechnung' });
+  await expect(terms()).toHaveText(['Zahlungsziel', 'Skonto']);
+});
+
+test('the Admin releases a waiting invoice as shown, and a refusal says why above the step', async ({
+  page,
+}) => {
+  await openDraft(page, 'waiting-final', { heading: 'Schlussrechnung' });
+  const step = nextStep(page);
+  const preview = step.getByRole('link', { name: 'Vorschau' });
+  await expect(preview).toHaveAttribute('target', '_blank');
+  await expect(preview).toHaveAttribute(
+    'href',
+    '/api/rechnungen/vorschau?rechnung=96000000-0000-4000-8000-000000000203',
+  );
+  const release = step.getByRole('button', { name: 'Freigeben' });
+  const confirmation = page.getByRole('alertdialog', { name: 'Rechnung freigeben und ausstellen?' });
+  await release.click();
+  await expect(confirmation).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(release).toBeFocused();
+  await release.click();
+  await confirmation.getByRole('button', { name: 'Freigeben' }).click();
+  await expectHeldWrite(page, 'issueInvoice');
+  const [issue] = await writes(page);
+  expect(issue?.input).toMatchObject({
+    expectedVersion: 3,
+    deductedInvoiceIds: ['96000000-0000-4000-8000-000000000301', '96000000-0000-4000-8000-000000000302'],
+    expectedSkontoBasisPoints: 200,
+  });
+  await answerHeldWrite(page, 'findings');
+  await expect(confirmation).toHaveCount(0);
+  const findings = page.getByRole('alert').filter({ hasText: 'Die Rechnung besteht die Prüfung nicht' });
+  await expect(findings.getByRole('link', { name: /^Rechnungsempfänger: Name/ })).toBeVisible();
+  expect((await box(findings)).y).toBeLessThan((await box(step)).y);
+  await expect(release).toBeEnabled();
+});
+
+test('the Admin returns a waiting invoice with a note, and a failed return keeps it', async ({ page }) => {
+  await openDraft(page, 'waiting');
+  const open = nextStep(page).getByRole('button', { name: 'Zurückgeben' });
+  const dialog = page.getByRole('dialog', { name: 'Rechnung zurückgeben?' });
+  await open.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+  await open.click();
+  const note = dialog.getByRole('textbox', { name: 'Hinweis fürs Büro' });
+  await note.fill('Leistungszeitraum prüfen');
+  await dialog.getByRole('button', { name: 'Zurückgeben' }).click();
+  await expectHeldWrite(page, 'returnInvoiceToDraft');
+  const [back] = await writes(page);
+  expect(back?.input).toMatchObject({ expectedVersion: 3, note: 'Leistungszeitraum prüfen' });
+  await answerHeldWrite(page, 'return_failed');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(note).toHaveValue('Leistungszeitraum prüfen');
+});
+
+test('an open release or return closes when its viewer is no Admin any more', async ({ page }) => {
+  for (const [step, role] of [
+    ['Freigeben', 'alertdialog'],
+    ['Zurückgeben', 'dialog'],
+  ] as const) {
+    await openDraft(page, 'waiting');
+    await nextStep(page).getByRole('button', { name: step }).click();
+    await expect(page.getByRole(role)).toBeVisible();
+    await page.evaluate(() => window.uiContractLoseAdmin?.());
+    await expect(page.getByRole(role)).toHaveCount(0);
+    await expect(main(page).getByRole('button')).toHaveCount(0);
+  }
+});
+
+test('Büro reads who submitted a waiting invoice and gets no step', async ({ page }) => {
   await openDraft(page, 'waiting-buero');
-  await expect(visibleText(page, 'Bis ein Admin sie freigibt oder zurückgibt')).toBeVisible();
-  await expect(main(page).getByRole('button', { disabled: false })).toHaveCount(0);
+  await expect(nextStep(page)).toContainText(SUBMITTED);
+  await expect(nextStep(page)).toContainText('Bis ein Admin sie freigibt oder zurückgibt');
+  await expect(main(page).getByRole('button')).toHaveCount(0);
   await expect(main(page).getByRole('link', { name: 'Vorschau' })).toHaveCount(0);
 });
+
+for (const width of [375, 768, 1280, 1920]) {
+  test(`at ${width} px the loading view holds the waiting record's places`, async ({ page }) => {
+    const spots = async () => ({
+      title: await box(main(page).getByRole('heading', { level: 1 })),
+      step: await box(nextStep(page)),
+      release: await box(nextStep(page).getByText('Freigeben', { exact: true })),
+      preview: await box(nextStep(page).getByText('Vorschau', { exact: true })),
+      positions: await box(main(page).getByRole('heading', { name: 'Positionen' })),
+    });
+    await openDraft(page, 'waiting-loading', { width, heading: 'Rechnung' });
+    await page.getByRole('button', { name: 'Entwurf öffnen' }).click();
+    await expect(main(page).getByRole('heading', { level: 1, name: 'Rechnungsentwurf' })).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const loading = await spots();
+    await openDraft(page, 'waiting', { width });
+    const ready = await spots();
+    for (const [name, place] of Object.entries(ready)) {
+      const held = Object.entries(loading).find(([key]) => key === name)?.[1];
+      expect(Math.abs(place.y - (held?.y ?? Infinity)), `${name} moves down or up`).toBeLessThanOrEqual(8);
+      expect(Math.abs(place.x - (held?.x ?? Infinity)), `${name} moves sideways`).toBeLessThanOrEqual(8);
+    }
+  });
+}
 
 /** Where the parts of a draft stand, as its loading view holds them. */
 async function places(page: Page) {
@@ -563,10 +706,10 @@ test('on a phone the save comes last, over the full width', async ({ page }) => 
   expect([preview.width, issue.width, save.width]).toEqual([row.width, row.width, row.width]);
 });
 
-for (const example of ['final', 'returned', 'waiting'] as const) {
-  test(`a draft has no accessibility violation: ${example}`, async ({ page }) => {
+for (const example of ['final', 'returned', 'waiting', 'waiting-final'] as const) {
+  test(`an invoice before its issue has no accessibility violation: ${example}`, async ({ page }) => {
     await openDraft(page, example, {
-      heading: example === 'final' ? 'Schlussrechnung' : 'Rechnungsentwurf',
+      heading: example.endsWith('final') ? 'Schlussrechnung' : 'Rechnungsentwurf',
     });
     await expectNoAxeViolations(page, `invoice-draft ${example}`, { include: 'main' });
   });

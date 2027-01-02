@@ -1,6 +1,5 @@
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { canAdminister } from '@/lib/org/can-administer';
 
 // „Rechnungen brauchen Freigabe“: while an organization has it on, Büro
 // submits a draft and only an Admin issues it („Freigeben“) or returns it
@@ -48,22 +47,6 @@ export const invoiceReleaseSchema = z.object({
     .nullable(),
 });
 export type InvoiceRelease = z.output<typeof invoiceReleaseSchema>;
-
-/**
- * What a draft's page offers its caller under the setting: „Ausstellen“ while
- * the caller issues; „Zur Freigabe vorlegen“ for Büro while the setting is
- * on; „Freigeben“ for the Admin once the draft waits; nothing for Büro while
- * it waits. A waiting draft is read-only for both.
- */
-export type DraftAction = 'issue' | 'submit' | 'release' | 'waiting';
-
-export function draftActionOf(
-  role: 'admin' | 'buero',
-  release: Pick<InvoiceRelease, 'required' | 'submission'>,
-): DraftAction {
-  if (release.submission) return canAdminister(role) ? 'release' : 'waiting';
-  return issuesInvoices(role, release.required) ? 'issue' : 'submit';
-}
 
 /** Whether the caller issues and cancels invoices: an Admin always, Büro while the setting is off. */
 export function issuesInvoices(role: 'admin' | 'buero', required: boolean): boolean {

@@ -65,9 +65,10 @@ export function WaitingInvoicesLink({ count }: { count: number }) {
 export function InvoiceRows({ entries }: { entries: readonly InvoiceListEntry[] }) {
   const router = useRouter();
   const remember = useRecordNavigation();
-  /** Only an invoice without a number is a form, so its page waits in that shape. */
-  const onOpen = (entry: InvoiceListEntry) => {
-    if (entry.status === 'entwurf') remember?.(invoicePath(entry), invoiceDraftTitle(entry.kind), 'form');
+  /** An invoice without a number is a form, or a record of its own while it waits for its release. */
+  const onOpen = ({ id, status, kind, submitted }: InvoiceListEntry) => {
+    if (status === 'entwurf')
+      remember?.(`/rechnungen/${id}`, invoiceDraftTitle(kind), submitted ? 'waiting' : 'form');
   };
   return (
     <>

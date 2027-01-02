@@ -8,8 +8,8 @@ import { PlainButton } from '@/components/ui/plain-button';
 import { skeletonProps } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-/** `form`: the page is a form, so its loading view stands as one. */
-type PreviewShape = 'form';
+/** The page's loading view when it is not the usual one: a `form`, or a record that is `waiting` for a decision. */
+type PreviewShape = 'form' | 'waiting';
 type Preview = { href: string; title: string; orgId: string; shape?: PreviewShape | undefined };
 const PreviewContext = createContext<Preview | null>(null);
 const RememberContext = createContext<((href: string, title: string, shape?: PreviewShape) => void) | null>(
