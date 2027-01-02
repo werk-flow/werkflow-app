@@ -3,7 +3,7 @@
 import { Archive, ArchiveRestore, Navigation, Pencil, Phone, ReceiptText, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
-import { lazyCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-button';
+import { lazyCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-loader';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import type { RecordAction, RecordTools } from '@/components/shared/record-actions';
 import { contactTelHref } from '@/lib/clients/contact-phone';

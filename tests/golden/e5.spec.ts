@@ -1,3 +1,5 @@
+import { measureInteractions } from '../../lib/testing/interaction-audit/measure';
+import { switchScheme } from '../../lib/testing/scheme';
 import { lieferscheinPdf } from '../../lib/testing/fixtures/lieferschein-files';
 import { KI_FIELD_CHECK_NOTES } from '../../lib/ui/ki-notes';
 import { expect, test } from './support/fixtures';
@@ -24,6 +26,7 @@ import {
   kiDraftMissingPrices,
   kiFirstContact,
   kiSaved,
+  kiSendButton,
   kiNote,
   openKiNotes,
   kiHistoryMark,
@@ -284,6 +287,24 @@ test.describe('E5 WerkFlow KI @E5', () => {
         await saveOfferContent(page);
         await expect(label, 'a person who saved every price ends the draft').toBeHidden();
         expect(await savedLines(), 'the prices typed by hand are saved').toEqual(KI_REPLAY.pricedLines);
+      });
+
+      await test.step('Das Büro schließt den ersten Entwurf auf dem Handy und sieht die Kennzeichnung', async () => {
+        const first = await kiOfferFor(ki, 'first-draft');
+        await page.goto(first.route);
+        await draftOfferWithKi(page);
+        await page.setViewportSize({ width: 375, height: 812 });
+        await switchScheme(page, 'dark');
+        const sheet = kiPanel(page);
+        await expect(kiSendButton(sheet)).toBeVisible();
+        const breaches = await measureInteractions(
+          page,
+          { role: 'buero', id: 'first-draft', width: 375, scheme: 'dark' },
+          sheet,
+        );
+        expect(breaches.filter((key) => key.startsWith('press|'))).toEqual([]);
+        await dismissDialog(sheet);
+        await expect(label).toBeVisible();
       });
     } finally {
       await context.close();

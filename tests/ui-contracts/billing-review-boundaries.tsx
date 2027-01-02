@@ -296,6 +296,14 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
     projectOrdered: true,
     steps: [],
   }),
+  'Aufwand ohne Verbrauch': (review) => ({
+    ...review,
+    orders: [],
+    chargingBasis: { kind: 'nach_aufwand', version: 1 },
+    material: [],
+    omittedTime: null,
+    steps: [],
+  }),
   'Grundlage aktualisieren': (review) => ({
     ...review,
     chargingBasis: { kind: 'nach_aufwand', version: 2 },

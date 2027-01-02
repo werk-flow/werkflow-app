@@ -5,7 +5,7 @@ import { formatGermanDate } from '@/lib/utils';
 import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
 import { lazyEditJobDialog } from './job-detail-content-dialogs';
 import { getSessionPersonName } from './job-detail-person';
-import { useJobGroupRead } from './job-route-retry';
+import { useJobGroupRead, useJobRouteRetry } from './job-route-retry';
 import { OFFICE_WORK, type JobSteps, type OfficeRecord } from '../lifecycle/work-lifecycle-office';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
 import type { WorkRequestEntry } from '@/lib/requests/types';
@@ -15,17 +15,16 @@ import { WorkLifecycleCard } from '../lifecycle/work-lifecycle-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { WorkHandoverSummary, workHandoverActionLabel } from '../handover/work-handover-section';
-import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-request-line';
+import { useOriginRequest, type OriginRequestLink } from '../shared/origin-request-line';
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
 
 type JobDetailOverviewProps = {
-  record?: JobSteps['record'];
+  record: JobSteps['record'];
   liveJob: JobWithDetails;
   parentProject: Pick<Project, 'id' | 'name' | 'projectNumber'> | undefined;
   displayTitle: string;
   openEditDialog: () => void;
   editing: boolean;
-  isAdminOrManager: boolean;
   /** The whole page shows its last read; its own notice and retry stand above. */
   pageStale: boolean;
   lifecycleSnapshot: WorkLifecycleSnapshot | null;
@@ -40,11 +39,12 @@ function useJobSteps({
   liveJob,
   parentProject,
   handover: { shown: handoverWorkspace, stale },
+  pageStale,
   editing,
   openEditDialog,
-}: Pick<JobDetailOverviewProps, 'liveJob' | 'parentProject' | 'editing' | 'openEditDialog'> & {
+}: Pick<JobDetailOverviewProps, 'liveJob' | 'parentProject' | 'pageStale' | 'editing' | 'openEditDialog'> & {
   handover: ReturnType<typeof useJobGroupRead<NonNullable<JobDetailOverviewProps['handoverWorkspace']>>>;
-}): JobSteps {
+}): Omit<JobSteps, 'record'> {
   const editWaiting = lazyEditJobDialog.useWaiting(editing);
   const multiple = !jobFormEditsSchedule(liveJob.scheduledVisitCount ?? 0);
   const schedule = multiple
@@ -53,21 +53,18 @@ function useJobSteps({
         .filter(Boolean)
         .join(', ');
   const people = liveJob.assignments.map((person) => getSessionPersonName(person)).join(', ');
-  const handover =
-    handoverWorkspace && handoverWorkspace !== 'not_reviewer'
-      ? {
-          workspace: handoverWorkspace,
-          id: 'handover',
-          icon: ClipboardCheck,
-          label: workHandoverActionLabel(handoverWorkspace),
-          href:
-            liveJob.jobNumber && parentProject?.projectNumber
-              ? `/auftraege/projekt/${encodeURIComponent(parentProject.projectNumber)}/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
-              : liveJob.jobNumber
-                ? `/auftraege/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
-                : `/auftraege/uebergaben/auftrag/${handoverWorkspace.targetId}`,
-        }
-      : null;
+  const workspace = handoverWorkspace === 'not_reviewer' ? null : handoverWorkspace;
+  const handover = workspace && {
+    id: 'handover',
+    icon: ClipboardCheck,
+    label: workHandoverActionLabel(workspace),
+    href:
+      liveJob.jobNumber && parentProject?.projectNumber
+        ? `/auftraege/projekt/${encodeURIComponent(parentProject.projectNumber)}/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
+        : liveJob.jobNumber
+          ? `/auftraege/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
+          : `/auftraege/uebergaben/auftrag/${workspace.targetId}`,
+  };
   const plan = { id: 'plan', icon: CalendarPlus };
   // The job team only staffs an unstarted legacy visit. The job date alone cannot identify one.
   const board = {
@@ -88,57 +85,50 @@ function useJobSteps({
           pending: editWaiting,
         },
     assign: board,
-    ...(handover && {
-      handover: {
-        ...handover,
-        summary: (promoted: boolean) => (
+    ...(handover && !stale.stale && !pageStale && { handover }),
+    ...(workspace &&
+      handover && {
+        handoverSummary: (promoted: boolean) => (
           <StaleRegion {...stale}>
             <WorkHandoverSummary
-              workspace={handover.workspace}
+              workspace={workspace}
               href={handover.href}
               office={promoted ? 'promoted' : 'secondary'}
             />
           </StaleRegion>
         ),
-      },
-    }),
+      }),
   };
 }
 
 export function JobDetailOverview(props: JobDetailOverviewProps) {
-  const { liveJob, displayTitle, isAdminOrManager, pageStale, originRequest, requestEntries } = props;
+  const { liveJob, displayTitle, pageStale, originRequest, requestEntries } = props;
   // A stale page makes its Arbeitsstand stale too: the next step must not advise from it.
   const lifecycle = useJobGroupRead(pageStale ? null : props.lifecycleSnapshot, liveJob.id);
   const handover = useJobGroupRead(props.handoverWorkspace, liveJob.id);
   const steps = useJobSteps({ ...props, handover });
-  const office = isAdminOrManager && lifecycle.shown?.targetType === 'job';
-  const layout = (work: OfficeRecord) => {
+  const origin = useOriginRequest(useJobRouteRetry(), originRequest, liveJob.id, 'mb-4');
+  const record = (work: OfficeRecord) => {
     const overview = (
       <>
-        {isAdminOrManager && <OriginRequestLine originRequest={originRequest} />}
+        {origin}
         {work.overview}
-        {handover.shown === null && <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />}
-        {!office && steps.handover?.summary(false)}
-        {isAdminOrManager && (
-          <WorkRequestEntriesSection kind="job" id={liveJob.id} initialEntries={requestEntries} />
+        {props.handoverWorkspace === null && !steps.handoverSummary && (
+          <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />
         )}
+        {!lifecycle.shown && steps.handoverSummary?.(false)}
+        <WorkRequestEntriesSection kind="job" id={liveJob.id} initialEntries={requestEntries} />
       </>
     );
-    return props.record ? (
-      props.record({ ...work, overview })
-    ) : (
-      <div className="mb-6 space-y-4">{overview}</div>
-    );
+    return props.record({ ...work, overview });
   };
-  const jobSteps = props.record ? { ...steps, record: layout } : office ? steps : undefined;
-  const card = (
+  return (
     <WorkLifecycleCard
       initialSnapshot={lifecycle.shown}
       route={{ ...lifecycle.stale, noticeAbove: pageStale }}
-      office={jobSteps ? { work: OFFICE_WORK, jobSteps } : undefined}
+      office={{ work: OFFICE_WORK, jobSteps: { ...steps, record } }}
       targetLabel={displayTitle}
-      isManager={isAdminOrManager}
+      isManager
     />
   );
-  return props.record ? card : layout({ overview: card });
 }

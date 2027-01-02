@@ -153,6 +153,14 @@ function orderedRows(items: Row[], keys: OrderKey[]): Row[] {
   });
 }
 
+const sortedTables = new WeakSet<Row[]>();
+
+/** A table whose lists follow the order the read asks for, so a fixture can prove that order. */
+export function sortedTable(rows: Row[]): Row[] {
+  sortedTables.add(rows);
+  return rows;
+}
+
 class InMemoryQuery implements PromiseLike<QueryResult> {
   private operation: 'select' | 'update' | 'delete' | 'insert' | 'upsert' | null = null;
   private payload: Row | Row[] = {};
@@ -319,8 +327,8 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this;
   }
   /**
-   * Lists keep table order. Single-row reads order before the limit. A limit on an embed keeps its
-   * first items after ordering, and makes it a to-many embed: a row that carries none reads `[]`.
+   * Lists keep table order, except a `sortedTable`'s. Single-row reads order before the limit. A limit on an
+   * embed keeps its first items after ordering, and makes it a to-many embed: a row that carries none reads `[]`.
    */
   limit(count: number, options?: { referencedTable?: string }): this {
     if (options?.referencedTable) this.embedLimits.set(options.referencedTable, count);
@@ -425,6 +433,9 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
         error: { code: 'PGRST103', message: 'Requested range not satisfiable' },
         count: affected.length,
       };
+    // `stored`, not a second look at the table: fixtures count those as reads.
+    if (this.operation === 'select' && this.cardinality === 'many' && sortedTables.has(stored))
+      affected = orderedRows(affected, this.rowOrders);
     if (this.cardinality === 'many')
       return {
         data: this.operation === 'select' ? this.responseRows(affected) : affected,

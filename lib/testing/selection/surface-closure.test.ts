@@ -44,7 +44,7 @@ test('every audited page and dialog selects the sweep that audits it', () => {
 });
 
 test('the job pages and the edit dialog of #393 select the job sweep', () => {
-  expect(sweepsOf('components/auftraege/job-detail/job-detail-header.tsx')).toContain('audit:layout:job');
+  expect(sweepsOf('components/auftraege/job-detail/job-record.tsx')).toContain('audit:layout:job');
   expect(sweepsOf('components/auftraege/forms/edit-job-dialog.tsx')).toContain('audit:layout:job');
 });
 

@@ -77,6 +77,41 @@ test('a refused approval stays at its proposal, leaving the other decision and t
   await expect(note(page)).toHaveValue('Unser Entwurf');
 });
 
+test('two changes to one document each wait for their own decision', async ({ page }) => {
+  await openKnowledge(page);
+  await page.evaluate(() => {
+    const read = window.knowledgeRead;
+    window.knowledgeRead = {
+      ...read,
+      proposals: [
+        ...read.proposals,
+        {
+          id: 'three',
+          document: 'regeln',
+          alt: 'Preise vor dem Versand prüfen.',
+          neu: 'Preise zu zweit prüfen.',
+          expiresAt: '2027-01-07T15:00:00Z',
+        },
+      ],
+    };
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  const rules = page
+    .getByRole('main')
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name: 'Übernehmen', exact: true }), hasText: 'Regeln' });
+  await expect(rules).toHaveCount(2);
+  await expect(rules.getByText('Entfällt: Notfälle zuerst einplanen.', { exact: true })).toBeVisible();
+  const second = rules.filter({ hasText: 'Preise zu zweit prüfen.' });
+  await expect(second.getByText('Entfällt: Preise vor dem Versand prüfen.', { exact: true })).toBeVisible();
+  await expect(second.getByText('Neu: Preise zu zweit prüfen.', { exact: true })).toBeVisible();
+  await second.getByRole('button', { name: 'Ablehnen', exact: true }).click();
+  await expectHeldWrite(page, 'review-proposal');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input))).toEqual([
+    { organizationId: 'org-a', proposalId: 'three', approve: false },
+  ]);
+});
+
 test('a refusal stays visible if a refresh removed its pending proposal', async ({ page }) => {
   await openKnowledge(page);
   const main = page.getByRole('main');

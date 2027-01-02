@@ -26,6 +26,7 @@ export type ProvisionalTimeCorrectionProjection = {
     kind: TimeCorrectionRequest['kind'];
     sourceKind: TimeCorrectionSource['kind'];
     sourceId: string;
+    awaitsCaller: boolean;
   }>;
 };
 
@@ -133,6 +134,7 @@ export async function readProvisionalTimeCorrectionProjection(
             kind: request.kind,
             sourceKind: source.source_kind,
             sourceId,
+            awaitsCaller: request.awaitsCaller,
           },
         ]
       : [];

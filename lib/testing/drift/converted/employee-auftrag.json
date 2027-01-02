@@ -1,0 +1,48 @@
+{
+  "screens": ["employee-auftrag", "employee-projektauftrag"],
+  "files": [
+    "app/(app)/auftraege/[jobNumber]/page.tsx",
+    "app/(app)/auftraege/[jobNumber]/loading.tsx",
+    "app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page.tsx",
+    "app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/loading.tsx",
+    "components/auftraege/work-pack/field-work-pack-page.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": {
+      "rows": ["header", "quick", "main", "next"],
+      "docked": ["next"],
+      "components": {
+        "main": ["tabs-list"],
+        "quick": ["button"],
+        "next": ["button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["main", "facts"]],
+      "inside": {
+        "facts": ["quick"],
+        "header": ["next"]
+      },
+      "components": {
+        "main": ["tabs-list"],
+        "quick": ["button"],
+        "next": ["button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["main", "side", "facts"]],
+      "inside": {
+        "facts": ["quick"],
+        "header": ["next"]
+      },
+      "components": {
+        "main": ["tabs-list"],
+        "quick": ["button"],
+        "next": ["button"],
+        "side": ["button"]
+      }
+    }
+  },
+  "note": "The next step docks at the phone's bottom edge, where the thumb reaches it."
+}

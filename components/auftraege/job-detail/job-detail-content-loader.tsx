@@ -14,12 +14,13 @@ import { useOfficeDownload, useOfficeRecord, type OfficeRecordProps } from './of
 // page itself and the browser fetches them with the HTML.
 const JobDetailContent = dynamic(() => import('./job-detail-content').then((mod) => mod.JobDetailContent));
 
-type OfficeJobPageProps = OfficeRecordProps<Omit<ComponentProps<typeof JobDetailContent>, 'pageStale'>>;
+/** What a route reads for the office's job page. */
+export type OfficeJobContent = Omit<ComponentProps<typeof JobDetailContent>, 'pageStale'>;
 
 /** The office's job page. */
-export function OfficeJobPage(props: OfficeJobPageProps) {
+export function OfficeJobPage(props: OfficeRecordProps<{ content: OfficeJobContent }>) {
   const { page, framed } = useOfficeRecord(props, loadJobDetailContent);
-  return framed(page && <JobDetailContent {...page} />);
+  return framed(page && <JobDetailContent {...page.content} pageStale={page.pageStale} />);
 }
 
 // The page hands these two over as finished parts, so it names them itself. They come out of the

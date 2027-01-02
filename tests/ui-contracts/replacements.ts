@@ -485,7 +485,6 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('list-result-frame.tsx') ||
         args.importer.endsWith('support-queue.tsx') ||
         args.importer.endsWith('record-rows.tsx') ||
-        args.importer.endsWith('entity-link-card.tsx') ||
         args.importer.endsWith('anfragen-content.tsx') ||
         args.importer.endsWith('request-customer-card.tsx') ||
         args.importer.endsWith('client-sites-card.tsx') ||
@@ -727,10 +726,9 @@ export const contractReplacements: BunPlugin = {
           return { path: join(import.meta.dir, 'warning-download-boundaries.tsx') };
       },
     );
-    // The job edit dialog's save, which its focus contract never reaches,
-    // and the job header's handle on the lazily loaded dialog.
-    builder.onResolve({ filter: /^(@\/lib\/jobs\/actions|\.\/job-detail-content-dialogs)$/ }, (args) => {
-      if (args.importer.endsWith('use-edit-job-submit.ts') || args.importer.endsWith('job-detail-header.tsx'))
+    // The job edit dialog's save, which its focus contract never reaches.
+    builder.onResolve({ filter: /^@\/lib\/jobs\/actions$/ }, (args) => {
+      if (args.importer.endsWith('use-edit-job-submit.ts'))
         return { path: join(import.meta.dir, 'edit-job-service-boundaries.ts') };
     });
     // The access proposal's form and office review write through held stand-ins.

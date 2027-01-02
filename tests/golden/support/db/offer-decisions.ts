@@ -80,11 +80,8 @@ export async function seedDecidedOffer(
   title: string,
   stage: OfferDecisionStage,
   skontoTiers: readonly SkontoTier[] = [],
-  /**
-   * The tier the customer ticked at the Annahme, or `keine` for „Keine Stufe angekreuzt“; left out, no
-   * choice is recorded, as the previous build did.
-   */
-  skontoTier?: SkontoTier | 'keine',
+  /** The tier the customer ticked at the Annahme; left out, no choice is recorded, as the previous build did. */
+  skontoTier?: SkontoTier,
 ): Promise<string> {
   const admin = createAdminClient();
   const organization = { p_actor_id: world.users.buero.id, p_organization_id: world.orgId };
@@ -192,12 +189,7 @@ export async function seedDecidedOffer(
         p_chosen_options: ['1.2', '1.3'],
         p_totals: ACCEPTED_TOTALS,
         // Without a choice, SQL null records none, as the previous build's Annahme.
-        p_skonto_choice:
-          skontoTier === 'keine'
-            ? { tier: null, noneTicked: true }
-            : skontoTier
-              ? { tier: skontoTier }
-              : null,
+        p_skonto_choice: skontoTier ? { tier: skontoTier } : null,
       })
       .throwOnError();
   }

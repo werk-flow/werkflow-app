@@ -260,7 +260,7 @@ export function joinOrganizationDialog(page: Page): Locator {
  * the sidebar is always shown; below it the switcher sits in the sheet that
  * the phone tab bar's „Mehr“ opens (components/sidebar/phone-tab-bar.tsx).
  */
-export async function showOrganizationSwitcher(page: Page): Promise<void> {
+async function showOrganizationSwitcher(page: Page): Promise<void> {
   const openMenu = page.getByRole('button', { name: ORGANIZATION_COPY.phoneMenu.open, exact: true });
   if (!(await openMenu.isVisible())) return;
   await hydratedAndSettled(page);

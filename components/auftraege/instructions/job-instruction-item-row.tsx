@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowUp, Settings2, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, SlidersHorizontal, Trash2 } from 'lucide-react';
 
 import { useContext } from 'react';
 import { FieldHistorySlot } from '@/components/shared/field-record-slots';
@@ -210,7 +210,7 @@ function JobInstructionItemRowButtons({
         onPointerEnter={lazyInstructionItemDetailsDialog.preload}
         onFocus={lazyInstructionItemDetailsDialog.preload}
       >
-        <Settings2 className="size-3.5" />
+        <SlidersHorizontal className="size-3.5" />
       </Button>
       <Button
         type="button"

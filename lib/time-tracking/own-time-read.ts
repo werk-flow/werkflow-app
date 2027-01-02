@@ -47,7 +47,11 @@ function toOwnEntry(
     isManual: entry.isManual,
     pendingCorrection:
       entry.pendingCorrectionRequestId && entry.pendingCorrectionKind
-        ? { requestId: entry.pendingCorrectionRequestId, kind: entry.pendingCorrectionKind }
+        ? {
+            requestId: entry.pendingCorrectionRequestId,
+            kind: entry.pendingCorrectionKind,
+            awaitsAnswer: entry.pendingCorrectionAwaitsCaller === true,
+          }
         : null,
     inClosedPeriod: isEntryInClosedPeriod(entry, closedPeriods),
     correctionSource: entryCorrectionSource(entry),

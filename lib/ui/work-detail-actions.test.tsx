@@ -9,6 +9,7 @@ import * as artifacts from '@/components/auftraege/artifacts/work-artifacts-sect
 import { DEFAULT_STALE_NOTICE } from '@/components/shared/stale-region';
 import * as groupRead from '@/hooks/use-group-read';
 import * as projectTime from '@/components/auftraege/project-detail/use-project-detail-time';
+import { JobFilesSection } from '@/components/auftraege/work-pack/job-files-section';
 import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
 import { projectFieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
@@ -63,17 +64,8 @@ function offersTemplate(page: ReactElement) {
   return renderDetails(page).includes('Vorlage anwenden');
 }
 
-function jobPage(work: JobWithDetails, manager = true) {
-  return (
-    <JobDetailContent
-      {...details}
-      isAdminOrManager={manager}
-      job={work}
-      documents={[]}
-      materialLines={[]}
-      requestEntries={[]}
-    />
-  );
+function jobPage(work: JobWithDetails) {
+  return <JobDetailContent {...details} job={work} documents={[]} materialLines={[]} requestEntries={[]} />;
 }
 
 function projectPage(
@@ -107,7 +99,7 @@ function projectPage(
     scopeSection: null,
     ...overrides,
   };
-  if (!manager) return <ProjectDetailContent {...page} ledOverview={null} />;
+  if (!manager) return <ProjectDetailContent content={page} ledOverview={null} />;
   return (
     <OfficeProjectContent
       officeFacts={{ location: { site: null, contact: null }, names: {} }}
@@ -328,6 +320,31 @@ test('the office project keeps its photos together and says its schedule beside 
   expect(renderDetails(projectPage(null, [job], false, { documents }))).not.toContain('2 Fotos');
 });
 
+test('the field worker’s photos count what the office asked for, and a job that asks for none its photos', () => {
+  const requirement = { id: 'pump', description: 'Alte Pumpe', documentCategory: 'photo', fulfillment: null };
+  const fulfillment = { id: 'done', documentId: 'Kessel.png', artifactRevisionId: null, version: 1 };
+  const asked = [requirement, { ...requirement, id: 'boiler', fulfillment }];
+  const report = { ...requirement, id: 'report', documentCategory: 'report', fulfillment };
+  for (const [evidenceRequirements, count] of [
+    [asked, 'Fotos1 von 2'],
+    [[...asked, report], 'Fotos1 von 2'],
+    [[report], 'Fotos3'],
+    [[], 'Fotos3'],
+    // Unread steps: no number stands between the heading and its button.
+    [null, 'FotosFoto'],
+  ] as const) {
+    const page = renderDetails(
+      <JobFilesSection
+        jobId={job.id}
+        documents={['Kessel.png', 'Pumpe.png', 'Ventil.png'].map((name) => contractDocument(name, name))}
+        evidenceRequirements={evidenceRequirements && [...evidenceRequirements]}
+        readOnly={false}
+      />,
+    );
+    expect(page.replace(/<[^>]+>/g, '')).toContain(count);
+  }
+});
+
 test('a cancelled project offers no start or new points and keeps parking only in the list', () => {
   const parking = { ...openBlocker('parking'), job_id: null, project_id: 'project', details: 'Gerät fehlt' };
   const blocker = { ...parking, id: 'second', kind: 'blocker' as const };
@@ -420,7 +437,6 @@ describe('Vorlage anwenden', () => {
   });
 
   test('employees have no template action even on open work', () => {
-    expect(offersTemplate(jobPage(job, false))).toBe(false);
     expect(offersTemplate(projectPage(null, [job], false))).toBe(false);
   });
 });

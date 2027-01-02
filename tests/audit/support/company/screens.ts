@@ -11,6 +11,7 @@ import { expectKiHistory } from '../../../../lib/testing/drift/ki-history';
 import { testBusinessDate } from '../../../../lib/testing/runner/business-date';
 import { z } from '../../../../lib/zod';
 import type { InventoriedRoute } from '../../../../lib/testing/selection/mobile-route-inventory';
+import { inventoryPageHeading } from '../../../golden/support/steps/inventory-employee';
 import { KI_REPLAY, kiPanel } from '../../../golden/support/steps/ki';
 import { KI_FIELD_CHECK_NOTES } from '../../../../lib/ui/ki-notes';
 import { kiOrganizationFor, type KiRole } from '../../../golden/support/db/ki';
@@ -149,7 +150,12 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Bäckerei & Konditorei Wiesner GmbH'],
   },
   { id: 'admin-aufgaben', role: 'admin', route: '/aufgaben', shows: ['Mehmet Yıldırım'] },
-  { id: 'buero-aufgaben', role: 'buero', route: '/aufgaben', shows: ['Mehmet Yıldırım'] },
+  {
+    id: 'buero-aufgaben',
+    role: 'buero',
+    route: '/aufgaben',
+    shows: ['Mehmet Yıldırım', 'Vorschlag für das Wissen des Betriebs: Regeln'],
+  },
   {
     id: 'employee-aufgaben',
     role: 'employee',
@@ -801,7 +807,16 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: () => '/inventar?tab=orders',
     shows: ['GM-20418'],
   },
-  { id: 'employee-inventar', role: 'employee', route: '/inventar', shows: ['Bus 1 (Kim und Mehmet)'] },
+  {
+    id: 'employee-inventar',
+    role: 'employee',
+    route: '/inventar',
+    at: () => '/inventar?tab=orders',
+    shows: ['Bus 1 (Kim und Mehmet)'],
+    check: async (page, { width }) => {
+      if (width === 375) await expect(inventoryPageHeading(page)).toBeVisible();
+    },
+  },
   {
     id: 'buero-zaehlung',
     role: 'buero',

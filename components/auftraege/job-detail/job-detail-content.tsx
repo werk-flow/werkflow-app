@@ -1,14 +1,11 @@
 'use client';
 
 import type { OriginRequestLink } from '../shared/origin-request-line';
-import { memo, useState, useCallback, useMemo, type ReactNode } from 'react';
+import { memo, useState, useCallback, useMemo, type ReactElement, type ReactNode } from 'react';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 
-import { DetailColumns } from '@/components/shared/detail-columns';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { UsableContent } from '@/components/shared/usable-content';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { WorkRequestEntry } from '@/lib/requests/types';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
@@ -28,7 +25,6 @@ import { HeldUntilHydrated } from './held-until-hydrated';
 import { ProjectLeadFact, type ProjectLead } from './job-record-facts';
 import { JobRecord } from './job-record';
 import { JobRecordLoading } from './job-record-loading';
-import { JobDetailHeader } from './job-detail-header';
 import type { JobSteps } from '../lifecycle/work-lifecycle-office';
 import { JobDetailOverview } from './job-detail-overview';
 import { useJobDetailAssignments } from './use-job-detail-assignments';
@@ -106,8 +102,7 @@ interface JobDetailContentProps extends JobServerReads {
   parentProject?: Pick<Project, 'id' | 'name' | 'projectNumber'>;
   /** The page's own refresh failed: everything here is its last read, inert below its notice. */
   pageStale: boolean;
-  isAdminOrManager: boolean;
-  /** The office's alone: received IDS baskets for this job, waiting for a takeover. */
+  /** Received IDS baskets for this job, waiting for a takeover. */
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
   currentUserId: string;
   lifecycleSnapshot: WorkLifecycleSnapshot | null;
@@ -116,12 +111,12 @@ interface JobDetailContentProps extends JobServerReads {
   originRequest?: OriginRequestLink;
   // The requests attached to the job; undefined when the server read failed.
   requestEntries: WorkRequestEntry[] | undefined;
-  // Office-only; undefined when the server read failed, and the section reads it.
+  // Undefined when the server read failed, and the section reads it.
   billingParties?: WorkBillingParties | undefined;
-  /** Admin and Büro: the server-rendered „Auftragsumfang“ of the offers the job was converted from. */
+  /** The server-rendered „Auftragsumfang“ of the offers the job was converted from. */
   ordersSection?: ReactNode;
   /** WerkFlow KI's button for this job, in a released organization (components/ki/ki-panel-entry.tsx). */
-  kiPanel?: ReactNode;
+  kiPanel?: ReactElement;
 }
 
 /** Every hook of the job page, in render order: the live job, dialogs, assignments, fields and refresh. */
@@ -129,8 +124,7 @@ function useJobDetailContentView({
   job,
   parentProject,
   members,
-  isAdminOrManager,
-}: Pick<JobDetailContentProps, 'job' | 'isAdminOrManager'> & {
+}: Pick<JobDetailContentProps, 'job'> & {
   parentProject: JobDetailContentProps['parentProject'] | undefined;
   members: OrgMemberOption[];
 }) {
@@ -149,8 +143,6 @@ function useJobDetailContentView({
     job,
     liveJob,
     displayTitle,
-    isAdminOrManager,
-    record: isAdminOrManager,
     applyLiveJobPatch,
   });
   const refreshHolds = useJobDetailRefreshHolds();
@@ -173,7 +165,7 @@ function useJobDetailContentView({
 type JobDetailContentView = ReturnType<typeof useJobDetailContentView>;
 
 function useJobSections(content: JobDetailContentProps, reads: JobReads, view: JobDetailContentView) {
-  const data = { ...content, ...view, ...view.dialogs, reads, record: content.isAdminOrManager };
+  const data = { ...content, ...view, ...view.dialogs, reads };
   const { billingParties, ordersSection } = content;
   const main = useJobMainParts({ ...data, ...view.assignment, billingParties, ordersSection });
   const side = jobSideParts({
@@ -200,35 +192,11 @@ function useJobSections(content: JobDetailContentProps, reads: JobReads, view: J
 
 export type JobSections = ReturnType<typeof useJobSections>;
 
-function JobDetailContentColumns({ parts }: { parts: JobSections }) {
-  return (
-    <DetailColumns layout="halves">
-      <div className="space-y-6">
-        {parts.details}
-        {parts.orders}
-        {parts.work}
-        {parts.template}
-        {parts.client}
-        {parts.billing}
-        {parts.team}
-      </div>
-      <div className="space-y-6">
-        {parts.project}
-        {parts.dispatch}
-        {parts.stock}
-        {parts.qualification}
-        {parts.files}
-        {parts.time}
-      </div>
-    </DetailColumns>
-  );
-}
-
 function JobPage(props: JobDetailContentProps) {
-  const { job, parentProject, isAdminOrManager, pageStale } = props;
+  const { job, parentProject, pageStale } = props;
   const reads = useJobReads(props, job.id);
   const { members } = reads;
-  const view = useJobDetailContentView({ job, parentProject, members, isAdminOrManager });
+  const view = useJobDetailContentView({ job, parentProject, members });
   const { liveJob, displayTitle, dialogs, projectInfo } = view;
 
   const parts = useJobSections(props, reads, view);
@@ -244,13 +212,12 @@ function JobPage(props: JobDetailContentProps) {
   const renderRecord: JobSteps['record'] = (work) => <JobRecord {...recordProps} {...work} />;
   const overview = (
     <JobDetailOverview
-      record={isAdminOrManager ? renderRecord : undefined}
+      record={renderRecord}
       openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
       editing={dialogs.showEditDialog}
       liveJob={liveJob}
       parentProject={parentProject}
       displayTitle={displayTitle}
-      isAdminOrManager={isAdminOrManager}
       pageStale={pageStale}
       lifecycleSnapshot={props.lifecycleSnapshot}
       handoverWorkspace={props.handoverWorkspace}
@@ -258,34 +225,10 @@ function JobPage(props: JobDetailContentProps) {
       requestEntries={props.requestEntries}
     />
   );
-  const page = isAdminOrManager ? (
-    overview
-  ) : (
-    <PageShell>
-      <JobDetailHeader
-        liveJob={liveJob}
-        projectInfo={projectInfo}
-        displayTitle={displayTitle}
-        isJobActive={view.isJobActive}
-        isAdminOrManager={isAdminOrManager}
-        showEditDialog={dialogs.showEditDialog}
-        handleEditDialogOpenChange={dialogs.handleEditDialogOpenChange}
-        setShowDeleteDialog={dialogs.setShowDeleteDialog}
-        kiPanel={props.kiPanel}
-      />
-
-      <PageBody>
-        <UsableContent name="auftrag">
-          {overview}
-          <JobDetailContentColumns parts={parts} />
-        </UsableContent>
-      </PageBody>
-    </PageShell>
-  );
   return (
     <HeldUntilHydrated>
-      <JobDetailRefreshGate job={liveJob} isAdminOrManager={isAdminOrManager} {...view.refreshHolds} />
-      <JobRecordedTimeProvider jobId={liveJob.id}>{page}</JobRecordedTimeProvider>
+      <JobDetailRefreshGate job={liveJob} {...view.refreshHolds} />
+      <JobRecordedTimeProvider jobId={liveJob.id}>{overview}</JobRecordedTimeProvider>
       <JobDetailContentDialogs
         dialogs={dialogs}
         liveJob={liveJob}

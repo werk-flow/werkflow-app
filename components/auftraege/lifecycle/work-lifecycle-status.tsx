@@ -2,7 +2,7 @@
 
 import { useId, type ReactElement } from 'react';
 
-import { SectionTitle, sectionTitleProps } from '@/components/shared/section-title';
+import { sectionTitleProps } from '@/components/shared/section-title';
 import { Badge, StatusPill, type StatusPillProps } from '@/components/ui/badge';
 import { SectionError } from '@/components/ui/section-error';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -130,17 +130,12 @@ export function WorkLifecycleReadinessSection({
   onRetry: () => Promise<unknown>;
 }) {
   const titleId = useId();
+  const Heading = officeChecks ? 'h2' : 'h3';
   return (
     <section className="space-y-2" aria-labelledby={titleId}>
-      {officeChecks ? (
-        <SectionTitle as="h2" id={titleId} className="text-foreground">
-          Einsatzbereitschaft
-        </SectionTitle>
-      ) : (
-        <h3 id={titleId} className="text-sm font-medium">
-          Einsatzbereitschaft
-        </h3>
-      )}
+      <Heading id={titleId} {...sectionTitleProps('text-foreground')}>
+        Einsatzbereitschaft
+      </Heading>
       {snapshot.readinessLoadFailed ? (
         <SectionError title="Die Einsatzbereitschaft konnte nicht geladen werden" onRetry={onRetry}>
           Es wird nichts als erfüllt angenommen.

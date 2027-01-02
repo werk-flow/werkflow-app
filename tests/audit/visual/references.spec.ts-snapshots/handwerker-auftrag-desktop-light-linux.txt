@@ -1,4 +1,4 @@
-Aufträge
+Meine Aufträge
 Einsatz
 Ausführung starten
 Nicht begonnen
@@ -43,4 +43,8 @@ Nicht geplant
 Startbereit
 Blocker & Parkplatz
 Blocker hinzufügen
+Keine offenen Blocker.
+Nichts hält diese Arbeit gerade auf.
 Voraussetzungen
+Keine zusätzlichen Voraussetzungen.
+Diese Arbeit wartet auf keine andere. Das Büro trägt Voraussetzungen ein, wenn vorher etwas fertig sein muss.
