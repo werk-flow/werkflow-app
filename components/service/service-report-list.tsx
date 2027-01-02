@@ -19,6 +19,7 @@ import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { SectionError } from '@/components/ui/section-error';
 import { TableRow } from '@/components/ui/table';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
@@ -26,6 +27,7 @@ import { useLiveView } from '@/hooks/use-live-view';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { getDocumentSignedUrl } from '@/lib/documents/actions';
+import { isMaintenanceAccessRefusal } from '@/lib/maintenance/billing-types';
 import { MAINTENANCE_SCOPE_OUTCOME_LABELS } from '@/lib/maintenance/types';
 import { createServiceReport } from '@/lib/service-reports/actions';
 import {
@@ -205,8 +207,9 @@ function ServiceReportPage({
   onPageChange: (page: number) => void;
 }): ReactElement {
   const { activeOrgId } = useOrganization();
+  const [delivering, setDelivering] = useState<CompletedVisit | null>(null);
   // Reads over GET, outside the Server Action queue the report action uses.
-  const live = useLiveView({
+  const live = useLiveView<CompletedVisitPage | null>({
     tables: ['maintenance_due_work', 'documents'],
     initialData: initial,
     read: async ({ signal }) => {
@@ -216,14 +219,23 @@ function ServiceReportPage({
         { organizationId: activeOrgId, page: initial.page },
         signal,
       );
+      // A read refused for lack of access takes the visits with it; a failed one keeps them stale.
+      if (!result.success && isMaintenanceAccessRefusal(result.error))
+        return { ok: true as const, data: null, onCommit: () => setDelivering(null) };
       return result.success
         ? { ok: true as const, data: result.page }
         : { ok: false as const, error: result.error };
     },
   });
-  const view = live.data ?? initial;
-  const [delivering, setDelivering] = useState<CompletedVisit | null>(null);
   const actions = useReportActions(live.refresh, setDelivering);
+  const view = live.data === undefined ? initial : live.data;
+  if (view === null)
+    return (
+      <SectionError
+        title="Die abgeschlossenen Wartungsbesuche konnten nicht geladen werden"
+        onRetry={live.replace}
+      />
+    );
 
   return (
     <StaleRegion stale={live.isStale} onRetry={live.replace}>

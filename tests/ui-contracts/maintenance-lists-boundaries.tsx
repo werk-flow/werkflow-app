@@ -6,6 +6,7 @@ import type {
   MaintenanceDueItem,
   MaintenancePlanItem,
 } from '@/lib/maintenance/types';
+import { useRowPreview } from '@/components/shared/list-preview';
 import { useState } from 'react';
 
 const id = (last: number) => `47500000-0000-4000-8000-${String(last).padStart(12, '0')}`;
@@ -37,7 +38,7 @@ const due: MaintenanceDueItem = {
   equipment: EQUIPMENT,
   plannedDurationMinutes: 120,
 };
-const DUE: MaintenanceDueItem[] = [
+export const DUE: MaintenanceDueItem[] = [
   due,
   {
     ...due,
@@ -88,7 +89,7 @@ const plan: MaintenancePlanItem = {
   openDueCount: 2,
   nextDueDate: '2037-11-12',
 };
-const PLANS: MaintenancePlanItem[] = [
+export const PLANS: MaintenancePlanItem[] = [
   plan,
   { ...plan, id: id(23), planNumber: 'WPL-2037-1043', status: 'draft', coverageNumber: null },
   { ...plan, id: id(24), planNumber: 'WPL-2037-1044', status: 'suspended' },
@@ -113,7 +114,7 @@ const coverage: MaintenanceCoverageItem = {
   runningPlanCount: 2,
   version: 1,
 };
-const COVERAGES: MaintenanceCoverageItem[] = [
+export const COVERAGES: MaintenanceCoverageItem[] = [
   coverage,
   {
     ...coverage,
@@ -134,6 +135,7 @@ const nothing = () => {};
 /** The three lists of the Wartung page with long names and numbers, one row busy and one of each being saved. */
 export function MaintenanceListsContractFixture() {
   const [loaded, setLoaded] = useState(false);
+  const preview = useRowPreview<{ id: string }>(null, (item) => item.id, 'lists');
   const isBusy = (row: string) => row === DUE[2]?.id;
   return (
     <main className="p-4">
@@ -151,6 +153,7 @@ export function MaintenanceListsContractFixture() {
             onOpenPlans={nothing}
             isBusy={isBusy}
             onDueActionClick={nothing}
+            preview={preview}
           />
         ) : (
           <MaintenanceDueListSkeleton />
@@ -177,6 +180,7 @@ export function MaintenanceListsContractFixture() {
           onEditClick={nothing}
           onContractClick={nothing}
           onActionClick={nothing}
+          preview={preview}
         />
       </section>
       <section aria-label="Verträge">
@@ -196,6 +200,7 @@ export function MaintenanceListsContractFixture() {
           onFollowUpClick={nothing}
           onDocumentsClick={nothing}
           onCreate={nothing}
+          preview={preview}
         />
       </section>
     </main>

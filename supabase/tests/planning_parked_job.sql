@@ -159,8 +159,26 @@ begin
     where id = scheduled and job_id = legacy and time_kind = 'timed' and status = 'cancelled')
   then raise exception 'could not move and cancel an old visit'; end if;
 
+  perform public.transition_work_execution(org, actor, 'job', target, 0, 'interrupted', 'Waiting for parts');
+  if not exists (select 1 from public.jobs
+    where id = target and status = 'geparkt' and execution_state = 'interrupted')
+  then raise exception 'interrupting a parked job did not keep it parked and interrupted'; end if;
+  begin
+    perform pg_temp.plan_visit(org, actor, null, visit, gen_random_uuid());
+    raise exception 'visit saved on an interrupted parked job';
+  exception when raise_exception then if sqlerrm <> 'planning_job_parked' then raise; end if;
+  end;
+  begin
+    perform public.transition_work_execution(org, actor, 'job', target, 1, 'in_progress');
+    raise exception 'interrupted job resumed while parked';
+  exception when raise_exception then if sqlerrm <> 'work_transition_start_blocked' then raise; end if;
+  end;
+
   perform public.unpark_job_into_schedule_with_visit_assessment(org, actor, target, 1, 'Ready for service',
     jsonb_build_object('planned_date', day), false, '{}', day, '{}', '[]', '{}', 'coverage', null, null, false, null);
+  if not exists (select 1 from public.jobs
+    where id = target and status = 'in_bearbeitung' and execution_state = 'interrupted')
+  then raise exception 'unparking an interrupted job did not restore its working status'; end if;
   if not exists (select 1 from public.planning_occurrences where legacy_source_job_id = target and status = 'scheduled')
   then raise exception 'unpark did not schedule the job'; end if;
   perform public.update_job_with_visit_assessment(org, target, actor, jsonb_build_object('planned_date', day + 2),
@@ -174,5 +192,11 @@ begin
     '{}', 'capacity', '{}', 'qualification');
   if (select planning_occurrence_id from public.maintenance_due_work where id = due.id) is distinct from scheduled
     or scheduled is null then raise exception 'could not schedule maintenance after unpark'; end if;
+
+  perform public.transition_work_execution(org, actor, 'job', target, 1, 'in_progress');
+  perform public.transition_work_execution(org, actor, 'job', target, 2, 'interrupted', 'Waiting for access');
+  if not exists (select 1 from public.jobs
+    where id = target and status = 'in_bearbeitung' and execution_state = 'interrupted')
+  then raise exception 'interrupting a job with resolved parking parked it again'; end if;
 end $$;
 rollback;

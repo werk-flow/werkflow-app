@@ -13,7 +13,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 type Figure = {
   label: string;
-  value: number | string;
+  /** Undefined until the figure's own read answers. */
+  value: number | string | undefined;
   family?: StatusFamily;
   detail?: ReactNode;
   /** `onIntent` loads a destination in another area on the person's intent instead of when the figure shows. */
@@ -90,7 +91,7 @@ export function ListFigures({ items, loading = false }: { items: readonly Figure
           wide={index === items.length - 1 && index % 2 === 0}
           key={item.label}
           {...item}
-          loading={loading}
+          loading={loading || item.value === undefined}
         />
       ))}
     </div>

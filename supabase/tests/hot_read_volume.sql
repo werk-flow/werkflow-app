@@ -348,8 +348,9 @@ select company,thread,person,'hot:tool:'||n,'call-'||n,'anfrage_anlegen','{}',md
   case when waits then 'pending' else 'executed' end::public.ai_approval_status,at,at+interval '1 day',case when not waits then at end from young;
 -- Each young company has one plan. With statistics for an empty table the office read can
 -- walk both measured plans for every due visit, stopping at whichever id comes first.
-insert into public.client_sites(id,organization_id,client_id,name,is_primary,created_by)
-select id,company,company,'Heizzentrale',true,person from young where waits;
+-- With many distinct postal codes the generic plan expects few sites per code.
+insert into public.client_sites(id,organization_id,client_id,name,postal_code,is_primary,created_by)
+select id,company,company,'Heizzentrale',(20000+row_number() over ())::text,true,person from young where waits;
 insert into public.installed_equipment(id,organization_id,client_id,site_id,equipment_number,name,category,state,created_by,updated_by)
 select id,company,company,id,'HE1','Gasbrennwertkessel','heat_generation','active',person,person from young where waits;
 insert into public.maintenance_plans(id,organization_id,plan_number,client_id,site_id,status,current_revision_id,created_by,updated_by)
@@ -721,6 +722,12 @@ end $$;
 -- A customer search judges every customer and contact, so its rows grow with them by design. Its function
 -- calls must not: the digits rule costs a call per phone number, and a name search has no number to compare.
 set local session_replication_role = replica;
+-- A generic plan expects few rows per company. An index on the company alone
+-- can then look cheaper than checking several keys for a possible duplicate.
+insert into public.clients(id,organization_id,name)
+select company,company,'Kunde' from young where waits;
+insert into public.client_contacts(organization_id,client_id,name)
+select company,company,'Kontakt' from young where waits;
 insert into public.client_contacts(organization_id,client_id,name,phone,email)
 select pg_temp.org(o),pg_temp.id('client',o,c),'Kontakt '||c,'0711 '||(100000+c),'kontakt'||c||'@example.test'
 from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c<=100);
@@ -773,10 +780,10 @@ do $$ declare
   cost jsonb;
 begin
   foreach template in array array[
-    $q$select * from public.find_client_duplicates(pg_temp.org(%1$s),'HK0','Niemand','030 999999',
-      'neu@example.test','Markt 1, 12345 Musterstadt',6)$q$,
     $q$select * from public.find_client_duplicates(pg_temp.org(%1$s),'HK1','Kontakt 1','030 100001',
       'kontakt1@example.test','Ring 1, 12345 Musterstadt',6)$q$,
+    $q$select * from public.find_client_duplicates(pg_temp.org(%1$s),'HK0','Niemand','030 999999',
+      'neu@example.test','Markt 1, 12345 Musterstadt',6)$q$,
     $q$select * from public.find_client_request_caller_matches(pg_temp.org(%1$s),pg_temp.id('request',%1$s,1),11)$q$
   ] loop
     foreach plan_mode in array array['force_custom_plan','force_generic_plan'] loop

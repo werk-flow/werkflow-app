@@ -124,10 +124,10 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   ],
   [
     '/service/wartung',
-    service(),
+    ServiceListSwitchPlaceholder,
     () =>
-      import('@/components/loading-states/maintenance-page-skeleton').then((m) =>
-        service(m.MaintenancePageSkeleton),
+      import('@/components/loading-states/maintenance-switch-skeleton').then((m) =>
+        page(m.MaintenanceSwitchSkeleton),
       ),
   ],
   [
@@ -300,10 +300,6 @@ function inArea(title: string, tabCount: number, Content?: ComponentType): Shape
 
 function zeiterfassung(Content?: ComponentType): Shape {
   return inArea('Zeiterfassung', 4, Content);
-}
-
-function service(Content?: ComponentType): Shape {
-  return inArea('Service', SERVICE_NAV_ITEMS.length, Content);
 }
 
 /** Reserve the list summary before the route skeleton arrives, without loading list code in the shell. */

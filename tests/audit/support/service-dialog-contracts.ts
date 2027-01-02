@@ -4,13 +4,13 @@ import { expect } from './fixtures';
 import { pressKey } from '../../golden/support/steps/interaction';
 import {
   expandServiceFormSections,
+  openServiceForm,
   serviceDialogForms,
   serviceFormCustomerPicker,
   serviceFormCustomerRequired,
   serviceFormDialog,
   serviceFormHeading,
   serviceFormSave,
-  serviceFormTrigger,
 } from '../../golden/support/steps/service-area';
 import { SHARED_COPY } from '../../golden/support/steps/shared';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
@@ -21,7 +21,7 @@ import { expectDefined } from '../../../lib/testing/spec-support/expect-defined'
  */
 export async function expectServiceDialogContracts(page: Page, route: string): Promise<void> {
   for (const form of serviceDialogForms(route)) {
-    await serviceFormTrigger(page, form).click();
+    await openServiceForm(page, form);
     const dialog = serviceFormDialog(page, form);
     const input = dialog.locator(form.input);
     await expect(dialog.locator('form')).toHaveCount(1);

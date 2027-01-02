@@ -135,6 +135,7 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
     'app/(app)/service/',
     'components/loading-states/equipment-page-skeleton.tsx',
     'components/loading-states/maintenance-page-skeleton.tsx',
+    'components/loading-states/maintenance-switch-skeleton.tsx',
     'components/loading-states/service-cases-page-skeleton.tsx',
   ],
   standalone: [

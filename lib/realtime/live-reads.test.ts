@@ -175,6 +175,27 @@ test('a requester waiting for a follow-up of a changed input is answered by the 
   expect(view.started, 'The aborted read hands its follow-up to the new read.').toHaveLength(2);
 });
 
+test('a second save keeps a current event read without restarting it', async () => {
+  const view = heldLiveReads();
+  void view.reads.request('event');
+  view.reads.invalidate();
+  await readAt(view.started, 0).answer('colleague');
+  expect(view.committed).toEqual(['colleague']);
+  expect(view.started).toHaveLength(1);
+});
+
+test('a second save replaces a stale read when an event waits behind it', async () => {
+  const view = heldLiveReads();
+  void view.reads.request('refresh');
+  void view.reads.request('event');
+  view.reads.invalidate();
+  await readAt(view.started, 0).answer('stale');
+  await readAt(view.started, 1).answer('colleague');
+  expect(view.committed).toEqual(['colleague']);
+  view.reads.invalidate();
+  expect(view.started).toHaveLength(2);
+});
+
 test('a discard aborts the read, drops its follow-up and answers its requesters', async () => {
   const view = heldLiveReads();
   void view.reads.request('refresh');

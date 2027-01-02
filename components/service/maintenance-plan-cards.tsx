@@ -3,6 +3,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { FileCheck2, Pencil } from 'lucide-react';
 
+import { PreviewOpener } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,7 +12,12 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { MAINTENANCE_PLAN_STATUS_LABELS, type MaintenancePlanItem } from '@/lib/maintenance/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import type { MaintenancePlanPendingDraft } from './maintenance-plan-dialog';
-import { formatMaintenanceDate, RecordText } from './maintenance-rows';
+import {
+  formatMaintenanceDate,
+  PREVIEW_OPENER,
+  RecordText,
+  type MaintenanceRowPreview,
+} from './maintenance-rows';
 
 export type PlanAction = {
   plan: MaintenancePlanItem;
@@ -26,6 +32,9 @@ type PlanCardHandlers = {
   onActionClick: (action: PlanAction) => void;
 };
 
+/** On a wide screen the row beside its preview carries the mark and the inset of an open table row. */
+const PLAN_ROW = '2xl:px-3 data-[state=open]:bg-hover';
+
 type PlanFact = [term: string, value: ReactNode, wide?: 'wide'];
 
 /** One plan at every width: number and state, customer and site, then the facts and the next steps. */
@@ -37,7 +46,7 @@ function PlanRow({
   pending = false,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   state: ReactNode;
   scope: string;
   facts: readonly PlanFact[];
@@ -69,7 +78,7 @@ function PlanRow({
 
 function PendingPlanRow({ draft }: { draft: MaintenancePlanPendingDraft }): ReactElement {
   return (
-    <div data-pending-row="" {...unconfirmedMarker(true)}>
+    <div data-pending-row="" className={PLAN_ROW} {...unconfirmedMarker(true)}>
       <PlanRow
         pending
         title="Wartungsplan wird gespeichert"
@@ -88,7 +97,13 @@ function PendingPlanRow({ draft }: { draft: MaintenancePlanPendingDraft }): Reac
   );
 }
 
-const planFacts = (plan: MaintenancePlanItem): readonly PlanFact[] => [
+export const planPill = (plan: MaintenancePlanItem): ReactElement => (
+  <StatusPill domain="maintenancePlan" state={plan.archivedAt ? 'archived' : plan.status}>
+    {plan.archivedAt ? 'Archiviert' : MAINTENANCE_PLAN_STATUS_LABELS[plan.status]}
+  </StatusPill>
+);
+
+export const planFacts = (plan: MaintenancePlanItem): readonly PlanFact[] => [
   ['Arbeitsvorlage', `${plan.templateName} · Rev. ${plan.revisionNumber}`],
   ['Rhythmus', `Alle ${plan.intervalMonths} Monate`],
   ['Nächste Fälligkeit', formatMaintenanceDate(plan.nextDueDate)],
@@ -182,17 +197,22 @@ function MaintenancePlanCardActions({
 
 function MaintenancePlanCard({
   plan,
+  preview,
   ...handlers
-}: PlanCardHandlers & { plan: MaintenancePlanItem }): ReactElement {
+}: PlanCardHandlers & { plan: MaintenancePlanItem; preview: MaintenanceRowPreview }): ReactElement {
   return (
-    <div data-testid="maintenance-plan-card">
+    <div
+      data-testid="maintenance-plan-card"
+      data-state={preview.current?.id === plan.id ? 'open' : undefined}
+      className={PLAN_ROW}
+    >
       <PlanRow
-        title={plan.planNumber}
-        state={
-          <StatusPill domain="maintenancePlan" state={plan.archivedAt ? 'archived' : plan.status}>
-            {plan.archivedAt ? 'Archiviert' : MAINTENANCE_PLAN_STATUS_LABELS[plan.status]}
-          </StatusPill>
+        title={
+          <PreviewOpener className={PREVIEW_OPENER} entry={plan} label={plan.planNumber} preview={preview}>
+            {plan.planNumber}
+          </PreviewOpener>
         }
+        state={planPill(plan)}
         scope={`${plan.clientName} · ${plan.siteName}`}
         facts={planFacts(plan)}
       >
@@ -212,6 +232,7 @@ export function MaintenancePlanCards({
   onContractClick,
   onActionClick,
   onCreate,
+  preview,
 }: {
   plans: MaintenancePlanItem[];
   /** False while the organization has no plan at all, whatever the search. */
@@ -219,6 +240,7 @@ export function MaintenancePlanCards({
   onResetSearch: () => void;
   pendingPlans: MaintenancePlanPendingDraft[];
   onCreate: () => void;
+  preview: MaintenanceRowPreview;
 } & PlanCardHandlers): ReactElement {
   if (plans.length === 0 && pendingPlans.length === 0 && hasAnyPlan) {
     return (
@@ -250,6 +272,7 @@ export function MaintenancePlanCards({
           <MaintenancePlanCard
             key={plan.id}
             plan={plan}
+            preview={preview}
             isBusy={isBusy}
             onEditClick={onEditClick}
             onContractClick={onContractClick}

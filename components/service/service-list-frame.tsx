@@ -128,9 +128,7 @@ export function ServiceListSkeleton({
   const cases = list === SERVICE_CASE_LIST;
   return (
     <>
-      <PageHeaderActions>
-        <Skeleton className="h-5 w-24" />
-      </PageHeaderActions>
+      <ServiceListCountSkeleton />
       <ListContentFrame
         search={{ ...search, loading: true }}
         phoneFilter={<ListFilterSheetSkeleton count={cases ? 1 : 0} />}
@@ -163,36 +161,53 @@ export function ServiceListSkeleton({
             </>
           ),
         }}
-        detail={
-          <div className="flex flex-col gap-1.5 pt-1 pb-6">
-            <div className="mb-1 flex items-center gap-1.5">
-              <div className="flex-1">
-                <Skeleton className="h-4 w-24" />
-              </div>
-              <ButtonSkeleton variant="outline" size="sm">
-                <svg />
-                Öffnen
-              </ButtonSkeleton>
-              <IconButtonSkeleton />
-            </div>
-            <Skeleton className="h-7 w-2/3" />
-            {cases && <Skeleton className="h-5 w-1/3" />}
-            <Skeleton className="mt-0.5 mb-1 h-5.5 w-1/2" />
-            <div className="grid gap-1 pb-4.5">
-              <Skeleton className="h-5 w-1/2" />
-              <Skeleton className="h-5 w-2/3" />
-            </div>
-            <PreviewFacts
-              facts={Array.from({ length: cases ? 4 : 5 }, (_, index) => ({
-                id: String(index),
-                label: <Skeleton className="h-5 w-16" />,
-                value: <Skeleton className="h-5 w-32" />,
-              }))}
-            />
-          </div>
-        }
+        detail={<ServicePreviewSkeleton opens meta={cases} facts={cases ? 4 : 5} />}
       />
     </>
+  );
+}
+
+/** The preview beside a list while the list loads. */
+export function ServicePreviewSkeleton({
+  opens = false,
+  meta,
+  facts,
+}: {
+  /** The record has a page of its own to open. */
+  opens?: boolean;
+  /** A state stands under the title. */
+  meta: boolean;
+  facts: number;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5 pt-1 pb-6">
+      <div className="mb-1 flex items-center gap-1.5">
+        <div className="flex-1">
+          <Skeleton className="h-4 w-24" />
+        </div>
+        {opens && (
+          <ButtonSkeleton variant="outline" size="sm">
+            <svg />
+            Öffnen
+          </ButtonSkeleton>
+        )}
+        <IconButtonSkeleton />
+      </div>
+      <Skeleton className="h-7 w-2/3" />
+      {meta && <Skeleton className="h-5 w-1/3" />}
+      <Skeleton className="mt-0.5 mb-1 h-5.5 w-1/2" />
+      <div className="grid gap-1 pb-4.5">
+        <Skeleton className="h-5 w-1/2" />
+        <Skeleton className="h-5 w-2/3" />
+      </div>
+      <PreviewFacts
+        facts={Array.from({ length: facts }, (_, index) => ({
+          id: String(index),
+          label: <Skeleton className="h-5 w-16" />,
+          value: <Skeleton className="h-5 w-32" />,
+        }))}
+      />
+    </div>
   );
 }
 
@@ -204,6 +219,14 @@ export function ServiceListCount({ total, noun }: { total: number | undefined; n
       <span role="status">
         {total} {noun}
       </span>
+    </PageHeaderActions>
+  );
+}
+
+export function ServiceListCountSkeleton() {
+  return (
+    <PageHeaderActions>
+      <Skeleton className="h-5 w-24" />
     </PageHeaderActions>
   );
 }
@@ -252,7 +275,7 @@ export function PreviewFacts({
     <dl className="divide-y text-action">
       {facts.map(({ id, label, value }) => (
         <div key={id} className="flex gap-2.5" style={{ paddingBlock: 'calc(var(--spacing) * 2.25)' }}>
-          <dt className="w-24 shrink-0 text-muted-foreground wrap-anywhere">{label}</dt>
+          <dt className="w-28 shrink-0 text-muted-foreground wrap-anywhere">{label}</dt>
           <dd className="min-w-0 tabular-nums wrap-anywhere">{value}</dd>
         </div>
       ))}
