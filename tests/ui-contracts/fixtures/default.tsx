@@ -113,6 +113,7 @@ function ContractFixture(): React.JSX.Element {
   const [multiple, setMultiple] = useState<string[]>([]);
   const [date, setDate] = useState<Date>();
   const [time, setTime] = useState('08:00');
+  const [savedTime, setSavedTime] = useState('');
   const [created, setCreated] = useState(false);
   const [dialog, setDialog] = useState(false);
   const [action, setAction] = useState('Bereit');
@@ -172,15 +173,24 @@ function ContractFixture(): React.JSX.Element {
           >
             <DatePicker value={date} onChange={setDate} />
           </Field>
-          <Field
-            label="Einsatzbeginn"
-            htmlFor="time"
-            description="Berliner Ortszeit"
-            error="Uhrzeit prüfen"
-            required
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              setSavedTime(time);
+            }}
           >
-            <TimeInput value={time} onChange={setTime} />
-          </Field>
+            <Field
+              label="Einsatzbeginn"
+              htmlFor="time"
+              description="Berliner Ortszeit"
+              error="Uhrzeit prüfen"
+              required
+            >
+              <TimeInput value={time} onChange={setTime} />
+            </Field>
+            <Button type="submit">Zeit übernehmen</Button>
+            <output aria-label="Gespeicherte Zeit">{savedTime}</output>
+          </form>
         </section>
         <section aria-label="Zeilenaktionen">
           <Button>Vor den Aktionen</Button>

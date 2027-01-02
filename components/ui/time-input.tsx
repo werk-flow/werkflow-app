@@ -1,26 +1,25 @@
 'use client';
 
 import * as React from 'react';
-import { clickedSegment, segmentClassName } from '@/components/ui/clicked-segment';
+import { segmentClassName } from '@/components/ui/clicked-segment';
 import { formControlClass, useFieldContext } from '@/components/ui/field';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import {
-  TIME_SEGMENTS,
+  editTime,
+  type TimeSelection,
   handleTimeSegmentKeyDown,
   padTimeSegment,
   parseTimeInputValue,
-  type TimeSegment,
+  type TimeSegment as Segment,
 } from '@/components/ui/time-input-keys';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 interface TimeInputProps extends Omit<React.ComponentProps<'div'>, 'onChange' | 'defaultValue' | 'value'> {
   value: string; // Format: "HH:MM"
   onChange: (value: string) => void;
   disabled?: boolean;
-  id?: string;
 }
-
-type Segment = TimeSegment;
 
 function EmptySegmentLine() {
   return <span aria-hidden className="inline-block h-px w-4 rounded-full bg-muted-foreground align-middle" />;
@@ -38,7 +37,11 @@ function TimeInputSegment({
   amount: number;
 }) {
   return (
-    <span data-segment={segment} className={cn(segmentClassName(activeSegment === segment), 'px-1.5')}>
+    <span
+      aria-hidden
+      data-segment={segment}
+      className={cn(segmentClassName(activeSegment === segment), 'px-1.5')}
+    >
       {!hasValue && activeSegment !== segment ? <EmptySegmentLine /> : padTimeSegment(amount)}
     </span>
   );
@@ -57,13 +60,12 @@ function TimeInputSegments({
 }) {
   return (
     <>
-      {/* Hours segment */}
       <TimeInputSegment segment="hours" activeSegment={activeSegment} hasValue={hasValue} amount={hours} />
 
-      {/* Separator */}
-      <span className="text-muted-foreground select-none">:</span>
+      <span aria-hidden className="text-muted-foreground select-none">
+        :
+      </span>
 
-      {/* Minutes segment */}
       <TimeInputSegment
         segment="minutes"
         activeSegment={activeSegment}
@@ -80,7 +82,7 @@ function timeInputClassName(
   className: string | undefined,
 ) {
   return cn(
-    'inline-flex h-9 w-full items-center gap-0.5 rounded-md border border-input bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
+    'relative inline-flex h-9 w-full items-center gap-0.5 rounded-md border border-input bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
     'focus-field',
     FIELD_WORKER_TARGET_CLASS,
     field?.invalid && 'border-destructive',
@@ -90,157 +92,104 @@ function timeInputClassName(
   );
 }
 
-/** The group's name, description and invalid state: the caller's own, else the enclosing `Field`'s. */
-function timeInputGroupAria(
-  field: ReturnType<typeof useFieldContext>,
-  {
-    ariaLabel,
-    ariaLabelledBy,
-    ariaDescribedBy,
-    ariaInvalid,
-  }: {
-    ariaLabel: string | undefined;
-    ariaLabelledBy: string | undefined;
-    ariaDescribedBy: string | undefined;
-    ariaInvalid: TimeInputProps['aria-invalid'];
-  },
-) {
-  return {
-    'aria-label': ariaLabel ?? (field ? undefined : 'Uhrzeit'),
-    'aria-labelledby': ariaLabelledBy ?? (ariaLabel ? undefined : field?.labelId),
-    'aria-describedby':
-      ariaDescribedBy ??
-      ([field?.describedBy, field?.requiredDescriptionId].filter(Boolean).join(' ') || undefined),
-    'data-invalid': ariaInvalid ?? (field?.invalid || undefined),
-  };
+/** The separator divides the two full-height tap targets, even in a field with a leading icon. */
+function segmentAt(event: React.MouseEvent<HTMLDivElement>): Segment {
+  const minutes = event.currentTarget.querySelector('[data-segment="minutes"]');
+  return minutes && event.clientX >= minutes.getBoundingClientRect().left ? 'minutes' : 'hours';
 }
 
-/** Focus and active segment of a `TimeInput`. */
-function useTimeSegmentFocus(disabled: boolean | undefined) {
-  const containerRef = React.useRef<HTMLDivElement>(null);
-  const [activeSegment, setActiveSegment] = React.useState<Segment | null>(null);
-
-  // Handle segment click
-  const handleSegmentClick = (segment: Segment) => {
-    if (disabled) return;
-    setActiveSegment(segment);
-  };
-
-  // Handle container focus
-  const handleFocus = () => {
-    if (disabled) return;
-    if (!activeSegment) {
-      setActiveSegment('hours');
-    }
-  };
-
-  // Handle container blur
-  const handleBlur = (e: React.FocusEvent) => {
-    // Check if focus is moving to a child element
-    if (e.relatedTarget instanceof Node && containerRef.current?.contains(e.relatedTarget)) {
-      return;
-    }
-    setActiveSegment(null);
-  };
-
-  return {
-    containerRef,
-    activeSegment,
-    setActiveSegment,
-    handleSegmentClick,
-    handleFocus,
-    handleBlur,
-  };
+/** Deletion can reach the textbox without a Backspace key, just like inserted text. */
+function insertedText(event: React.ChangeEvent<HTMLInputElement>): string | null {
+  const source = event.nativeEvent;
+  if (source instanceof InputEvent) {
+    if (source.inputType.startsWith('delete')) return null;
+    if (source.data !== null) return source.data;
+  }
+  return event.currentTarget.value;
 }
 
-/**
- * Custom time input that always displays 24-hour format (HH:MM)
- * regardless of browser or system locale settings.
- *
- * Uses visual segment highlighting instead of native text selection
- * for consistent cross-browser behavior (especially Safari).
- */
-const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
+/** The editable value and the two highlighted parts share one tab stop. */
+export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
   (
     {
       className,
       value,
       onChange,
       disabled,
-      id: idProp,
+      id,
       onBlur,
       onFocus,
       onKeyDown,
       onClick,
       'aria-label': ariaLabel,
-      'aria-labelledby': ariaLabelledBy,
-      'aria-describedby': ariaDescribedBy,
-      'aria-invalid': ariaInvalid,
+      'aria-labelledby': labelledBy,
+      'aria-describedby': describedBy,
+      'aria-invalid': invalid,
+      'aria-required': required,
       ...props
     },
     ref,
   ) => {
     const field = useFieldContext();
-    const id = idProp ?? field?.controlId;
-    const { containerRef, activeSegment, setActiveSegment, handleSegmentClick, handleFocus, handleBlur } =
-      useTimeSegmentFocus(disabled);
-    // Combine refs
-    React.useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(ref, () => containerRef.current);
-
-    const { hours, minutes } = parseTimeInputValue(value);
-    const hasValue = !!value && /^\d{2}:\d{2}$/.test(value);
-
-    // Update value
-    const updateValue = (newHours: number, newMinutes: number) => {
-      onChange(`${padTimeSegment(newHours)}:${padTimeSegment(newMinutes)}`);
-    };
-
-    // Handle keyboard input
-    const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-      onKeyDown?.(e);
-      if (e.defaultPrevented) return;
-      if (disabled || !activeSegment) return;
-      handleTimeSegmentKeyDown(e, { activeSegment, hours, minutes, updateValue, setActiveSegment });
-    };
+    const input = React.useRef<HTMLInputElement>(null);
+    const [selection, select] = React.useState<TimeSelection | null>(null);
+    const edit = selection && { selection, select, value, onChange };
+    const ariaInvalid = invalid ?? (field?.invalid || undefined);
 
     return (
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- one tab stop like a native time field: the group owns the arrow and digit keys of its segments, and a click picks the segment the arrow keys reach
+      // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the frame extends the input's click target over both segments and handles its bubbling keyboard events
       <div
-        ref={containerRef}
-        role="group"
-        data-active={activeSegment !== null || undefined}
-        {...timeInputGroupAria(field, { ariaLabel, ariaLabelledBy, ariaDescribedBy, ariaInvalid })}
-        aria-disabled={disabled || undefined}
-        tabIndex={disabled ? -1 : 0}
-        id={id}
-        onFocus={(e) => {
-          handleFocus();
-          onFocus?.(e);
+        ref={ref}
+        data-active={selection ? true : undefined}
+        data-invalid={ariaInvalid}
+        className={timeInputClassName(disabled, field, className)}
+        onFocus={(event) => {
+          // A phone can send only a backward deletion. Give it text before the caret.
+          input.current?.setSelectionRange(value.length, value.length);
+          select({ segment: 'hours' });
+          onFocus?.(event);
         }}
-        onBlur={(e) => {
-          handleBlur(e);
-          onBlur?.(e);
+        onBlur={(event) => {
+          select(null);
+          onBlur?.(event);
         }}
-        onKeyDown={handleKeyDown}
+        onKeyDown={(event) => {
+          onKeyDown?.(event);
+          if (!event.defaultPrevented && !disabled && edit) handleTimeSegmentKeyDown(event, edit);
+        }}
+        onMouseDown={(event) => event.preventDefault()}
         onClick={(event) => {
-          const segment = clickedSegment(event.target, TIME_SEGMENTS);
-          if (segment) handleSegmentClick(segment);
+          if (disabled) return;
+          input.current?.focus();
+          select({ segment: segmentAt(event) });
           onClick?.(event);
         }}
-        className={timeInputClassName(disabled, field, className)}
         {...props}
       >
-        <TimeInputSegments
-          activeSegment={activeSegment}
-          hasValue={hasValue}
-          hours={hours}
-          minutes={minutes}
+        <Input
+          ref={input}
+          id={id ?? field?.controlId}
+          inputMode="numeric"
+          autoComplete="off"
+          className="pointer-events-none absolute inset-0 h-full opacity-0 disabled:opacity-0 md:h-full"
+          disabled={disabled}
+          aria-label={ariaLabel ?? (field ? undefined : 'Uhrzeit')}
+          aria-labelledby={labelledBy ?? (ariaLabel ? undefined : field?.labelId)}
+          aria-describedby={
+            describedBy ??
+            ([field?.describedBy, field?.requiredDescriptionId].filter(Boolean).join(' ') || undefined)
+          }
+          aria-invalid={ariaInvalid}
+          aria-required={required ?? (field?.required || undefined)}
+          value={value}
+          onChange={(event) => {
+            if (edit && !disabled) editTime(edit, insertedText(event));
+          }}
         />
+        <TimeInputSegments activeSegment={selection?.segment ?? null} {...parseTimeInputValue(value)} />
       </div>
     );
   },
 );
 
 TimeInput.displayName = 'TimeInput';
-
-export { TimeInput };

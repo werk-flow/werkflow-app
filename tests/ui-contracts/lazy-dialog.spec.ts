@@ -1,7 +1,7 @@
 import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { textInDom } from '../golden/support/steps/shared';
+import { textInDom, timeInput, typeIntoTimeInput } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, loadContractBundle, openContractFixture } from './open-fixture';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
@@ -513,10 +513,8 @@ test.describe('„Zeit nachtragen“ in the header of the time area', () => {
     await page.keyboard.press('Enter');
     await expect(waiting(page)).toBeVisible();
     await arrive(page, true);
-    await form(page).getByRole('group', { name: 'Einstempeln' }).focus();
-    await page.keyboard.type('0730');
-    await form(page).getByRole('group', { name: 'Ausstempeln' }).focus();
-    await page.keyboard.type('1100');
+    await typeIntoTimeInput(form(page), timeInput(form(page), 'Einstempeln'), '0730');
+    await typeIntoTimeInput(form(page), timeInput(form(page), 'Ausstempeln'), '1100');
     await page.keyboard.press('Enter');
     await expectHeldWrite(page, 'manual-entry');
     await page.keyboard.press('Escape');

@@ -681,24 +681,22 @@ export async function toggleInSearchableMulti(
   await expect(listbox).toBeHidden();
 }
 
+export function timeInput(scope: Page | Locator, name: string): Locator {
+  return scope.getByRole('textbox', { name, exact: true });
+}
+
 export async function typeIntoTimeInput(
   dialog: Locator,
-  id: string,
+  target: string | Locator,
   digits: string,
   options?: { timeout?: number },
 ): Promise<void> {
   if (!/^\d{4}$/.test(digits)) {
     throw new Error('typeIntoTimeInput requires exactly four HHMM digits');
   }
-  const group = dialog.locator(`#${id}`);
-  const timeoutOptions = options?.timeout !== undefined ? { timeout: options.timeout } : {};
-  await group.focus(timeoutOptions);
-  await pressKey(group, 'ArrowLeft', { into: group, ...timeoutOptions });
-  await pressKey(group, 'Delete', { into: group, ...timeoutOptions });
-  await group.pressSequentially(digits.slice(0, 2), { delay: 50, ...timeoutOptions });
-  await pressKey(group, 'ArrowRight', { into: group, ...timeoutOptions });
-  await pressKey(group, 'Delete', { into: group, ...timeoutOptions });
-  await group.pressSequentially(digits.slice(2), { delay: 50, ...timeoutOptions });
+  const input = typeof target === 'string' ? dialog.locator(`#${target}`) : target;
+  await pressKey(dialog, 'ArrowLeft', { into: input, ...options });
+  await input.pressSequentially(digits, options);
 }
 
 /**
