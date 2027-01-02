@@ -2,12 +2,24 @@ import { expect, test, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
+test.describe('wrapped fractional balance', () => {
+  previewContract(1280, 13, true);
+});
+
+test.describe('touch desktop', () => {
+  test.use({ hasTouch: true });
+  previewContract(1280, 2);
+});
+
 for (const [width, count] of [
   [1280, 0],
   [1280, 1],
   [375, 13],
   [320, 13],
-] as const) {
+] as const)
+  previewContract(width, count);
+
+function previewContract(width: number, count: number, fractional = false) {
   test(`the vacation preview keeps the next section in place at ${width}px with ${count} requests`, async ({
     page,
   }) => {
@@ -26,23 +38,27 @@ for (const [width, count] of [
     await page.evaluate(() => document.fonts.ready);
     const bottom = () => section.evaluate((node) => node.getBoundingClientRect().bottom);
     const before = await bottom();
-    await page.evaluate((length) => {
-      const vacation = window.uiContractOwnVacation;
-      vacation.entitlementDays = 30;
-      const [request] = vacation.requests;
-      if (!request) throw new Error('Expected one request');
-      vacation.requests = Array.from({ length }, (_, i) => ({
-        ...request,
-        id: String(i),
-        status: i === 0 || i === 1 ? 'pending' : 'withdrawn',
-      }));
-      window.vacationRead?.resolve();
-    }, count);
+    await page.evaluate(
+      ({ length, fractional }) => {
+        const vacation = window.uiContractOwnVacation;
+        vacation.entitlementDays = fractional ? 33 : 30;
+        vacation.fractionalDays = fractional;
+        const [request] = vacation.requests;
+        if (!request) throw new Error('Expected one request');
+        vacation.requests = Array.from({ length }, (_, i) => ({
+          ...request,
+          id: String(i),
+          status: i === 0 || i === 1 ? 'pending' : 'withdrawn',
+        }));
+        window.vacationRead?.resolve();
+      },
+      { length: count, fractional },
+    );
     await expect(section.getByRole('button', { name: 'Urlaub beantragen' })).toBeEnabled();
     const rows = section.getByRole('listitem');
     await expect(rows).toHaveCount(Math.min(count, 1));
     expect(await bottom()).toBe(before);
-    if (count < 2) return;
+    if (width === 1280) return;
     const toggle = section.getByRole('button', { name: 'Alle 13 anzeigen · 1 offen', exact: true });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     const button = await toggle.boundingBox();
@@ -142,11 +158,12 @@ for (const width of [375, 1280]) {
     await dialog.getByRole('button', { name: 'Antrag einreichen' }).click();
     await answerWrite(page, 1, null);
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('listitem')).toHaveText([/02\.11\.2026/]);
     await page.getByRole('button', { name: 'Alle 2 anzeigen · 1 offen' }).click();
-    await expect(page.getByRole('listitem')).toHaveText([/29\.10\.2026/, /02\.11\.2026/]);
-    await page.getByRole('button', { name: WITHDRAW }).click();
+    await expect(page.getByRole('listitem')).toHaveText([/02\.11\.2026/, /29\.10\.2026/]);
+    await page.getByRole('button', { name: /Urlaubsantrag vom 29\.10\.2026/ }).click();
     await answerWrite(page, 2, null);
-    await expect(page.getByRole('listitem')).toHaveText([/29\.10\.2026/, /Zurückgezogen/]);
+    await expect(page.getByRole('listitem')).toHaveText([/02\.11\.2026/, /Zurückgezogen/]);
     await page.getByRole('button', { name: 'Weniger anzeigen' }).click();
     await expect(page.getByRole('button', { name: 'Alle 2 anzeigen', exact: true })).toBeVisible();
   });

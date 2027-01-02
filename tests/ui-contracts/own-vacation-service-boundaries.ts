@@ -14,6 +14,7 @@ declare global {
       employeeRecordId: string | null;
       requests: VacationRequestListItem[];
       entitlementDays?: number;
+      fractionalDays?: boolean;
       /** Lets the open count of vacation days answer. */
       count: (() => void) | null;
     };
@@ -53,7 +54,8 @@ export function useOrganization(): { activeOrgId: string } {
 }
 
 function readOwnVacationContract(): Awaited<ReturnType<VacationActions['getOwnVacationOverview']>> {
-  const { employeeRecordId, requests, entitlementDays = null } = window.uiContractOwnVacation;
+  const { employeeRecordId, requests, entitlementDays = null, fractionalDays } = window.uiContractOwnVacation;
+  const takenDays = fractionalDays ? 20.5 : 10;
   return {
     success: true,
     overview: {
@@ -64,12 +66,14 @@ function readOwnVacationContract(): Awaited<ReturnType<VacationActions['getOwnVa
       balance: {
         year: 2026,
         entitlementDays,
-        takenDays: 10,
-        pendingDays: requests.length ? 5 : 0,
-        remainingDays: entitlementDays === null ? null : entitlementDays - 10,
+        takenDays,
+        pendingDays: fractionalDays ? 12.5 : requests.length ? 5 : 0,
+        remainingDays: entitlementDays === null ? null : entitlementDays - takenDays,
       },
-      plannedDays: entitlementDays && requests.length ? 2 : 0,
-      requests: structuredClone(requests),
+      plannedDays: fractionalDays ? 10.5 : entitlementDays && requests.length ? 2 : 0,
+      requests: structuredClone(requests).sort(
+        (a, b) => b.startDate.localeCompare(a.startDate) || a.id.localeCompare(b.id),
+      ),
     },
   };
 }

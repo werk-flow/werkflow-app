@@ -261,10 +261,15 @@ for (const width of [320, 375]) {
     await expect(dock.getByRole('button', { name: 'Pause' })).toBeEnabled();
     await page.evaluate(() => document.fonts.ready);
     const running = await dock.boundingBox();
-    state = { ...BREAK_CLOCK_STATE, sessionVersion: 9 };
+    // The widest digits in the app font must fit inside the number's own clipping box.
+    const jobNumber = 'AUF-2026-88888';
+    state = { ...BREAK_CLOCK_STATE, sessionVersion: 9, resumeJobInfo: { ...RESUME_JOB, jobNumber } };
     await page.getByRole('button', { name: 'Nach dem Speichern aktualisieren' }).click();
     await expect(dock.getByRole('button', { name: 'Weiter ohne Auftrag' })).toBeEnabled();
     expect.soft(await dock.boundingBox()).toEqual(running);
+    const number = dock.getByText(jobNumber, { exact: true });
+    const widths = await number.evaluate((el) => ({ text: el.scrollWidth, visible: el.clientWidth }));
+    expect(widths.text).toBeLessThanOrEqual(widths.visible);
     const labels = await dock.getByRole('button', { name: /^Weiter/ }).evaluateAll((buttons) =>
       buttons.map((button) => {
         const words = document.createRange();
@@ -279,7 +284,7 @@ for (const width of [320, 375]) {
       }),
     );
     expect(labels).toEqual([
-      { text: expect.stringContaining(RESUME_JOB.jobNumber), fits: true },
+      { text: expect.stringContaining(jobNumber), fits: true },
       { text: expect.stringContaining('ohne Auftrag'), fits: true },
     ]);
   });

@@ -36,7 +36,7 @@ export function AbsenceSection({
     <section aria-label={title}>
       <div className="mb-2.5 flex">{loading ? <Skeleton>{heading}</Skeleton> : heading}</div>
       {withRequestPreview ? (
-        <div className="min-h-79 @max-xs/detail:min-h-95 md:min-h-75">{children}</div>
+        <div className="min-h-79 @max-xs/detail:min-h-95 md:pointer-coarse:min-h-80">{children}</div>
       ) : (
         children
       )}

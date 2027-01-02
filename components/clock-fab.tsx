@@ -296,7 +296,7 @@ function ClockHotKeys({
           type="button"
           variant="outline"
           size="touch"
-          className="min-w-0 flex-1 px-2 sm:max-w-64 sm:flex-initial sm:px-4"
+          className="min-w-0 flex-1 px-1.5 sm:max-w-64 sm:flex-initial sm:px-4"
           aria-label={action.label}
           title={action.label}
           disabled={busy}
