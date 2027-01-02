@@ -845,7 +845,14 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: ({ records }) => `/inventar/warenkoerbe/${records.id('basket', 'lager')}`,
     shows: ['Wandmontageplatte für Vorwandelement, verzinkt'],
   },
-  { id: 'admin-profil', role: 'admin', route: '/einstellungen/profil', holds: ['Karla'] },
+  {
+    id: 'admin-profil',
+    role: 'admin',
+    route: '/einstellungen/profil',
+    holds: ['Karla'],
+    // The owner is on no team.
+    empty: ['Kein Team'],
+  },
   { id: 'employee-profil', role: 'employee', route: '/einstellungen/profil', holds: ['Kim'] },
   {
     id: 'admin-einstellungen-sicherheit',
