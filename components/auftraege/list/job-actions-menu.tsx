@@ -157,7 +157,7 @@ export function JobActionsMenu({
             lazyEditJobDialog.preload();
             lazyDeleteWorkDialog.preload();
           }}
-          disabled={isDeleting || editWaiting}
+          pending={isDeleting || editWaiting}
           actions={rowMenuActions({
             openDetails: () => router.push(detailHref),
             openEdit: () => setShowEditDialog(true),
