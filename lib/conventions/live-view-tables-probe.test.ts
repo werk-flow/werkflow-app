@@ -7,7 +7,19 @@ function plantedProbe(sources: Record<string, string>, sql = '') {
   return liveTableProbe({
     files: Object.keys(sources),
     host: (file) => sources[file] ?? null,
-    published: ['organization_members', 'jobs', 'profiles', 'work_artifacts', 'work_leads'],
+    published: [
+      'organization_members',
+      'jobs',
+      'profiles',
+      'work_artifacts',
+      'work_leads',
+      'clients',
+      'inventory_items',
+      'inventory_locations',
+      'work_handover_packages',
+      'job_instruction_item_evidence_fulfillments',
+      'service_cases',
+    ],
     functions: latestDatabaseFunctions([{ file: 'probe.sql', sql }]),
   });
 }
@@ -43,6 +55,7 @@ test('renamed imports, re-exports, shorthand reads and the background registry r
   expect(plantedProbe(indirectRead).scan('components/view.tsx')).toEqual([
     {
       file: 'components/view.tsx',
+      role: undefined,
       hook: 'useLiveView',
       site: 'components/view.tsx::View::read',
       line: 3,
@@ -228,4 +241,105 @@ test('named arrow hooks forward callbacks through their specific callers', () =>
       function View() { useOuter(() => admin.from('jobs').select('*')); }`,
   });
   expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['jobs']);
+});
+
+const jobRoute = 'app/(app)/auftraege/[jobNumber]/page.tsx';
+
+function jobGaps(field: string[], office: string[], fieldRead = '') {
+  return plantedProbe({
+    [jobRoute]: `import { FieldWorkPackPage } from '@/components/field';
+      import { JobDetailContent } from '@/components/office';
+      async function Data() {
+        await admin.from('jobs');
+        if (!canDoOfficeWork(membership.role)) return <FieldWorkPackPage />;
+        await admin.from('inventory_items');
+        await admin.from('work_leads');
+        return <JobDetailContent />;
+      }
+      export default function Page() { return <Data />; }`,
+    'lib/responsibilities/work-lead.ts': `export function getWorkLeadScope() { return admin.from('work_leads'); }`,
+    'components/field.tsx': `import { Overview } from './overview';
+      import { getWorkLeadScope } from '@/lib/responsibilities/work-lead';
+      export async function FieldWorkPackPage() {
+        await getWorkLeadScope();
+        ${fieldRead}
+        await admin.from('clients').select('*, inventory_items(*), inventory_locations(*)');
+        await admin.from('work_handover_packages');
+        await admin.from('job_instruction_item_evidence_fulfillments');
+        return <Overview />;
+      }`,
+    'components/overview.tsx': `'use client'; export function Overview() {
+      useRealtimeRouterRefresh({ tables: ${JSON.stringify(field)} }); return null;
+    }`,
+    'components/office.tsx': `'use client'; export function JobDetailContent() {
+      useRealtimeRouterRefresh({ tables: ${JSON.stringify(office)} }); return null;
+    }`,
+  })
+    .scanRoutes()
+    .map(({ role, missing }) => [role, missing]);
+}
+
+const fieldJobs = [
+  'jobs',
+  'job_equipment_signals',
+  'work_handover_packages',
+  'job_instruction_item_evidence_fulfillments',
+];
+const officeJobs = ['jobs', 'inventory_items', 'work_leads'];
+
+test('the office cannot refresh the employee page and an assignment signal cannot refresh the office', () => {
+  expect(jobGaps(['job_equipment_signals'], [...officeJobs, ...fieldJobs])).toEqual([
+    ['employee', ['job_instruction_item_evidence_fulfillments', 'jobs', 'work_handover_packages']],
+  ]);
+  expect(jobGaps(fieldJobs, ['jobs', 'job_equipment_signals'])).toEqual([
+    ['office', ['inventory_items', 'work_leads']],
+  ]);
+});
+
+test('only the lead scope lookup is exempt from field job coverage', () => {
+  expect(jobGaps(fieldJobs, officeJobs)).toEqual([]);
+  expect(jobGaps(fieldJobs, officeJobs, "await admin.from('work_leads');")).toEqual([
+    ['employee', ['work_leads']],
+  ]);
+});
+
+test('the field job needs a readable signal for contact and inventory rows', () => {
+  expect(
+    jobGaps(
+      [
+        ...fieldJobs.filter((table) => table !== 'job_equipment_signals'),
+        'clients',
+        'inventory_items',
+        'inventory_locations',
+      ],
+      officeJobs,
+    ),
+  ).toEqual([['employee', ['clients', 'inventory_items', 'inventory_locations']]]);
+});
+
+test('a direct listener cannot cover office-only service cases for an employee', () => {
+  const view = `function Panel() {
+    useLiveView({ enabled: !isAdminOrManager, tables: ['service_cases'], read: () => admin.from('service_cases') });
+  }`;
+  expect(plantedProbe({ 'components/panel.tsx': view }).scanAll()[0]?.missing).toEqual(['service_cases']);
+});
+
+test('the field material reader needs its own assignment signal even with inventory subscriptions', () => {
+  const view = (tables: string[]) =>
+    plantedProbe({
+      'components/view.tsx': `function Lines() {
+      const enabled = !isAdminOrManager && Boolean(jobId);
+      const fieldView = useLiveView({
+        enabled,
+        tables: ${JSON.stringify(tables)}, read: () => admin.from('inventory_items').select('inventory_locations(*)'),
+      });
+    }`,
+    })
+      .scanAll()
+      .flatMap(({ missing }) => missing);
+  expect(view(['inventory_items', 'inventory_locations'])).toEqual([
+    'inventory_items',
+    'inventory_locations',
+  ]);
+  expect(view(['job_equipment_signals'])).toEqual([]);
 });
