@@ -2,6 +2,8 @@
 
 import type { ReactElement } from 'react';
 
+import { useOrganization } from '@/components/organization/organization-context';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { contactActions } from '@/components/shared/contact-actions';
 import type { RecordGroups } from '@/components/shared/record-groups';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
@@ -40,6 +42,8 @@ export function WorkHandoverSection({
   /** `WorkHandoverNextStep`, shown while nothing can be handed over. */
   nextStep: ReactElement;
 }): ReactElement {
+  const { activeOrg } = useOrganization();
+  const canReviewBilling = activeOrg !== null && canDoOfficeWork(activeOrg.role);
   const review = useWorkHandoverReview(initialWorkspace, gates);
   const actions = createWorkHandoverActions(initialWorkspace, review);
   const { packageState, staleSourceCount, targetSnapshot } = initialWorkspace;
@@ -71,7 +75,7 @@ export function WorkHandoverSection({
           callHref,
           address: targetSnapshot.siteAddress,
         }),
-        next: workHandoverStep(initialWorkspace, review, actions),
+        next: workHandoverStep(initialWorkspace, review, actions, canReviewBilling),
         main: [
           ...(staleSourceCount > 0
             ? [{ id: 'veraltet', region: <WorkHandoverStaleSources count={staleSourceCount} /> }]

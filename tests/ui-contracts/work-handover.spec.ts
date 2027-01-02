@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { WorkHandoverGates } from '@/components/auftraege/handover/work-handover-gates';
 import type { WorkHandoverPackageState, WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import { firstOpenWorkspace } from './example-handover';
-import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, nextStepPanel, openContractFixture } from './open-fixture';
 
 // The office opens the handover of an execution-complete job for the first
 // time. The review must not look like a dead end until a draft exists: it
@@ -395,19 +395,34 @@ test('a refused keyboard download closes the popup and leaves withdrawal usable'
   await expect(withdraw).toBeEnabled();
 });
 
+const targetId = '9a000000-0000-4000-8000-000000000163';
+const ready = {
+  ...RELEASED,
+  targetId,
+  currentReleaseNumber: 1,
+  currentReleaseDocumentId: NEWEST.id,
+  commercialReadiness: 'ready_for_commercial_review',
+} as const;
+
+test('a delegated employee can download the release but cannot open billing', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractHandoverEmployee = true;
+  });
+  await openContractFixture(page, 'work-handover');
+  await serverRender(page, { ...ready, targetType: 'job' });
+  await expect(page.getByRole('button', { name: 'Dokument herunterladen' })).toBeEnabled();
+  await expect(page.getByRole('link', { name: 'Abrechnung prüfen' })).toHaveCount(0);
+});
+
 test('the current commercial review leads to billing for the handed-over work only', async ({ page }) => {
   await openContractFixture(page, 'work-handover');
-  const targetId = '9a000000-0000-4000-8000-000000000163';
-  const ready = {
-    ...RELEASED,
-    targetId,
-    currentReleaseNumber: 1,
-    currentReleaseDocumentId: NEWEST.id,
-    commercialReadiness: 'ready_for_commercial_review',
-  } as const;
   await serverRender(page, { ...ready, targetType: 'job' });
   const link = page.getByRole('link', { name: 'Abrechnung prüfen' });
   await expect(link).toHaveAttribute('href', '/auftraege/abrechnung/auftrag/' + targetId);
+  await expect(nextStepPanel(page).locator('a,button')).toHaveText([
+    'Abrechnung prüfen',
+    'Dokument herunterladen',
+  ]);
   await expect(page.getByRole('button', { name: 'Dokument herunterladen' })).toBeEnabled();
   await serverRender(page, { ...ready, targetType: 'project' });
   await expect(link).toHaveAttribute('href', '/auftraege/abrechnung/projekt/' + targetId);

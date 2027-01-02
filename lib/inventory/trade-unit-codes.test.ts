@@ -40,7 +40,7 @@ test('an unmapped code keeps its German label and counts in no unit, never Stüc
   expect(tradeUnitOf('constructor')).toEqual({ unit: null, label: 'constructor' });
 });
 
-test('the table the database reads holds every named code and agrees with the mapping', () => {
+test('the database keeps its comparison codes and never receives display-only labels', () => {
   const table = tradeUnitCodeTable();
   expect(Object.keys(table).sort()).toEqual(
     [
@@ -55,25 +55,6 @@ test('the table the database reads holds every named code and agrees with the ma
       'KTM',
       'PR',
       'SET',
-      'HUR',
-      'MIN',
-      'DAY',
-      'WEE',
-      'MON',
-      'ANN',
-      'LS',
-      'KMT',
-      'MLT',
-      'KWH',
-      'XRO',
-      'XPK',
-      'XCT',
-      'XSA',
-      'XCQ',
-      'XBE',
-      'XPX',
-      'XRD',
-      'XRG',
       'DZN',
       'GRM',
       'HLT',

@@ -36,6 +36,7 @@ export function workHandoverStep(
   workspace: WorkHandoverWorkspace,
   review: WorkHandoverReview,
   actions: WorkHandoverActions,
+  canReviewBilling: boolean,
 ): RecordStep {
   const { activeClocks, preview, canEdit, canPreview, isBusy, anyBusy } = review;
   const feedback = <FeedbackText feedback={stepFeedback(workspace, review)} />;
@@ -81,8 +82,8 @@ export function workHandoverStep(
     detail: commercialReadiness && WORK_HANDOVER_READINESS_LABELS[commercialReadiness],
     feedback,
   };
-  // Only office reviewers get this workspace. Both Admin and Büro may review billing.
-  if (commercialReadiness === 'ready_for_commercial_review')
+  // A named or delegated handover reviewer may be a field worker.
+  if (canReviewBilling && commercialReadiness === 'ready_for_commercial_review')
     return {
       ...released,
       action: {

@@ -96,6 +96,9 @@ describe('an article counts a line in its own or its reference purchase unit', (
   });
 
   test('the mark names both units in German', () => {
+    expect(unitMismatchMessage('Packung', 'package')).toBe(
+      'Einheit passt nicht: WerkFlow kann „Packung“ aus dem Shop keiner Einheit des Artikels zuordnen',
+    );
     expect(unitMismatchMessage('Dutzend', 'piece')).toBe(
       'Einheit passt nicht: Shop liefert Dutzend, Artikel zählt in Stück',
     );
