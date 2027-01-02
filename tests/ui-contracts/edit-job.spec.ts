@@ -125,3 +125,73 @@ test('a project name edit keeps its opening value and the entered name after a c
   await answerHeldWrite(page, 'project_changed');
   await expect(dialog.getByText(CHANGED_MEANWHILE)).toBeVisible();
 });
+
+/** The editor of one of the project page's facts, just opened. */
+async function openProjectFact(page: Page, label: string) {
+  await page.addInitScript(() => {
+    window.uiContractOfficeProject = { failed: [] };
+  });
+  await openContractFixture(page, 'office-project-page');
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: `${label} bearbeiten`, exact: true }).click();
+  const field = main.getByRole('group', { name: label, exact: true });
+  return { field, save: field.getByRole('button', { name: 'Speichern', exact: true }) };
+}
+
+const lastWrite = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
+
+test('a title edited on the project page keeps its opening value after a colleague’s rename, and a refusal keeps the entered text', async ({
+  page,
+}) => {
+  const { field, save } = await openProjectFact(page, 'Titel');
+  const input = field.getByRole('textbox');
+  await input.fill('North');
+  await page.evaluate((event) => {
+    window.uiContractOfficeProject = { failed: [], renamed: true };
+    window.dispatchEvent(new Event(event));
+  }, ROUTE_REFRESH_EVENT);
+  await expect(page.getByRole('heading', { name: 'Heizzentrale West', level: 1 })).toBeVisible();
+
+  await save.click();
+  await expectHeldWrite(page, 'update-project');
+  expect(await lastWrite(page)).toEqual({
+    projectId: 'project',
+    input: { name: 'North', expected: { name: 'Heizzentrale Nord' } },
+  });
+  await answerHeldWrite(page, 'project_changed');
+  await expect(field.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(input).toHaveValue('North');
+
+  await save.click();
+  await expectHeldWrite(page, 'update-project', 'update-project');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(field.getByText('Die Änderung konnte nicht gespeichert werden.')).toBeVisible();
+  await expect(input).toHaveValue('North');
+});
+
+test('a description added on the project page names the stored empty one', async ({ page }) => {
+  const { field, save } = await openProjectFact(page, 'Beschreibung');
+  await field.getByRole('textbox').fill('Zugang über den Hof');
+  await save.click();
+  await expectHeldWrite(page, 'update-project');
+  expect(await lastWrite(page)).toEqual({
+    projectId: 'project',
+    input: { description: 'Zugang über den Hof', expected: { description: null } },
+  });
+  await answerHeldWrite(page, 'project_changed');
+  await expect(field.getByText(CHANGED_MEANWHILE)).toBeVisible();
+});
+
+for (const { label, edit } of [
+  { label: 'Geplanter Beginn', edit: { plannedStartDate: '', expected: { plannedStartDate: '2027-01-15' } } },
+  { label: 'Geplantes Ende', edit: { plannedEndDate: '', expected: { plannedEndDate: '2027-02-22' } } },
+])
+  test(`„${label}“ cleared on the project page names the stored date`, async ({ page }) => {
+    const { field, save } = await openProjectFact(page, label);
+    await field.getByRole('button', { name: 'Leeren', exact: true }).click();
+    await save.click();
+    await expectHeldWrite(page, 'update-project');
+    expect(await lastWrite(page)).toEqual({ projectId: 'project', input: edit });
+    await answerHeldWrite(page, 'project_changed');
+    await expect(field.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  });

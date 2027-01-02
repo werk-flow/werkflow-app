@@ -7,7 +7,7 @@ import { lazyQualificationWarningDialog } from '../shared/qualification-warning-
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { knownProjectOption } from '../forms/job-form-options';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
-import { JobDetailRelationDialogs } from './job-detail-relation-dialogs';
+import { JobDetailRelationDialogs, type JobParentProject } from './job-detail-relation-dialogs';
 import type { JobDetailAssignments } from './use-job-detail-assignments';
 
 // Only Admin and Büro open these dialogs. Each downloads on its opener's intent, so the
@@ -50,7 +50,7 @@ export function useJobDetailDialogVisibility() {
 type JobDetailContentDialogsProps = {
   dialogs: ReturnType<typeof useJobDetailDialogVisibility>;
   liveJob: JobWithDetails;
-  parentProject: Pick<Project, 'id' | 'name' | 'projectNumber'> | undefined;
+  parentProject: JobParentProject | undefined;
   projectInfo: Pick<Project, 'id' | 'name' | 'projectNumber'> | null | undefined;
   displayTitle: string;
   members: OrgMemberOption[];
