@@ -480,10 +480,16 @@ assert.equal(
 );
 world.tables.job_material_lines = [];
 
-// History the database keeps, such as a step that was ever ticked, refuses the delete with its reason.
+// History the database keeps, such as a step that was ever ticked, and a record that still names the work
+// refuse the delete with its reason.
 for (const refusal of [
   { code: 'P0001', message: 'work_with_history_cannot_be_deleted' },
   { code: 'P0001', message: 'planning history is append-only' },
+  {
+    code: '23503',
+    message:
+      'update or delete on table "projects" violates foreign key constraint "work_handover_packages_project_id_fkey" on table "work_handover_packages"',
+  },
 ]) {
   const beforeHistoryRefusal = databaseSnapshot();
   world.beforeNextWrite = () => refusal;

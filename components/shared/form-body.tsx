@@ -101,7 +101,9 @@ type FormState =
   | Edit
   | Loading
   | { kind: 'notice'; message: string; loading?: true }
-  | Extract<RegionState, { kind: 'empty' | 'failed' }>;
+  /** `placeholder` holds the empty state's place while the page loads. */
+  | (Extract<RegionState, { kind: 'empty' }> & { placeholder?: ReactElement })
+  | Extract<RegionState, { kind: 'failed' }>;
 type GroupState =
   /** `secondary` is a step's way back, before its submit. Its placeholder takes the same label. */
   | (Edit & { stale?: never; secondary?: { label: string; onClick: () => void } })
@@ -132,6 +134,7 @@ function FormFields({ state }: { state: FormState }) {
       <p className="text-sm text-muted-foreground">{state.message}</p>
     );
   }
+  if (state.kind === 'empty' && state.placeholder) return state.placeholder;
   if (state.kind === 'empty' || state.kind === 'failed') return <RegionContent state={state} />;
   return <SectionStack loading={state.kind === 'loading'} sections={state.sections} />;
 }
@@ -302,7 +305,10 @@ function HiddenValues({ values }: { values: Readonly<Record<string, string>> }) 
 /** Read failures replace fields. Save failures keep the same form, its draft and its retry action. */
 export function FormBody({ header, cancel, dialog, record, state }: Frame) {
   const reasonId = useId();
-  const loading = state.kind === 'loading' || (state.kind === 'notice' && state.loading);
+  const loading =
+    state.kind === 'loading' ||
+    (state.kind === 'notice' && state.loading) ||
+    (state.kind === 'empty' && state.placeholder !== undefined);
   const read = state.kind === 'ready' ? state.stale : undefined;
   const post = state.kind === 'ready' ? state.post : undefined;
   const docked = dialog?.fullSubmit && (state.kind === 'ready' || state.kind === 'loading');

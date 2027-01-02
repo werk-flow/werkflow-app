@@ -118,6 +118,14 @@ export function readBreakRuleWeekTargets(): { success: true; targets: DailyTarge
   };
 }
 
+function targetsForHours(hours: number): DailyTarget[] {
+  return readBreakRuleWeekTargets().targets.map((target) =>
+    target.targetMinutes > 0
+      ? { ...target, targetMinutes: hours * 60, baseTargetMinutes: hours * 60 }
+      : target,
+  );
+}
+
 /**
  * The `weekly-targets` read as the week views perform it: it answers the contract's daily hours as
  * they were when it started, or fails when they were `null`, after `targetsHeld` if that was set.
@@ -128,14 +136,7 @@ async function readBreakRuleWeekTargetsLive(): Promise<
   const { targetHours: hours, targetsHeld } = window.breakRuleWeekContract;
   await targetsHeld;
   if (hours === null) return { success: false, error: 'load_failed' };
-  return {
-    success: true,
-    targets: readBreakRuleWeekTargets().targets.map((target) =>
-      target.targetMinutes > 0
-        ? { ...target, targetMinutes: hours * 60, baseTargetMinutes: hours * 60 }
-        : target,
-    ),
-  };
+  return { success: true, targets: targetsForHours(hours) };
 }
 
 /** Manual breaks, saved before the history existed: no recorded versions. */
@@ -283,15 +284,13 @@ function MitarbeiterListRow() {
   );
 }
 
-/**
- * The week of a page that stays open while another session saves the rule:
- * its server data never changes; the saved rule arrives only through the
- * week's own read after the organization_settings event.
- */
+/** The page stays mounted across scope changes and reads saved break rules itself. */
 function ZeiterfassungWeekLive() {
+  const [scope, setScope] = useState<'original' | 'organization' | 'person'>('original');
   const { weekData, todayIndex, weekLabel, weekTargets, isStale, targetsStale, refetch } = useWeeklyTimeData({
-    organizationId: ORGANIZATION_ID,
-    userId: USER_ID,
+    organizationId: scope === 'organization' ? '10000000-0000-4000-8000-000000000162' : ORGANIZATION_ID,
+    userId: scope === 'person' ? '20000000-0000-4000-8000-000000000162' : USER_ID,
+    initialWeekTargets: scope === 'organization' ? targetsForHours(6) : undefined,
     breakPolicy: MANUAL_WITHOUT_VERSIONS,
   });
   return (
@@ -300,6 +299,12 @@ function ZeiterfassungWeekLive() {
       <output aria-label="Sollstand">{targetsStale ? 'letzter Stand' : 'aktuell'}</output>
       <button type="button" onClick={() => void refetch()}>
         Woche neu laden
+      </button>
+      <button type="button" onClick={() => setScope('organization')}>
+        Organisation wechseln
+      </button>
+      <button type="button" onClick={() => setScope('person')}>
+        Andere Person
       </button>
       <WeekChart
         weekData={weekData}

@@ -20314,6 +20314,7 @@ export type Database = {
           updated_at: string;
           version: number;
           void_reason: string | null;
+          voided_as_draft: boolean;
           voided_at: string | null;
           voided_by: string | null;
         };
@@ -20331,6 +20332,7 @@ export type Database = {
           updated_at?: string;
           version?: number;
           void_reason?: string | null;
+          voided_as_draft?: boolean;
           voided_at?: string | null;
           voided_by?: string | null;
         };
@@ -20347,6 +20349,7 @@ export type Database = {
           updated_at?: string;
           version?: number;
           void_reason?: string | null;
+          voided_as_draft?: boolean;
           voided_at?: string | null;
           voided_by?: string | null;
         };
