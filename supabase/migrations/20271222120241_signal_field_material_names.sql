@@ -1,6 +1,6 @@
 -- Reuse the contact trigger's assignment selection, lock order and failure handling.
 comment on table public.job_equipment_signals is
-  'An assigned employee reads the job again after equipment, customer, site, contact or material name changes. Only ids and a time travel.';
+  'An assigned employee reads the job again when equipment, customer, site, contact, article name, unit, type or storage location name changes. The signal contains only ids and a timestamp.';
 
 create or replace function app_private.signal_field_contact_change()
 returns trigger language plpgsql security definer set search_path = ''
@@ -70,9 +70,11 @@ end;
 $$;
 revoke all on function app_private.signal_field_contact_change() from public, anon, authenticated, service_role;
 
-create trigger signal_field_material_name after update on public.inventory_items
-  for each row when (old.name is distinct from new.name)
+create trigger signal_field_material_change after update on public.inventory_items
+  for each row when (
+    row(old.name, old.unit, old.item_type) is distinct from row(new.name, new.unit, new.item_type)
+  )
   execute function app_private.signal_field_contact_change();
-create trigger signal_field_material_name after update on public.inventory_locations
+create trigger signal_field_material_change after update on public.inventory_locations
   for each row when (old.name is distinct from new.name)
   execute function app_private.signal_field_contact_change();

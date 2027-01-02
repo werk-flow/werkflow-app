@@ -1,4 +1,4 @@
--- A corrected customer, site, contact or material name signals the open job page of everybody
+-- A corrected customer, site, contact or material detail signals the open job page of everybody
 -- assigned to it (docs/technical/realtime-and-caching.md, "Realtime model";
 -- werk-flow/werkflow-planning#1119). Runs inside one transaction and rolls back.
 --
@@ -103,7 +103,11 @@ declare
 begin
   truncate written_signals;
   case p_table
-    when 'item' then update public.inventory_items set name = p_changes->>'name'
+    when 'item' then update public.inventory_items set
+      name = coalesce(p_changes->>'name', name),
+      unit = coalesce(p_changes->>'unit', unit),
+      item_type = coalesce(p_changes->>'item_type', item_type),
+      notes = coalesce(p_changes->>'notes', notes)
       where organization_id = org and id = 'fc000000-0000-4000-8000-000000000060';
     when 'location' then update public.inventory_locations set name = p_changes->>'name'
       where organization_id = org and id = 'fc000000-0000-4000-8000-000000000061';
@@ -135,6 +139,9 @@ begin
     ('contact', '{"phone":"030 7654321"}', '50,51'),
     ('item', '{"name":"Kupferrohr"}', '50,51,53'),
     ('location', '{"name":"Halle Nord"}', '50,51'),
+    ('item', '{"unit":"meter"}', '50,51,53'),
+    ('item', '{"item_type":"consumable"}', '50,51,53'),
+    ('item', '{"notes":"Nur intern"}', 'none'),
     ('item', '{"name":"Kupferrohr"}', 'none'),
     ('location', '{"name":"Halle Nord"}', 'none'),
     -- The same value again, and what the field page never shows.
