@@ -66,6 +66,7 @@ function useArtifactApprovalDependencyForm({
     event.preventDefault();
     setAttempted(true);
     if (focusFirstInvalidField(fieldErrors)) return;
+    setError(null);
     void runApprovalTask(async () => {
       const result = await linkWorkDependencyArtifactApproval({
         dependencyId: dependency.id,

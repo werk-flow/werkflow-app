@@ -2,7 +2,7 @@
 
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type { PositionFigures } from '@/lib/offers/calculation';
 import { markupSentence, withCostOrMarkup, type PositionForm } from '@/lib/offers/content-form';
 import { formatMarginPercent } from './offer-calculation-panel';
@@ -80,8 +80,8 @@ export function PositionCostFields({
 function positionMarginSentence(figures: PositionFigures | null): string {
   if (figures === null) return 'Marge: –';
   if (figures.costCents === null)
-    return `Ohne Kosten · Marge ${formatEuroCents(figures.saleCents)} (ganzer Betrag)`;
+    return `Ohne Kosten · Marge ${formatScreenEuroCents(figures.saleCents)} (ganzer Betrag)`;
   if (figures.marginCents === null) return 'Marge: –';
   const percent = figures.marginPermille === null ? '' : ` (${formatMarginPercent(figures.marginPermille)})`;
-  return `Kosten ${formatEuroCents(figures.costCents)} · Marge ${formatEuroCents(figures.marginCents)}${percent}`;
+  return `Kosten ${formatScreenEuroCents(figures.costCents)} · Marge ${formatScreenEuroCents(figures.marginCents)}${percent}`;
 }

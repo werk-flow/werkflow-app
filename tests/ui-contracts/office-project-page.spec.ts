@@ -1,8 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { JobEntityOption } from '@/lib/jobs/option-types';
 import { DEFAULT_STALE_NOTICE } from '@/components/shared/stale-region';
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import {
+  projectAssignJobsButton,
+  projectJobAssignmentDialog,
+  projectJobPicker,
+  projectJobPickerWithSelection,
+} from '../golden/support/steps/work-projects';
 import { textInDom } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
-import { nextStepPanel, openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, nextStepPanel, openContractFixture } from './open-fixture';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 type Answer = NonNullable<Window['uiContractOfficeProject']>;
@@ -503,4 +511,59 @@ test('on a phone the employee finds their job before the project’s facts, and 
   expect(jobBox.y + jobBox.height).toBeLessThanOrEqual(customerBox.y);
   // The customer's page sends an employee away.
   await expect(main(page).locator('a[href^="/kunden"]')).toHaveCount(0);
+});
+
+test('assigning jobs compares the picked customers and keeps only the refused job selected', async ({
+  page,
+}) => {
+  await openProject(page);
+  await projectAssignJobsButton(page).click();
+  const dialog = projectJobAssignmentDialog(page);
+  await projectJobPicker(dialog).click();
+  const options = [
+    { value: '9a000000-0000-4000-8000-000000000155', label: 'AUF-2026-155', clientId: 'customer-a' },
+    { value: 'job-b', label: 'AUF-2026-156', clientId: 'customer-b', projectId: 'other-project' },
+  ];
+  const jobsRead = (selected: number) =>
+    page.evaluate(
+      (selected) =>
+        window.optionContract.requests.findIndex(
+          ({ kind, selectedIds }) => kind === 'jobs' && (selectedIds?.length ?? 0) === selected,
+        ),
+      selected,
+    );
+  const answerJobsRead = async (selected: number, options: JobEntityOption[]) => {
+    await expect.poll(() => jobsRead(selected)).toBeGreaterThanOrEqual(0);
+    await page.evaluate(({ index, options }) => window.optionContract.resolve(index, options), {
+      index: await jobsRead(selected),
+      options,
+    });
+  };
+  await answerJobsRead(0, options);
+  for (const option of options) await page.getByRole('option', { name: option.label }).click();
+  // The read after the last pick already holds a colleague's customer. The save still names the picked ones.
+  await answerJobsRead(2, [
+    ...options.map((option) => ({ ...option, clientId: 'customer-of-a-colleague' })),
+    { value: 'job-c', label: 'AUF-2026-157' },
+  ]);
+  await expect(page.getByRole('option', { name: 'AUF-2026-157' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await save.click();
+  await expectHeldWrite(page, 'update-job', 'update-job');
+  await expect(save).toBeDisabled();
+  expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input))).toEqual(
+    options.map(({ value, clientId }) => ({
+      jobId: value,
+      input: { projectId: 'project', expected: { projectId: null, clientId } },
+    })),
+  );
+  await answerHeldWrite(page, 'job_changed');
+  await expect(dialog.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await projectJobPickerWithSelection(dialog, 1).click();
+  await expect(page.getByRole('option', { selected: true })).toHaveText('AUF-2026-156');
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(listRow(page, 'AUF-2026-155')).toBeVisible();
+  await expect(listRow(page, 'AUF-2026-156')).toHaveCount(0);
 });

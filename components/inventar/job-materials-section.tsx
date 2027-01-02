@@ -214,6 +214,7 @@ export function JobMaterialsSection({
       <ErrorText className="mt-3">{materialDialog.sectionError}</ErrorText>
 
       <SectionMaterialDialog
+        canReportShortage={!readOnly && (!isProjectContext || (isAdminOrManager && !workCancelled))}
         materialDialog={materialDialog}
         catalogFailure={catalogFailure}
         isSaving={isSaving}
@@ -230,7 +231,7 @@ function SectionMaterialDialog({
   ...props
 }: { materialDialog: ReturnType<typeof useJobMaterialDialog> } & Pick<
   ComponentProps<typeof MaterialSelectionDialog>,
-  'catalogFailure' | 'isSaving' | 'isAdminOrManager' | 'onSave'
+  'catalogFailure' | 'isSaving' | 'isAdminOrManager' | 'onSave' | 'canReportShortage'
 >) {
   return (
     <MaterialSelectionDialog

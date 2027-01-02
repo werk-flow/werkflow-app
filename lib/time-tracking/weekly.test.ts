@@ -52,10 +52,10 @@ describe('the Berlin calendar week', () => {
     expect(getTodayIndex(new Date('2026-10-04T21:59:00Z'))).toBe(6);
   });
 
-  test('labels the week by its Berlin dates and ISO week', () => {
+  test('labels the chart from Berlin Monday through Sunday with its ISO week', () => {
     const { monday } = getWeekBounds(MONDAY_JUST_AFTER_BERLIN_MIDNIGHT);
     expect(computeWeekLabel(monday)).toEqual({
-      dateRange: 'Diese Woche (28.09.–02.10.)',
+      dateRange: 'Diese Woche (28.09.–04.10.)',
       kw: 'KW 40',
     });
   });

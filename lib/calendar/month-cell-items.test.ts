@@ -90,25 +90,32 @@ describe('month cell items', () => {
 
   test('adds work blocks with minutes and the member name, sorted with visits by start time', () => {
     const { itemsByDate, blocksByUserDate } = monthCellItemsByDate({
-      jobs: [job({ id: 'visit', plannedTime: '09:00' })],
-      blocksByUser: new Map([['u1', [block({ id: 'early' })]]]),
+      jobs: [
+        job({ id: 'visit', plannedTime: '07:31' }),
+        job({ id: 'untimed', plannedTime: null }),
+        job({ id: 'same', plannedTime: '07:30' }),
+      ],
+      blocksByUser: new Map([
+        [
+          'u1',
+          [block({ id: 'early', start: '2026-10-05T07:30:45+02:00', end: '2026-10-05T10:00:15+02:00' })],
+        ],
+      ]),
       nameByUser: new Map([['u1', 'Anna Berg']]),
       nowTick: 0,
       range,
     });
     const items = itemsByDate.get('2026-10-05') ?? [];
-    expect(items.map((item) => item.key)).toEqual(['early', 'visit']);
-    const first = items[0];
-    expect(first?.kind === 'block' ? [first.name, first.startMinutes, first.endMinutes] : null).toEqual([
-      'Anna Berg',
-      450,
-      600,
-    ]);
+    expect(items.map((item) => item.key)).toEqual(['untimed', 'same', 'early', 'visit']);
+    const recorded = items[2];
+    expect(
+      recorded?.kind === 'block' ? [recorded.name, recorded.startMinutes, recorded.endMinutes] : null,
+    ).toEqual(['Anna Berg', 450.75, 600.25]);
     expect(blocksByUserDate.get('u1:2026-10-05')).toEqual([
       {
         id: 'early',
-        startMs: new Date('2026-10-05T07:30:00+02:00').getTime(),
-        endMs: new Date('2026-10-05T10:00:00+02:00').getTime(),
+        startMs: new Date('2026-10-05T07:30:45+02:00').getTime(),
+        endMs: new Date('2026-10-05T10:00:15+02:00').getTime(),
       },
     ]);
   });

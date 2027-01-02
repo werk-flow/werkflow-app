@@ -1,7 +1,7 @@
-import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, JOB_IS_PARKED } from '@werkflow/copy/action-messages';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { textInDom } from '../golden/support/steps/shared';
+import { textInDom, typeIntoDatePicker } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, loadContractBundle, openContractFixture } from './open-fixture';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
@@ -259,6 +259,21 @@ test('a field of the job page saves with the value it opened with, not with a co
   await expect
     .poll(() => page.evaluate(() => window.uiContractWarnings?.edits))
     .toEqual([{ estimatedDurationMinutes: 150, expected: { estimatedDurationMinutes: null } }]);
+});
+
+test('a date for a parked job is refused with the way to plan it', async ({ page }) => {
+  await openWarnedJob(page, 'planning');
+  await page.evaluate(() => {
+    if (window.uiContractWarnings) window.uiContractWarnings.parked = true;
+  });
+  const field = page.getByRole('group', { name: 'Geplantes Datum' });
+  await field.getByRole('button', { name: 'Geplantes Datum bearbeiten' }).click();
+  await typeIntoDatePicker(field, 'Datum', '20112037');
+  await field.getByRole('button', { name: 'Speichern' }).click();
+  await expect(field.getByText(JOB_IS_PARKED)).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractWarnings?.edits))
+    .toEqual([{ plannedDate: '2037-11-20', expected: { plannedDate: null } }]);
 });
 
 const CHOSEN = '9a000000-0000-4000-8000-000000000301';

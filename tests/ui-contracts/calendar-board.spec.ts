@@ -41,6 +41,18 @@ test.beforeEach(async ({ page }) => {
   await expect(card(page, TITLE)).toBeVisible();
 });
 
+test('Alt-drag copies the job link without submitting the displayed site', async ({ page }) => {
+  await page.keyboard.down('Alt');
+  await dragPointer(page, card(page, TITLE), boardCell(page, 'r2', '2026-09-09'));
+  await page.keyboard.up('Alt');
+  await expect(boardRowCard(page, 'r2', TITLE)).toHaveAccessibleName(/Musterstraße 12/);
+  await expect.poll(() => writeCount(page)).toBe(1);
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[0])).toMatchObject({
+    id: 'create',
+    input: { jobId: 'job-o1', location: null },
+  });
+});
+
 test('a reassign drop moves the card optimistically, writes the planning entry, and a refusal restores it with the sentence', async ({
   page,
 }) => {

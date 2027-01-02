@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { useKeptRecordGuard } from '@/components/shared/kept-record';
 import { useBanner } from '@/components/ui/banner';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
@@ -124,6 +125,7 @@ export function CancelInvoiceDialog(props: CancelDialogProps) {
   const { invoice, mode, onClose } = props;
   const copy = CANCEL_MODES[mode];
   const { reason, setReason, reasonError, error, findings, isPending, submit } = useCancelInvoice(props);
+  const guard = useKeptRecordGuard(submit);
 
   return (
     <DialogLayout
@@ -137,12 +139,13 @@ export function CancelInvoiceDialog(props: CancelDialogProps) {
         kind: 'form',
         form: {
           kind: 'ready',
-          onSubmit: submit,
+          onSubmit: guard.onWrite,
           submit: {
             label: copy.submit,
             ...(mode === 'cancel' && { variant: 'destructive' }),
             pending: isPending,
           },
+          feedback: guard.feedback,
           error,
           sections: [
             {

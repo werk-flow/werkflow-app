@@ -9,10 +9,14 @@ export const openerId = (step: Exclude<Step, 'overview'>) => `delivery-open-${st
 /** The email step's note about what the recipient may already have. */
 export const SENT_BEFORE_ID = 'delivery-sent-before';
 
+/** The sends' note that they changed while a step was open. */
+export const CHANGED_ID = 'delivery-changed';
+
 /**
  * A step, a running request and a settled read replace or disable the pressed control, which would drop
  * the focus onto the dialog's frame. It goes on to the step's first field or, among the sends, to a failed
- * read's retry, the button that opened the last step or the first one shown: a phone hides „Schließen“.
+ * read's retry, the note that the sends changed, the button that opened the last step or the first one shown: a phone
+ * hides „Schließen“. The note comes before the buttons, so an Enter still held from the refused press opens nothing.
  * An email step that just opened stays at its top, so a short screen shows the note above its first field.
  */
 export function useStepFocus(
@@ -42,6 +46,7 @@ export function useStepFocus(
       manual: ['#delivery-note'],
       overview: [
         '[data-slot="section-error"] button:enabled',
+        `#${CHANGED_ID}`,
         `#delivery-open-${lastStep.current}:enabled`,
         '[data-pattern-region="actions"] button:enabled',
         'button:enabled',

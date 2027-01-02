@@ -9,7 +9,7 @@ import { Field } from '@/components/ui/field';
 import { Marker } from '@/components/ui/marker';
 import { Textarea } from '@/components/ui/textarea';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@/lib/documents/types';
 import { TextLink } from '@/components/ui/text-link';
 import { incomingLabels, incomingRecordHref } from '@/lib/incoming-invoices/list';
@@ -84,7 +84,7 @@ function question(row: InvoiceUpload, busy: boolean, choose: () => void) {
             matches.length > 1
               ? invoice.invoiceNumber
               : (invoice.invoiceNumber ?? invoice.supplierName ?? formatBerlinDateTime(invoice.registeredAt)),
-            invoice.grossCents !== null ? formatEuroCents(invoice.grossCents) : null,
+            invoice.grossCents !== null ? formatScreenEuroCents(invoice.grossCents) : null,
             incomingLabels[invoice.state].toLowerCase(),
             matches.length > 1 && invoice.supplierName,
             matches.length > 1 && formatBerlinDateTime(invoice.registeredAt),

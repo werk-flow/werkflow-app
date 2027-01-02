@@ -7,6 +7,7 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { createProject, type CreateProjectInput } from '@/lib/projects/actions';
 import { type Job, type Project } from '@/lib/jobs/types';
+import { usePickedProjectJobs } from '../shared/use-picked-project-jobs';
 import { useDraftClient, type ClientSelectItem } from '../shared/client-select-with-create';
 import { toLocalDateString } from '@/lib/utils';
 import {
@@ -88,6 +89,7 @@ function useCreateProjectSubmit(
     setHasAttemptedSubmit,
     resetForm,
   } = form;
+  const selected = usePickedProjectJobs(selectedJobIds, form.jobSearch.options);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,7 +106,7 @@ function useCreateProjectSubmit(
     const input = buildCreateProjectInput(form);
 
     if (onSubmitDeferred) {
-      onSubmitDeferred({ input, linkedJobIds: selectedJobIds });
+      onSubmitDeferred({ input, selected });
       return;
     }
 
@@ -124,13 +126,10 @@ function useCreateProjectSubmit(
           return;
         }
 
-        const failedLinkCount = await linkJobsToProject(result.project.id, selectedJobIds);
-        showBanner(projectCreatedBanner(failedLinkCount));
+        const { linkedJobIds, failedJobIds } = await linkJobsToProject(result.project.id, selected);
+        showBanner(projectCreatedBanner(failedJobIds.length));
         resetForm();
-        await onSuccess?.({
-          project: result.project,
-          linkedJobIds: selectedJobIds,
-        });
+        await onSuccess?.({ project: result.project, linkedJobIds });
       } catch {
         setError('Ein unerwarteter Fehler ist aufgetreten.');
       }

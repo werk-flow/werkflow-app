@@ -154,17 +154,23 @@ const payloadOf = (delivery: Delivery, claimed: boolean) => ({
   contentType: 'application/pdf',
   contentHash: filedOf(delivery.documentId).hash,
 });
+/** The attempts of one revision, as its dialog reads them (list_document_deliveries). */
+const attemptsNow = (revisionId: unknown) =>
+  deliveries
+    .filter((delivery) => delivery.revisionId === revisionId)
+    .reduce((sum, delivery) => sum + delivery.attempt, 0);
 world.rpc = ({ name, args }) => {
   if (name === 'consume_rate_limit') return { data: true, error: null };
   if (args.p_organization_id !== ORGANIZATION_A) return refused('not_authorized');
   if (name === 'list_document_deliveries') {
     assert.deepEqual([args.p_subject_kind, args.p_subject_id], ['offer_revision', firstRevisionId]);
-    return { data: { total: 0, rows: [] }, error: null };
+    return { data: { total: 0, attempts: 0, rows: [] }, error: null };
   }
-  if (name === 'request_document_delivery') {
+  if (name === 'request_shown_document_delivery') {
     // As the function: an earlier attempt under the key answers from the record before any subject check.
     const earlier = deliveries.find((delivery) => delivery.attemptKey === args.p_attempt_key);
     if (earlier) return { data: payloadOf(earlier, false), error: null };
+    if (args.p_shown_attempts !== attemptsNow(args.p_subject_id)) return refused('deliveries_changed');
     const revisions = tableRows(world, 'offer_revisions');
     const revision = revisions.find(
       (row) => row.id === args.p_subject_id && row.organization_id === ORGANIZATION_A,
@@ -247,6 +253,7 @@ const send = (revision: number, attemptKey: string, extra: Record<string, unknow
     recipient,
     subject: mailSubject,
     text: mailText,
+    shownAttempts: attemptsNow(revision === 1 ? firstRevisionId : secondRevisionId),
     ...extra,
   });
 const callsNamed = (name: string) => world.rpcCalls.filter((call) => call.name === name);
@@ -300,7 +307,7 @@ assert.equal(memoryOutbox.messages().length, 0, 'a refused call sent a mail');
 // „Versand“: the revision's sends from E2c's reader, and the Ansprechpartner at the Rechnungsempfänger.
 const read = await getOfferRevisionDelivery({ offerId, revision: 1 });
 assert.ok(read.success, JSON.stringify(read));
-assert.deepEqual(read.delivery.list, { total: 0, entries: [] });
+assert.deepEqual(read.delivery.list, { total: 0, attempts: 0, entries: [] });
 assert.equal(read.delivery.replacedBy, null);
 assert.equal(read.delivery.defaults?.recipient, recipient);
 assert.equal(read.delivery.defaults?.subject, mailSubject);
@@ -319,7 +326,11 @@ assert.ok(long.success && long.delivery.defaults, JSON.stringify(long));
 assert.ok(long.delivery.defaults.subject.startsWith('Angebot ANG-2037-0007 – '));
 assert.ok(long.delivery.defaults.subject.isWellFormed(), 'the subject was cut inside a character');
 assert.ok(
-  sendDocumentEmailSchema.safeParse({ attemptKey: crypto.randomUUID(), ...long.delivery.defaults }).success,
+  sendDocumentEmailSchema.safeParse({
+    attemptKey: crypto.randomUUID(),
+    shownAttempts: 0,
+    ...long.delivery.defaults,
+  }).success,
   'the proposed mail is refused by the send',
 );
 profile.company_name = 'Haustechnik Sonnenberg GmbH';
@@ -335,7 +346,7 @@ for (let press = 0; press < 2; press += 1) {
     failureCode: null,
   });
 }
-const requests = callsNamed('request_document_delivery');
+const requests = callsNamed('request_shown_document_delivery');
 assert.equal(requests.length, 2);
 for (const { args } of requests) {
   assert.deepEqual(
@@ -354,6 +365,13 @@ assert.equal(mail?.replyTo, 'buero@sonnenberg.example');
 assert.deepEqual(attachmentsOf(mail), [['Angebot ANG-2037-0007.pdf', [...filedOf(firstDocumentId).bytes]]]);
 assert.equal(memoryOutbox.messages().length, 1);
 
+// A dialog from before that send: a new press is refused and sends nothing.
+assert.deepEqual(await send(1, crypto.randomUUID(), { shownAttempts: 0 }), {
+  success: false,
+  error: 'deliveries_changed',
+});
+assert.equal(memoryOutbox.messages().length, 1, 'an outdated dialog sent a second mail');
+
 // Revision 2 is sent: it is a new delivery with its own PDF, and revision 1 is no longer sent.
 tableRows(world, 'offer_revisions').push(revisionRow(secondRevisionId, 2, secondDocumentId));
 const secondKey = crypto.randomUUID();
@@ -371,7 +389,7 @@ assert.equal(memoryOutbox.messages().length, 2, 'a replaced revision was sent');
 // that revision 2 replaced it, and sends nothing again.
 world.rpcCalls.length = 0;
 assert.deepEqual(await send(1, firstKey), { success: true, state: 'sent', failureCode: null });
-assert.equal(callsNamed('request_document_delivery').length, 1);
+assert.equal(callsNamed('request_shown_document_delivery').length, 1);
 assert.equal(mailsOf(first.id).length, 1, 'the replayed press sent revision 1 again');
 assert.equal(memoryOutbox.messages().length, 2);
 // Its „Versand“ read names the revision that replaced it, so a stale page's dialog turns read-only.

@@ -15,7 +15,12 @@
  * the calendar names a more specific next step.
  */
 
-import { describeFailure, SHARED_FAILURE_MESSAGES, type FailureFacts } from '@werkflow/copy/action-messages';
+import {
+  describeFailure,
+  JOB_IS_PARKED,
+  SHARED_FAILURE_MESSAGES,
+  type FailureFacts,
+} from '@werkflow/copy/action-messages';
 import { CORRECTION_TIMELINE_CONFLICT } from '@/lib/time-corrections/messages';
 import { TIME_VALIDATION_MESSAGES } from '@/lib/time-tracking/validation-messages';
 
@@ -232,7 +237,7 @@ const CALENDAR_MESSAGES = {
   title_or_description_required: JOB_WRITE,
   job_number_required: JOB_WRITE,
   job_number_taken: 'Diese Auftragsnummer ist bereits vergeben. Öffne den Auftrag und wähle eine andere.',
-  planning_job_parked: 'Der Auftrag ist geparkt. Im Parkplatz legst du mit „Einplanen am …“ den Termin fest.',
+  planning_job_parked: JOB_IS_PARKED,
   job_not_parked: 'Nur geparkte Aufträge tragen einen Parkplatz-Kontext. Aktualisiere die Ansicht.',
   responsible_not_manager:
     'Die verantwortliche Person muss ein aktives Büro- oder Admin-Mitglied sein. Wähle eine andere Person.',

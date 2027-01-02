@@ -17,6 +17,7 @@ async function readWithFailedDefaults(): Promise<void> {
       ? {
           data: {
             total,
+            attempts: total,
             rows: Array.from({ length: Math.min(total, 50) }, () => ({
               id: crypto.randomUUID(),
               channel: total > 1 ? 'email' : 'manual',

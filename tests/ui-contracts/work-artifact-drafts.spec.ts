@@ -290,6 +290,20 @@ function draftRow(page: Page, title: string) {
   return page.getByTestId('device-drafts').getByRole('listitem').filter({ hasText: title });
 }
 
+test('a ready report names automatic sending online and waits for signal offline', async ({ page }) => {
+  await openContractFixture(page, 'work-artifact-report');
+  await writeReport(page, 'Wartung Heizung', 0);
+  await closeDialog(page.getByRole('dialog'));
+  const row = draftRow(page, 'Wartung Heizung');
+  await expect(row.getByRole('button', { name: 'Jetzt senden' })).toBeVisible();
+  await expect(row).toContainText('automatisch');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    window.dispatchEvent(new Event('offline'));
+  });
+  await expect(row).toContainText('Wird übertragen, sobald du wieder Netz hast.');
+});
+
 test('Escape leaves a new job report on the device without asking to discard it', async ({ page }) => {
   await openContractFixture(page, 'work-artifact-report');
   await writeReport(page, 'Wartung Heizung', 0);

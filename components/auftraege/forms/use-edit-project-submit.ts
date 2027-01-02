@@ -2,9 +2,11 @@
 
 import { useContext } from 'react';
 import { StaleWorkList } from '../shared/stale-work-list';
+import { usePickedProjectJobs } from '../shared/use-picked-project-jobs';
 import { useBanner, type BannerVariant } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateProject } from '@/lib/projects/actions';
+import { syncProjectJobLinks } from '@/lib/jobs/project-job-links';
 import { updateJob } from '@/lib/jobs/actions';
 import type { Project, ProjectWithDetails } from '@/lib/jobs/types';
 import { editProjectUpdateInput } from '@/lib/jobs/edit-work-input';
@@ -37,6 +39,7 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
     setContentError,
     setHasAttemptedSubmit,
   } = form;
+  const selected = usePickedProjectJobs(selectedJobIds, form.jobSearch.options);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,18 +70,24 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
 
         // Without the loaded jobs the selection is unknown, not empty: the save keeps every link as it is.
         const jobsKnown = !isLoadingJobs && jobsFailure === null;
-        const toLink = jobsKnown ? selectedJobIds.filter((id) => !originalJobIds.includes(id)) : [];
-        const toUnlink = jobsKnown ? originalJobIds.filter((id) => !selectedJobIds.includes(id)) : [];
-        const failedAssignmentCount = await syncProjectJobLinks(project.id, toLink, toUnlink);
+        const links = await syncProjectJobLinks({
+          projectId: project.id,
+          selected: jobsKnown ? selected : [],
+          originalJobIds: jobsKnown ? originalJobIds : [],
+          updateJob,
+        });
 
         onOpenChange(false);
         // A partially failed assignment sync must stay visible (no-silent-failure
         // rule); the project itself is already saved at this point.
-        showBanner(projectSavedBanner(failedAssignmentCount));
+        showBanner(projectSavedBanner(links.failedJobIds.length));
         // The list waits for a new render after a write. No change means no response to wait for.
-        if (!result?.success && failedAssignmentCount === toLink.length + toUnlink.length) return;
+        if (!result?.success && !links.saved) return;
         const savedProject = result?.success ? result.project : project;
-        await onSuccess?.(jobsKnown ? { project: savedProject, selectedJobIds } : { project: savedProject });
+        await onSuccess?.({
+          project: savedProject,
+          ...(jobsKnown ? { selectedJobIds: links.linkedJobIds } : {}),
+        });
       } catch {
         setError('Ein unerwarteter Fehler ist aufgetreten.');
       }
@@ -86,16 +95,6 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
   };
 
   return { readOnly: stale, handleSubmit };
-}
-
-/** Links and unlinks the jobs whose selection changed; resolves to the number of failed updates. */
-async function syncProjectJobLinks(projectId: string, toLink: string[], toUnlink: string[]): Promise<number> {
-  if (toLink.length === 0 && toUnlink.length === 0) return 0;
-  const settled = await Promise.allSettled([
-    ...toLink.map((jobId) => updateJob(jobId, { projectId })),
-    ...toUnlink.map((jobId) => updateJob(jobId, { projectId: '' })),
-  ]);
-  return settled.filter((entry) => entry.status === 'rejected' || !entry.value.success).length;
 }
 
 /** The confirmation after a save: an error banner when any job link failed to update. */

@@ -36,6 +36,7 @@ import {
   namesJobSchedule,
   type JobVisit,
   type JobVisitPlan,
+  JOB_VISITS_EMBED,
 } from './visit-schedule';
 
 // A failed site or contact read must not look like the job has none.
@@ -388,9 +389,6 @@ export type JobByNumber = {
  * filters them, so closed baskets never count against the embed's row cap.
  */
 const JOB_IDS_BASKETS_EMBED = 'job_ids_baskets:inventory_ids_baskets(id, supplier:inventory_suppliers(name))';
-
-// Count before the gateway caps rows. The other FK names only the legacy source.
-const JOB_VISITS_EMBED = 'scheduled_visits:planning_occurrences!planning_occurrences_job_id_fkey(count)';
 
 type JobReadContext = Pick<ActionContext, 'userId' | 'orgId' | 'isManagerOrAbove'>;
 

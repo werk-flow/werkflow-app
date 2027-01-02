@@ -70,6 +70,8 @@ const KiComposer = memo(function KiComposer({
     () => '',
   );
   const [missing, setMissing] = useState(false);
+  // A suggestion, a follow-up or a resend starts a turn without submitting this form.
+  if (missing && stop) setMissing(false);
 
   function submit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();

@@ -3,7 +3,7 @@ import { Field } from '@/components/ui/field';
 import { Marker } from '@/components/ui/marker';
 import { Textarea } from '@/components/ui/textarea';
 import { TextLink } from '@/components/ui/text-link';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
 import type { DuplicateRefusal } from '@/lib/incoming-invoices/receive';
 import { formatBerlinDateTime } from '@/lib/utils';
@@ -26,7 +26,7 @@ export function InvoiceDuplicateNotice(props: {
             {[
               m.supplierName,
               m.invoiceNumber,
-              m.grossCents === null ? null : formatEuroCents(m.grossCents),
+              m.grossCents === null ? null : formatScreenEuroCents(m.grossCents),
               formatBerlinDateTime(m.registeredAt),
             ]
               .filter(Boolean)

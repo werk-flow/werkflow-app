@@ -1565,8 +1565,10 @@ test('an open Annahme sends nothing once the retry reports a newer Nachweis, and
     dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }),
   ).toHaveAccessibleDescription(/^Der Nachweis hat inzwischen eine neue Fassung/);
   await expect(name).toHaveValue('Erika Musterfrau');
-  await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+  const acceptedBy = dialog.getByRole('combobox', { name: 'Angenommen per' });
+  await acceptedBy.click();
   await page.getByRole('option', { name: 'Telefon', exact: true }).click();
+  await expect(acceptedBy).toBeFocused();
   await name.press('Enter');
   await expect(dialog.getByRole('button', { name: 'Annahme erfassen', exact: true })).toBeDisabled();
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);

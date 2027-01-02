@@ -156,9 +156,10 @@ test.describe('GG-02 Freigaben und Aufmerksamkeit @P1-07 @GG-02', () => {
     await test.step('Zeitfreigabe erreicht genau die verantwortliche Person und wird über den Deep-Link entschieden', async () => {
       // Büro's own manual entry becomes pending. Only the employee holds time
       // approval, so the task must reach the employee and not the admin.
+      const entryDate = shiftIsoDate(businessDate, -1);
       await createOwnManualTimeEntry(bueroPage, {
         memberName: bueroName,
-        dateDigits: toDatePickerDigits(shiftIsoDate(businessDate, -1)),
+        dateDigits: toDatePickerDigits(entryDate),
         clockInDigits: '1000',
         clockOutDigits: '1100',
       });
@@ -167,7 +168,11 @@ test.describe('GG-02 Freigaben und Aufmerksamkeit @P1-07 @GG-02', () => {
       await expectNoAttentionTaskGroup(adminPage, 'time');
 
       await openAufgaben(employeePage);
-      const timeTask = timeApprovalTaskLink(employeePage, bueroName);
+      const timeTask = timeApprovalTaskLink(
+        employeePage,
+        bueroName,
+        `${formatGermanDate(entryDate)}, 10:00–11:00`,
+      );
       await expect(timeTask).toHaveCount(1);
       await expect(aufgabenSidebarBadge(employeePage)).toHaveText('1');
 

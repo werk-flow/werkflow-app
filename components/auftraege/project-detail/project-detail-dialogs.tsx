@@ -15,6 +15,7 @@ import {
 import { usePendingTask } from '@/hooks/use-server-action';
 import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { openedProjectCustomer } from '@/lib/jobs/edit-work-input';
+import { syncProjectJobLinks, type PickedProjectJob } from '@/lib/jobs/project-job-links';
 import { updateJob } from '@/lib/jobs/actions';
 import type { Client, Job, Project } from '@/lib/jobs/types';
 import { updateProject, deleteProject } from '@/lib/projects/actions';
@@ -184,24 +185,26 @@ function ProjectDetailAssignJobsDialog({
   const { run: runAssignJobsTask, isPending: isAssigningJobs } = usePendingTask();
   const [assignJobsError, setAssignJobsError] = useState<string | null>(null);
 
-  const handleAssignJobsSave = async (jobIds: string[]): Promise<string[]> => {
+  const handleAssignJobsSave = async (selected: PickedProjectJob[]): Promise<string[]> => {
     let assignedJobIds: string[] = [];
     await runAssignJobsTask(async () => {
       setAssignJobsError(null);
-      const results = await Promise.allSettled(
-        jobIds.map((jobId) => updateJob(jobId, { projectId: project.id })),
-      );
-      // Each saved link returns its job; those rows join the project's list.
-      const assignedJobs = results.flatMap((result) =>
-        result.status === 'fulfilled' && result.value.success ? [result.value.job] : [],
-      );
-      assignedJobIds = assignedJobs.map((job) => job.id);
-      setLiveJobs((prev) => {
-        const assignedIds = new Set(assignedJobIds);
-        return [...prev.filter((job) => !assignedIds.has(job.id)), ...assignedJobs];
+      const { addedJobs, linkedJobIds, failedJobIds, changedMeanwhile } = await syncProjectJobLinks({
+        projectId: project.id,
+        selected,
+        updateJob,
       });
-      if (assignedJobs.length !== jobIds.length) {
-        setAssignJobsError('Einige Aufträge konnten nicht hinzugefügt werden. Bitte versuche es erneut.');
+      assignedJobIds = linkedJobIds;
+      setLiveJobs((prev) => {
+        const assignedIds = new Set(linkedJobIds);
+        return [...prev.filter((job) => !assignedIds.has(job.id)), ...addedJobs];
+      });
+      if (failedJobIds.length) {
+        setAssignJobsError(
+          changedMeanwhile
+            ? CHANGED_MEANWHILE
+            : 'Einige Aufträge konnten nicht hinzugefügt werden. Bitte versuche es erneut.',
+        );
         return;
       }
 

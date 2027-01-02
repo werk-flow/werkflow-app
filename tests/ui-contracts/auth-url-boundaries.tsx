@@ -49,7 +49,7 @@ function EmailChangeFixture({ state }: { state: typeof CURRENT_CODE }): React.JS
 
 const FIXTURES = {
   'auth-url-session': <StoredSessionProbe />,
-  'auth-url-reset-form': <ResetPasswordForm />,
+  'auth-url-reset-form': <ResetPasswordForm expectsForm={false} />,
   'auth-url-code-form': <OTPForm email="max@example.test" />,
   'auth-url-email-current': <EmailChangeFixture state={CURRENT_CODE} />,
   'auth-url-email-new': <EmailChangeFixture state={NEW_CODE} />,

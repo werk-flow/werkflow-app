@@ -43,7 +43,7 @@ test('one organization binding ignores changes to tables outside the view', asyn
   await readCount(page, 1);
 });
 
-test.describe('calendar reads after a clock change', () => {
+test.describe('calendar reads after a clock or site change', () => {
   const counts = (page: Page) =>
     page.evaluate(() => ({
       board: window.calendarContract.boardSignals.length,
@@ -72,6 +72,17 @@ test.describe('calendar reads after a clock change', () => {
     await expect(page.getByRole('button', { name: 'Aktualisieren' })).toBeEnabled();
     expect(await counts(page)).toEqual({ board: 2, queues: 1 });
   }
+
+  test('site corrections refresh the calendar through the site or the field signal', async ({ page }) => {
+    await loadPlanning(page);
+    const sources = ['client_sites', 'job_equipment_signals'] as const;
+    for (const [index, table] of sources.entries()) {
+      await page.evaluate((source) => window.calendarContract.emit(source), table);
+      await page.clock.runFor(151);
+      await finish(page, index + 2);
+    }
+    expect(await counts(page)).toEqual({ board: 4, queues: 3 });
+  });
 
   test('a clock change cannot replace a running full refresh with a window alone', async ({ page }) => {
     await loadPlanning(page);

@@ -96,6 +96,8 @@ const REVIEWED_SENTENCES: Readonly<Record<string, string>> = {
     'a field value placeholder for the planned effort',
   'components/auftraege/work-pack/field-work-pack-overview.tsx: Keine Adresse hinterlegt':
     'the value of the site’s address while none is entered',
+  'components/inventar/job-material-dialog-row.tsx: Kein Lager hat diesen Artikel auf Vorrat.':
+    'a stock fact and next step inside one selected article row',
   'components/inventar/job-material-item-picker.tsx: Noch keinem Lager zugeordnet':
     'a fact inside one picker option',
   'components/kalender/calendar-filters.tsx: Keine auswählen':
