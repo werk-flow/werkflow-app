@@ -55,6 +55,7 @@ test('renamed imports, re-exports, shorthand reads and the background registry r
   expect(plantedProbe(indirectRead).scan('components/view.tsx')).toEqual([
     {
       file: 'components/view.tsx',
+      role: undefined,
       hook: 'useLiveView',
       site: 'components/view.tsx::View::read',
       line: 3,
