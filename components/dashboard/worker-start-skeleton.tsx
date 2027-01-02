@@ -9,7 +9,7 @@ import {
   listDaySummarySkeleton,
 } from '@/components/shared/list-day';
 import { Section } from '@/components/shared/section';
-import { startWallClockInterval } from '@/hooks/use-wall-clock-tick';
+import { subscribeToHour } from '@/hooks/use-wall-clock-tick';
 import { greetByName, greetingWords, LONGEST_GREETING } from '@/lib/ui/greeting';
 import { formatBerlin } from '@/lib/utils';
 
@@ -24,10 +24,6 @@ export const CALENDAR_ACTION = {
 /** The jobs while the phone reads its day. */
 export function EinsaetzeSkeleton(): ReactElement {
   return <div data-testid="worker-start-einsaetze-loading">{listDayRowsSkeleton()}</div>;
-}
-
-function subscribeToHour(onTick: () => void) {
-  return startWallClockInterval(onTick, 60 * 60 * 1000);
 }
 
 // One string lets React skip hours when neither line changes. The date comes first so the name can contain any text.
