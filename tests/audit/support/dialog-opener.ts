@@ -31,6 +31,8 @@ export type DialogOpener = {
    * with a dialog open (acceptance-settle-plan.ts).
    */
   prepareLayer?: (layer: Locator, page: Page) => Promise<void>;
+  /** The opener leaves unsaved edits, so Escape must ask before closing. */
+  confirmDiscard?: true;
   /** Where focus returns after Escape when it is not the trigger, such as a row menu's button. */
   returnFocus?: (context: SurfaceContext) => Locator;
   /** Parent layers to close after the audited one, innermost first. */

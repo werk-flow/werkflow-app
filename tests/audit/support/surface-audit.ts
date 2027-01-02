@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogAuditTarget, DialogOpenerId } from '../../../lib/testing/selection/dialog-inventory';
 import type { SurfaceTest } from '../../../lib/testing/selection/surface-groups';
 import { dismissDialog, pressKey, settled } from '../../golden/support/steps/interaction';
-import { inPageTab } from '../../golden/support/steps/shared';
+import { inPageTab, metadataDiscardConfirmation } from '../../golden/support/steps/shared';
 import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
 import { phoneTaskView, expectPhoneTaskView } from './geometry-tab';
 import { expectNoAxeViolations } from './axe';
@@ -207,7 +207,16 @@ async function auditDialog(
       desktopMeasured = true;
     }
     await expectTabCycle(page, first.layer, label);
-    await dismissDialog(first.layer);
+    if (opener.confirmDiscard) {
+      await pressKey(first.layer, 'Escape', { into: first.layer.locator(':focus') });
+      const question = metadataDiscardConfirmation(page);
+      await expect(question.getByRole('button', { name: 'Zurück', exact: true })).toBeFocused();
+      await pressKey(question, 'Enter', {
+        into: question.getByRole('button', { name: 'Verwerfen', exact: true }),
+      });
+      await expect(question).toBeHidden();
+      await expect(first.layer).toBeHidden();
+    } else await dismissDialog(first.layer);
   }
   const returned = opener.returnFocus?.(context) ?? first.trigger;
   await softly(`${label}: Escape returns focus to the trigger`, () => expect(returned).toBeFocused());
