@@ -5,7 +5,7 @@ import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { usePayloadAttemptKey, type PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CircleAlert } from 'lucide-react';
 
 import { Field } from '@/components/ui/field';
@@ -157,6 +157,14 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
   // spinner beside that contact so the click visibly did something. The
   // customer's own number and e-mail stand on two lines, each with its channel as id.
   const { run: runCheck, isBusy: isCheckingContact } = useBusyIds();
+  // An answer after the customer left the screen calls nobody: another one may stand there now.
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   function requestContact(input: Omit<PendingContact, 'warnings'>) {
     if (!isAllowedContactHref(input.channel, input.href)) {
@@ -165,6 +173,7 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
     }
     void runCheck(input.contactId ?? input.channel, async () => {
       const checked = await checkContact(clientId, input);
+      if (!shown.current) return;
       if ('failure' in checked) {
         showBanner({ variant: 'error', message: checked.failure });
         return;

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { CUSTOMER_PREVIEW, INVOICE_PREVIEW } from './list-preview-data';
-import { openContractFixture } from './open-fixture';
+import { customerRowActionsButton } from '../golden/support/steps/customers';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The customer and the invoice list with the chosen row's preview beside them; each preview read is held
 // until the spec answers it (preview-read-boundaries.ts).
@@ -61,6 +62,7 @@ test('a wide list shows the chosen customer beside it and drops the late answer 
   const opener = row.getByRole('button', { name: 'Vorschau: Abel Hausverwaltung, —' });
   // The first customer stays beside the list when a refresh puts another one above, with its new number.
   await expect(pane.getByRole('heading', { name: 'Aktueller Stand' })).toBeVisible();
+  await expect(pane.getByText('Ohne Nummer')).toBeVisible();
   await expect(pane.getByText('0561 5550199')).toBeVisible();
   await expect.poll(() => reads(page)).toEqual([CURRENT_ID]);
 
@@ -124,6 +126,47 @@ test('the customer preview names what is due and calls only through the contact 
   expect(await page.evaluate(() => window.uiContractOpenedLinks ?? [])).toEqual([]);
 });
 
+test('a removed customer leaves the preview, and an outdated list takes its number away', async ({
+  page,
+}) => {
+  const pane = await openCustomers(page, 1920);
+  const row = page.getByRole('row', { name: /Abel Hausverwaltung/ });
+  await row.getByRole('cell', { name: 'Privat', exact: true }).click();
+  await expect(pane.getByRole('heading', { name: 'Abel Hausverwaltung' })).toBeVisible();
+  await page.route('**/api/customer-page?*', (route) => route.fulfill({ status: 500, json: {} }));
+  await customerRowActionsButton(page, 'Abel Hausverwaltung').click();
+  await page.getByRole('menuitem', { name: 'Archivieren' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Archivieren' }).click();
+  await expectHeldWrite(page, 'archiveClient');
+  await answerHeldWrite(page, null);
+  await expect(page.getByText('Die Kundenliste konnte nicht aktualisiert werden.')).toBeVisible();
+  await expect(pane.getByRole('heading', { name: 'Aktueller Stand' })).toBeVisible();
+  const number = pane.getByText('0561 5550199');
+  await expect(number).toBeVisible();
+  expect(await number.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
+});
+
+test('a contact check that answers after another customer was chosen calls nobody', async ({ page }) => {
+  const pane = await openCustomers(page, 1920);
+  await page.evaluate(() => (window.uiContractGuidance = 'held'));
+  await pane.getByRole('link', { name: '0561 5550199' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean(window.uiContractClearHeldGuidance))).toBe(true);
+  await page
+    .getByRole('row', { name: /Abel Hausverwaltung/ })
+    .getByRole('cell', { name: 'Privat', exact: true })
+    .click();
+  await expect.poll(() => reads(page)).toEqual([CURRENT_ID, OTHER_ID]);
+  await answer(page, 1, customerAnswer());
+  await page.evaluate(() => {
+    window.uiContractClearHeldGuidance?.();
+    window.uiContractGuidance = 'clear';
+  });
+  await pane.getByRole('link', { name: '0561 5550142' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractOpenedLinks ?? []))
+    .toEqual(['tel:05615550142']);
+});
+
 test('a customer list without room for the preview loads none and its row opens the customer', async ({
   page,
 }) => {
@@ -177,6 +220,17 @@ test('a wide list shows the chosen invoice beside it and drops the late answer o
   expect(await navigations(page)).toEqual([]);
 });
 
+test('a changed invoice drops the read for its earlier state', async ({ page }) => {
+  const pane = await openInvoices(page, 1920);
+  await expect.poll(() => reads(page)).toEqual([ISSUED_ID]);
+  await page.getByRole('button', { name: 'Rechnung ändern' }).click();
+  await expect.poll(() => reads(page)).toEqual([ISSUED_ID, ISSUED_ID]);
+  await answer(page, 0, { success: true, preview: { ...INVOICE_PREVIEW, positions: [], positionTotal: 0 } });
+  await expect(pane.getByText('Noch keine Positionen')).toHaveCount(0);
+  await answer(page, 1, { success: true, preview: INVOICE_PREVIEW });
+  await expect(pane.getByText('Monteurstunde')).toBeVisible();
+});
+
 test('a failed invoice preview keeps the row facts, repeats alone and then shows what the invoice bills', async ({
   page,
 }) => {
@@ -193,6 +247,8 @@ test('a failed invoice preview keeps the row facts, repeats alone and then shows
   await expect(pane.getByText('20.11.2037')).toBeVisible();
   await expect(pane.getByRole('alert')).toHaveCount(0);
   await expect(pane.getByText('16.11.2037 bis 18.11.2037')).toBeVisible();
+  // The name the invoice was issued to comes with the read.
+  await expect(pane.getByText('Hausverwaltung Lindenhof GmbH')).toBeVisible();
   await expect(pane.getByRole('link', { name: 'Auftrag AUF-2037-041 · Heizkreis spülen' })).toHaveAttribute(
     'href',
     '/auftraege/AUF-2037-041',

@@ -451,6 +451,7 @@ for (const role of ['admin', 'buero'] as const) {
   assert.deepEqual(await readInvoicePreview(ownInvoiceId), {
     success: true,
     preview: {
+      recipientName: null,
       issueDate: null,
       serviceStart: null,
       serviceEnd: null,

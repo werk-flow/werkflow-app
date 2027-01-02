@@ -9,13 +9,32 @@ import type { CustomerListItem } from '@/lib/clients/list-page';
 
 const Preview = lazy(() => import('./customer-preview'));
 
-/** The customer beside the list: the first row's, until another is chosen. `clients` is null after a failed read. */
+/** The customers that stand in the list, as its live rows report them. */
+export type PreviewedCustomers = {
+  /** The view, page and search they belong to. */
+  scope: string;
+  clients: readonly CustomerListItem[];
+  /** The list's last refresh failed, so a number in it may be outdated. */
+  stale: boolean;
+  onRetry: () => Promise<void>;
+};
+
+/**
+ * The customer beside the list: the first row's, until another is chosen. `loaded` holds the page's own rows
+ * until the list has reported, and is null after a failed read.
+ */
 export function useCustomerPreview(
-  clients: readonly CustomerListItem[] | null,
+  listed: PreviewedCustomers | null,
+  loaded: readonly CustomerListItem[] | null,
   scope: string,
   archived: boolean,
 ) {
-  const { current, opener, preview, close } = useRowPreview(clients, (client) => client.id, scope);
+  const live = listed?.scope === scope ? listed : undefined;
+  const { current, opener, preview, close } = useRowPreview(
+    live?.clients ?? loaded,
+    (client) => client.id,
+    scope,
+  );
   // False until the page has hydrated, so a narrow screen neither loads the code nor reads.
   const wide = useMediaQuery('(width >= 96rem)');
   // One identity, so the memoized table does not draw again with the page.
@@ -24,7 +43,13 @@ export function useCustomerPreview(
     <Suspense fallback={<ListPreviewSkeleton />}>
       {wide ? (
         // A new customer starts a new read: the answer for the one before is dropped with its view.
-        <Preview key={current.id} client={current} archived={archived} onClose={close} />
+        <Preview
+          key={current.id}
+          client={current}
+          archived={archived}
+          outdated={live?.stale ? live.onRetry : undefined}
+          onClose={close}
+        />
       ) : (
         <ListPreviewSkeleton />
       )}

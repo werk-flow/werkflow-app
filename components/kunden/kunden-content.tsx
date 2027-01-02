@@ -36,7 +36,7 @@ import { UsableContent } from '@/components/shared/usable-content';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { restoreClient } from '@/lib/clients/actions';
 import type { Client } from '@/lib/jobs/types';
-import { useCustomerPreview } from './use-customer-preview';
+import { useCustomerPreview, type PreviewedCustomers } from './use-customer-preview';
 
 interface KundenContentProps {
   organizationId: string;
@@ -83,7 +83,8 @@ export function KundenContent(props: KundenContentProps) {
   else if (!snapshot.clients && current.source !== snapshot)
     setCurrent({ ...current, source: snapshot, refreshFailed: true });
   const { clients, total } = current;
-  const { preview, detail } = useCustomerPreview(clients, key, view === 'archiviert');
+  const [listed, setListed] = useState<PreviewedCustomers | null>(null);
+  const { preview, detail } = useCustomerPreview(clients && listed, clients, key, view === 'archiviert');
   return (
     <KundenFrame
       summary={
@@ -114,8 +115,10 @@ export function KundenContent(props: KundenContentProps) {
                       clients,
                       onCommit: (next) => setCurrent({ ...current, ...next, refreshFailed: false }),
                       refreshFailed: current.refreshFailed,
+                      scope: key,
                     }}
                     preview={preview}
+                    onListed={setListed}
                     replaceRows={replaceRows}
                     onResetSearch={() => onChange('')}
                   />
@@ -142,9 +145,11 @@ export function KundenContent(props: KundenContentProps) {
 
 type LoadedProps = KundenContentProps & {
   clients: CustomerListItem[];
-  /** The rows and the count of the last good read, which the preview and the pager show. */
+  /** The rows and the count of the last good read, which the pager shows. */
   onCommit: (page: { clients: CustomerListItem[]; total: number }) => void;
   refreshFailed: boolean;
+  /** The view, page and search these rows belong to. */
+  scope: string;
 };
 
 /** The live page read plus the creations a read started after their save has settled. */
@@ -354,11 +359,14 @@ export function KundenFrame({ children, summary }: { children: ReactNode; summar
 function KundenList({
   data,
   preview,
+  onListed,
   replaceRows,
   onResetSearch,
 }: {
   data: LoadedProps;
   preview: RowPreview<CustomerListItem>;
+  /** What stands in the list now, for the preview beside it. */
+  onListed: (listed: PreviewedCustomers) => void;
   /** The refresh button outlives these rows; it reads through the instance on screen. */
   replaceRows: RefObject<LiveViewState<KundenLivePage>['replace'] | null>;
   onResetSearch: () => void;
@@ -388,11 +396,22 @@ function KundenList({
   );
   const rowActions = useKundenRowActions(list, view, live, handleClientSaved, showBanner);
   const { removalTarget } = rowActions;
+  const stale = data.refreshFailed || live.isStale;
+  // A removed customer leaves the preview with its row, and a new one enters once the server has it.
+  useEffect(() => {
+    const visible = new Set(filteredRows.map(({ item }) => item.id));
+    onListed({
+      scope: data.scope,
+      clients: clients.filter((client) => visible.has(client.id)),
+      stale,
+      onRetry: replace,
+    });
+  }, [onListed, data.scope, clients, filteredRows, stale, replace]);
 
   return (
     <UsableContent name="kunden" count={filteredRows.length}>
       <StaleRegion
-        stale={data.refreshFailed || live.isStale}
+        stale={stale}
         onRetry={replace}
         notice="Die Kundenliste konnte nicht aktualisiert werden. Bitte versuche es erneut."
       >

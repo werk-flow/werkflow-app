@@ -17,6 +17,7 @@ import type { OptimisticListItem } from '@/hooks/use-optimistic-list';
 import type { CustomerListItem } from '@/lib/clients/list-page';
 import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
+import { cn } from '@/lib/utils';
 import { ClientActionsMenu, type ClientRowActions } from './client-actions-menu';
 import { CLIENT_COLUMNS } from './clients-table-frame';
 import { CustomerMatchedSites } from './customer-matched-sites';
@@ -44,8 +45,9 @@ function ClientTableRow({
 }) {
   const router = useRouter();
   const href = `/kunden/${client.id}`;
+  const facts = customerIdentity(client);
   // A customer without number and address still needs something to press for the preview.
-  const identity = customerIdentity(client) || (preview.preview && '—');
+  const identity = facts || '—';
   const matched = Boolean(client.matchedSites?.length);
   return (
     <>
@@ -70,19 +72,21 @@ function ClientTableRow({
             </Link>
             {isBusy && <InlinePending active />}
           </div>
-          {identity && (
-            <div title={identity} className="text-xs text-muted-foreground">
-              <PreviewOpener
-                entry={client}
-                preview={preview}
-                label={`${client.name}, ${identity}`}
-                // On narrow screens, target the cell because hydration can replace this button mid-press.
-                className="block max-w-full truncate max-2xl:pointer-events-none"
-              >
-                {identity}
-              </PreviewOpener>
-            </div>
-          )}
+          <div
+            title={facts || undefined}
+            // CSS decides, so the name has its place before the page hydrates.
+            className={cn('text-xs text-muted-foreground', !facts && 'max-2xl:hidden')}
+          >
+            <PreviewOpener
+              entry={client}
+              preview={preview}
+              label={`${client.name}, ${identity}`}
+              // On narrow screens, target the cell because hydration can replace this button mid-press.
+              className="block max-w-full truncate max-2xl:pointer-events-none"
+            >
+              {identity}
+            </PreviewOpener>
+          </div>
         </TableCell>
         <TableCell className="text-muted-foreground">{CLIENT_TYPE_LABELS[client.clientType]}</TableCell>
         <TableCell className="wrap-anywhere">

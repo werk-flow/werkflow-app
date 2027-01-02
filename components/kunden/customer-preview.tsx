@@ -287,18 +287,22 @@ function CustomerPreviewDetails({ client, guard }: { client: CustomerListItem; g
 export default function CustomerPreview({
   client,
   archived,
+  outdated,
   onClose,
 }: {
   client: CustomerListItem;
   archived: boolean;
+  /** The list's retry while its rows, and so these facts, may be outdated. */
+  outdated: (() => Promise<void>) | undefined;
   onClose: () => void;
 }) {
   const guard = useCommunicationContactGuard({ clientId: client.id });
+  const facts = <CustomerFacts client={client} guard={guard} />;
   return (
     <>
       <ListPreview
         title={client.name}
-        number={client.customerNumber || '—'}
+        number={client.customerNumber || 'Ohne Nummer'}
         href={`/kunden/${client.id}`}
         onClose={onClose}
         meta={
@@ -311,7 +315,15 @@ export default function CustomerPreview({
             {CLIENT_TYPE_LABELS[client.clientType]}
           </>
         }
-        facts={<CustomerFacts client={client} guard={guard} />}
+        facts={
+          outdated ? (
+            <StaleRegion stale notice={null} onRetry={outdated}>
+              {facts}
+            </StaleRegion>
+          ) : (
+            facts
+          )
+        }
       >
         <CustomerPreviewDetails client={client} guard={guard} />
       </ListPreview>

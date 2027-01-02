@@ -11,6 +11,8 @@ const PREVIEW_POSITIONS = 5;
 
 /** What the invoice list shows beside the previewed invoice, beyond its row. */
 export type InvoicePreview = Pick<InvoiceDetail, 'issueDate' | 'serviceStart' | 'serviceEnd' | 'work'> & {
+  /** Who receives the invoice when that is not its customer; an issued one keeps the name it was issued to. */
+  recipientName: string | null;
   positions: Pick<InvoiceDetail['lines'][number], 'name' | 'quantity' | 'unit' | 'netCents'>[];
   positionTotal: number;
 };
@@ -32,10 +34,11 @@ export async function readInvoicePreview(
     return { success: false, error: 'load_failed' };
   }
   if (!invoice) return { success: false, error: 'invoice_not_found' };
-  const { issueDate, serviceStart, serviceEnd, work, lines } = invoice;
+  const { issueDate, serviceStart, serviceEnd, work, lines, client, recipient } = invoice;
   return {
     success: true,
     preview: {
+      recipientName: recipient.id === client.id ? null : recipient.name,
       issueDate,
       serviceStart,
       serviceEnd,

@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
+
 import { PreviewFacts } from '@/components/service/service-list-frame';
 import { ListPreview } from '@/components/shared/list-rows';
 import { Section } from '@/components/shared/section';
@@ -98,10 +100,21 @@ function InvoicePreviewDetails({ entry }: { entry: InvoiceListEntry }) {
       const result = await readInBackground('invoice-preview', { invoiceId: entry.id }, signal);
       return result.success ? { ok: true, data: result.preview } : { ok: false };
     },
+    readKey: entry.updatedAt,
   });
+  // A row with a newer change reads again and aborts the read before, so its amount never stands beside old positions.
+  const { refresh } = view;
+  const readFor = useRef(entry.updatedAt);
+  useEffect(() => {
+    if (readFor.current === entry.updatedAt) return;
+    readFor.current = entry.updatedAt;
+    void refresh();
+  }, [entry.updatedAt, refresh]);
   const preview = view.data;
+  // An issued invoice keeps the name it was issued to; the row knows only today's.
+  const recipientName = preview ? preview.recipientName : entry.recipientName;
   const own = [
-    ...(entry.recipientName ? [{ id: 'recipient', label: 'Rechnung an', value: entry.recipientName }] : []),
+    ...(recipientName ? [{ id: 'recipient', label: 'Rechnung an', value: recipientName }] : []),
     { id: 'gross', label: 'Brutto', value: formatEuroCents(entry.grossCents) },
   ];
   if (!preview && !view.isLoading)

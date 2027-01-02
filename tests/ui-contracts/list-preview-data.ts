@@ -86,6 +86,7 @@ export const CUSTOMER_PREVIEW: CustomerPreview = {
 
 /** An issued invoice for a job, with more positions than the preview shows. */
 export const INVOICE_PREVIEW: InvoicePreview = {
+  recipientName: 'Hausverwaltung Lindenhof GmbH',
   issueDate: '2037-11-20',
   serviceStart: '2037-11-16',
   serviceEnd: '2037-11-18',
