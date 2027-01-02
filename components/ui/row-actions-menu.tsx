@@ -202,7 +202,7 @@ function useCloseOnOutsideAction({
   }, [open, menuRef, triggerRef, anchorRef]);
 }
 
-export function RowActionsMenu({ actions, disabled, pending, onOpen }: RowActionsMenuProps) {
+export function RowActionsMenu({ actions, disabled = false, pending = false, onOpen }: RowActionsMenuProps) {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
