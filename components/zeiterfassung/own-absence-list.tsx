@@ -55,7 +55,10 @@ export function OwnAbsenceRow({
           </span>
           {status}
         </div>
-        <div className="min-w-0 flex-1 basis-36 text-xs text-muted-foreground wrap-anywhere">
+        <div
+          className="min-w-0 flex-1 text-xs text-muted-foreground wrap-anywhere"
+          style={{ flexBasis: 'calc(var(--spacing) * 36)' }}
+        >
           <p>{children}</p>
           {notes?.map((note) => (
             <p key={note} className="mt-1">

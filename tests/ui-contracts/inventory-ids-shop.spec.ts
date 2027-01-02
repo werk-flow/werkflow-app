@@ -73,7 +73,7 @@ test('without a stored login Büro learns who sets it up, with no link', async (
   await expect(dialog.getByRole('button', { name: /^(Im Shop bestellen|Shop öffnen)$/ })).toHaveCount(0);
 });
 
-for (const width of [375, 700, 1280]) {
+for (const width of [320, 375, 700, 1280]) {
   for (const result of ['connected', 'empty', 'failed'] as const) {
     test(`the order sheet keeps its position and height at ${width}px when the read returns ${result}`, async ({
       page,
