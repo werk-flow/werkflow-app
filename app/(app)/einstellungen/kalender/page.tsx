@@ -1,5 +1,7 @@
-import { SettingsPlaceholderPage } from '@/components/settings/settings-placeholder-page';
+import { SettingsWithoutOptions } from '@/components/settings/settings-without-options';
+import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 
-export default function CalendarSettingsPage() {
-  return <SettingsPlaceholderPage slug="kalender" />;
+export default async function CalendarSettingsPage() {
+  await readSettingsSectionMembership('kalender');
+  return <SettingsWithoutOptions slug="kalender" />;
 }
