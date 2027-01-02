@@ -493,6 +493,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
   { path: '.github/scripts/health-check.sh', tests: ['lib/testing/health-check.test.ts'] },
   { path: '.github/scripts/staging-deployed.sh', tests: ['lib/testing/staging-budget.test.ts'] },
+  { path: '.github/scripts/push-migrations.py', tests: ['lib/testing/push-migrations.test.ts'] },
   {
     path: '.github/scripts/credential-expiry.py',
     tests: ['lib/testing/credential-expiry-workflow.test.ts'],

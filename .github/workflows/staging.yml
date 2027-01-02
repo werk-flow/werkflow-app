@@ -35,7 +35,7 @@ jobs:
       - name: Apply pending migrations
         env:
           DATABASE_URL: ${{ secrets.DEV_DATABASE_URL }}
-        run: supabase db push --include-all --db-url "$DATABASE_URL"
+        run: python3 .github/scripts/push-migrations.py
       # --use-api bundles on Supabase's side, so the runner pulls no Docker image and meets no registry rate limit.
       # The script names the functions and turns JWT verification off by name. A flag, not
       # supabase/config.toml: CI's stack-image cache is keyed on that file.

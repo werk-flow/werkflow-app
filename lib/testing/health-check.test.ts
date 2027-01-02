@@ -100,6 +100,19 @@ test('a connection string that could carry a credential elsewhere fails before p
   }
 });
 
+test.each([
+  ['no user name', 'postgresql://db.example.test/ledger'],
+  ['two hosts', 'postgresql://user:secret@db.example.test,other.example.test/ledger'],
+  ['an IPv6 host', 'postgresql://user:secret@[2001:db8::7]:5432/ledger'],
+  ['a repeated option', 'postgresql://user:secret@db.example.test/ledger?sslmode=require&sslmode=disable'],
+])('an address with %s, which the migration push refuses, fails and is not printed', (_, value) => {
+  const result = check('database', value);
+  expect(result.status).toBe(1);
+  expect(result.arguments).toBe('');
+  expect(result.output).toContain('::error title=proof::CREDENTIAL ');
+  expect(result.output).not.toMatch(/user:|secret|example|2001|ledger|require|disable/);
+});
+
 test('a bearer token and an endpoint token reach curl in its config, never in its arguments', () => {
   const bearer = check('bearer', 'bearer-token-value', 'https://api.example.test/');
   expect(bearer.status, bearer.output).toBe(0);
