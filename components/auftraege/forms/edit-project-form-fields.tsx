@@ -55,6 +55,8 @@ function EditProjectContentFields({ form }: { form: EditProjectForm }) {
     setDescription,
     projectNumber,
     setProjectNumber,
+    projectNumberError,
+    hasAttemptedSubmit,
     contentError,
     setContentError,
     showContentError,
@@ -76,7 +78,11 @@ function EditProjectContentFields({ form }: { form: EditProjectForm }) {
         />
       </Field>
 
-      <Field label="Projektnummer" htmlFor="edit-project-number">
+      <Field
+        label="Projektnummer"
+        htmlFor="edit-project-number"
+        error={hasAttemptedSubmit ? projectNumberError : undefined}
+      >
         <Input
           placeholder="z.B. P-2026-001"
           value={projectNumber}

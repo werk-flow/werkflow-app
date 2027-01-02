@@ -29,6 +29,7 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
     description,
     selectedJobIds,
     originalJobIds,
+    projectNumberError,
     jobsFailure,
     isLoadingJobs,
     runSubmit,
@@ -44,7 +45,10 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
     setError(null);
     const contentError = name.trim() || description.trim() ? undefined : CONTENT_REQUIRED_MESSAGE;
     setContentError(contentError ?? null);
-    if (focusFirstInvalidField({ 'edit-project-name': contentError })) return;
+    if (
+      focusFirstInvalidField({ 'edit-project-name': contentError, 'edit-project-number': projectNumberError })
+    )
+      return;
 
     await runSubmit(async () => {
       try {
