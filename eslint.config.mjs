@@ -782,6 +782,12 @@ const testSelectors = [
 // the test-hygiene rules (eslint-rules/test-hygiene-rules.mjs).
 const specSelectors = [
   {
+    selector:
+      'ExpressionStatement:has(CallExpression[callee.property.name="click"][callee.object.callee.property.name="getByRole"][callee.object.arguments.0.value="option"]) + ExpressionStatement > AwaitExpression > CallExpression[callee.property.name="press"][arguments.0.value=/^(Enter|Space|ArrowDown)$/]',
+    message:
+      'A closed select hands the focus back to its trigger a tick later, so this key can open the list again. First expect the trigger toBeFocused().',
+  },
+  {
     selector: 'CallExpression[callee.property.name=/^(setOffline|routeWebSocket)$/]',
     message:
       'A session that must keep outdated state is frozen with freezeLiveUpdates (tests/golden/support/live.ts) before it opens the page, so a live update cannot dissolve the premise within milliseconds (testing.md, "Spec checklist").',
