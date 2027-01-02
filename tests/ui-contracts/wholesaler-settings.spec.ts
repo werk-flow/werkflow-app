@@ -202,7 +202,7 @@ test('Büro reads only whether a login is stored', async ({ page }) => {
   await expect(main.getByText('sonnenberg')).toHaveCount(0);
 });
 
-// The rendered comparison opens the page as Admin only, in a deployment without a key for the secrets.
+// The rendered comparison opens the page as Admin only.
 for (const role of ['admin', 'buero'] as const)
   for (const width of [375, 1280])
     test(`the loading view holds the place of ${role}'s page at ${width} px`, async ({ page }) => {
