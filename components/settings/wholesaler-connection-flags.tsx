@@ -16,7 +16,9 @@ export function WholesalerAccessFlags({
 }) {
   const header = useSettingsHeader('grosshaendler');
   const { shown, stale } = useGroupRead(flags);
-  if (!shown) return <FormLayout header={header} state={WHOLESALERS_NOT_LOADED} />;
+  // An empty list holds nothing worth keeping, so a failed refresh shows itself.
+  if (!shown || (stale.stale && shown.length === 0))
+    return <FormLayout header={header} state={WHOLESALERS_NOT_LOADED} />;
   if (shown.length === 0)
     return <FormLayout header={header} state={{ kind: 'empty', empty: NO_WHOLESALERS }} />;
   const content = <WholesalerAccessRows rows={shown} />;

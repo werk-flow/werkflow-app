@@ -39,7 +39,14 @@ async function open(
     width = 1280,
     read = ONE_STORED,
     path = 'grosshaendler',
-  }: { role?: OrgRole; width?: number; read?: Window['wholesalerRead']; path?: string } = {},
+    heading = path === 'kunden' ? 'Kunden' : role === 'admin' ? 'Großhändler' : 'Großhändler-Zugänge',
+  }: {
+    role?: OrgRole;
+    width?: number;
+    read?: Window['wholesalerRead'];
+    path?: string;
+    heading?: string;
+  } = {},
 ) {
   await page.setViewportSize({ width, height: 800 });
   await page.addInitScript(
@@ -54,7 +61,7 @@ async function open(
   );
   await openContractFixture(page, 'sidebar-fit', {
     stylesheet: true,
-    heading: path === 'kunden' ? 'Kunden' : role === 'admin' ? 'Großhändler' : 'Großhändler-Zugänge',
+    heading,
   });
 }
 const login = (page: Page, name: string) => page.getByRole('form', { name: `Großhandel ${name}` });
@@ -177,16 +184,23 @@ test('a failed refresh keeps the entries, and a newer save of the same login sta
   await expect(westrohr).toHaveValue('entwurf');
 });
 
-test('without a first read the page says so, and without wholesalers it says what comes', async ({
-  page,
-}) => {
-  await open(page, { read: null });
-  const main = page.getByRole('main');
-  await expect(main.getByText('Großhändler-Zugänge nicht geladen')).toBeVisible();
-  await expect(main.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
-  await page.evaluate(() => window.readWholesalers?.({ wholesalers: [], suppliers: [] }));
-  await expect(main.getByText('Noch keine Großhändler verfügbar')).toBeVisible();
-});
+for (const role of ['admin', 'buero'] as const)
+  test(`without wholesalers ${role} reads what comes, and a failed read says so before and after that`, async ({
+    page,
+  }) => {
+    await open(page, { role, read: null, heading: 'Großhändler' });
+    const main = page.getByRole('main');
+    const failure = main.getByText('Großhändler-Zugänge nicht geladen');
+    const empty = main.getByText('Noch keine Großhändler verfügbar');
+    await expect(failure).toBeVisible();
+    await page.evaluate(() => window.readWholesalers?.({ wholesalers: [], suppliers: [] }));
+    await expect(empty).toBeVisible();
+    await expect(failure).toHaveCount(0);
+    await page.evaluate(() => window.readWholesalers?.(null));
+    await expect(failure).toBeVisible();
+    await expect(empty).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  });
 
 test('Büro reads only whether a login is stored', async ({ page }) => {
   await open(page, { role: 'buero' });
