@@ -27,7 +27,7 @@ const world = installActionWorld({
   photo_case_progress: [own, foreign],
 });
 const { createPhotoCase, issuePhotoCaseLink } = await import('@/lib/photo-cases/actions');
-const { messageOutbox } = await import('@/lib/delivery/send-message');
+const { messageOutbox } = await import('@/lib/delivery/send-message-outbox');
 const reminder = {
   organizationId: office,
   caseId: own.id,
@@ -78,7 +78,7 @@ assert.deepEqual(await issuePhotoCaseLink({ organizationId: office, caseId: own.
   success: false,
   error: 'invalid_input',
 });
-assert.equal(messageOutbox.size, 0);
+assert.equal(messageOutbox.messages().size, 0);
 
 for (const [suffix, outcome, state] of [
   ['00', 'delivered', 'delivered'],
@@ -107,18 +107,18 @@ for (const [suffix, outcome, state] of [
   assert.equal(reserved.args.p_parts, smsParts(result.link.message));
   assert.equal(recorded.args.p_outcome, outcome);
   if (outcome === 'delivered') {
-    const kept = messageOutbox.get(String(recorded.args.p_delivery_id));
+    const kept = messageOutbox.messages().get(String(recorded.args.p_delivery_id));
     assert.equal(kept?.text, result.link.message);
     assert.equal(kept?.to, '+491713920000');
   }
   fresh = false;
   reservation = state;
-  const count: number = messageOutbox.size;
+  const count: number = messageOutbox.messages().size;
   const repeat = await createPhotoCase(input);
   assert.ok(repeat.success && repeat.link.url !== result.link.url);
   assert.equal(repeat.link.delivery?.state, state);
   assert.equal(world.rpcCalls.at(-1)?.name, 'reserve_message_delivery', 'no new report on a replay');
-  assert.equal(messageOutbox.size, count);
+  assert.equal(messageOutbox.messages().size, count);
   fresh = true;
   reservation = 'sending';
 }
@@ -151,4 +151,4 @@ recordFails = true;
 const lost = await issuePhotoCaseLink({ ...reminder, attemptKey: crypto.randomUUID() });
 assert.ok(lost.success && lost.link.message.includes(lost.link.url));
 assert.equal(lost.link.delivery?.state, 'unknown');
-assert.equal([...messageOutbox.values()].at(-1)?.channel, 'whatsapp');
+assert.equal([...messageOutbox.messages().values()].at(-1)?.channel, 'whatsapp');

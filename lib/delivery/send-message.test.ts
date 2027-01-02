@@ -1,7 +1,8 @@
 import { expect, spyOn, test } from 'bun:test';
 import { smsParts } from './sms';
 
-const { sendMessage, messageOutbox } = await import('./send-message');
+const { sendMessage } = await import('./send-message');
+const { messageOutbox } = await import('./send-message-outbox');
 
 test('SMS bills whole escaped characters and surrogate pairs at the multipart boundary', () => {
   for (const [letter, size] of [
@@ -38,7 +39,7 @@ test('hosted simulation keeps no payload and production always refuses without l
       status: 'refused',
       code: 'message_not_configured',
     });
-    expect(messageOutbox.has(message.deliveryId)).toBe(false);
+    expect(messageOutbox.messages().has(message.deliveryId)).toBe(false);
     expect(logged.join()).toContain('message_not_configured');
     for (const value of ['Confidential', link, '17139200', 'Fixture'])
       expect(logged.join()).not.toContain(value);
