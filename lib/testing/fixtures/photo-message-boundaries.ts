@@ -170,7 +170,14 @@ assert.deepEqual(
 assert.equal(world.rpcCalls.at(-1)?.name, 'ask_photo_case_customer');
 world.tables.photo_cases = [own];
 recordFails = true;
-const lost = await issuePhotoCaseLink({ ...reminder, attemptKey: crypto.randomUUID() });
+const unanswered = { ...reminder, attemptKey: crypto.randomUUID() };
+const lost = await issuePhotoCaseLink(unanswered);
 assert.ok(lost.success && lost.link.message.includes(lost.link.url));
 assert.equal(lost.link.delivery?.state, 'unknown');
 assert.equal([...messageOutbox.messages().values()].at(-1)?.channel, 'whatsapp');
+fresh = false;
+const kept = messageOutbox.messages().size;
+const pending = await issuePhotoCaseLink(unanswered);
+assert.ok(pending.success && pending.link.delivery?.state === 'sending');
+assert.equal(world.rpcCalls.at(-1)?.name, 'reserve_message_delivery', 'a pending replay may not send');
+assert.equal(messageOutbox.messages().size, kept);
