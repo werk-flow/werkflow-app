@@ -63,12 +63,14 @@ function unavailableQueue(error: unknown) {
   return { success: false as const };
 }
 
-function sessionTime({ clockIn, clockOut }: PendingSession): string | null {
+function sessionTime({ clockIn, clockOut, breaks }: PendingSession): string | null {
   if (clockIn && clockOut)
     return `${formatBerlinTime(clockIn.timestamp)}–${formatBerlinTime(clockOut.timestamp)}`;
   if (clockIn) return `Einstempeln: ${formatBerlinTime(clockIn.timestamp)}`;
   if (clockOut) return `Ausstempeln: ${formatBerlinTime(clockOut.timestamp)}`;
-  return null;
+  const [entry] = breaks;
+  if (!entry) return null;
+  return `${entry.entryType === 'break_start' ? 'Pausenbeginn' : 'Pausenende'}: ${formatBerlinTime(entry.timestamp)}`;
 }
 
 export async function deriveApprovalTasks(
