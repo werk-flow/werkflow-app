@@ -166,7 +166,6 @@ function showUseEcho(
 
 const QUANTITY_ERRORS = [
   'stock_would_go_negative',
-  'stock_reserved',
   'quantity_required',
   'use_exceeds_taken',
   'return_exceeds_taken',
@@ -207,6 +206,8 @@ async function saveDialogRows(
       error: {
         message: getActionErrorMessage(validation.error, dialog.mode),
         quantityKey: validation.quantityKey,
+        // React batches a local refusal with clearing the previous error. Remount the alert even on a repeat.
+        attempt: (dialog.error?.attempt ?? 0) + 1,
       },
     });
     return null;

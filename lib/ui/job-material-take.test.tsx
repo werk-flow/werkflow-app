@@ -127,6 +127,7 @@ describe('a booked material line', () => {
 describe('the material search', () => {
   function takeDialog(isAdminOrManager: boolean, selected = false): string {
     const item = itemFromLine(takenLine);
+    item.stockByLocation = [{ locationId: 'location-1', locationName: 'Hauptlager', quantityOnHand: 0 }];
     // Render the dialog inline because a server render has no portal target.
     const shell: { DialogContent: FC<PropsWithChildren> } = dialogShell;
     const content = spyOn(shell, 'DialogContent').mockImplementation(({ children }) => <>{children}</>);

@@ -273,7 +273,9 @@ export function MaterialSelectionDialog(props: MaterialSelectionDialogProps) {
             {catalog === 'collapsed' && (
               <FurtherMaterialButton onClick={() => editor.patchDialog({ catalogOpen: true })} />
             )}
-            <ErrorText className={fullWidth}>{!dialog.error?.quantityKey && dialog.error?.message}</ErrorText>
+            <ErrorText key={dialog.error?.attempt} className={fullWidth}>
+              {!dialog.error?.quantityKey && dialog.error?.message}
+            </ErrorText>
           </DialogBody>
 
           <MaterialDialogFooter

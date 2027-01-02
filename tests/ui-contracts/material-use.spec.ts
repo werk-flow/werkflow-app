@@ -111,11 +111,29 @@ test('a take after a use on an article off the loaded page still offers its Lage
   await answerHeldWrite(page, null);
   await expect(line.getByRole('status', { name: 'Wird gespeichert', exact: true })).toHaveCount(0);
 
+  await page.evaluate(() => {
+    window.uiContractMaterial.pickerFailed = true;
+  });
   await line.getByRole('button', { name: 'Aktionen für Kupferrohr 15 mm', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Plan entfernen' })).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'Entnahme buchen', exact: true }).click();
   const takeDialog = page.getByRole('dialog', { name: 'Entnahme buchen', exact: true });
+  await expect(takeDialog.getByRole('alert')).toContainText('Der Bestand konnte nicht geladen werden');
+  await expect(takeDialog).not.toContainText('Kein Lager');
+  await expect(takeDialog.getByRole('button', { name: 'Entnahme buchen' })).toHaveCount(0);
+  const amount = takeDialog.getByRole('textbox', { name: 'Menge' });
+  const note = takeDialog.getByRole('textbox', { name: 'Notiz' });
+  await amount.fill('3');
+  await note.fill('Für den Keller');
+  await page.evaluate(() => {
+    window.uiContractMaterial.pickerFailed = false;
+  });
+  await takeDialog.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(takeDialog.locator('button[id$="-location"]')).toContainText('Hauptlager · 20 Stück');
+  await expect(takeDialog).toContainText('Kupferrohr 15 mm');
+  await expect(amount).toHaveValue('3');
+  await expect(note).toHaveValue('Für den Keller');
+  await expect(takeDialog.getByRole('button', { name: 'Entnahme buchen' })).toBeEnabled();
 });
 
 test('the office can put back an open take and edit its plan from the row menu', async ({ page }) => {

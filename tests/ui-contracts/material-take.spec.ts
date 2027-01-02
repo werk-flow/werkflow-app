@@ -5,6 +5,23 @@ import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 const sentTakes = (page: Page): Promise<unknown[]> =>
   page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
 
+test('a repeated empty take reveals the same immediate refusal on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 510 });
+  await openContractFixture(page, 'material-take', { stylesheet: true });
+  await page.getByRole('button', { name: 'Im Shop bestellen oder aus Lager entnehmen' }).click();
+  await page.getByRole('menuitem', { name: 'Aus Lager entnehmen' }).click();
+  const dialog = page.getByRole('dialog');
+  const body = dialog.locator('[data-slot="dialog-body"]');
+  const reason = dialog.getByRole('alert');
+  const submit = dialog.getByRole('button', { name: 'Entnahme buchen' });
+  await submit.click();
+  await expect(reason).toBeInViewport({ ratio: 1 });
+  await body.evaluate((element) => element.scrollTo(0, 0));
+  await expect(reason).not.toBeInViewport();
+  await submit.click();
+  await expect(reason).toBeInViewport({ ratio: 1 });
+});
+
 test('a refused take on a phone shows the reason above the footer and focuses the amount', async ({
   page,
 }) => {

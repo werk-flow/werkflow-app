@@ -26,6 +26,7 @@ export type MaterialDialogRow = {
   lastPlan?: MaterialLineValues;
   itemId: string;
   locationId: string;
+  retryStock?: (() => Promise<void>) | undefined;
   quantity: string;
   notes: string;
   takenQuantity: number;
@@ -36,7 +37,7 @@ export type MaterialDialogState = {
   mode: MaterialDialogMode;
   rows: MaterialDialogRow[];
   search: string;
-  error: { message: string; quantityKey?: string | undefined } | null;
+  error: { message: string; quantityKey?: string | undefined; attempt?: number } | null;
   /** A take opened on a line hides the catalog until „Weiteres Material“ opens it. */
   catalogOpen: boolean;
 };
@@ -81,7 +82,6 @@ export function getActionErrorMessage(error: string, mode: MaterialDialogMode): 
     location_required: 'Bitte wähle ein Lager mit Bestand aus.',
     stock_would_go_negative:
       'Der Bestand in diesem Lager reicht nicht aus. Wähle eine kleinere Menge oder ein anderes Lager.',
-    stock_reserved: 'Ein Teil des Bestands ist reserviert. Wähle eine kleinere Menge oder ein anderes Lager.',
     return_exceeds_taken:
       'Du kannst nur zurücklegen, was für diese Position entnommen und noch nicht verbraucht oder zurückgelegt wurde.',
     material_unit_changed:
@@ -129,7 +129,7 @@ export function matchesItemSearch(item: InventoryPickerOption, search: string): 
     .some((value) => (value ? value.toLocaleLowerCase('de-DE').includes(query) : false));
 }
 
-function getDefaultLocationId(
+export function getDefaultLocationId(
   item: InventoryPickerOption,
   locations: InventoryLocation[],
   mode: MaterialDialogMode,

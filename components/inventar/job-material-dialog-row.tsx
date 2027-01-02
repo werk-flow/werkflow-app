@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { SectionError } from '@/components/ui/section-error';
 import { Textarea } from '@/components/ui/textarea';
 import type { InventoryPickerOption } from '@/lib/inventory/types';
 import {
@@ -59,7 +60,7 @@ export function MaterialDialogRowCard(props: MaterialDialogRowCardProps) {
         )}
       </div>
 
-      {mode === 'take' && !locationOptions.length ? (
+      {mode === 'take' && !locationOptions.length && !props.row.retryStock ? (
         <p className="text-sm">
           {stockUnknown ? (
             'Der Bestand ist unbekannt. Lade die Lager erneut.'
@@ -99,6 +100,11 @@ function MaterialRowFields({
 
   return (
     <div className="space-y-3">
+      {row.retryStock && (
+        <SectionError title="Der Bestand konnte nicht geladen werden." onRetry={row.retryStock}>
+          Menge und Notiz bleiben erhalten.
+        </SectionError>
+      )}
       <Field label="Menge" htmlFor={quantityId} required error={quantityError?.message}>
         <QuantityStepper
           value={row.quantity}
@@ -107,7 +113,7 @@ function MaterialRowFields({
           min={0}
         />
       </Field>
-      {mode !== 'use' && (
+      {mode !== 'use' && !row.retryStock && (
         <Field
           label="Lager"
           htmlFor={`${fieldIdPrefix}-location`}
@@ -128,7 +134,7 @@ function MaterialRowFields({
       <Field label="Notiz" htmlFor={`${fieldIdPrefix}-notes`}>
         <Textarea value={row.notes} onChange={(event) => onChange({ notes: event.target.value })} />
       </Field>
-      <MaterialRowEffect mode={mode} effectQuantity={effectQuantity} />
+      {!row.retryStock && <MaterialRowEffect mode={mode} effectQuantity={effectQuantity} />}
     </div>
   );
 }

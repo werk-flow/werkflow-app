@@ -2,7 +2,7 @@
 
 import { CalendarMonthVisit, CalendarMonthWorkBlock } from '@/components/shared/calendar-month';
 import { isStartedOccurrence } from '@/lib/calendar/board';
-import { formatRecordedMinute } from '@/lib/calendar/drag-math';
+import { formatMinutesOfDay, formatRecordedMinute } from '@/lib/calendar/drag-math';
 import type { MonthCellItem } from '@/lib/calendar/month-cell-items';
 import {
   createSessionFromCalendarBlock,
@@ -110,7 +110,6 @@ function monthBlockLine(
   const movable = draggable && canManage && !item.block.isOpen;
   const what = isAdminOrManager ? item.name : 'Arbeitszeit';
   const time = `${formatRecordedMinute(item.startMinutes)}–${item.block.isOpen ? 'jetzt' : formatRecordedMinute(item.endMinutes)}`;
-  const label = `${what} ${time}`;
   const workTime = blockWorkTime(item.block, nowTick, organizationSettings);
   return (
     <CalendarMonthWorkBlock
@@ -129,6 +128,7 @@ function monthBlockLine(
       onPointerDown={(event) => {
         if (!movable) return;
         const rect = event.currentTarget.getBoundingClientRect();
+        const label = `${what} ${formatMinutesOfDay(item.startMinutes)}–${formatMinutesOfDay(item.endMinutes)}`;
         startDrag(event, {
           payload: {
             kind: 'timeBlock',
