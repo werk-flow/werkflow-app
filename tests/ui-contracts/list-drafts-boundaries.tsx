@@ -64,6 +64,7 @@ export function ListDraftsFixture() {
                 onRequestRemoval: noop,
                 onRestore: async () => undefined,
               }}
+              preview={{ current: undefined, opener: { current: null }, preview: undefined }}
             />
           </section>
         </div>

@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react';
+
 /** A list row's customer, and the Rechnungsempfänger below it when another party receives the bill. */
 export function ClientRecipientLine({
   clientName,
   recipientName,
 }: {
-  clientName: string;
+  clientName: ReactNode;
   recipientName: string | null;
 }) {
   return (

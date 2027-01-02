@@ -309,3 +309,79 @@ const deliveryClient = await createClient(
 assert.ok(deliveryClient.success);
 assert.equal(deliveryClient.client.invoiceEmail, 'rechnung@lindenhof.example');
 assert.equal(deliveryClient.client.invoiceDelivery, 'post');
+
+// The list's preview of one customer is the office's, and only of the own organization.
+const { getCustomerPreview } = await import('@/lib/clients/preview-read');
+const previewCalls = [
+  ['getCustomerPreview', () => getCustomerPreview(ownClientId)],
+  ['getCustomerPreview', () => getCustomerPreview(foreignClientId)],
+] as const;
+signInAs(world, 'employee');
+await assertRefused(world, previewCalls, { success: false, error: 'not_authorized' }, 'none');
+
+// Each kind of row, once more under the same customer id in the other organization.
+const inBoth = (name: string, row: Record<string, unknown>) =>
+  [ORGANIZATION_A, ORGANIZATION_B].map((organization_id) => ({
+    id: `${name}-${organization_id}`,
+    organization_id,
+    client_id: ownClientId,
+    created_at: '2026-11-01T08:00:00.000Z',
+    ...row,
+  }));
+const ownOnly = (name: string) => `${name}-${ORGANIZATION_A}`;
+const contacts = ['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs'];
+Object.assign(world.tables, {
+  jobs: [
+    ...inBoth('spät', { status: 'nicht_bearbeitet', planned_date: '2027-03-02' }),
+    ...inBoth('bald', { status: 'in_bearbeitung', planned_date: '2027-03-01' }),
+    ...inBoth('geparkt', { status: 'geparkt', planned_date: null }),
+    ...inBoth('fertig', { status: 'fertig', planned_date: '2026-01-01' }),
+  ],
+  projects: [],
+  job_assignments: [],
+  planning_occurrences: [],
+  client_contacts: contacts.flatMap((name) => inBoth(name, { name, is_active: true })),
+  client_sites: [],
+  client_communication_settings: inBoth('vorgabe', { do_not_contact_instruction: 'Erst im Büro fragen' }),
+  // In the order the database returns them, which this one leaves alone.
+  client_follow_ups: [
+    ...inBoth('erledigt', { status: 'completed', due_at: '2026-11-01T08:00:00.000Z' }),
+    ...inBoth('offen', { status: 'open', due_at: '2026-12-01T08:00:00.000Z', owner_user_id: 'ehemalig' }),
+  ],
+  organization_members: [{ organization_id: ORGANIZATION_A, user_id: CALLER_ID, role: 'buero' }],
+  profiles: [{ id: CALLER_ID, first_name: 'Anna', last_name: 'Büro' }],
+});
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  await assertRefused(world, [previewCalls[1]], { success: false, error: 'client_not_found' }, 'reads');
+  const read = await getCustomerPreview(ownClientId);
+  assert.ok(read.success, JSON.stringify(read));
+  const { preview } = read;
+  // What comes next stands first, the parked last, and the finished stays out.
+  assert.deepEqual(
+    preview.work.map(({ record }) => record.id),
+    ['bald', 'spät', 'geparkt'].map(ownOnly),
+  );
+  assert.deepEqual([preview.workTotal, preview.hasFinishedWork], [3, true]);
+  // The first five, with the number of all.
+  assert.equal(preview.contacts.length, 5);
+  assert.ok(preview.contacts.every(({ contact }) => contact.organizationId === ORGANIZATION_A));
+  assert.equal(preview.contactTotal, 6);
+  assert.equal(preview.doNotContact, 'Erst im Büro fragen');
+  // The open follow-up, whose owner is no manager any more.
+  assert.equal(preview.nextFollowUp?.id, ownOnly('offen'));
+  assert.equal(preview.nextFollowUp?.ownerIsActiveManager, false);
+}
+// One failed part fails the preview: it never says that nobody comes or that nothing is due.
+for (const table of [
+  'client_contacts',
+  'client_follow_ups',
+  'client_communication_settings',
+  'jobs',
+  'planning_occurrences',
+]) {
+  world.failingTables.add(table);
+  const failed = await getCustomerPreview(ownClientId);
+  assert.equal(failed.success, false, table);
+  world.failingTables.delete(table);
+}

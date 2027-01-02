@@ -15,7 +15,7 @@ type Line = InvoiceDetail['lines'][number];
 const TOP = { verticalAlign: 'top' } as const;
 
 /** „3,5 Std“ */
-function billedQuantity(line: Line): string {
+export function billedQuantity(line: Pick<Line, 'quantity' | 'unit'>): string {
   const unit = INVENTORY_UNITS.find((entry) => entry.code === line.unit)?.shortLabel ?? line.unit;
   return `${quantityInput(line.quantity)} ${unit}`;
 }

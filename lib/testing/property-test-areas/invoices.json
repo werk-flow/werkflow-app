@@ -38,6 +38,7 @@
     "lib/werkflow-billing/invoice-model.ts"
   ],
   "exempt": {
+    "lib/invoices/preview-read.ts": "Passes on the dates and line amounts reads.ts validated, for the list's preview.",
     "lib/incoming-invoices/credit-reads.ts": "Validates the amounts the database returns for a credit assignment.",
     "lib/incoming-invoices/credit-actions.ts": "Forwards reviewed amounts to one transaction. SQL checks them.",
     "lib/incoming-invoices/credit-copy.ts": "Formats the server comparison, the reviewed assignment and its remaining balances.",

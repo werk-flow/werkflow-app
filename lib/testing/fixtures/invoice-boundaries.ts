@@ -431,3 +431,47 @@ for (const [role, stored] of [
   assert.equal(field(shownEditor, 'props', 'invoice', 'kind'), 'anzahlungsrechnung');
   assert.equal(field(shownEditor, 'props', 'submits'), false, `${role}: the draft cannot be issued`);
 }
+
+// The list's preview of one invoice is the office's, and only of the own organization.
+const { readInvoicePreview } = await import('@/lib/invoices/preview-read');
+const storedInvoice = world.rpc;
+world.rpc = (call) =>
+  call.args.p_organization_id === ORGANIZATION_A && call.args.p_invoice_id === ownInvoiceId
+    ? storedInvoice(call)
+    : { data: null, error: null };
+signInAs(world, 'employee');
+await assertRefused(
+  world,
+  [['readInvoicePreview', () => readInvoicePreview(ownInvoiceId)]],
+  { success: false, error: 'not_authorized' },
+  'none',
+);
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  assert.deepEqual(await readInvoicePreview(ownInvoiceId), {
+    success: true,
+    preview: {
+      issueDate: null,
+      serviceStart: null,
+      serviceEnd: null,
+      work: { kind: 'job', label: 'Auftrag AUF-2037-1 · Montage', href: '/auftraege/AUF-2037-1' },
+      positions: [
+        {
+          name: 'Anzahlung 30 % gemäß Angebot ANG-2037-001',
+          quantity: '1',
+          unit: 'flat_rate',
+          netCents: 3001,
+        },
+      ],
+      positionTotal: 1,
+    },
+  });
+  assert.deepEqual(
+    await readInvoicePreview(foreignInvoiceId),
+    { success: false, error: 'invoice_not_found' },
+    'another organization’s invoice showed its positions',
+  );
+}
+// A failed read is a failure, never an invoice without positions.
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'unavailable' } });
+assert.deepEqual(await readInvoicePreview(ownInvoiceId), { success: false, error: 'load_failed' });

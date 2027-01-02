@@ -16,6 +16,7 @@ import { ListPage, ListPagePager } from '@/components/shared/list-page';
 import { PageActionProvider, usePageAction } from '@/components/shared/page-action';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useListNavigation } from '@/hooks/use-list-navigation';
+import type { RowPreview } from '@/components/shared/list-preview';
 import { CUSTOMER_PRIMARY, CustomerResults } from './clients-table-frame';
 import { ClientsEmptyState, ClientsTable } from './clients-table';
 import { clientCreations, CreateClientDialog } from './create-client-dialog';
@@ -35,6 +36,7 @@ import { UsableContent } from '@/components/shared/usable-content';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { restoreClient } from '@/lib/clients/actions';
 import type { Client } from '@/lib/jobs/types';
+import { useCustomerPreview } from './use-customer-preview';
 
 interface KundenContentProps {
   organizationId: string;
@@ -81,6 +83,7 @@ export function KundenContent(props: KundenContentProps) {
   else if (!snapshot.clients && current.source !== snapshot)
     setCurrent({ ...current, source: snapshot, refreshFailed: true });
   const { clients, total } = current;
+  const { preview, detail } = useCustomerPreview(clients, key, view === 'archiviert');
   return (
     <KundenFrame
       summary={
@@ -109,9 +112,10 @@ export function KundenContent(props: KundenContentProps) {
                     data={{
                       ...props,
                       clients,
-                      onCommit: (next) => setCurrent({ ...current, total: next, refreshFailed: false }),
+                      onCommit: (next) => setCurrent({ ...current, ...next, refreshFailed: false }),
                       refreshFailed: current.refreshFailed,
                     }}
+                    preview={preview}
                     replaceRows={replaceRows}
                     onResetSearch={() => onChange('')}
                   />
@@ -119,6 +123,7 @@ export function KundenContent(props: KundenContentProps) {
               }
             : { kind: 'failed', message: 'Kunden konnten nicht geladen werden' }
         }
+        detail={detail}
         pagination={
           clients && (
             <ListPagePager
@@ -137,7 +142,8 @@ export function KundenContent(props: KundenContentProps) {
 
 type LoadedProps = KundenContentProps & {
   clients: CustomerListItem[];
-  onCommit: (total: number) => void;
+  /** The rows and the count of the last good read, which the preview and the pager show. */
+  onCommit: (page: { clients: CustomerListItem[]; total: number }) => void;
   refreshFailed: boolean;
 };
 
@@ -167,7 +173,7 @@ function useKundenLivePage({
       return {
         ok: true,
         data: { clients: data.clients, settledCreations },
-        onCommit: () => onCommit(data.total),
+        onCommit: () => onCommit({ clients: data.clients, total: data.total }),
       };
     },
   });
@@ -347,10 +353,12 @@ export function KundenFrame({ children, summary }: { children: ReactNode; summar
 
 function KundenList({
   data,
+  preview,
   replaceRows,
   onResetSearch,
 }: {
   data: LoadedProps;
+  preview: RowPreview<CustomerListItem>;
   /** The refresh button outlives these rows; it reads through the instance on screen. */
   replaceRows: RefObject<LiveViewState<KundenLivePage>['replace'] | null>;
   onResetSearch: () => void;
@@ -389,7 +397,7 @@ function KundenList({
         notice="Die Kundenliste konnte nicht aktualisiert werden. Bitte versuche es erneut."
       >
         {filteredRows.length ? (
-          <ClientsTable rows={filteredRows} isBusy={isBusy} actions={rowActions.actions} />
+          <ClientsTable rows={filteredRows} isBusy={isBusy} actions={rowActions.actions} preview={preview} />
         ) : (
           <ClientsEmptyState
             isArchivedView={view === 'archiviert'}

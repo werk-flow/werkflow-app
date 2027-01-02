@@ -4,6 +4,7 @@ import { memo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ListPageRows } from '@/components/shared/list-page';
+import { PreviewOpener, type RowPreview } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { PageActionButton } from '@/components/shared/page-action';
 import { EmptyState, type EmptyStateProps } from '@/components/ui/empty-state';
@@ -24,6 +25,8 @@ interface ClientsTableProps {
   rows: OptimisticListItem<CustomerListItem>[];
   isBusy: (clientId: string) => boolean;
   actions: ClientRowActions;
+  /** Keeps its identity while neither the shown customer nor the width changes, as `memo` needs. */
+  preview: RowPreview<CustomerListItem>;
 }
 
 function customerIdentity(client: Client) {
@@ -34,21 +37,25 @@ function ClientTableRow({
   client,
   isBusy,
   actions,
-}: {
+  preview,
+}: Pick<ClientsTableProps, 'actions' | 'preview'> & {
   client: CustomerListItem;
   isBusy: boolean;
-  actions: ClientRowActions;
 }) {
   const router = useRouter();
   const href = `/kunden/${client.id}`;
-  const identity = customerIdentity(client);
+  // A customer without number and address still needs something to press for the preview.
+  const identity = customerIdentity(client) || (preview.preview && '—');
   const matched = Boolean(client.matchedSites?.length);
   return (
     <>
       <TableRow
         interactive
+        open={preview.current?.id === client.id}
         className={matched ? 'group border-0' : 'group'}
-        onClick={() => router.push(href)}
+        onClick={() => {
+          if (!preview.preview?.(client.id)) router.push(href);
+        }}
         {...rowIntentPrefetch(() => router.prefetch(href))}
       >
         <TableCell identity>
@@ -65,7 +72,15 @@ function ClientTableRow({
           </div>
           {identity && (
             <div title={identity} className="truncate text-xs text-muted-foreground">
-              {identity}
+              <PreviewOpener
+                entry={client}
+                preview={preview}
+                label={`${client.name}, ${identity}`}
+                // On narrow screens, target the cell because hydration can replace this button mid-press.
+                className="max-w-full truncate max-2xl:pointer-events-none"
+              >
+                {identity}
+              </PreviewOpener>
             </div>
           )}
         </TableCell>
@@ -98,7 +113,12 @@ function ClientTableRow({
 }
 
 // Search keystrokes leave the rows alone until a read, a pending write or the busy ids change.
-export const ClientsTable = memo(function ClientsTable({ rows, isBusy, actions }: ClientsTableProps) {
+export const ClientsTable = memo(function ClientsTable({
+  rows,
+  isBusy,
+  actions,
+  preview,
+}: ClientsTableProps) {
   return (
     <>
       <ListPageRows composed>
@@ -162,6 +182,7 @@ export const ClientsTable = memo(function ClientsTable({ rows, isBusy, actions }
                   client={client}
                   isBusy={isBusy(client.id)}
                   actions={actions}
+                  preview={preview}
                 />
               ),
             )}
