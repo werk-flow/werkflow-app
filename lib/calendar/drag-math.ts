@@ -71,6 +71,11 @@ export function exceedsDragThreshold(
   return dx * dx + dy * dy >= DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX;
 }
 
+// Recorded labels show the minute on the clock, as in Verlauf. Plans and gestures round.
+export function formatRecordedMinute(minutes: number): string {
+  return formatMinutesOfDay(Math.floor(minutes));
+}
+
 export function formatMinutesOfDay(minutes: number): string {
   const clamped = Math.max(0, Math.min(24 * 60, Math.round(minutes)));
   const hours = Math.floor(clamped / 60);

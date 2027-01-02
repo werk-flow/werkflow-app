@@ -45,7 +45,7 @@ export function KundenDetailPageSkeleton() {
     <RecordPageFrame
       variant="standard"
       back={{ label: 'Kunden', href: '/kunden' }}
-      fallback="Kunde"
+      number={null}
       state={{
         kind: 'loading',
         customer: true,

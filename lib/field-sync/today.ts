@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import type { ActionResult } from '@/lib/action-result';
-import { formatSiteAddress } from '@/lib/clients/types';
+import { jobSiteAddress } from '@/lib/jobs/field-work-pack';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { formatBerlinLocalDate, getLocalDayEnd } from '@werkflow/domain/berlin';
 import { readVisitsInPeriod } from '@/lib/planning/period-visits';
@@ -185,9 +185,6 @@ function toAssignment(
   const client = clientId ? context.clientById.get(clientId) : undefined;
   const site = job.site_id ? context.siteById.get(job.site_id) : undefined;
   const contact = job.contact_id ? context.contactById.get(job.contact_id) : undefined;
-  const siteAddress = site
-    ? formatSiteAddress({ street: site.street, postalCode: site.postal_code, city: site.city })
-    : '';
   return {
     jobId: job.id,
     jobNumber: job.job_number,
@@ -198,7 +195,10 @@ function toAssignment(
     customerName: client?.name ?? null,
     customerPhone: client?.phone ?? null,
     siteName: site?.name ?? null,
-    siteAddress: siteAddress || job.location || null,
+    siteAddress: jobSiteAddress(
+      site && { street: site.street, postalCode: site.postal_code, city: site.city },
+      job.location,
+    ),
     accessNotes: site?.access_notes ?? null,
     contactName: contact?.name ?? null,
     contactRole: contact?.role ?? null,

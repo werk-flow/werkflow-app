@@ -71,14 +71,19 @@ test('a note saved elsewhere replaces an untouched draft and keeps an edited one
   await page.getByRole('button', { name: 'Gespeicherte Fassung laden' }).click();
   await expect(note(page)).toHaveValue('Noch einmal anders.');
   await expect(changedNotice(page)).toHaveCount(0);
-  // Loading the saved note is no save: the first write is the person's own, of the loaded text.
-  await page.getByRole('button', { name: 'Speichern' }).click();
+  // Saving the loaded text again must leave its version available for the next edit.
+  const save = page.getByRole('button', { name: 'Speichern' });
+  await save.click();
+  await expect(visibleText(page, 'Die Notiz ist gespeichert.')).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+  await note(page).fill('Noch einmal anders. Jetzt kürzer.');
+  await save.click();
   await expectHeldWrite(page, 'save-person-memory');
   expect(await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input))).toEqual([
     {
       organizationId: '00000000-0000-4000-8000-0000000000a1',
       expectedVersion: 3,
-      content: 'Noch einmal anders.',
+      content: 'Noch einmal anders. Jetzt kürzer.',
     },
   ]);
 });
@@ -121,6 +126,10 @@ test('a refused save keeps the typed text, also when it matches the saved note, 
   await savedElsewhere(page, 'Von einem anderen Gerät.');
   await expect(note(page)).toHaveValue('Kurze Antworten, bitte.');
   await expect(changedNotice(page)).toBeVisible();
+  await save.click();
+  await expect(note(page)).toHaveValue('Von einem anderen Gerät.');
+  await expect(changedNotice(page)).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toHaveLength(1);
 });
 
 test('a refresh whose read fails keeps the draft and marks the note as possibly outdated', async ({

@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { MENU_ITEM_CLASS } from '@/components/ui/menu-item';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
@@ -36,11 +37,13 @@ type RowActionsMenuProps = {
 
 type MenuPosition = Pick<CSSProperties, 'top' | 'right' | 'bottom'>;
 
-/** Below the trigger when the items fit there, otherwise above it. */
+/** Below the trigger when the items fit there, otherwise on the side with more room. */
 function menuPosition(bounds: DOMRect, itemCount: number): MenuPosition {
-  const estimatedHeight = itemCount * 36 + 16;
+  // At least the menu's height: no item is higher than the trigger, which grows where a field worker taps.
+  const maxHeight = itemCount * bounds.height + 24;
   const right = Math.max(8, window.innerWidth - bounds.right);
-  return window.innerHeight - bounds.bottom >= estimatedHeight || bounds.top < estimatedHeight
+  const roomBelow = window.innerHeight - bounds.bottom;
+  return roomBelow >= Math.min(maxHeight, bounds.top)
     ? { top: bounds.bottom + 4, right }
     : { bottom: window.innerHeight - bounds.top + 4, right };
 }
@@ -139,11 +142,8 @@ function RowActionsMenuList({
           <button
             type="button"
             role="menuitem"
-            className={cn(
-              'relative flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm focus-surface focus-visible:bg-hover focus-visible:text-hover-foreground',
-              action.variant === 'destructive' &&
-                'text-destructive focus-visible:bg-destructive-soft focus-visible:text-destructive-soft-foreground',
-            )}
+            data-variant={action.variant}
+            className={cn(MENU_ITEM_CLASS, 'w-full text-left')}
             onClick={() => onSelectAction(action)}
           >
             {action.icon}

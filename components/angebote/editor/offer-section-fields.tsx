@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { FormPair } from '@/components/shared/form-pair';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type { InvoiceLineSourceKind } from '@/lib/invoices/line-sources';
 import type { OfferCalculation, PositionFigures } from '@/lib/offers/calculation';
 import {
@@ -241,7 +241,7 @@ function SectionFooter({
       />
       <p className="text-right text-sm font-medium tabular-nums">
         {`Summe Titel ${number}: `}
-        {netCents === null ? '–' : formatEuroCents(netCents)}
+        {netCents === null ? '–' : formatScreenEuroCents(netCents)}
       </p>
     </div>
   );
@@ -430,8 +430,8 @@ function PositionAmountFields({
         {figures === null
           ? '–'
           : position.positionType === 'normal'
-            ? formatEuroCents(figures.saleCents)
-            : `(${formatEuroCents(figures.saleCents)})`}
+            ? formatScreenEuroCents(figures.saleCents)
+            : `(${formatScreenEuroCents(figures.saleCents)})`}
       </p>
       <PositionCostFields
         costId={fieldId('cost')}

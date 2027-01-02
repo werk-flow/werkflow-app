@@ -6,7 +6,7 @@ import { TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { ACCOUNTING_HANDOVER_LABELS, accountingMonthHref } from '@/lib/accounting/months';
 import type { AccountingMonth } from '@/lib/accounting/months-read';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { AccountingMonthsTable, OPEN_CHANGE_LABEL } from './accounting-months-skeleton';
 
@@ -27,7 +27,7 @@ function monthRow(row: AccountingMonth, index: number, rows: AccountingMonth[]) 
     handover: handoverLabel(row, rows[index + 1]?.month === row.month),
     since: row.state === 'open' ? null : formatGermanDate(row.state_at),
     count: row.document_count,
-    amount: formatEuroCents(row.sum_cents),
+    amount: formatScreenEuroCents(row.sum_cents),
     status: (
       <StatusPill domain="accountingHandover" state={row.state}>
         {ACCOUNTING_HANDOVER_LABELS[row.state]}

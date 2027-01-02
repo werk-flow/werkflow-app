@@ -111,7 +111,7 @@ function TodaySplit({ totals }: { totals: ZeiterfassungLiveTotals }) {
         facts={[
           {
             part: 'work',
-            label: 'Arbeitszeit',
+            label: breakdown.overtimeMinutes > 0 ? 'Reguläre Arbeitszeit' : 'Arbeitszeit',
             value: formatDuration(breakdown.workMinutes),
             detail:
               parts.length > 0 ? (

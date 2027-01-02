@@ -4,7 +4,7 @@ import { RecordNextStep, type RecordStep } from '@/components/shared/record-grou
 import type { RecordAction } from '@/components/shared/record-actions';
 import { useBanner } from '@/components/ui/banner';
 import type { usePendingTask } from '@/hooks/use-server-action';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { writeInvoiceCredit, type CreditIntent } from '@/lib/incoming-invoices/credit-actions';
 import { creditEffect, creditError, creditProposal } from '@/lib/incoming-invoices/credit-copy';
 import type { CreditRead, NoteMatches } from '@/lib/incoming-invoices/credit-reads';
@@ -23,7 +23,7 @@ type Reviewed = { match: Match; credit: number; gross: number; version: number }
 
 function successMessage(intent: CreditIntent) {
   if (intent.kind === 'expect')
-    return 'Rechnung freigegeben, Gutschrift über ' + formatEuroCents(intent.gross) + ' vorgemerkt.';
+    return 'Rechnung freigegeben, Gutschrift über ' + formatScreenEuroCents(intent.gross) + ' vorgemerkt.';
   return intent.kind === 'assign' ? 'Gutschrift zugeordnet.' : 'Die Gutschrift wird nicht mehr erwartet.';
 }
 const requiresReview = [
@@ -164,7 +164,7 @@ function ProposedStep({ source, record, approve, secondary, control, step }: Pro
   return (
     <RecordNextStep
       step={{
-        title: 'Gutschrift über ' + formatEuroCents(Math.abs(gross)) + ' prüfen und zuordnen',
+        title: 'Gutschrift über ' + formatScreenEuroCents(Math.abs(gross)) + ' prüfen und zuordnen',
         detail: creditEffect(match, credit),
         action: {
           ...common,

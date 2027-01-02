@@ -1,5 +1,5 @@
 import { StatusPill } from '@/components/ui/badge';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import type { LeistungListEntry, LeistungPriceVersion } from '@/lib/price-catalog/types';
 import { formatGermanDate } from '@/lib/utils';
@@ -21,7 +21,7 @@ export function unitShortLabel(entry: LeistungListEntry): string | null {
 
 /** „65,00 € / Std“. */
 export function pricePerUnit(cents: number, unitLabel: string | null): string {
-  return `${formatEuroCents(cents)}${unitLabel ? ` / ${unitLabel}` : ''}`;
+  return `${formatScreenEuroCents(cents)}${unitLabel ? ` / ${unitLabel}` : ''}`;
 }
 
 function currentVersion(entry: LeistungListEntry) {
@@ -55,7 +55,7 @@ export function SalePrice({ entry }: { entry: LeistungListEntry }) {
 
 export function costRateLabel(entry: LeistungListEntry): string {
   const cost = currentVersion(entry)?.costRateCents ?? null;
-  return cost === null ? '—' : formatEuroCents(cost);
+  return cost === null ? '—' : formatScreenEuroCents(cost);
 }
 
 function versionState(

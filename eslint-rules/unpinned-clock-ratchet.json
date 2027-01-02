@@ -22,7 +22,6 @@
   "lib/testing/fixtures/time-entry-write-boundaries-uuids.ts": 4,
   "tests/audit/problem-reports/support-queue.spec.ts": 1,
   "tests/audit/security/offline-clock.spec.ts": 4,
-  "tests/ui-contracts/auth-url-session.spec.ts": 2,
   "tests/ui-contracts/clock-unsent-tabs.spec.ts": 8,
   "tests/ui-contracts/clock-unsent.spec.ts": 6,
   "tests/ui-contracts/draft-expiry.spec.ts": 1,

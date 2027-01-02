@@ -26,6 +26,7 @@ describe('drag math', () => {
     expect(snapMinutes(38, 15)).toBe(45);
     expect(snapMinutes(38, 5)).toBe(40);
     expect(snapMinutes(1_500, 15)).toBe(1_440);
+    expect(formatMinutesOfDay(554.8)).toBe('09:15');
     expect(formatMinutesOfDay(555)).toBe('09:15');
     expect(formatMinutesOfDay(1_440)).toBe('24:00');
   });

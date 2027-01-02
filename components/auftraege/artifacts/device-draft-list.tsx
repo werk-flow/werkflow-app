@@ -26,6 +26,7 @@ import {
   type StoredDraft,
 } from '@/lib/field-sync/device/draft-store';
 import type { DraftSendProgress } from '@/lib/field-sync/device/draft-sync';
+import { useOnline } from '@/lib/field-sync/device/shown-clock';
 import { logError } from '@/lib/logging';
 import { formatBerlin } from '@/lib/utils';
 import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';
@@ -67,13 +68,14 @@ function draftStateLabel(state: DeviceDraftState): string {
 }
 
 /** One sentence that says what happens to the draft next, or what the person can do. */
-function stateHint(row: DraftRow, noAccessKeptMs: number): string | null {
+function stateHint(row: DraftRow, noAccessKeptMs: number, online: boolean): string | null {
   const { draft, state, pastLimit } = row;
   switch (state.name) {
     case 'on_device':
-      return draft.ready
-        ? 'Wird übertragen, sobald du wieder Netz hast.'
-        : 'Noch unvollständig. Öffne den Entwurf und ergänze die markierten Felder.';
+      if (!draft.ready) return 'Noch unvollständig. Öffne den Entwurf und ergänze die markierten Felder.';
+      return online
+        ? 'Wird automatisch übertragen. Mit „Jetzt senden“ geht es sofort.'
+        : 'Wird übertragen, sobald du wieder Netz hast.';
     case 'sending':
       return null;
     case 'not_sent':
@@ -147,6 +149,7 @@ export function DeviceDraftList(props: DeviceDraftListProps) {
   const [deleting, setDeleting] = useState<DraftDeletion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const unreadable = useUnreadableDrafts(device);
+  const online = useOnline();
   const rows = listedDrafts(props);
   const unreadableDrafts = unreadable.data?.drafts ?? [];
   // Hidden while empty: the device holds no draft; the sent reports have their own list.
@@ -176,7 +179,7 @@ export function DeviceDraftList(props: DeviceDraftListProps) {
           <DeviceDraftRow
             key={row.draft.id}
             row={row}
-            hint={stateHint(row, device.noAccessKeptMs)}
+            hint={stateHint(row, device.noAccessKeptMs, online)}
             sending={isBusy(row.draft.id)}
             disabled={anyBusy}
             onOpen={() => onOpen(openedDraft(row.draft))}

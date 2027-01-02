@@ -82,7 +82,7 @@ function useJobMaterialLines({
   // Field workers cannot router.refresh their way to fresh lines, so their
   // view refetches; managers keep the server-rendered props.
   const fieldView = useLiveView<JobMaterialLine[]>({
-    tables: ['job_material_lines', 'inventory_movements', 'inventory_stock_levels'],
+    tables: ['job_material_lines', 'inventory_movements', 'inventory_stock_levels', 'job_equipment_signals'],
     read: async ({ signal }): Promise<LiveViewResult<JobMaterialLine[]>> => {
       if (!jobId) return { ok: false };
       const result = await readInBackground('job-material-lines', { jobId }, signal);
@@ -214,6 +214,7 @@ export function JobMaterialsSection({
       <ErrorText className="mt-3">{materialDialog.sectionError}</ErrorText>
 
       <SectionMaterialDialog
+        canReportShortage={!readOnly && (!isProjectContext || (isAdminOrManager && !workCancelled))}
         materialDialog={materialDialog}
         catalogFailure={catalogFailure}
         isSaving={isSaving}
@@ -230,7 +231,7 @@ function SectionMaterialDialog({
   ...props
 }: { materialDialog: ReturnType<typeof useJobMaterialDialog> } & Pick<
   ComponentProps<typeof MaterialSelectionDialog>,
-  'catalogFailure' | 'isSaving' | 'isAdminOrManager' | 'onSave'
+  'catalogFailure' | 'isSaving' | 'isAdminOrManager' | 'onSave' | 'canReportShortage'
 >) {
   return (
     <MaterialSelectionDialog

@@ -35,9 +35,9 @@ In `apps/mobile`, also read [its design](../../../docs/technical/phone-design.md
 ### Add a form or a dialog
 
 1. Use `DialogContent size`, a real `<form onSubmit>` and a `type="submit"` primary button. Wrap every control from the [registry](registry.md) in `Field`.
-2. On submit, pass the field errors to `Field` and call `focusFirstInvalidField`. The submit stays enabled, and so does an action button that needs a choice or typed text; each is disabled only while its request is pending.
-3. Bind pending state through `useServerAction` or `usePendingTask`, and pass `pending` to the dialog root. Keep the values in `useFormDraft`; its `saved` keeps edits typed while the save runs. A submit that leaves the page ends its task with `untilPageLeaves()`.
-4. On failure, keep the dialog open with its values and show the `describeFailure` sentence in `ErrorText`. On success, close it and confirm with `Banner`.
+2. On submit, pass field errors to `Field` and call `focusFirstInvalidField`. Disable submit and actions requiring input only during their requests.
+3. Pass `pending` from `useServerAction` or `usePendingTask` to the dialog root. Keep values in `useFormDraft`. Its `saved` preserves edits made during the request. When leaving the page, end the task with `untilPageLeaves()`.
+4. Clear the form error when each request starts so screen readers announce repeated refusals. On failure, keep the dialog open with its values and show the `describeFailure` sentence in `ErrorText`. On success, close it and confirm with `Banner`.
 5. Add the dialog to `lib/testing/selection/dialog-inventory.ts` and its opener to `tests/audit/support/dialog-openers/<area>.ts`.
 6. Run `bun run lint <files>`, `bun run test:unit lib/ui/dialog-contracts.test.ts lib/ui/field-contracts.test.tsx lib/testing/selection/dialog-inventory.test.ts lib/conventions/german-copy.test.ts`, then `bun run test:verify --group audit:layout:<area>`.
 

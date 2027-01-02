@@ -12,7 +12,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { TextLink } from '@/components/ui/text-link';
 import { useHydrated } from '@/hooks/use-hydrated';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { billingReviewHref } from '@/lib/orders/billing-types';
 import {
   CHARGING_BASIS_KIND_LABELS,
@@ -157,7 +157,7 @@ function ChargingBasisVersionView({ version }: { version: ChargingBasisVersion }
     <div className="space-y-2 wrap-anywhere">
       <p className="font-medium">
         {basis.kind === 'festpreis'
-          ? `Festpreis ${formatEuroCents(basis.fixedPriceCents)} netto`
+          ? `Festpreis ${formatScreenEuroCents(basis.fixedPriceCents)} netto`
           : CHARGING_BASIS_KIND_LABELS.nach_aufwand}
         <span className="font-normal text-muted-foreground">{` · Fassung ${version.version}`}</span>
       </p>
@@ -197,10 +197,10 @@ export function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
                 {rate.name} <span className="text-muted-foreground">{rate.number}</span>
               </dt>
               <dd className="text-right tabular-nums">
-                {`${formatEuroCents(rate.priceCents)} je ${rate.unitLabel}`}
+                {`${formatScreenEuroCents(rate.priceCents)} je ${rate.unitLabel}`}
                 {rate.listPriceCents !== null && rate.priceCents !== rate.listPriceCents && (
                   <span className="block text-xs text-muted-foreground">
-                    {`Liste ${formatEuroCents(rate.listPriceCents)}`}
+                    {`Liste ${formatScreenEuroCents(rate.listPriceCents)}`}
                   </span>
                 )}
               </dd>

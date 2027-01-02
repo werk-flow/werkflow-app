@@ -2,12 +2,12 @@ import { tradeUnitOf } from '@/lib/inventory/trade-unit-codes';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import { invoiceTaxLabel } from '@/lib/incoming-invoices/finding-text';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type { SupplierInvoiceValues, SupplierInvoiceLine } from '@/lib/incoming-invoices/model';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { formatGermanDate, formatGermanDateRange } from '@/lib/utils';
 
-const incomingCents = (value: number | null) => (value === null ? '–' : formatEuroCents(value));
+const incomingCents = (value: number | null) => (value === null ? '–' : formatScreenEuroCents(value));
 const day = (value: string | null) => value && formatGermanDate(value);
 
 export function IncomingValues({
@@ -82,7 +82,7 @@ function invoiceUnitPrice(cents: string) {
     ',' +
     digits.slice(-2) +
     fraction.replace(/0+$/, '') +
-    ' €'
+    '\u00a0€'
   );
 }
 

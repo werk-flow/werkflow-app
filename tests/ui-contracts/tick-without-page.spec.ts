@@ -49,6 +49,25 @@ const emitLead = (page: Page, updatedAt: string) =>
     updated_at: updatedAt,
   });
 
+test('field history updates the creator’s name on a step ticked during this visit', async ({ page }) => {
+  await pauseClock(page);
+  await openContractFixture(page, 'field-step-history');
+  const history = page
+    .getByRole('list', { name: 'Verlauf der Arbeitsschritte' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Absperrventil prüfen' });
+  await valve(page).click();
+  await expectHeldWrite(page, TICK);
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('status', { name: 'Wird gespeichert' })).toHaveCount(0);
+  await expect(history).toContainText('Erstellt von Anne Alt');
+  await page.evaluate(() => window.calendarContract.emit('profile_signals', { id: 'user-1' }));
+  await page.clock.runFor(LIVE_TARGET_MS);
+  expect(await pageReads(page)).toBe(1);
+  await expect(history).toContainText('Erstellt von Anne Neu');
+  await expect(valve(page)).toBeChecked();
+});
+
 test('two ticks in a row read no page and no list, each step keeps its tick', async ({ page }) => {
   await openJob(page);
   await valve(page).click();
@@ -599,6 +618,21 @@ test('a colleague’s change to the step being ticked refreshes the page once th
   await answerHeldWrite(page, null);
   await page.clock.runFor(REALTIME_DEBOUNCE_MS);
   expect(await pageReads(page)).toBe(1);
+});
+
+test('a lost tick answer names the step and asks for a check before retrying a possibly saved tick', async ({
+  page,
+}) => {
+  await openJob(page);
+  await valve(page).click();
+  await expectHeldWrite(page, TICK);
+  await answerHeldWrite(page, 'transport');
+  await expect(valve(page)).not.toBeChecked();
+  const banner = page.getByRole('alert');
+  await expect(banner).toContainText('Absperrventil prüfen');
+  await expect(banner).toContainText(/prüfe.*bei Bedarf/i);
+  await answerStepRead(page, { 'item-1': { isCompleted: true, completionVersion: 1 } });
+  await expect(valve(page)).toBeChecked();
 });
 
 test('a refused tick is taken back, and the list is read until it knows the user’s latest change', async ({

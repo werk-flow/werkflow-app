@@ -164,6 +164,52 @@ language sql as $$
   );
 $$;
 
+-- The employee stays subscribed while the office assigns and removes them.
+-- Only assignment changes between the three deliveries.
+savepoint field_job;
+do $$
+declare
+  org constant uuid := '57000000-0000-0000-0000-000000000010';
+  manager constant uuid := '57000000-0000-0000-0000-000000000001';
+  member constant uuid := '57000000-0000-0000-0000-000000000002';
+  job uuid := gen_random_uuid();
+  step uuid := gen_random_uuid();
+  requirement uuid := gen_random_uuid();
+  fulfillment uuid := gen_random_uuid();
+  package uuid := gen_random_uuid();
+  expected uuid[];
+begin
+  -- Isolate row visibility from the workflow that files a document and prepares a draft.
+  set local session_replication_role = replica;
+  insert into public.jobs (id, organization_id, job_number, title, created_by)
+    values (job, org, 'RT-1', 'Heizung prüfen', manager);
+  insert into public.job_instruction_items (id, organization_id, job_id, content, created_by)
+    values (step, org, job, 'Foto', manager);
+  insert into public.job_instruction_item_evidence_requirements
+    (id, organization_id, instruction_item_id, description, document_category, sort_order)
+    values (requirement, org, step, 'Anlage', 'photo', 0);
+  insert into public.job_instruction_item_evidence_fulfillments
+    (id, organization_id, evidence_requirement_id, document_id, created_by)
+    values (fulfillment, org, requirement, gen_random_uuid(), manager);
+  insert into public.work_handover_packages (id, organization_id, job_id, created_by, updated_by)
+    values (package, org, job, manager, manager);
+  set local session_replication_role = origin;
+  for phase in 1..3 loop
+    if phase = 2 then
+      insert into public.job_assignments (organization_id, job_id, user_id, assigned_by)
+        values (org, job, member, manager);
+    elsif phase = 3 then
+      delete from public.job_assignments where organization_id = org and job_id = job and user_id = member;
+    end if;
+    expected := case when phase = 2 then array[manager, member] else array[manager] end;
+    if pg_temp.live_receivers('work_handover_packages', package) is distinct from expected
+    then raise exception 'handover draft must reach only office and assigned employee (phase %)', phase; end if;
+    if pg_temp.live_receivers('job_instruction_item_evidence_fulfillments', fulfillment) is distinct from expected
+    then raise exception 'step evidence must reach only office and assigned employee (phase %)', phase; end if;
+  end loop;
+end $$;
+rollback to savepoint field_job;
+
 savepoint active_member;
 -- profiles itself is not published: each change of a person must reach their colleague as a signal.
 do $$

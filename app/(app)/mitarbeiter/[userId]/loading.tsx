@@ -81,7 +81,7 @@ export default function MitarbeiterDetailLoading() {
     <RecordPageFrame
       variant="standard"
       back={EMPLOYEE_BACK}
-      fallback="Mitarbeiter"
+      number={null}
       state={{
         kind: 'loading',
         badges: true,

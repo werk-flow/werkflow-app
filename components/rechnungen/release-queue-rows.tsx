@@ -12,7 +12,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
-import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import type { ReleaseQueueEntry } from '@/lib/invoices/batch-release';
 import { INVOICE_KIND_LABELS, invoiceDraftTitle, MAX_DEDUCTED_INSTALMENTS } from '@/lib/invoices/types';
 import type { UnusualReason } from '@/lib/invoices/unusual';
@@ -41,7 +41,7 @@ const linkLabel = (entry: ReleaseQueueEntry) =>
   `Rechnung öffnen: ${entry.clientName}, ${INVOICE_KIND_LABELS[entry.kind]}`;
 
 function formatSkonto(skonto: NonNullable<ReleaseQueueEntry['skonto']>): string {
-  return `${formatTaxRate(skonto.basisPoints)} · ${formatEuroCents(skonto.netCents)} netto`;
+  return `${formatTaxRate(skonto.basisPoints)} · ${formatScreenEuroCents(skonto.netCents)} netto`;
 }
 
 /** Each reason on a line of its own. A sentence wraps under its words. */
@@ -121,7 +121,7 @@ export function ReleaseRows({ entries }: { entries: readonly ReleaseQueueEntry[]
                   )}
                 </TableCell>
                 <TableCell numeric>
-                  {entry.grossCents === null ? null : formatEuroCents(entry.grossCents)}
+                  {entry.grossCents === null ? null : formatScreenEuroCents(entry.grossCents)}
                 </TableCell>
               </TableRow>
             ))}
@@ -153,7 +153,7 @@ function ReleaseQueuePhoneRow({ entry, onOpen }: { entry: ReleaseQueueEntry; onO
       {...(entry.grossCents !== null && {
         status: (
           <span className="shrink-0 font-semibold whitespace-nowrap tabular-nums">
-            {formatEuroCents(entry.grossCents)}
+            {formatScreenEuroCents(entry.grossCents)}
           </span>
         ),
       })}

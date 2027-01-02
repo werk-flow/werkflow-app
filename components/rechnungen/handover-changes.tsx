@@ -1,6 +1,6 @@
 import { ListResultRow } from '@/components/shared/list-rows';
 import { bookingDirection, type MonthPreview } from '@/lib/accounting/month-preview';
-import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { formatGermanDate } from '@/lib/utils';
 
 type Changes = NonNullable<MonthPreview['changes']>;
@@ -29,7 +29,7 @@ function bookingFields(line: NonNullable<Booking['after']>) {
     ['Belegnummer', line.document_number],
     ['Datum', formatGermanDate(line.document_date, { empty: '—' })],
     ['Seite', line.side === 'debit' ? 'Soll' : 'Haben'],
-    ['Betrag', line.amount_cents === null ? null : formatEuroCents(line.amount_cents)],
+    ['Betrag', line.amount_cents === null ? null : formatScreenEuroCents(line.amount_cents)],
   ] as const;
 }
 
@@ -44,7 +44,7 @@ function bookingDifference(booking: Booking, lines: Booking[], split: boolean) {
       .filter((other) => other !== null);
     const detail = [
       bookingDirection(line.account_number, line.contra_account_number, line.side),
-      line.amount_cents !== null && formatEuroCents(line.amount_cents),
+      line.amount_cents !== null && formatScreenEuroCents(line.amount_cents),
       purpose && lines.some((other) => other.purpose !== purpose) && purposeLabel,
       rate !== null && lines.some((other) => other.tax_rate_basis_points !== rate) && formatTaxRate(rate),
       line.tax_key &&
@@ -126,7 +126,7 @@ export function HandoverChanges({ preview, changes }: { preview: MonthPreview; c
             status={
               doc &&
               doc.sum_cents !== null && (
-                <strong className="tabular-nums">{formatEuroCents(doc.sum_cents)}</strong>
+                <strong className="tabular-nums">{formatScreenEuroCents(doc.sum_cents)}</strong>
               )
             }
             meta={
