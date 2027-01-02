@@ -123,7 +123,7 @@ export function DocumentUploadDialog({
       }}
       pending={isRunning}
     >
-      <DialogContent size="2xl">
+      <DialogContent size="2xl" dismissal={unfinished ? 'asks-itself' : undefined}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
