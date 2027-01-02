@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
 import { isStartedOccurrence } from '@/lib/calendar/board';
 import { dayRowLabel } from '@/lib/calendar/day-row-status';
-import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
+import { formatRecordedMinute } from '@/lib/calendar/drag-math';
 import { employeeDayLabel } from '@/lib/calendar/header-labels';
 import {
   createSessionFromCalendarBlock,
@@ -41,7 +41,7 @@ function dayListBlock(
       ? segments
           .map(
             (segment) =>
-              `${segment.type === 'break' ? 'Pause' : 'Arbeitszeit'} ${formatMinutesOfDay(segment.startMinutes)}–${formatMinutesOfDay(segment.endMinutes)}`,
+              `${segment.type === 'break' ? 'Pause' : 'Arbeitszeit'} ${formatRecordedMinute(segment.startMinutes)}–${formatRecordedMinute(segment.endMinutes)}`,
           )
           .join(' · ')
       : null;
@@ -64,8 +64,8 @@ function dayListBlock(
             {TIME_ACTIVITY_LABELS[shownActivityKind(block, segments)]}
           </span>
           <span className={figureClass('row', 'text-muted-foreground')}>
-            {formatMinutesOfDay(item.startMinutes)}–
-            {block.isOpen ? 'jetzt' : formatMinutesOfDay(item.endMinutes)}
+            {formatRecordedMinute(item.startMinutes)}–
+            {block.isOpen ? 'jetzt' : formatRecordedMinute(item.endMinutes)}
           </span>
         </span>
         {(pending || details) && (

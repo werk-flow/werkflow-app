@@ -3,6 +3,8 @@ import type { FC, PropsWithChildren } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
+  buildDialogRow,
+  itemFromLine,
   materialDialogCatalog,
   type MaterialDialogRow,
   type MaterialDialogState,
@@ -123,17 +125,20 @@ describe('a booked material line', () => {
 });
 
 describe('the material search', () => {
-  function takeDialog(isAdminOrManager: boolean): string {
+  function takeDialog(isAdminOrManager: boolean, selected = false): string {
+    const item = itemFromLine(takenLine);
+    item.stockByLocation = [{ locationId: 'location-1', locationName: 'Hauptlager', quantityOnHand: 0 }];
     // Render the dialog inline because a server render has no portal target.
     const shell: { DialogContent: FC<PropsWithChildren> } = dialogShell;
     const content = spyOn(shell, 'DialogContent').mockImplementation(({ children }) => <>{children}</>);
     try {
       return renderToStaticMarkup(
         <MaterialSelectionDialog
-          dialog={dialog({ mode: 'take' })}
+          dialog={dialog({ rows: selected ? [buildDialogRow(item, [], 'take', takenLine)] : [] })}
           setDialog={() => {}}
-          items={[]}
+          items={[item]}
           locations={[]}
+          canReportShortage
           catalogFailure={null}
           isSaving={false}
           isAdminOrManager={isAdminOrManager}
@@ -147,6 +152,23 @@ describe('the material search', () => {
       content.mockRestore();
     }
   }
+
+  test('an empty preferred warehouse offers a way to report the shortage and no booking', () => {
+    const markup = takeDialog(false, true);
+    expect(markup).not.toContain('location-1');
+    expect(markup).toContain('Kein Lager');
+    expect(markup).toContain('Blocker');
+    expect(markup).not.toContain('type="submit"');
+  });
+
+  test('a take skips an empty preferred warehouse when another has stock', () => {
+    const item = itemFromLine(takenLine);
+    item.stockByLocation = [
+      { locationId: 'location-1', locationName: 'Hauptlager', quantityOnHand: 0 },
+      { locationId: 'bus', locationName: 'Bus 1', quantityOnHand: 2 },
+    ];
+    expect(buildDialogRow(item, [], 'take', takenLine).locationId).toBe('bus');
+  });
 
   test('a field worker is never offered a supplier search', () => {
     const field = takeDialog(false);

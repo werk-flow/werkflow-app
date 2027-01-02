@@ -44,6 +44,7 @@ export function ApplyWorkTemplateDialog(props: ApplyWorkTemplateDialogProps): Re
     allowAdditional,
     setAllowAdditional,
     versionError,
+    additionalError,
     error,
     qualificationWarning,
     setQualificationWarning,
@@ -77,6 +78,7 @@ export function ApplyWorkTemplateDialog(props: ApplyWorkTemplateDialogProps): Re
               preview={preview}
               previewFailure={previewFailure}
               allowAdditional={allowAdditional}
+              additionalError={additionalError}
               onAllowAdditionalChange={setAllowAdditional}
             />
             <ErrorText>{error}</ErrorText>
@@ -151,10 +153,11 @@ function WorkTemplatePreviewRegion({
   preview,
   previewFailure,
   allowAdditional,
+  additionalError,
   onAllowAdditionalChange,
 }: Pick<
   ReturnType<typeof useApplyWorkTemplate>,
-  'previewPending' | 'preview' | 'previewFailure' | 'allowAdditional'
+  'previewPending' | 'preview' | 'previewFailure' | 'allowAdditional' | 'additionalError'
 > & { onAllowAdditionalChange: (allowAdditional: boolean) => void }) {
   return (
     <>
@@ -168,6 +171,7 @@ function WorkTemplatePreviewRegion({
         <WorkTemplatePreviewSummary
           preview={preview}
           allowAdditional={allowAdditional}
+          additionalError={additionalError}
           onAllowAdditionalChange={onAllowAdditionalChange}
         />
       )}
@@ -179,10 +183,12 @@ function WorkTemplatePreviewRegion({
 function WorkTemplatePreviewSummary({
   preview,
   allowAdditional,
+  additionalError,
   onAllowAdditionalChange,
 }: {
   preview: WorkTemplateApplicationPreview;
   allowAdditional: boolean;
+  additionalError: string | undefined;
   onAllowAdditionalChange: (allowAdditional: boolean) => void;
 }) {
   return (
@@ -199,13 +205,24 @@ function WorkTemplatePreviewSummary({
         <ErrorText className="mt-3">Diese Version wurde bereits angewendet.</ErrorText>
       )}
       {preview.hasExistingApplication && !preview.hasSameVersionApplication && (
-        <label className="mt-3 flex items-start gap-2">
-          <Checkbox
-            checked={allowAdditional}
-            onCheckedChange={(checked) => onAllowAdditionalChange(checked === true)}
-          />
-          <span>Weitere Vorlage ergänzen. Vorhandene Planung bleibt bestehen.</span>
-        </label>
+        <Field
+          label="Weitere Vorlage"
+          hideLabel
+          htmlFor="apply-work-template-additional"
+          error={additionalError}
+          className="mt-3"
+        >
+          <label className="flex items-start gap-2">
+            <Checkbox
+              id="apply-work-template-additional"
+              aria-invalid={Boolean(additionalError)}
+              aria-describedby={additionalError ? 'apply-work-template-additional-error' : undefined}
+              checked={allowAdditional}
+              onCheckedChange={(checked) => onAllowAdditionalChange(checked === true)}
+            />
+            <span>Weitere Vorlage ergänzen. Vorhandene Planung bleibt bestehen.</span>
+          </label>
+        </Field>
       )}
     </div>
   );

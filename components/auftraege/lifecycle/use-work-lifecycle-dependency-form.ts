@@ -170,6 +170,7 @@ export function useWorkLifecycleDependencyForm({
       if (!chosen) firstOptionsRetryRef.current?.focus();
       return;
     }
+    setError(null);
     void runDependencyTask(async () => {
       const result = await saveWorkDependency({
         targetType: snapshot.targetType,

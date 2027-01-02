@@ -153,7 +153,16 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
   // Fields, dialogs and where the focus goes.
   [
     'fields',
-    ['controls', 'focus', 'return-focus', 'return-focus-month', 'forgiving-field', 'lazy-dialog', 'options'],
+    [
+      'controls',
+      'focus',
+      'return-focus',
+      'return-focus-month',
+      'forgiving-field',
+      'lazy-dialog',
+      'options',
+      'dialog-',
+    ],
     ['*'],
   ],
   [
