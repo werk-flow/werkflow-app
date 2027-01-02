@@ -1,10 +1,11 @@
 import type { Dispatch, SetStateAction } from 'react';
 
 import { StatusPill } from '@/components/ui/badge';
-import type { MetadataField } from '@/components/shared/metadata-section';
+import { MetadataSaveError, savedAsOpened, type MetadataField } from '@/components/shared/metadata-section';
 import type { DerivedProjectStatus, Project } from '@/lib/jobs/types';
-import { updateProject } from '@/lib/projects/actions';
+import { updateProject, type UpdateProjectInput } from '@/lib/projects/actions';
 import { formatGermanDate, formatBerlinDateTime } from '@/lib/utils';
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { projectStatusPills } from '../job-status';
 
 type ProjectDetailMetadataOptions = {
@@ -14,6 +15,20 @@ type ProjectDetailMetadataOptions = {
   isAdminOrManager: boolean;
   setLiveProject: Dispatch<SetStateAction<Project>>;
 };
+
+/** Saves one field. The section names a colleague's change; any other failure gets its general sentence. */
+async function saveProjectField(
+  { project, setLiveProject }: Pick<ProjectDetailMetadataOptions, 'project' | 'setLiveProject'>,
+  input: UpdateProjectInput,
+): Promise<void> {
+  const result = await updateProject(project.id, input);
+  if (!result.success) {
+    throw result.error === 'project_changed'
+      ? new MetadataSaveError(CHANGED_MEANWHILE)
+      : new Error('Failed to update project');
+  }
+  setLiveProject(result.project);
+}
 
 /** The "Details" fields of a project; inline edits adopt the saved project. */
 export function buildProjectDetailMetadataFields(options: ProjectDetailMetadataOptions): MetadataField[] {
@@ -42,15 +57,11 @@ export function buildProjectDetailMetadataFields(options: ProjectDetailMetadataO
       label: 'Erstellt am',
       value: formatBerlinDateTime(liveProject.createdAt),
     },
-  ];
+  ].map(savedAsOpened);
 }
 
-function projectTextFields({
-  project,
-  liveProject,
-  isAdminOrManager,
-  setLiveProject,
-}: ProjectDetailMetadataOptions): MetadataField[] {
+function projectTextFields(options: ProjectDetailMetadataOptions): MetadataField[] {
+  const { liveProject, isAdminOrManager } = options;
   return [
     {
       label: 'Titel',
@@ -59,10 +70,7 @@ function projectTextFields({
         ? {
             type: 'text',
             currentValue: liveProject.name,
-            onSave: async (v) => {
-              const result = await updateProject(project.id, { name: v });
-              if (result.success) setLiveProject(result.project);
-            },
+            onSave: (v) => saveProjectField(options, { name: v, expected: { name: liveProject.name } }),
           }
         : undefined,
     },
@@ -73,10 +81,11 @@ function projectTextFields({
         ? {
             type: 'textarea',
             currentValue: liveProject.description ?? '',
-            onSave: async (v) => {
-              const result = await updateProject(project.id, { description: v });
-              if (result.success) setLiveProject(result.project);
-            },
+            onSave: (v) =>
+              saveProjectField(options, {
+                description: v,
+                expected: { description: liveProject.description },
+              }),
             placeholder: 'Beschreibung hinzufügen…',
             nullable: true,
           }
@@ -85,12 +94,8 @@ function projectTextFields({
   ];
 }
 
-function projectPlannedDateFields({
-  project,
-  liveProject,
-  isAdminOrManager,
-  setLiveProject,
-}: ProjectDetailMetadataOptions): MetadataField[] {
+function projectPlannedDateFields(options: ProjectDetailMetadataOptions): MetadataField[] {
+  const { liveProject, isAdminOrManager } = options;
   return [
     {
       label: 'Geplanter Beginn',
@@ -99,12 +104,11 @@ function projectPlannedDateFields({
         ? {
             type: 'date',
             currentValue: liveProject.plannedStartDate ?? '',
-            onSave: async (v) => {
-              const result = await updateProject(project.id, {
+            onSave: (v) =>
+              saveProjectField(options, {
                 plannedStartDate: v,
-              });
-              if (result.success) setLiveProject(result.project);
-            },
+                expected: { plannedStartDate: liveProject.plannedStartDate },
+              }),
             nullable: true,
           }
         : undefined,
@@ -116,12 +120,11 @@ function projectPlannedDateFields({
         ? {
             type: 'date',
             currentValue: liveProject.plannedEndDate ?? '',
-            onSave: async (v) => {
-              const result = await updateProject(project.id, {
+            onSave: (v) =>
+              saveProjectField(options, {
                 plannedEndDate: v,
-              });
-              if (result.success) setLiveProject(result.project);
-            },
+                expected: { plannedEndDate: liveProject.plannedEndDate },
+              }),
             nullable: true,
           }
         : undefined,

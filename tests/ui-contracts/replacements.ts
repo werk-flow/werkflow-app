@@ -627,7 +627,7 @@ export const contractReplacements: BunPlugin = {
       )
         return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
     });
-    // The project page's writes that no contract submits.
+    // The project page's writes: a contract holds the project edit and submits no other.
     builder.onResolve(
       { filter: /^@\/lib\/(?:jobs|projects|qualifications)\/(?:requirement-)?actions$/ },
       (args) => {

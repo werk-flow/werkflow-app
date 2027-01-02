@@ -1,9 +1,9 @@
-// The office project page's Server Actions that its contracts never submit, and the reads of its sections.
+// The office project page's Server Actions and the reads of its sections. Its contracts submit only the project edit.
 import { answerReads } from './background-read-boundaries';
 import { unexpectedWrite } from './held-write-boundary';
 
+export { updateProject } from './warning-download-boundaries';
 export const updateJob = unexpectedWrite;
-export const updateProject = unexpectedWrite;
 export const deleteProject = unexpectedWrite;
 export const setProjectCapabilityRequirements = unexpectedWrite;
 

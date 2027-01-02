@@ -7,6 +7,7 @@ import { updateJob } from '@/lib/jobs/actions';
 import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import type { JobEntityOption } from '@/lib/jobs/option-types';
 import { updateProject } from '@/lib/projects/actions';
+import { openedProjectCustomer } from '@/lib/jobs/edit-work-input';
 import { openedRelations, type JobWithDetails, type Project } from '@/lib/jobs/types';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { projectNameOfOption } from '../forms/job-form-options';
@@ -19,9 +20,15 @@ const lazyProjectDialog = lazyDialog(() =>
   import('./project-assignment-dialog').then((mod) => mod.ProjectAssignmentDialog),
 );
 
+/** The project a job page lies in, with the customer that an edit of it compares. */
+export type JobParentProject = Pick<
+  Project,
+  'id' | 'name' | 'projectNumber' | 'clientId' | 'siteId' | 'contactId'
+>;
+
 type JobDetailRelationDialogsProps = {
   liveJob: JobWithDetails;
-  parentProject: Pick<Project, 'id' | 'name' | 'projectNumber'> | undefined;
+  parentProject: JobParentProject | undefined;
   showClientDialog: boolean;
   setShowClientDialog: (open: boolean) => void;
   showProjectDialog: boolean;
@@ -33,9 +40,10 @@ type JobDetailRelationDialogsProps = {
 
 type SaveJobDetailClientInput = Pick<
   JobDetailRelationDialogsProps,
-  'parentProject' | 'applyLiveJobPatch' | 'setShowClientDialog'
+  'applyLiveJobPatch' | 'setShowClientDialog'
 > & {
   openedJob: JobWithDetails;
+  openedProject: JobParentProject | undefined;
   clientId: string;
   setClientSaveError: (error: string | null) => void;
 };
@@ -44,17 +52,24 @@ type SaveJobDetailClientInput = Pick<
 async function saveJobDetailClient({
   clientId,
   openedJob,
-  parentProject,
+  openedProject,
   applyLiveJobPatch,
   setClientSaveError,
   setShowClientDialog,
 }: SaveJobDetailClientInput) {
   // The dialog stays open with the failure on any rejected or thrown save.
   try {
-    if (parentProject?.id) {
-      const result = await updateProject(parentProject.id, { clientId });
+    if (openedProject) {
+      const result = await updateProject(openedProject.id, {
+        clientId,
+        expected: openedProjectCustomer(openedProject),
+      });
       if (!result.success) {
-        setClientSaveError('Der Kunde konnte nicht gespeichert werden.');
+        setClientSaveError(
+          result.error === 'project_changed'
+            ? CHANGED_MEANWHILE
+            : 'Der Kunde konnte nicht gespeichert werden.',
+        );
         return;
       }
     } else {
@@ -165,8 +180,8 @@ export function JobDetailRelationDialogs({
   const { run: runProjectUpdateTask, isPending: isUpdatingProject } = usePendingTask();
   // A page refresh while a dialog is open does not replace the relations its save compares.
   const open = showClientDialog || showProjectDialog;
-  const [opened, setOpened] = useState({ open, job: liveJob });
-  if (open !== opened.open) setOpened({ open, job: liveJob });
+  const [opened, setOpened] = useState({ open, job: liveJob, parentProject });
+  if (open !== opened.open) setOpened({ open, job: liveJob, parentProject });
 
   // updateProject's and updateJob's responses render the route, so no refresh follows a save.
   const handleClientSave = async (clientId: string) => {
@@ -175,7 +190,7 @@ export function JobDetailRelationDialogs({
       saveJobDetailClient({
         clientId,
         openedJob: opened.job,
-        parentProject,
+        openedProject: opened.parentProject,
         applyLiveJobPatch,
         setClientSaveError,
         setShowClientDialog,
