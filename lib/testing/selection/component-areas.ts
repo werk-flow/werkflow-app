@@ -113,7 +113,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'ki-navigation',
       'ki-memory',
       'ki-start',
-      'auth-url-session',
+      'auth-url-',
       'company-',
       'join-requests',
       'member-role',

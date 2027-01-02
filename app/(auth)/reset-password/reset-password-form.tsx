@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 
 import { NewPasswordFieldsForm } from '@/components/password/new-password-fields-form';
+import { StandaloneActions } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { clearEmailChangeChallengeQuietly } from '@/hooks/use-sign-out';
@@ -237,16 +238,11 @@ export function ResetPasswordForm() {
   // Invalid token state
   if (tokenState === 'invalid') {
     return (
-      <div className="grid gap-4">
-        <div className="rounded-lg bg-destructive-soft p-4 text-sm text-destructive">
-          {tokenError ?? INVALID_LINK_MESSAGE}
-        </div>
-        <div className="flex justify-center">
-          <Button asChild>
-            <Link href="/forgot-password">Neuen Link anfordern</Link>
-          </Button>
-        </div>
-      </div>
+      <StandaloneActions error={tokenError ?? INVALID_LINK_MESSAGE}>
+        <Button asChild size="form-submit">
+          <Link href="/forgot-password">Neuen Link anfordern</Link>
+        </Button>
+      </StandaloneActions>
     );
   }
 

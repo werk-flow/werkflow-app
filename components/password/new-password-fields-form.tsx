@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMemo, useState } from 'react';
 import { useForm, useWatch, type Control, type UseFormReturn } from 'react-hook-form';
 
+import { StandaloneActions, StandaloneFields } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
@@ -33,13 +34,11 @@ function NewPasswordField({
   form,
   strengthLevel,
   requirements,
-  inSettings,
   clearValidationError,
 }: {
   form: UseFormReturn<PasswordWithConfirmationValues>;
   strengthLevel: number;
   requirements: PasswordRequirementFlags;
-  inSettings: boolean;
   clearValidationError: () => void;
 }) {
   return (
@@ -49,7 +48,7 @@ function NewPasswordField({
       render={({ field, fieldState }) => (
         // The checklist shows each unmet requirement while typing; a submit marks the field too.
         <Field
-          {...(inSettings && { density: 'form' })}
+          density="form"
           label="Neues Passwort"
           required
           error={form.formState.isSubmitted ? fieldState.error?.message : undefined}
@@ -73,11 +72,9 @@ function NewPasswordField({
 
 function ConfirmPasswordField({
   control,
-  inSettings,
   clearValidationError,
 }: {
   control: Control<PasswordWithConfirmationValues>;
-  inSettings: boolean;
   clearValidationError: () => void;
 }) {
   return (
@@ -85,12 +82,7 @@ function ConfirmPasswordField({
       control={control}
       name="confirmPassword"
       render={({ field, fieldState }) => (
-        <Field
-          {...(inSettings && { density: 'form' })}
-          label="Passwort bestätigen"
-          required
-          error={fieldState.error?.message}
-        >
+        <Field density="form" label="Passwort bestätigen" required error={fieldState.error?.message}>
           <PasswordInput
             {...field}
             autoComplete="new-password"
@@ -146,35 +138,36 @@ export function NewPasswordFieldsForm(props: NewPasswordFieldsFormProps) {
     await onSubmit(values);
   });
 
+  const fields = (
+    <>
+      <NewPasswordField
+        form={form}
+        strengthLevel={strengthLevel}
+        requirements={requirements}
+        clearValidationError={clearValidationError}
+      />
+      <ConfirmPasswordField control={form.control} clearValidationError={clearValidationError} />
+    </>
+  );
+
   return (
     <Form {...form}>
-      <form className="grid gap-4" method="post" onSubmit={handleSubmit}>
-        <NewPasswordField
-          form={form}
-          strengthLevel={strengthLevel}
-          requirements={requirements}
-          inSettings={'footer' in props}
-          clearValidationError={clearValidationError}
-        />
-
-        <ConfirmPasswordField
-          control={form.control}
-          inSettings={'footer' in props}
-          clearValidationError={clearValidationError}
-        />
-
-        <ErrorText>{displayError}</ErrorText>
-
-        {'footer' in props ? (
-          props.footer
-        ) : (
-          <div className="flex flex-col gap-3 sm:flex-row sm:justify-between">
-            <Button className="w-full" type="submit" pending={props.isSubmitting}>
+      {'footer' in props ? (
+        <form className="grid gap-4" method="post" onSubmit={handleSubmit}>
+          {fields}
+          <ErrorText>{displayError}</ErrorText>
+          {props.footer}
+        </form>
+      ) : (
+        <form method="post" onSubmit={handleSubmit}>
+          <StandaloneFields>{fields}</StandaloneFields>
+          <StandaloneActions error={displayError}>
+            <Button size="form-submit" type="submit" pending={props.isSubmitting}>
               {props.isSubmitting ? props.submittingLabel : props.submitLabel}
             </Button>
-          </div>
-        )}
-      </form>
+          </StandaloneActions>
+        </form>
+      )}
     </Form>
   );
 }

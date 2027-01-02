@@ -3,8 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { RESET_CONFIRM_ACTION } from '@/components/auth/entry-words';
+import { StandaloneActions } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { RECOVERY_LINK_REDEMPTION } from '@/lib/auth/recovery-link';
 import { logError } from '@/lib/logging';
@@ -54,11 +55,10 @@ export function ConfirmRecoveryLink() {
   };
 
   return (
-    <div className="grid gap-4">
-      <ErrorText>{failure}</ErrorText>
-      <Button className="w-full" onClick={confirm} disabled={isPending}>
-        {isPending ? 'Wird geprüft…' : 'Weiter zum neuen Passwort'}
+    <StandaloneActions error={failure}>
+      <Button type="button" size="form-submit" aria-busy={isPending} onClick={confirm} disabled={isPending}>
+        {isPending ? 'Wird geprüft…' : RESET_CONFIRM_ACTION}
       </Button>
-    </div>
+    </StandaloneActions>
   );
 }

@@ -1,14 +1,20 @@
 'use client';
 
-import { PlainButton } from '@/components/ui/plain-button';
 import { useMemo, useState } from 'react';
 
+import {
+  CODE_ACTION,
+  CODE_HELP,
+  CODE_LABEL,
+  CODE_RESEND_QUESTION,
+  CODE_TITLE,
+  codeLead,
+  codeResendWait,
+} from '@/components/auth/entry-words';
+import { StandaloneActions, StandaloneFields, StandaloneForm } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
-import { StandaloneTitle } from '@/components/shared/standalone-screen';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
-import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
+import { InputOTP, InputOTPGroup } from '@/components/ui/input-otp';
 import { useCodeFailure } from '@/hooks/use-code-failure';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -18,7 +24,7 @@ import { withReturnPath } from '@/lib/auth/return-path';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { useOtpResend } from '@/components/use-otp-form-resend';
 
-type OTPFormProps = React.ComponentProps<typeof Card> & {
+type OTPFormProps = {
   email: string;
   inviteCode?: string | undefined;
   returnPath?: string | null;
@@ -110,56 +116,38 @@ function OtpCodeField({
   error: string | null;
 }) {
   return (
-    <Field
-      label="Verifizierungscode"
-      htmlFor="otp"
-      description="Bitte gib den sechsstelligen Code ein, um dein Konto zu bestätigen."
-      error={error}
-    >
-      <InputOTP
-        value={code}
-        onChange={setCode}
-        maxLength={6}
-        className="tabular-nums text-lg"
-        pattern="[0-9]*"
-      >
-        <InputOTPGroup className="gap-2.5 *:data-[slot=input-otp-slot]:rounded-md *:data-[slot=input-otp-slot]:border">
-          <InputOTPSlot index={0} />
-          <InputOTPSlot index={1} />
-          <InputOTPSlot index={2} />
-          <InputOTPSlot index={3} />
-          <InputOTPSlot index={4} />
-          <InputOTPSlot index={5} />
-        </InputOTPGroup>
+    <Field density="form" label={CODE_LABEL} htmlFor="otp" description={CODE_HELP} error={error}>
+      <InputOTP value={code} onChange={setCode} maxLength={6} pattern="[0-9]*">
+        <InputOTPGroup sixDigits />
       </InputOTP>
     </Field>
   );
 }
 
+/** The wait and the button share one height, so nothing below the code moves when the wait ends. */
 function OtpResendPrompt({ resendCooldown, isResending, handleResend }: ReturnType<typeof useOtpResend>) {
   return (
-    <p className="text-center text-sm text-muted-foreground">
-      Code nicht erhalten?{' '}
+    <div className="mt-4 flex min-h-11 flex-wrap items-center justify-center gap-x-1 text-sm text-muted-foreground md:min-h-9">
+      {CODE_RESEND_QUESTION}
       {resendCooldown > 0 ? (
-        <span className="whitespace-nowrap text-muted-foreground">
-          Erneut senden in {resendCooldown}
-          {'\u202F'}s
-        </span>
+        <span className="whitespace-nowrap tabular-nums">{codeResendWait(resendCooldown)}</span>
       ) : (
-        <PlainButton
+        <Button
           type="button"
+          variant="link"
+          className="px-0"
           onClick={handleResend}
+          aria-busy={isResending}
           disabled={isResending}
-          className="text-primary-text underline-offset-4 hover:underline"
         >
           {isResending ? 'Sende erneut…' : 'Erneut senden'}
-        </PlainButton>
+        </Button>
       )}
-    </p>
+    </div>
   );
 }
 
-export function OTPForm({ email, inviteCode, returnPath = null, className, ...props }: OTPFormProps) {
+export function OTPForm({ email, inviteCode, returnPath = null }: OTPFormProps) {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [code, setCode] = useState('');
   const { codeError, formError, refuseCode, clearCodeError, setFormError } = useCodeFailure('otp', code);
@@ -187,38 +175,29 @@ export function OTPForm({ email, inviteCode, returnPath = null, className, ...pr
     );
   }
   return (
-    <Card className={className} {...props}>
-      <CardHeader>
-        <StandaloneTitle>Verifizierungscode eingeben</StandaloneTitle>
-        <CardDescription>Wir haben einen sechsstelligen Code an {maskedEmail} gesendet.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form method="post" onSubmit={handleSubmit}>
-          <div className="flex flex-col gap-6">
-            <OtpCodeField
-              code={code}
-              setCode={(value) => {
-                setCode(value);
-                clearCodeError();
-              }}
-              error={codeError}
-            />
-
-            <ErrorText>{formError}</ErrorText>
-
-            <div className="flex flex-col gap-4">
-              <Button type="submit" disabled={isSubmitting} className="w-full">
-                {isSubmitting ? 'Überprüfung läuft…' : 'Code bestätigen'}
-              </Button>
-              <OtpResendPrompt
-                resendCooldown={resendCooldown}
-                isResending={isResending}
-                handleResend={handleResend}
-              />
-            </div>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+    <StandaloneForm title={CODE_TITLE} description={codeLead(maskedEmail)}>
+      <form method="post" onSubmit={handleSubmit}>
+        <StandaloneFields>
+          <OtpCodeField
+            code={code}
+            setCode={(value) => {
+              setCode(value);
+              clearCodeError();
+            }}
+            error={codeError}
+          />
+        </StandaloneFields>
+        <StandaloneActions error={formError}>
+          <Button size="form-submit" type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+            {isSubmitting ? 'Überprüfung läuft…' : CODE_ACTION}
+          </Button>
+        </StandaloneActions>
+        <OtpResendPrompt
+          resendCooldown={resendCooldown}
+          isResending={isResending}
+          handleResend={handleResend}
+        />
+      </form>
+    </StandaloneForm>
   );
 }
