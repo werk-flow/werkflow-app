@@ -11,7 +11,6 @@ Kalender
 Meine Aufträge
 Zeiterfassung
 Lager
-Qualifikationen
 KS
 Kevin Schmid
 Handwerker/in
@@ -22,5 +21,4 @@ Entry: /kalender
 Entry: /auftraege
 Entry: /zeiterfassung
 Entry: /inventar
-Entry: /qualifikationen
 Current entry: ground rgb(20, 39, 64) 1 visible, word rgb(242, 248, 255) 1 visible 600 13px, symbol rgb(87, 219, 255) 1 visible, box 30 round 8px, symbol at 8 6 high 18 wide 18, word at 36 5 high 20

@@ -19,12 +19,10 @@ Rechnungen
 Team
 Zeiterfassung
 Mitarbeiter
-Qualifikationen
 Betrieb
 Kunden
 Inventar
 Dokumente
-Wochenzahlen
 MK
 Martin Krämer
 Admin
@@ -39,8 +37,6 @@ Entry: /angebote
 Entry: /rechnungen
 Entry: /zeiterfassung
 Entry: /mitarbeiter
-Entry: /qualifikationen
 Entry: /kunden
 Entry: /inventar
 Entry: /dokumente
-Entry: /kennzahlen
