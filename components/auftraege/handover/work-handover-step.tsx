@@ -1,8 +1,9 @@
 'use client';
 
-import { Download } from 'lucide-react';
+import { ClipboardCheck, Download } from 'lucide-react';
 
 import type { RecordStep } from '@/components/shared/record-groups';
+import { billingReviewHref } from '@/lib/orders/billing-types';
 import { WORK_HANDOVER_READINESS_LABELS, type WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkHandoverReview } from './use-work-handover-review';
 import type { WorkHandoverActions } from './work-handover-actions';
@@ -67,20 +68,30 @@ export function workHandoverStep(
       feedback,
     };
   const { currentReleaseDocumentId, currentReleaseNumber, commercialReadiness } = workspace;
-  return {
+  const download = currentReleaseDocumentId && {
+    label: 'Dokument herunterladen',
+    icon: Download,
+    id: 'dokument',
+    onClick: () => actions.downloadReleaseDocument(currentReleaseDocumentId),
+    pending: isBusy('document'),
+    disabled: anyBusy,
+  };
+  const released = {
     title: currentReleaseNumber ? `Freigabe ${currentReleaseNumber}` : 'Freigegeben',
     detail: commercialReadiness && WORK_HANDOVER_READINESS_LABELS[commercialReadiness],
-    ...(currentReleaseDocumentId && {
-      action: {
-        label: 'Dokument herunterladen',
-        icon: Download,
-        id: 'dokument',
-        outline: true,
-        onClick: () => actions.downloadReleaseDocument(currentReleaseDocumentId),
-        pending: isBusy('document'),
-        disabled: anyBusy,
-      },
-    }),
     feedback,
   };
+  // Only office reviewers get this workspace. Both Admin and Büro may review billing.
+  if (commercialReadiness === 'ready_for_commercial_review')
+    return {
+      ...released,
+      action: {
+        id: 'abrechnung',
+        icon: ClipboardCheck,
+        label: 'Abrechnung prüfen',
+        href: billingReviewHref(workspace),
+      },
+      secondary: download ? [download] : [],
+    };
+  return { ...released, ...(download && { action: { ...download, outline: true } }) };
 }

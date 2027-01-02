@@ -101,7 +101,10 @@ type HandoverPatch = {
   releases?: typeof RELEASES;
   currentReleaseId?: string;
   currentReleaseNumber?: number;
-  commercialReadiness?: (typeof NEWEST)['commercial_readiness'];
+  targetType?: WorkHandoverWorkspace['targetType'];
+  targetId?: string;
+  currentReleaseDocumentId?: string;
+  commercialReadiness?: WorkHandoverWorkspace['commercialReadiness'];
   targetSnapshot?: WorkHandoverWorkspace['targetSnapshot'];
 };
 
@@ -390,4 +393,26 @@ test('a refused keyboard download closes the popup and leaves withdrawal usable'
   await expect(main.getByRole('alert')).toBeVisible();
   await expect.poll(() => opened.isClosed()).toBe(true);
   await expect(withdraw).toBeEnabled();
+});
+
+test('the current commercial review leads to billing for the handed-over work only', async ({ page }) => {
+  await openContractFixture(page, 'work-handover');
+  const targetId = '9a000000-0000-4000-8000-000000000163';
+  const ready = {
+    ...RELEASED,
+    targetId,
+    currentReleaseNumber: 1,
+    currentReleaseDocumentId: NEWEST.id,
+    commercialReadiness: 'ready_for_commercial_review',
+  } as const;
+  await serverRender(page, { ...ready, targetType: 'job' });
+  const link = page.getByRole('link', { name: 'Abrechnung prüfen' });
+  await expect(link).toHaveAttribute('href', '/auftraege/abrechnung/auftrag/' + targetId);
+  await expect(page.getByRole('button', { name: 'Dokument herunterladen' })).toBeEnabled();
+  await serverRender(page, { ...ready, targetType: 'project' });
+  await expect(link).toHaveAttribute('href', '/auftraege/abrechnung/projekt/' + targetId);
+  await serverRender(page, { ...RELEASED, commercialReadiness: 'ready_with_exceptions' });
+  await expect(link).toHaveCount(0);
+  await serverRender(page, WITHDRAWN);
+  await expect(link).toHaveCount(0);
 });

@@ -67,6 +67,8 @@ const WAITING: WaitingPage = {
 
 const EXAMPLES = {
   draft: OPEN,
+  missingDate: { ...OPEN, invoice: { ...DRAFT, serviceStart: null, serviceEnd: null } },
+  submitMissingDate: { ...OPEN, submits: true, invoice: { ...DRAFT, serviceStart: null, serviceEnd: null } },
   /** Two lines without a source note, as the loading view draws them. */
   plain: {
     ...OPEN,
@@ -218,13 +220,17 @@ function WaitingRecord({ page }: { page: WaitingPage }) {
   );
 }
 
-function DraftPage({ page, issued }: { page: Page; issued: boolean }) {
+function DraftPage({ page, issued: initiallyIssued }: { page: Page; issued: boolean }) {
+  const [issued, setIssued] = useState(initiallyIssued);
   const [read, setRead] = useState<Page | null>(page);
   useEffect(() => {
     const newer: Page = { ...page, invoice: savedElsewhere(page.invoice) };
     window.uiContractDraftRead = (next) =>
       setRead(next === 'failed' ? null : next === 'newer' ? newer : { ...page });
-    const refresh = () => setRead({ ...page });
+    const refresh = () => {
+      setIssued(window.uiContractInvoiceDraft === 'issued');
+      setRead({ ...page });
+    };
     window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, [page]);

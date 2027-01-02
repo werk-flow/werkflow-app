@@ -1,5 +1,6 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useState, type ComponentProps, type ReactElement } from 'react';
 
 import { useOrganization } from '@/components/organization/organization-context';
@@ -72,7 +73,8 @@ export function MaintenanceContent({ initial, catalogs, query }: ContentProps): 
 /** The tab, and what the URL says about the search, the filters and the page of each list. */
 function useMaintenanceView(query: MaintenanceWorkspaceQuery) {
   const { busy, navigate } = useListNavigation();
-  const [tab, setTab] = useState<MaintenanceTab>('due');
+  const params = useSearchParams();
+  const [tab, setTab] = useState<MaintenanceTab>(params.get('tab') === 'plans' ? 'plans' : 'due');
   const [edit, setEdit] = useState<Edit | null>(null);
   const billing = useMaintenanceBilling(query.search, tab === 'billing', edit?.settled);
   if (!busy && edit) setEdit(null);

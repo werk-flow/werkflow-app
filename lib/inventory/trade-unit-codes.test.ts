@@ -31,6 +31,8 @@ test('a mapped code counts in its unit under the unit list label', () => {
 });
 
 test('an unmapped code keeps its German label and counts in no unit, never Stück', () => {
+  expect(tradeUnitOf('HUR')).toEqual({ unit: null, label: 'Std.' });
+  expect(tradeUnitOf('XPK')).toEqual({ unit: null, label: 'Packung' });
   expect(tradeUnitOf('DZN')).toEqual({ unit: null, label: 'Dutzend' });
   expect(tradeUnitOf('GRM')).toEqual({ unit: null, label: 'Gramm' });
   // A code nobody named stays as the shop sent it.
@@ -53,6 +55,25 @@ test('the table the database reads holds every named code and agrees with the ma
       'KTM',
       'PR',
       'SET',
+      'HUR',
+      'MIN',
+      'DAY',
+      'WEE',
+      'MON',
+      'ANN',
+      'LS',
+      'KMT',
+      'MLT',
+      'KWH',
+      'XRO',
+      'XPK',
+      'XCT',
+      'XSA',
+      'XCQ',
+      'XBE',
+      'XPX',
+      'XRD',
+      'XRG',
       'DZN',
       'GRM',
       'HLT',
