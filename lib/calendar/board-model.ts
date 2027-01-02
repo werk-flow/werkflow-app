@@ -31,6 +31,11 @@ export type BoardRowModel =
 
 export type BoardTeamGroup = { key: string; name: string; rows: BoardRowModel[] };
 
+// A filter key is never an assignment. Keep saved user ids and distinguish records without one.
+export function boardMemberId(employeeRecordId: string, userId: string | null): string {
+  return userId ?? `record:${employeeRecordId}`;
+}
+
 export function groupBoardRows(input: {
   rows: readonly CalendarBoardRow[];
   includeUnassigned: boolean;
@@ -46,11 +51,7 @@ export function groupBoardRows(input: {
     });
   }
   const visibleRows = input.rows.filter((row) => {
-    if (
-      input.memberUserIds &&
-      (!row.userId || !input.memberUserIds.includes(row.userId)) &&
-      row.userId !== null
-    )
+    if (input.memberUserIds && !input.memberUserIds.includes(boardMemberId(row.employeeRecordId, row.userId)))
       return false;
     if (input.teamIds.length > 0 && !(row.teamId && input.teamIds.includes(row.teamId))) return false;
     return true;

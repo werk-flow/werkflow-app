@@ -6,3 +6,25 @@ export function formatFileSize(sizeBytes: number): string {
   if (sizeBytes < 1024 * 1024) return `${oneDecimal.format(sizeBytes / 1024)} KB`;
   return `${oneDecimal.format(sizeBytes / 1024 / 1024)} MB`;
 }
+
+export function formatLinkCount(count: number): string {
+  return count === 1 ? '1 Verknüpfung' : `${count} Verknüpfungen`;
+}
+
+export function attachFailureMessage(linkedCount: number, failedCount: number): string {
+  if (!linkedCount) return 'Die Dokumente konnten nicht verknüpft werden.';
+  const linked = linkedCount === 1 ? '1 Dokument' : `${linkedCount} Dokumente`;
+  return `${linked} verknüpft, ${failedCount} fehlgeschlagen.`;
+}
+
+export function uploadFailureMessage(count: number): string {
+  return count === 1
+    ? '1 Datei konnte nicht hochgeladen werden.'
+    : `${count} Dateien konnten nicht hochgeladen werden.`;
+}
+
+export function oversizedMessage(count: number): string {
+  return count === 1
+    ? '1 Datei ist größer als 50 MB und wird nicht hochgeladen.'
+    : `${count} Dateien sind größer als 50 MB und werden nicht hochgeladen.`;
+}

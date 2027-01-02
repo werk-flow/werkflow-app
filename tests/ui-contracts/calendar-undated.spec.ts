@@ -1192,3 +1192,26 @@ for (const width of [320, 375, 1280]) {
     ).toEqual([0, 0]);
   });
 }
+
+for (const pane of ['calendar', 'start', 'calendar&today']) {
+  test(`Team finds a person without an account and keeps their shared visit in ${pane}`, async ({ page }) => {
+    await openWeek(page, 1280, pane + '&populated&overflow=large&shared');
+    await page.evaluate(() => window.hydrateWeek());
+    await expect(page.getByRole('button', { name: 'Einsatz planen', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: /^Team:/ }).click();
+    const search = page.getByLabel('Mitarbeiter filtern');
+    await search.fill('alex@example.org');
+    await expect(page.getByRole('checkbox', { name: /Alex Test 01/ })).toHaveCount(1);
+    await search.clear();
+    await expect(page.getByRole('checkbox', { name: /Alex Test/ })).toHaveCount(16);
+    await page.getByRole('button', { name: 'Keine auswählen' }).click();
+    await search.fill('Test 02');
+    await page.getByRole('checkbox', { name: 'Alex Test 02' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: /^Team: 1 / })).toBeVisible();
+    const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+    await expect(plan.getByText('Alex Test 02', { exact: true })).toBeVisible();
+    await expect(plan.getByText('Alex Test 01', { exact: true })).toHaveCount(0);
+    await expect(plan.getByText('Rohrprüfung', { exact: true })).toBeVisible();
+  });
+}

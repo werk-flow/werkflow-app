@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import type { CalendarBoardRow } from '@/lib/calendar/board';
+import { boardMemberId, type BoardPeople } from '@/lib/calendar/board-model';
 import {
   boardTeamsOf,
   scopedEntries,
@@ -14,6 +15,20 @@ import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { memberDisplayName, type CalendarMember } from './members';
+
+function teamChoices(members: CalendarMember[], boardRows: CalendarBoardRow[]) {
+  const choices = new Map(
+    members.map((member) => [
+      member.user_id,
+      { id: member.user_id, name: memberDisplayName(member), email: member.email },
+    ]),
+  );
+  for (const row of boardRows) {
+    const id = boardMemberId(row.employeeRecordId, row.userId);
+    choices.set(id, { id, name: row.displayName, email: choices.get(id)?.email ?? '' });
+  }
+  return [...choices.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
 
 /**
  * What the views draw after the member scope: null in the preferences means
@@ -28,6 +43,7 @@ export function useCalendarViewScope({
   parkedJobs,
   members,
   boardRows,
+  people,
   isAdminOrManager,
   currentUserId,
 }: {
@@ -39,6 +55,7 @@ export function useCalendarViewScope({
   parkedJobs: CalendarJob[];
   members: CalendarMember[];
   boardRows: CalendarBoardRow[];
+  people: BoardPeople;
   isAdminOrManager: boolean;
   currentUserId: string;
 }) {
@@ -60,26 +77,30 @@ export function useCalendarViewScope({
     () =>
       scopedJobs(calendarJobs, preferences.showJobs, {
         view,
+        people,
         isManager: isAdminOrManager,
         currentUserId,
         selectedMemberIds,
       }),
-    [calendarJobs, view, preferences.showJobs, selectedMemberIds, isAdminOrManager, currentUserId],
+    [calendarJobs, people, view, preferences.showJobs, selectedMemberIds, isAdminOrManager, currentUserId],
   );
   const filteredParkedJobs = useMemo(
-    () => scopedParkedJobs(parkedJobs, { isManager: isAdminOrManager, selectedMemberIds }),
-    [parkedJobs, selectedMemberIds, isAdminOrManager],
+    () => scopedParkedJobs(parkedJobs, { people, isManager: isAdminOrManager, selectedMemberIds }),
+    [parkedJobs, people, selectedMemberIds, isAdminOrManager],
   );
   const memberNameMap = useMemo(
     () => Object.fromEntries(members.map((member) => [member.user_id, memberDisplayName(member)])),
     [members],
   );
+  const filterMembers = useMemo(() => teamChoices(members, boardRows), [members, boardRows]);
   const boardTeams = useMemo(() => boardTeamsOf(boardRows), [boardRows]);
   const showActualTime = resolveShowActualTime(preferences);
   return {
     selectedMemberIds,
     filteredEntries,
     filteredMembers,
+    filterMembers,
+    people,
     filteredJobs,
     filteredParkedJobs,
     memberNameMap,

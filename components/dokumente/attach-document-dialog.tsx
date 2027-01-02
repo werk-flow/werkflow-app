@@ -1,7 +1,7 @@
 'use client';
 
 import { PlainButton } from '@/components/ui/plain-button';
-import { formatFileSize } from '@/lib/documents/format';
+import { attachFailureMessage, formatFileSize, formatLinkCount } from '@/lib/documents/format';
 import { useState } from 'react';
 import { Check, FileText } from 'lucide-react';
 
@@ -64,12 +64,6 @@ function linkTargetInput(targetType: AttachTargetType, targetId: string) {
 
 function attachedMessage(linkedCount: number) {
   return linkedCount === 1 ? 'Dokument wurde verknüpft.' : `${linkedCount} Dokumente wurden verknüpft.`;
-}
-
-function attachFailureMessage(linkedCount: number, failedCount: number) {
-  return linkedCount > 0
-    ? `${linkedCount} Dokument(e) verknüpft, ${failedCount} fehlgeschlagen.`
-    : 'Die Dokumente konnten nicht verknüpft werden.';
 }
 
 type AttachableDocumentsInput = {
@@ -211,7 +205,7 @@ function AttachableDocumentRows({ documents, selectedDocumentIds, onToggle }: At
               <span className="block text-sm font-medium wrap-anywhere">{document.displayName}</span>
               <span className="block text-xs text-muted-foreground">
                 {formatFileSize(document.sizeBytes)}
-                {document.links.length > 0 ? ` · ${document.links.length} Verknüpfung(en)` : ''}
+                {document.links.length > 0 ? ` · ${formatLinkCount(document.links.length)}` : ''}
               </span>
             </span>
             {isSelected && (

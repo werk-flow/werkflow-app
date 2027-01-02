@@ -35,6 +35,7 @@ const query = new URLSearchParams(location.search);
 const initialDate = query.get('date') ?? '2026-09-08';
 const busy = location.search.includes('busy');
 const overflow = query.get('overflow');
+const shared = query.has('shared');
 const personal = role === 'employee';
 const overlap = location.search.includes('overlap');
 // A week outside the person's employment has no row for them.
@@ -82,6 +83,7 @@ const prefetched = {
       {
         ...contractJob('Rohrprüfung'),
         plannedDate: initialDate,
+        ...(shared && { assignedUserIds: ['contract-caller'], assignedEmployeeRecordIds: ['r1', 'r2'] }),
         ...(personal && {
           assignedUserIds: ['contract-caller'],
           // Without a row the visit names only the account.
@@ -97,9 +99,9 @@ const prefetched = {
       rows: Array.from({ length: people }, (_, i) => ({
         employeeRecordId: 'r' + (i + 1),
         displayName: overflow ? 'Alex Test ' + String(i + 1).padStart(2, '0') : 'Alex Test',
-        userId: personal ? 'contract-caller' : null,
+        userId: personal || (shared && i === 0) ? 'contract-caller' : null,
         role: null,
-        hasLogin: personal,
+        hasLogin: personal || (shared && i === 0),
         teamId: null,
         teamName: null,
         entryDate: null,
@@ -118,7 +120,15 @@ function week() {
       currentUserId="contract-caller"
       currentUserRole={role}
       isAdminOrManager={office}
-      members={[{ user_id: 'contract-caller', first_name: 'Alex', last_name: 'Test', email: '', role }]}
+      members={[
+        {
+          user_id: 'contract-caller',
+          first_name: 'Alex',
+          last_name: 'Test',
+          email: shared ? 'alex@example.org' : '',
+          role,
+        },
+      ]}
       organizationSettings={getDefaultTimeTrackingSettings('org-a')}
       initialPreferences={readCalendarPreferences({
         calendar: {

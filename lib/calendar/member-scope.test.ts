@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { CalendarBoardRow } from '@/lib/calendar/board';
+import { indexBoardPeople } from './board-model';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import {
   boardTeamsOf,
+  scopedBoard,
+  toggleMember,
   scopedEntries,
   scopedJobs,
   scopedMembers,
@@ -64,8 +67,17 @@ function row(employeeRecordId: string, team: { id: string; name: string } | null
   };
 }
 
-const manager: MemberScope = { isManager: true, currentUserId: 'me', selectedMemberIds: null };
-const employee: MemberScope = { isManager: false, currentUserId: 'me', selectedMemberIds: ['other'] };
+const people = indexBoardPeople(
+  [{ ...row('r1', null), userId: 'me', hasLogin: true }, row('r2', null), row('r3', null)],
+  [{ ...row('past', null), exitDate: '2026-09-01' }],
+);
+const manager: MemberScope & { people: typeof people } = {
+  people,
+  isManager: true,
+  currentUserId: 'me',
+  selectedMemberIds: null,
+};
+const employee = { ...manager, isManager: false, currentUserId: 'me', selectedMemberIds: ['other'] };
 
 describe('member scope', () => {
   test('recorded time needs working hours and follows the selection or the own user', () => {
@@ -101,12 +113,68 @@ describe('member scope', () => {
     expect(scopedParkedJobs(jobs, employee)).toEqual([]);
   });
 
+  test.each(['day', 'week', 'month'] as const)(
+    'the %s keeps a shared visit for either person and hides other assigned work',
+    (view) => {
+      const shared = { ...job('shared', ['me']), assignedEmployeeRecordIds: ['r1', 'r2'] };
+      const separate = { ...job('other', []), assignedEmployeeRecordIds: ['r3'] };
+      const open = job('open', []);
+      for (const id of ['record:r2', 'me']) {
+        const selection = { ...manager, selectedMemberIds: [id] };
+        expect(scopedJobs([shared, separate, open], true, { ...selection, view })).toEqual([shared, open]);
+      }
+    },
+  );
+
   test('hiding visits keeps the week’s capacity inputs within the member selection', () => {
     const own = job('own', ['me']);
     const jobs = [own, job('foreign', ['third'])];
     expect(scopedJobs(jobs, false, { ...manager, selectedMemberIds: ['me'], view: 'week' })).toEqual([own]);
     expect(scopedJobs(jobs, false, { ...employee, view: 'week' })).toEqual([own]);
     expect(scopedJobs(jobs, false, { ...manager, view: 'month' })).toEqual([]);
+  });
+
+  test('the board and Parkplatz both retain a visit only assigned to a leaver', () => {
+    const jobs = [{ ...job('past', []), assignedEmployeeRecordIds: ['past'] }];
+    const selection = { ...manager, selectedMemberIds: [] };
+    expect(scopedJobs(jobs, true, { ...selection, view: 'week' })).toEqual(jobs);
+    expect(scopedParkedJobs(jobs, selection)).toEqual(jobs);
+  });
+
+  test('changing a checkbox keeps selections outside the loaded dates, even with all visible checked', () => {
+    expect(toggleMember(['record:past', 'me'], ['me', 'record:r2'], 'me')).toEqual(['record:past']);
+    expect(toggleMember(['record:past', 'me'], ['me', 'record:r2'], 'record:r2')).toEqual([
+      'record:past',
+      'me',
+      'record:r2',
+    ]);
+    expect(toggleMember(null, ['me', 'record:r2'], 'me')).toEqual(['record:r2']);
+    expect(toggleMember(['me'], ['me', 'record:r2'], 'record:r2')).toBeNull();
+  });
+
+  test('the day rows and all three month absence bars follow the same record selection', () => {
+    const rows = [row('r2', null), row('r3', null)];
+    const entries = rows.map(
+      ({ employeeRecordId }) =>
+        ({
+          employeeRecordId,
+          id: employeeRecordId,
+          personName: employeeRecordId,
+          startDate: '2026-10-05',
+          endDate: '2026-10-05',
+          dayPortion: 'full',
+          status: 'approved',
+          openEnded: false,
+        }) as const,
+    );
+    const data = { rows, vacation: entries, sickness: entries, school: entries };
+    expect(scopedBoard(data, null)).toBe(data);
+    expect(scopedBoard(data, ['record:r2'])).toEqual({
+      rows: rows.slice(0, 1),
+      vacation: entries.slice(0, 1),
+      sickness: entries.slice(0, 1),
+      school: entries.slice(0, 1),
+    });
   });
 
   test('board teams appear once each in German order', () => {

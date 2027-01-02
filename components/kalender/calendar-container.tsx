@@ -247,7 +247,9 @@ function useScopedCalendarFlows(
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   useCalendarCommandKeys(viewState, mutations, isAdminOrManager, scrollContainerRef);
 
+  const absences = useIndexedBoardAbsences(range.board);
   const viewScope = useCalendarViewScope({
+    people: absences.people,
     view,
     preferences,
     showWorkingHours: viewState.showWorkingHours,
@@ -290,6 +292,7 @@ function useScopedCalendarFlows(
     mutations,
     handleManualEntrySuccess,
     viewScope,
+    absences,
     parkFlow,
     surfaceActions,
     handleSessionClick,
@@ -316,7 +319,7 @@ function ScopedCalendarContainer({ scope }: { scope: CalendarContainerProps }) {
   const boardRows = data.range.board.rows;
   // The board, its card popovers, the header's create dialog and the overlay
   // dialogs all mark absent people from the days this range loaded.
-  const absences = useIndexedBoardAbsences(data.range.board);
+  const { absences } = flows;
   const queue = useCalendarQueue(isAdminOrManager && viewState.view === 'week', phone, {
     total: data.undated?.failed ? undefined : data.undated?.shown?.total,
     inert: flows.calendarStale || flows.isReloading,
@@ -333,7 +336,6 @@ function ScopedCalendarContainer({ scope }: { scope: CalendarContainerProps }) {
               viewState={viewState}
               viewScope={viewScope}
               panels={panels}
-              members={members}
               isAdminOrManager={isAdminOrManager}
               phone={phone}
               parkingFailed={data.parkingFailed}

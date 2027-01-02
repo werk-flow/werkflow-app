@@ -1734,6 +1734,7 @@ const eslintConfig = defineConfig([
     files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}'],
     plugins: { ui: uiRules },
     rules: {
+      'ui/no-placeholder-plural': 'error',
       'ui/no-hand-built-status-pill': 'error',
       'ui/no-dark-color-classes': 'error',
       'ui/no-hand-built-box': 'error',

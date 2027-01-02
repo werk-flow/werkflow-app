@@ -1,5 +1,6 @@
 'use client';
 
+import { uploadFailureMessage } from '@/lib/documents/format';
 import { PlainButton } from '@/components/ui/plain-button';
 import { documentFacts, documentFocus, isPhoto, filesWithPhotoGroup } from './contextual-document-files';
 export { documentFacts, documentFocus, isPhoto } from './contextual-document-files';
@@ -341,7 +342,7 @@ export function DocumentReadDialogs({
         retryStale={retryStale}
         onComplete={(failedCount, uploadedDocuments) => {
           if (failedCount > 0) {
-            showFeedback('error', `${failedCount} Datei(en) konnten nicht hochgeladen werden.`);
+            showFeedback('error', uploadFailureMessage(failedCount));
           }
           uploads.handleUploadFinished(uploadedDocuments);
         }}

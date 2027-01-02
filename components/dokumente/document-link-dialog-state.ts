@@ -1,5 +1,6 @@
 'use client';
 
+import { formatLinkCount } from '@/lib/documents/format';
 import { normalizeSearchText } from '@/lib/ui/search';
 import { useEffect, useMemo, useState } from 'react';
 import { BriefcaseBusiness, FolderKanban, UserRound, Users, Wrench } from 'lucide-react';
@@ -88,9 +89,6 @@ function jobOptionLabel(option: JobEntityOption): string {
   return option.description ? `${option.description} · ${option.label}` : option.label;
 }
 
-function formatLinkCount(count: number): string {
-  return count === 1 ? '1 Verknüpfung' : `${count} Verknüpfungen`;
-}
 function getUpdateMessage(result: UpdateDocumentLinksResult): {
   variant: 'success' | 'error';
   message: string;
