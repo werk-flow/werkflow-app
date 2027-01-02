@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { SearchInput } from '@/components/ui/search-input';
+import { isFieldDocument } from '@/lib/documents/field-access';
 
 import {
   TARGETS,
@@ -122,6 +123,9 @@ export function DocumentLinkDialog({
   const dialog = useDocumentLinkDialogState({ document, open, onOpenChange, onComplete });
   const guard = useStaleRecordGuard(retryStale, dialog.handleSave, 'Deine Auswahl bleibt erhalten.');
 
+  const openToTechnicians =
+    document?.archive &&
+    isFieldDocument({ category: document.category, retention_class: document.archive.retentionClass });
   const activeTarget = dialog.targets.find((target) => target.type === dialog.targetType);
 
   return (
@@ -134,6 +138,8 @@ export function DocumentLinkDialog({
               <>Wähle Aufträge, Projekte, Kunden, Mitarbeiter und Anlagen für „{document.displayName}“. </>
             )}
             Abgewählte bestehende Verknüpfungen werden entfernt.
+            {openToTechnicians &&
+              ' Monteure der ausgewählten Aufträge und Projekte können das Dokument öffnen.'}
           </DialogDescription>
         </DialogHeader>
 

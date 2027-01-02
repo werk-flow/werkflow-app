@@ -1,16 +1,25 @@
 import { useState } from 'react';
 import { DocumentLinkDialog } from '@/components/dokumente/document-link-dialog';
 import { toDocumentLink } from '@/lib/documents/types';
-import type { UpdateDocumentLinksInput } from '@/lib/documents/types';
+import type { OrganizationDocument, UpdateDocumentLinksInput } from '@/lib/documents/types';
 import { contractDocument } from './document-upload-boundaries';
 
 // The projection is supplied by the document read, never inferred by the dialog.
 export function DocumentLinksContractFixture(): React.JSX.Element {
   const [open, setOpen] = useState(true);
-  const ordinary = new URLSearchParams(window.location.search).has('ordinary');
-  const document = {
+  const query = new URLSearchParams(window.location.search);
+  const original = !query.has('ordinary') && !query.has('retained');
+  const document: OrganizationDocument = {
     ...contractDocument('offer-original', 'Angebot.pdf'),
-    canAddLinks: ordinary,
+    canAddLinks: !original,
+    category: original ? 'offer' : 'other',
+    archive: {
+      documentDate: '2026-03-14',
+      retentionClass: query.has('ordinary') ? null : 'ten_years',
+      retentionEndsOn: query.has('ordinary') ? null : '2036-12-31',
+      filedAt: null,
+      filer: null,
+    },
     links: [
       toDocumentLink(
         {
