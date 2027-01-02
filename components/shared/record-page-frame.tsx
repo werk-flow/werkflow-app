@@ -20,6 +20,22 @@ import {
 import { RecordContent, RecordDock, recordStep, type RecordGroups } from './record-groups';
 
 type Crumb = { label: string; href: string };
+type StandardLoading = RecordGroups &
+  LoadingTools & {
+    kind: 'loading';
+    companion?: RecordLabel;
+    /** On a phone the title takes one line, as a person's name usually does. */
+    shortTitle?: boolean;
+    /** `small`: the page shows its state in the small pill. */
+    badges?: boolean | 'small' | 'pair';
+    /** `own-line`: on a phone the name takes a line of its own, as a company's usually does. */
+    customer?: boolean | 'own-line';
+    address?: boolean;
+    /** Reserve a line of text, or supply the placeholder for a control. */
+    utility?: boolean | ReactElement;
+    feedback?: ReactElement;
+    quick?: readonly RecordLabel[];
+  };
 type StandardState =
   | (RecordGroups &
       RecordTools & {
@@ -33,22 +49,7 @@ type StandardState =
         feedback?: ReactNode;
         quick?: readonly RecordAction[];
       })
-  | (RecordGroups &
-      LoadingTools & {
-        kind: 'loading';
-        companion?: RecordLabel;
-        /** On a phone the title takes one line, as a person's name usually does. */
-        shortTitle?: boolean;
-        /** `small`: the page shows its state in the small pill. */
-        badges?: boolean | 'small' | 'pair';
-        /** `own-line`: on a phone the name takes a line of its own, as a company's usually does. */
-        customer?: boolean | 'own-line';
-        address?: boolean;
-        /** Reserve a line of text, or supply the placeholder for a control. */
-        utility?: boolean | ReactElement;
-        feedback?: ReactElement;
-        quick?: readonly RecordLabel[];
-      })
+  | StandardLoading
   | Extract<RegionState, { kind: 'empty' | 'failed' }>;
 
 export type StandardRecord = {
@@ -65,7 +66,17 @@ export type StandardRecord = {
    */
   region?: ComponentType<{ tools?: boolean; children: ReactNode }>;
   state: StandardState;
-} & ({ number: string; fallback?: string } | { number?: never; fallback: string });
+} & (
+  | { number: string; fallback?: string }
+  /** `null`: the record brings its number or name, which then ends the path. */
+  | { number: null; fallback?: string }
+  /** The path ends at the area. A loading page says so, or its arrow would go once a name arrives. */
+  | {
+      number?: never;
+      fallback: string;
+      state: Exclude<StandardState, StandardLoading> | (StandardLoading & { unnumbered: true });
+    }
+);
 
 function Summary({ state }: { state: StandardState }) {
   if (state.kind !== 'ready' && state.kind !== 'loading') return null;
@@ -169,7 +180,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
   const record = state.kind === 'ready' || state.kind === 'loading' ? state : null;
   const step = record && recordStep(record);
   const utility = record?.utility;
-  const fallback = props.number === undefined ? props.fallback : (props.fallback ?? props.number);
+  const fallback = props.fallback ?? props.number ?? null;
   const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
   const heading = <RecordTitle title={title} short={state.kind === 'loading' && state.shortTitle} />;
   const content = (
@@ -219,6 +230,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
         <div className="record-body mx-auto px-4 sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
           <StandardRecordHeader
             breadcrumbs={[back, ...crumbs, ...(number ? [{ label: number }] : [])]}
+            nameToCome={number === null}
             actions={<HeaderTools {...props} tools={tools} />}
           />
           {Region ? <Region>{content}</Region> : content}

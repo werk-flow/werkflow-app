@@ -51,7 +51,7 @@ export function IncomingRecordSkeleton() {
     <RecordPageFrame
       variant="standard"
       back={{ label: 'Eingangsrechnungen', href: '/rechnungen/eingang' }}
-      fallback="Eingangsrechnung"
+      number={null}
       state={{
         kind: 'loading',
         badges: true,
