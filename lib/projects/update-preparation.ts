@@ -62,6 +62,10 @@ export async function prepareProjectUpdate(
   );
   if (fetchError) return { success: false, error: 'load_failed' };
   if (!existing) return { success: false, error: 'project_not_found' };
+  // The Projekt's page lives under its number: without one nobody could open it again.
+  if (input.projectNumber !== undefined && !input.projectNumber?.trim()) {
+    return { success: false, error: 'project_number_required' };
+  }
 
   const resultingClientId = input.clientId !== undefined ? input.clientId || null : existing.client_id;
   const openedClientId =

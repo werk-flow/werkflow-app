@@ -20,6 +20,7 @@ export const ERROR_MESSAGES = {
   client_not_found: 'Kunde nicht gefunden.',
   site_not_found: CHANGED_MEANWHILE,
   contact_not_found: CHANGED_MEANWHILE,
+  project_number_required: 'Bitte gib eine Projektnummer ein.',
   project_number_taken: 'Diese Projektnummer ist bereits vergeben.',
   no_changes: 'Keine Änderungen vorgenommen.',
   update_failed: 'Fehler beim Aktualisieren des Projekts.',
@@ -74,6 +75,9 @@ export function useEditProjectForm({ project, open, jobs }: EditProjectFormInput
   });
 
   const showContentError = hasAttemptedSubmit && contentError;
+  // The Projekt's page lives under its number. A Projekt that opened without one can still save.
+  const numberMissing = opened.projectNumber !== null && !fields.projectNumber.trim();
+  const projectNumberError = numberMissing ? ERROR_MESSAGES.project_number_required : undefined;
   // The fields stay editable while the project's jobs load; only the job picker and the save wait for them.
   const formDisabled = isLoading;
 
@@ -85,6 +89,7 @@ export function useEditProjectForm({ project, open, jobs }: EditProjectFormInput
     setDescription: fields.setDescription,
     projectNumber: fields.projectNumber,
     setProjectNumber: fields.setProjectNumber,
+    projectNumberError,
     clientId,
     handleClientChange,
     siteId: fields.siteId,
@@ -108,6 +113,7 @@ export function useEditProjectForm({ project, open, jobs }: EditProjectFormInput
     contentError,
     setContentError,
     showContentError,
+    hasAttemptedSubmit,
     setHasAttemptedSubmit,
     formDisabled,
   };
