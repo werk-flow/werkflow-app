@@ -128,7 +128,7 @@ A picker receives its whole list only when the list is bounded by nature, such a
 ## Realtime model
 
 - `RealtimeProvider` binds once to all published `public` tables, filtered by the active organization. Realtime registers them in one statement: unless `authenticated` may select `organization_id` on every table, all fail. Only listeners for the changed table refresh. `SupportRealtimeProvider` binds only the user's `problem_report_signals`.
-- Profile edits write `profile_signals` per membership in the same transaction. Deletions reach members even before the first edit. Only managers receive retained personnel signals. Employees see name changes through active and upcoming shifts. `profiles` itself is not published.
+- Profile edits write `profile_signals` per membership in the same transaction. Deletions reach members even before the first edit. Only managers receive retained personnel signals. Employees see member names change in step history and retained names through active and upcoming shifts. `profiles` stays unpublished.
 - Neither an event nor a client filter authorizes a read.
 - Receivers must be able to select the primary key and receive only readable columns. A published table with column grants keeps `id`, `organization_id` and `updated_at` granted.
 - The publication carries only INSERT and UPDATE because raw DELETE bypasses RLS. Triggers insert minimal rows into `realtime_deletions`, whose SELECT policy checks current membership. The provider turns a permitted notice into a DELETE invalidation with only `id` and `organization_id`. Notices expire. Application and publication changes roll out together.

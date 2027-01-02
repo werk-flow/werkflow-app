@@ -21,6 +21,8 @@ export function FieldLiveOverview({ children }: { children: ReactNode }) {
       // An office decision on the job's access proposal shows on the Einsatzort.
       'site_access_proposals',
       'job_instruction_items',
+      // Step history names the author and the last person to change the step.
+      'profile_signals',
       // A photo filed for a step moves the count of the photos the office asked for.
       'job_instruction_item_evidence_fulfillments',
       'work_handover_packages',
