@@ -6,6 +6,7 @@ import { MapPin } from 'lucide-react';
 import { FormPair } from '@/components/shared/form-body';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
+import { useDialogChange } from '@/components/ui/open-dialog-context';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import { SectionError } from '@/components/ui/section-error';
 import { useClientRead } from '@/hooks/use-client-read';
@@ -129,6 +130,7 @@ export function SiteContactFields({
 }: SiteContactFieldsProps) {
   const { sites, siteOptions, contactOptions, isLoading, unavailable, failure, addCreatedSite } =
     useCustomerRelations(clientId, siteId, contactId);
+  const selectSite = useDialogChange(siteId, onSiteChange);
 
   if (!clientId && !pairs) return null;
   if (failure && !pairs) return <SectionError failure={failure} />;
@@ -145,7 +147,7 @@ export function SiteContactFields({
         value={siteId}
         onChange={(nextSiteId) => {
           const site = sites.find((entry) => entry.id === nextSiteId) ?? null;
-          onSiteChange(nextSiteId, site);
+          selectSite(nextSiteId, site);
         }}
         placeholder={placeholder ?? 'Kein Einsatzort'}
         searchPlaceholder="Einsatzort suchen…"
@@ -160,7 +162,7 @@ export function SiteContactFields({
           disabled={disabled}
           onCreated={(site) => {
             addCreatedSite(site);
-            onSiteChange(site.id, site);
+            selectSite(site.id, site);
           }}
         />
       )}

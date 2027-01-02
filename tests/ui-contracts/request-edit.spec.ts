@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite } from './open-fixture';
@@ -102,7 +103,7 @@ for (const width of [375, 1280]) {
       }),
     );
     await answerHeldWrite(page, 'stale_request');
-    await page.keyboard.press('Escape');
+    await discardDialogEdits(page);
     await expect(dialog).toBeHidden();
     await edit(page);
     await expect(caller).toHaveValue('Bernd Beispiel');

@@ -629,7 +629,7 @@ export async function inspectScheduleEditor(page: Page, validFrom: string): Prom
     )
     .toBe(true);
   await expect(monday).toHaveValue('6,5');
-  await dismissDialog(dialog);
+  await dismissDialog(dialog, 'close');
   await expect(dialog).toHaveCount(0);
   await expect(edit).toBeFocused();
 }

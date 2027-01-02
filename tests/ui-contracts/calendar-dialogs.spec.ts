@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -85,7 +86,7 @@ test('a series offers its extension, skip leads back to the same visit and warni
   );
   await expect(page.getByRole('dialog').getByText('Geänderte Verfügbarkeit')).toBeVisible();
   await expect(reason).toHaveValue('Mit dem Team abgestimmt');
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(button(page, 'Serie')).toBeFocused();
   await button(page, 'Einzeltermin').click();
   await expect(button(page, 'Auslassen')).toHaveCount(0);

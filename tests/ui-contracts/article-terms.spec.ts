@@ -321,3 +321,26 @@ test('an open form for the first supplier keeps it preferred while the list refr
   await expect(textInDom(page, 'Die Lieferanten des Artikels konnten nicht geladen werden')).toBeAttached();
   await expect(preferred).toBeDisabled();
 });
+
+test('an article retains the supplier draft and protects the choice after Übernehmen', async ({ page }) => {
+  const article = await openArticle(page, 'Artikel mit Preisen');
+  await article.getByRole('tab', { name: 'Lieferanten', exact: true }).click();
+  await article.getByRole('button', { name: 'Lieferant hinzufügen' }).click();
+  const picker = page.getByRole('combobox', { name: 'Lieferant', exact: true });
+  async function create() {
+    await picker.click();
+    await page.getByRole('button', { name: 'Neuen Lieferanten anlegen' }).click();
+  }
+  await create();
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('Nord');
+  await page.keyboard.press('Escape');
+  await expect(name).toBeHidden();
+  await create();
+  await expect(name).toHaveValue('Nord');
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(picker).toContainText('Nord');
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Zurück' }).click();
+  await expect(picker).toContainText('Nord');
+});

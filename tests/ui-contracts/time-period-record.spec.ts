@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { appFonts } from './app-fonts';
 import { expect, test } from '@playwright/test';
 import { getClosePeriodFailureMessage, getTimeAccountFailureMessage } from '@/lib/time-accounts/messages';
@@ -119,7 +120,7 @@ for (const role of ['admin', 'office', 'approver'] as const) {
     await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
     await expect(dialog.getByRole('button', { name: 'Wieder öffnen', exact: true })).toBeEnabled();
     await expect(reason).toHaveValue('Korrektur für November');
-    await page.keyboard.press('Escape');
+    await discardDialogEdits(page);
     await expect(dialog).toBeHidden();
     await expect(more).toBeFocused();
   });

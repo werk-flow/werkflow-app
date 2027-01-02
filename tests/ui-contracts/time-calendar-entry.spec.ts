@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { timeInput } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -346,7 +347,7 @@ test('a save refused because another person changed the block keeps the typed ti
   }
   expect(await page.evaluate(() => window.uiContractEntryTimes)).toEqual([]);
 
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toHaveCount(0);
   await page.getByRole('button', { name: 'Eintrag öffnen', exact: true }).click();
   await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();

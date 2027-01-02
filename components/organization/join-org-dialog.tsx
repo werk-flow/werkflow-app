@@ -36,7 +36,7 @@ export function JoinOrgDialog({ open, onOpenChange }: JoinOrgDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange} pending={isRequesting}>
-      <DialogContent>
+      <DialogContent dismissal={request ? 'saved' : undefined}>
         <DialogHeader>
           <DialogTitle>Organisation beitreten</DialogTitle>
           <DialogDescription>

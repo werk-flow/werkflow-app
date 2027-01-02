@@ -125,7 +125,7 @@ export async function probePlanningWarningLine(
       dateIso: options.dateIso,
     }),
   ).toBeVisible();
-  await dismissDialog(dialog);
+  await dismissDialog(dialog, 'close');
   await expect(dialog).toHaveCount(0);
 }
 

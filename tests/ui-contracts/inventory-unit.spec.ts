@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { filledPrimaryActions } from '../../lib/testing/primary-actions';
 import { openContractFixture } from './open-fixture';
@@ -61,7 +62,7 @@ test('a failed refresh keeps the open article dialog with its entries and the la
   await answer('loaded');
   await expect(stale).toHaveCount(0);
   await expect(name).toHaveValue('Edelstahlbogen 22 mm');
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
 
   // Another query's failed read shows no articles of the query before.
   await expect(article).toBeVisible();
@@ -167,4 +168,49 @@ test('the form marks a unit outside the list, focuses it and saves only after a 
   await expect(dialog.getByText(UNIT_ERROR)).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   expect(await saves(page)).toEqual(['piece']);
+});
+
+for (const activation of ['click', 'Enter']) {
+  test(`only a changed stock direction or quantity asks to discard with ${activation}`, async ({ page }) => {
+    await openUnitFixture(page);
+    const open = page.getByRole('button', { name: 'Bestand ändern', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Bestand ändern' });
+    const choose = async (name: string) => {
+      const button = dialog.getByRole('button', { name });
+      if (activation === 'click') await button.click();
+      else await button.press(activation);
+    };
+    await open.click();
+    await choose('Hinzufügen');
+    await page.keyboard.press('Escape');
+    await expect(open).toBeFocused();
+    for (const name of ['Entnehmen', 'Menge erhöhen']) {
+      await open.click();
+      await choose(name);
+      await discardDialogEdits(page);
+      await expect(open).toBeFocused();
+    }
+  });
+}
+
+test('a nested Lager draft survives Escape without editing the stock form', async ({ page }) => {
+  await openUnitFixture(page);
+  const open = page.getByRole('button', { name: 'Bestand ändern', exact: true });
+  await open.click();
+  const picker = page.getByRole('combobox', { name: 'Lager', exact: true });
+  async function create() {
+    await picker.click();
+    await page.getByRole('button', { name: 'Neues Lager erstellen' }).click();
+  }
+  await create();
+  const field = page.getByRole('textbox', { name: 'Name', exact: true });
+  await field.fill('Werkstatt');
+  await page.keyboard.press('Escape');
+  await expect(field).toBeHidden();
+  await create();
+  await expect(field).toHaveValue('Werkstatt');
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
 });

@@ -249,6 +249,6 @@ test.describe('Performance profile lists @AUDIT-PERFORMANCE', () => {
     await jobPickerSearch(adminPage).fill(oldestJob);
     await expect(option).toHaveAttribute('aria-selected', 'true');
     await pressKey(adminPage, 'Escape', { into: jobPickerSearch(adminPage) });
-    await dismissDialog(dialog);
+    await dismissDialog(dialog, 'close');
   });
 });

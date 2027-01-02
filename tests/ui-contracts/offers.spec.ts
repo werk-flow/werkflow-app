@@ -6,7 +6,7 @@ import { textBlockPicker } from '../golden/support/steps/angebote';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture, openHydrationFixture } from './open-fixture';
 import { expectRow } from './form-row';
-import { expectDockedActions } from './dialog-actions';
+import { discardDialogEdits, expectDockedActions } from './dialog-actions';
 import { switchScheme } from '../../lib/testing/scheme';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
@@ -2183,7 +2183,7 @@ test.describe('an offer change confirms only on its page', () => {
     );
     await expect(channel).toHaveText('Post');
 
-    await page.keyboard.press('Escape');
+    await discardDialogEdits(page);
     await expect(dialog).toHaveCount(0);
     await expect(
       page.getByRole('main').getByRole('button', { name: change.trigger, exact: true }),

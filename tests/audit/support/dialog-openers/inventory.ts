@@ -305,6 +305,7 @@ export const INVENTORY_OPENERS = {
     returnFocus: importStateReturnFocus,
   },
   'inventory.import-preview': {
+    confirmDiscard: true,
     trigger: async ({ page }) => {
       const dialog = await importWithFile(page, importFile('mixed'));
       // The preview waits for the repeat check of the chosen file.
@@ -325,6 +326,7 @@ export const INVENTORY_OPENERS = {
     returnFocus: importStateReturnFocus,
   },
   'inventory.import-repeat': {
+    confirmDiscard: true,
     trigger: async ({ page, world }) => {
       const file = importFile('mixed');
       await seedBookedImportBatch({
@@ -342,12 +344,14 @@ export const INVENTORY_OPENERS = {
     returnFocus: importStateReturnFocus,
   },
   'inventory.import-empty-file': {
+    confirmDiscard: true,
     trigger: async ({ page }) =>
       csvImportButtonOf(await importWithFile(page, importFile('header-only')), 'importPreview'),
     layer: importLayer,
     returnFocus: importStateReturnFocus,
   },
   'inventory.import-read-failure': {
+    confirmDiscard: true,
     trigger: async ({ page }) => {
       // The browser cannot read the chosen file, as with a file removed after the choice.
       await page.evaluate(() => {

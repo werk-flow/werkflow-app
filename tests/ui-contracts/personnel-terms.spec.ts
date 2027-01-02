@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { switchScheme } from '@/lib/testing/scheme';
@@ -115,7 +116,7 @@ for (const { form, kind, edit, dialog: title, field, outdated, opened, own, othe
     await expect(first.note).toHaveValue('Nur die Notiz');
     expect(await refreshes(page)).toBe(1);
 
-    await page.keyboard.press('Escape');
+    await discardDialogEdits(page);
     await expect(first.dialog).toHaveCount(0);
     const second = await open(page);
     await expect(second.value).toHaveValue(other.text);

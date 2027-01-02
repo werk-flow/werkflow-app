@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { WORK_EXECUTION_LABELS, workTransitionActionLabel } from '@/lib/work-lifecycle/types';
@@ -196,7 +197,7 @@ test('refresh inside the dialog keeps the typed reason and never submits it', as
   await expect(save).toBeEnabled();
   await expect(remoteUpdateHint(page)).toHaveCount(0);
   await expect(reason).toHaveValue('Termin fällt aus');
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toHaveCount(0);
   await expect(lifecycleButton(page, 'in_progress', 'execution_complete')).toBeVisible();
   expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(0);

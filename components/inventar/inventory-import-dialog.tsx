@@ -230,6 +230,7 @@ export function ImportDialog(props: ImportDialogProps) {
   const close = () => csvImport.handleOpenChange(false);
   return (
     <DialogLayout
+      dismissal={step.kind === 'result' ? 'saved' : undefined}
       open={props.open}
       onOpenChange={csvImport.handleOpenChange}
       title="CSV importieren"

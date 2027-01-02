@@ -147,6 +147,7 @@ function OnboardingTemplateDialog({
   const form = useOnboardingTemplateForm(onOpenChange);
   return (
     <DialogLayout
+      dismissal="keeps-draft"
       open={open}
       onOpenChange={form.handleOpenChange}
       size="form"

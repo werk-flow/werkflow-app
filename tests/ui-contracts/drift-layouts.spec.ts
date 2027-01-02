@@ -289,7 +289,7 @@ test('a compact field keeps a refused draft and switches by keyboard only after 
   await editor.fill('Anna B.');
   await expect(facts.getByRole('alert')).toHaveCount(0);
   await second.press('Enter');
-  await page.getByRole('button', { name: 'Verwerfen und wechseln' }).press('Enter');
+  await page.getByRole('button', { name: 'Verwerfen', exact: true }).press('Enter');
   await expect(editor).toHaveValue('Vormittags');
   await expect(editor).toBeFocused();
   await editor.fill('Morgens');
@@ -317,7 +317,7 @@ test('a compact switch focuses every kind of control, and Escape returns to the 
     await page.keyboard.press('Escape');
     await expect(pencil(field)).toBeFocused();
     await pencil(field).press('Enter');
-    await page.getByRole('button', { name: 'Verwerfen und wechseln' }).press('Enter');
+    await page.getByRole('button', { name: 'Verwerfen', exact: true }).press('Enter');
     await expect(control).toBeFocused();
   }
 });

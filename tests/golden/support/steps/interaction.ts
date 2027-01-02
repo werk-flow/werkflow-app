@@ -131,11 +131,12 @@ export async function pressKey(
   await page.keyboard.press(key);
 }
 
-/** Closes a dialog or popover with Escape after its request settled; a layer that refuses fails here. */
-export async function dismissDialog(layer: Locator): Promise<void> {
+/** Wait for the request to settle. Use the close button to leave a filled dialog deliberately. */
+export async function dismissDialog(layer: Locator, by: 'escape' | 'close' = 'escape'): Promise<void> {
   await settled(layer);
   await expect(layer, 'A pending layer refuses dismissal').not.toHaveAttribute('data-pending', 'true');
-  await layer.page().keyboard.press('Escape');
+  if (by === 'close') await layer.locator('[data-slot="dialog-close"]').click();
+  else await layer.page().keyboard.press('Escape');
   await expect(layer).toBeHidden();
 }
 

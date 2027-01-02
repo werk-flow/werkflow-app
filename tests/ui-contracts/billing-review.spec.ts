@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { z } from '@/lib/zod';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
@@ -225,7 +226,7 @@ test('the open step keeps what the office typed while a correction opens, closes
   const handBack = dialog.getByRole('textbox', { name: 'Zurücknehmen (Std.)' });
   await correct.click();
   await handBack.fill('0,5');
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toHaveCount(0);
   await expect(correct).toBeFocused();
   await expectTyped();
@@ -559,7 +560,7 @@ test('a correction whose answer was lost is one step, also from a dialog opened 
   await expectHeldWrite(page, 'saveBillingStep');
   await answerHeldWrite(page, 'answer_lost');
   await expect(dialog.getByText(UNCLEAR)).toBeVisible();
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await page.getByRole('button', { name: 'Hälfte zurücknehmen', exact: true }).click();
   await correct.click();
   await page.keyboard.press('Escape');

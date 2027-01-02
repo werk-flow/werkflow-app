@@ -529,6 +529,7 @@ export const SERVICE_OPENERS = {
   // The completion of a visit that ended not done, with the Mängel and the
   // next step it then asks for.
   'service.due-completion': {
+    confirmDiscard: true,
     trigger: async (context) => {
       await prepareMaintenanceVisit(context);
       const client = serviceAuditNames(context.world).visitClient;

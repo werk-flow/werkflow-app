@@ -4,7 +4,7 @@ import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import { expectPrimaryActions } from '../audit/support/primary-actions';
 import { appFonts } from './app-fonts';
-import { expectDockedActions } from './dialog-actions';
+import { discardDialogEdits, expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
 import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
 
@@ -472,7 +472,7 @@ test('the tabbed dialog submits only its available form and keeps focus inside w
   await expect(dialog.getByRole('alert')).toHaveCount(1);
   await expect(title).toHaveValue('Prüfung');
   await expect(dialog.getByRole('textbox', { name: 'Beschreibung' })).toBeEditable();
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(opener).toBeFocused();
 });
 

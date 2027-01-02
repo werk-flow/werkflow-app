@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, nextStepPanel, openContractFixture } from './open-fixture';
@@ -217,7 +218,7 @@ for (const [kind, label] of [
         kind === 'payment' ? 'nicht mehr zur Zahlung freigegeben' : 'Der offene Betrag hat sich geändert',
       );
       await expect(dialog).toContainText('1.487,50 €');
-      await page.keyboard.press('Escape');
+      await discardDialogEdits(page);
       await expect(nextStepPanel(page).filter({ visible: true })).toContainText('1.387,50 €');
     },
   );
@@ -283,7 +284,7 @@ for (const [mode, action] of [
     expect(first.attemptKey).toEqual(expect.any(String));
     for (const write of writes) expect(write.input).toMatchObject({ attemptKey: first.attemptKey });
     expect(writes[2]).toEqual(writes[0]);
-    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
     await button(page, action).click();
     await submit(action, '10', null);
     const next = (await calls(page)).at(-1)?.input;

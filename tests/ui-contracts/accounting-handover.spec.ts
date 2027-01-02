@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { filledPrimaryActions } from '@/lib/testing/primary-actions';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { buildStoredZip } from '@/lib/format/csv-zip';
@@ -134,7 +135,7 @@ for (const width of [375, 1280, 1920])
           'Jemand hat diese Übergabe inzwischen geändert',
         );
         await expect(field).toHaveValue(/1718/);
-        await field.press('Escape');
+        await discardDialogEdits(page);
         await expect(dialog).toHaveCount(0);
       },
     );

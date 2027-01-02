@@ -51,3 +51,18 @@ export function RegisterOpenDialog() {
 export function useAnyDialogOpen(): boolean {
   return useContext(OpenDialogContext).anyOpen;
 }
+
+/** Pickers commit changes through callbacks, even when their options live in a portal. */
+export const DialogEditContext = createContext<(() => void) | null>(null);
+
+export function useDialogChange<T, Details extends unknown[]>(
+  current: T | undefined,
+  change: ((value: T, ...details: Details) => void) | undefined,
+) {
+  const edited = useContext(DialogEditContext);
+  if (!edited && change) return change;
+  return (value: T, ...details: Details) => {
+    if (value?.valueOf() !== current?.valueOf()) edited?.();
+    change?.(value, ...details);
+  };
+}

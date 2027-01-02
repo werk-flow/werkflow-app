@@ -1,5 +1,6 @@
 'use client';
 
+import { useDialogChange } from '@/components/ui/open-dialog-context';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 
@@ -22,13 +23,16 @@ const SelectContext = React.createContext<{ label: React.ReactNode; disabled: bo
 // label from its own `SelectItem` elements and hands it to `SelectValue`, so the
 // first HTML already shows it. Only a controlled value is known on the server.
 function Select({ children, ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
+  const onValueChange = useDialogChange(props.value, props.onValueChange);
   const label =
     props.value === undefined
       ? undefined
       : selectItems(children).find((item) => item.value === props.value)?.label;
   return (
     <SelectContext.Provider value={{ label, disabled: Boolean(props.disabled) }}>
-      <SelectPrimitive.Root {...props}>{children}</SelectPrimitive.Root>
+      <SelectPrimitive.Root {...props} onValueChange={onValueChange}>
+        {children}
+      </SelectPrimitive.Root>
     </SelectContext.Provider>
   );
 }

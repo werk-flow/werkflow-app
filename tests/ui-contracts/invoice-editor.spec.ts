@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
@@ -137,7 +138,7 @@ for (const width of [375, 1280]) {
     await page.getByRole('option', { name: 'Abschlagsrechnung', exact: true }).click();
     await expect(job).toContainText('Wartung Gastherme');
     await expect(customer).toContainText('Hausverwaltung Lindenhof');
-    await page.keyboard.press('Escape');
+    await discardDialogEdits(page);
     await expect(opener).toBeFocused();
   });
 }
@@ -431,7 +432,7 @@ test('another cancel after a lost answer leads to the first Stornorechnung', asy
   await answerHeldWrite(page, 'lost');
   await expect(dialog.getByRole('alert')).toContainText('Bitte versuche es erneut.');
   // Closing the dialog and choosing the other action still names the first request.
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole('main').getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Stornieren', exact: true }).click();
@@ -1071,7 +1072,7 @@ for (const width of [375, 768, 1280]) {
       await answerHeldWrite(page, 'open_amount_changed');
       await expect(dialog).toContainText('Offen sind 293,72 €.');
       await expect(amount).toHaveValue('390,00');
-      await page.keyboard.press('Escape');
+      await discardDialogEdits(page);
       await expect(dialog).toHaveCount(0);
       await expect(paymentButton(page)).toBeFocused();
     },

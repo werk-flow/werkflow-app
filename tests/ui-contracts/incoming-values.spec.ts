@@ -405,3 +405,42 @@ test('a discarded scan can be rejected without a values write', async ({ page })
   await answerHeldWrite(page, null);
   await expect(page.getByRole('button', { name: 'Werte speichern' })).toHaveCount(0);
 });
+
+test('only the supplier review asks before discarding a changed assignment', async ({ page }) => {
+  await mount(page, 'standard');
+  const open = page.getByRole('button', { name: 'Lieferant zuordnen' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Lieferant zuordnen' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  const supplier = dialog.getByRole('combobox', { name: 'Lieferant' });
+  await supplier.click();
+  await page.getByRole('button', { name: 'Neuen Lieferanten anlegen' }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Nord');
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(supplier).toContainText('Nord');
+  for (const gesture of ['Escape', 'outside']) {
+    if (gesture === 'Escape') await page.keyboard.press('Escape');
+    else await page.mouse.click(12, 12);
+    const question = page.getByRole('alertdialog', { includeHidden: true });
+    await expect(question).toHaveCount(1);
+    await expect(question).toHaveAccessibleName('Ungespeicherte Änderungen verwerfen?');
+    await question.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(question).toHaveCount(0);
+    await expect(supplier).toContainText('Nord');
+  }
+});
+
+test('a new supplier name in invoice assignment would be lost and asks before closing', async ({ page }) => {
+  await mount(page, 'standard');
+  await page.getByRole('button', { name: 'Lieferant zuordnen' }).click();
+  await page.getByRole('combobox', { name: 'Lieferant' }).click();
+  await page.getByRole('button', { name: 'Neuen Lieferanten anlegen' }).click();
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('Nord');
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Zurück' }).click();
+  await expect(name).toHaveValue('Nord');
+});

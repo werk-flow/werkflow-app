@@ -219,7 +219,7 @@ test.describe('A1 Organisation, Rollen und Stempeluhr @AUDIT-W1-A1', () => {
       const joinDialog = await openJoinOrganizationDialog(employeePage);
       await requestJoinWithCode(joinDialog, foreignOrganizationCode);
       await expect(visibleText(employeePage, FOREIGN_ADMIN_JOIN_REFUSAL)).toBeVisible();
-      await dismissDialog(joinDialog);
+      await dismissDialog(joinDialog, 'close');
     });
 
     await test.step('Organisationswechsel trennt die Daten beider Organisationen', async () => {

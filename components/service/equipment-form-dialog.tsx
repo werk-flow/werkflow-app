@@ -281,6 +281,7 @@ export function EquipmentFormDialog({
 
   return (
     <DialogLayout
+      dismissal={result ? 'saved' : undefined}
       open={open}
       onOpenChange={onOpenChange}
       title={title}

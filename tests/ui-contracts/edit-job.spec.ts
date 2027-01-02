@@ -1,4 +1,5 @@
 import { CHANGED_MEANWHILE, JOB_IS_PARKED } from '@werkflow/copy/action-messages';
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { visibleText, typeIntoDatePicker } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -35,7 +36,7 @@ test('the job edit dialog opens on the title and leaves the Auftragsnummer unsel
     );
   expect(numberSelection, 'the Auftragsnummer keeps no selected text a keystroke could replace').toBe('');
 
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toHaveCount(0);
   await expect(trigger, 'closing the dialog returns focus to the menu that opened it').toBeFocused();
 });

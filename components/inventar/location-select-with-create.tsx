@@ -178,7 +178,7 @@ function CreateLocationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent>
+      <DialogContent dismissal="keeps-draft">
         <DialogHeader>
           <DialogTitle>Lager erstellen</DialogTitle>
           <DialogDescription>

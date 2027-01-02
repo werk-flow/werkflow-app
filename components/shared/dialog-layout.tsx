@@ -48,6 +48,7 @@ export function DialogLayout({
   description,
   size = 'lg',
   workspace = false,
+  dismissal,
   showDescriptionOnPhone = false,
   state,
 }: {
@@ -58,7 +59,7 @@ export function DialogLayout({
   /** Keep consequential information visible even in a full-width form. */
   showDescriptionOnPhone?: boolean;
   state: DialogState;
-} & Pick<ComponentProps<typeof DialogContent>, 'size' | 'workspace'>) {
+} & Pick<ComponentProps<typeof DialogContent>, 'size' | 'workspace' | 'dismissal'>) {
   const close = () => onOpenChange(false);
   const action = state.kind === 'ready' ? state.action : undefined;
   const secondary = state.kind === 'ready' ? state.secondaryActions : undefined;
@@ -69,7 +70,7 @@ export function DialogLayout({
       : Boolean(footer?.pending || action?.pending || secondary?.some((item) => item.pending));
   return (
     <Dialog open={open} onOpenChange={onOpenChange} pending={pending}>
-      <DialogContent data-pattern="dialog" size={size} workspace={workspace}>
+      <DialogContent data-pattern="dialog" size={size} workspace={workspace} dismissal={dismissal}>
         <DialogHeader data-pattern-region="header" className="text-left pr-8">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription

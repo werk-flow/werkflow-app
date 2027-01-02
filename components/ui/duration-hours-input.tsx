@@ -1,5 +1,6 @@
 'use client';
 
+import { useDialogChange } from '@/components/ui/open-dialog-context';
 import * as React from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { useFieldContext } from '@/components/ui/field';
@@ -82,10 +83,11 @@ export const DurationHoursInput = React.forwardRef<HTMLInputElement, DurationHou
     ref,
   ) {
     const field = useFieldContext();
+    const commit = useDialogChange(value, onChange);
     const adjustByMinutes = (deltaMinutes: number) => {
       const currentMinutes = parseHoursInputToMinutes(value) ?? 0;
       const nextMinutes = Math.max(0, currentMinutes + deltaMinutes);
-      onChange(nextMinutes === 0 ? '' : formatMinutesAsHoursInput(nextMinutes));
+      commit(nextMinutes === 0 ? '' : formatMinutesAsHoursInput(nextMinutes));
     };
 
     const form = field?.form ?? false;

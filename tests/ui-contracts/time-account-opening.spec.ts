@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { datePickerDigits, typeIntoDatePicker } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -122,7 +123,7 @@ test('a closed month locks the date, and a dialog that is already open keeps its
   // The server refuses the correction, so the draft stays until it is sent or left.
   await expect(row(page).getByText('Ein abgeschlossener Monat', { exact: false })).toHaveCount(1);
   await expect(reason(page)).toHaveValue('Konto ab September führen');
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(row(page)).toContainText('Ein abgeschlossener Monat hängt von diesem Datum ab.');
   await expect(row(page).getByRole('button')).toHaveText(['Zeitkonto korrigieren']);
 });

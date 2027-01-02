@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import type { LiveClockState } from '@/lib/time-tracking/types';
@@ -399,7 +400,7 @@ test('a withdrawal reaching the route before the cards never offers both primary
   await expect(dialog.getByText('Der Einsatz ist nicht mehr aktiv.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Rückfrage senden' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Schließen' })).toHaveCount(2);
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toBeHidden();
   await expect(primary).toBeVisible();
 });

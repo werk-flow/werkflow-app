@@ -265,6 +265,7 @@ function ItemSupplierSelect({
       createLabel="Neuen Lieferanten anlegen"
       renderCreateDialog={({ open: createOpen, onOpenChange: onCreateOpenChange, onCreated }) => (
         <SupplierQuickCreateDialog
+          dismissal="keeps-draft"
           open={createOpen}
           onOpenChange={onCreateOpenChange}
           onCreated={onCreated}

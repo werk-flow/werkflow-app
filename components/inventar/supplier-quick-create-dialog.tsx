@@ -22,9 +22,11 @@ export function SupplierQuickCreateDialog({
   open,
   onOpenChange,
   onCreated,
+  dismissal,
   initialName = '',
   description = 'Der Lieferant wird beim Speichern des Artikels angelegt.',
 }: {
+  dismissal?: 'keeps-draft';
   initialName?: string;
   description?: string;
   open: boolean;
@@ -54,7 +56,7 @@ export function SupplierQuickCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="sm">
+      <DialogContent size="sm" dismissal={dismissal}>
         <DialogHeader>
           <DialogTitle>Neuen Lieferanten anlegen</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

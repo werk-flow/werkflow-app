@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ERROR_MESSAGES } from '@/components/settings/responsibility-display';
 import type { ResponsibilityDelegation } from '@/lib/responsibilities/resolution';
@@ -389,7 +390,7 @@ test('a rule saved elsewhere reaches an open dialog, and never a confirmation of
   await expect(dialog.getByTestId('effective-access-preview')).toBeVisible();
 
   // Left without a save, it starts from the rule as it is now.
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toHaveCount(0);
   await open.click();
   await expect(ada).not.toBeChecked();
@@ -598,7 +599,7 @@ test('a substitute is entered for a holder, and an absent one only after the war
   await expect(substitute).toHaveAccessibleDescription(/Bitte wähle eine Vertretung aus\./);
 
   await dialog.getByRole('textbox', { name: 'Hinweis (optional)' }).fill('Verwerfen');
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   const open = rule(page).getByRole('button', { name: 'Vertretung eintragen' });
   await expect(open).toBeFocused();
   await open.click();
