@@ -218,7 +218,7 @@ function useEditEvents(edited: () => void, pending: boolean) {
     onKeyDownCapture(event: React.KeyboardEvent<HTMLElement>) {
       focus.onKeyDownCapture(event);
       if (
-        local(event)?.querySelector(':scope > [data-segment=hours]') &&
+        local(event)?.closest('[role=group]')?.querySelector(':scope > [data-segment=hours]') &&
         /^(\d|ArrowUp|ArrowDown|Backspace|Delete)$/.test(event.key)
       )
         edited();

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { SearchableMultiSelect, SearchableSelect } from '@/components/ui/searchable-select';
+import { TimeInput } from '@/components/ui/time-input';
 import { mountFixture } from '../mount-fixture';
 
 function DismissFixture() {
@@ -18,6 +19,7 @@ function DismissFixture() {
   const [kind, setKind] = useState('Montage');
   const [crew, setCrew] = useState<string[]>([]);
   const [date, setDate] = useState<Date>();
+  const [time, setTime] = useState('08:00');
   return (
     <>
       <h1>Komponentenverträge</h1>
@@ -56,6 +58,7 @@ function DismissFixture() {
               onChange={setValue}
             />
             <DatePicker value={date} onChange={setDate} />
+            <TimeInput value={time} onChange={setTime} />
             <Input aria-label="Notiz" />
             <Checkbox aria-label="Erinnerung" />
             <FileInput

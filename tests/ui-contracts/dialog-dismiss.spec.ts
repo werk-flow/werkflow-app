@@ -79,6 +79,18 @@ test('searching the dialog and its picker leaves it clean, but choosing an optio
   await expect(page.getByRole('alertdialog', { name: title })).toBeVisible();
 });
 
+test('changing the hour with ArrowUp protects the time on Escape', async ({ page }) => {
+  await openContractFixture(page, 'dialog-dismiss', { stylesheet: true });
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  const hours = page.getByRole('dialog').locator('[data-segment="hours"]');
+  // The keyboard target can cover the visible digits. Click the hours through the frame.
+  await hours.locator('..').click({ position: { x: 24, y: 18 } });
+  await page.keyboard.press('ArrowUp');
+  await expect(hours).toHaveText('09');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog', { name: title })).toBeVisible();
+});
+
 test('a date picker gets the first Escape after typing in the form', async ({ page }) => {
   await openContractFixture(page, 'dialog-dismiss', { stylesheet: true });
   await page.getByRole('button', { name: 'Bearbeiten' }).click();
