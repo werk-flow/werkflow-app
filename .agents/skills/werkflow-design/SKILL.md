@@ -107,10 +107,11 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 
 ## Dialogs and confirmations
 
-- A long dialog scrolls its `DialogBody`, a long confirmation its `AlertDialogBody`, between fixed header and footer.
-- A destructive confirmation is `AlertDialog` with only `AlertDialogCancel` and `AlertDialogAction` and no form; Cancel takes the first focus. The title names object and verb („Auftrag „X“ löschen?“), the body the consequence in one sentence, the action its outcome („Endgültig löschen“). Destructive styling marks only an irreversible step.
-- Success closes the dialog and a `Banner` confirms; no inline flash, no timer. The root's `pending` blocks every close until the answer lands; a form inside reports with `useReportPending`. Escape returns focus to the opener.
-- A confirmation that runs a request is `ConfirmActionDialog`. It closes at once (`closesAtOnce`) only when the surface under it shows the pending state and the failure. A create dialog closes optimistically only when no correctable server error can follow.
+- Scroll `DialogBody` or `AlertDialogBody` between fixed header and footer.
+- Destructive confirmations use `AlertDialog` with only `AlertDialogCancel` (focused first) and `AlertDialogAction`, without a form. Name object and verb in the title („Auftrag „X“ löschen?“), the consequence in one sentence and the outcome on the button („Endgültig löschen“). Reserve destructive styling for irreversible steps.
+- Success closes the dialog with a `Banner`, no inline flash or timer. Root `pending` blocks every close. Embedded forms report through `useReportPending`. Closing restores focus to the opener.
+- Escape and outside presses ask before discarding edits except searches, while „Abbrechen“ and „Schließen“ close immediately. Set `dismissal` only for a stored draft, an existing question or a saved result.
+- Use `ConfirmActionDialog` for requests. Set `closesAtOnce` only when the underlying view shows pending and failure. Close creates optimistically only if no correctable server error can follow.
 
 ## Loading states
 

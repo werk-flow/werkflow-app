@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { expectNoAxeViolations } from '../audit/support/axe';
@@ -99,7 +100,7 @@ test('a customer row names who owes what since when, and opens the invoice', asy
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(refund).toBeVisible();
   await expect(amount).toHaveValue('120,50');
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(refund).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
 
@@ -688,7 +689,7 @@ test('a used up invoice leaves the other ones, a used up credit says so and offe
   await expect(save).toBeDisabled();
   await expect(save).toHaveAccessibleDescription(/^Das Guthaben ist aufgebraucht/);
   await expect(amount).toHaveValue('214,20');
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toHaveCount(0);
 });
 test('the refund after an outdated set-off starts from the credit that is left', async ({ page }) => {

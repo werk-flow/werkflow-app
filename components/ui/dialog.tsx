@@ -8,7 +8,10 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { XIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { RegisterOpenDialog } from '@/components/ui/open-dialog-context';
+import { moduleDownload } from '@/lib/ui/module-download';
+import { Spinner } from '@/components/ui/spinner';
+import { ErrorText } from '@/components/ui/error-text';
+import { DialogEditContext, RegisterOpenDialog } from '@/components/ui/open-dialog-context';
 import { useFocusAfterPending } from '@/components/ui/pending-focus';
 import { useReturnFocus } from '@/components/ui/return-focus';
 
@@ -168,6 +171,78 @@ function dialogContentClassName({ placement, workspace, size, className }: Dialo
   );
 }
 
+const question = moduleDownload(() => import('@/components/shared/metadata-discard-question'));
+
+function AskBeforeDiscard({ back, discard }: { back: () => void; discard: () => void }) {
+  const download = question.useDownload();
+  if (download.status === 'failed')
+    return <ErrorText>Die Rückfrage konnte nicht geladen werden. Versuche es erneut.</ErrorText>;
+  if (download.status !== 'loaded') return <Spinner label="Rückfrage wird geladen" />;
+  return <download.module.DiscardQuestion open onOpenChange={back} onDiscard={discard} />;
+}
+
+// A portal also sends its events up the React tree. Only count controls in this
+// dialog, leaving nested forms and picker searches to their own layer.
+function useEditEvents(edited: () => void, pending: boolean) {
+  const focus = useFocusAfterPending(pending);
+  function local({ currentTarget, target }: React.SyntheticEvent) {
+    return target instanceof Element && currentTarget.contains(target) ? target : null;
+  }
+  return {
+    ...focus,
+    onInputCapture(event: React.FormEvent) {
+      const field = local(event);
+      if (
+        field &&
+        (event.isTrusted || field.matches('[type=file]')) &&
+        !field.matches('[data-holds-no-live-updates], [type=search], [role=searchbox]')
+      )
+        edited();
+    },
+    onDrop(event: React.DragEvent) {
+      if (local(event) && event.defaultPrevented && event.dataTransfer.files.length) edited();
+    },
+    onClickCapture(event: React.MouseEvent<HTMLElement>) {
+      focus.onClickCapture(event);
+      if (local(event)?.closest('[role=checkbox], [role=switch], [aria-pressed]')) edited();
+    },
+    onKeyDownCapture(event: React.KeyboardEvent<HTMLElement>) {
+      focus.onKeyDownCapture(event);
+      if (
+        local(event)?.querySelector(':scope > [data-segment=hours]') &&
+        /^(\d|ArrowUp|ArrowDown|Backspace|Delete)$/.test(event.key)
+      )
+        edited();
+    },
+  };
+}
+
+function useDialogEdits(pending: boolean, safeToClose: boolean) {
+  const dirty = React.useRef(false);
+  const [asking, setAsking] = React.useState(false);
+  const edited = React.useCallback(() => {
+    if (!safeToClose) dirty.current = true;
+  }, [safeToClose]);
+  const dismiss = (event: Event) => {
+    if (pending) event.preventDefault();
+    if (event.defaultPrevented || safeToClose || !dirty.current) return;
+    event.preventDefault();
+    question.preload();
+    setAsking(true);
+  };
+  return {
+    edited,
+    dismiss,
+    events: useEditEvents(edited, pending),
+    reset: () => {
+      dirty.current = false;
+      setAsking(false);
+    },
+    asking: asking && !pending,
+    back: () => setAsking(false),
+  };
+}
+
 const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
@@ -177,6 +252,12 @@ const DialogContent = React.forwardRef<
      * right like a popover, so the page stays in view behind a lighter overlay.
      */
     placement?: DialogPlacement;
+    /**
+     * 'keeps-draft' restores the draft on reopen.
+     * 'asks-itself' means onOpenChange already asks before discarding it.
+     * 'saved' shows only the result of a successful save.
+     */
+    dismissal?: 'keeps-draft' | 'asks-itself' | 'saved' | undefined;
     /** Fixed workspace for tabbed forms; only the body scrolls as content changes. */
     workspace?: boolean;
     /** Desktop width of a centered dialog. */
@@ -202,6 +283,7 @@ const DialogContent = React.forwardRef<
       children,
       placement = 'center',
       workspace = false,
+      dismissal,
       size = 'lg',
       initialFocus = 'first-control',
       startControlId,
@@ -214,9 +296,11 @@ const DialogContent = React.forwardRef<
     ref,
   ) => {
     const pending = React.useContext(DialogPendingContext);
-    const focusAfterPending = useFocusAfterPending(pending);
+    const close = React.useRef<HTMLButtonElement>(null);
+    const edits = useDialogEdits(pending, !!dismissal);
     const returnFocus = useReturnFocus({
       onOpenAutoFocus: (event) => {
+        edits.reset();
         onOpenAutoFocus?.(event);
         focusDialogInstead(event, initialFocus);
       },
@@ -232,18 +316,23 @@ const DialogContent = React.forwardRef<
           className={dialogContentClassName({ placement, workspace, size, className })}
           {...props}
           {...returnFocus}
-          {...focusAfterPending}
+          {...edits.events}
           // The refused dismissal is observable: assistive technology and the
           // browser tests' settle step wait on it instead of on time.
           aria-busy={pending || undefined}
           data-pending={pending ? 'true' : undefined}
           onEscapeKeyDown={(event) => {
-            if (pending) event.preventDefault();
             onEscapeKeyDown?.(event);
+            edits.dismiss(event);
           }}
           onInteractOutside={(event) => {
-            if (pending) event.preventDefault();
             onInteractOutside?.(event);
+            const pointer = event.detail.originalEvent;
+            if (pointer instanceof PointerEvent) {
+              edits.dismiss(event);
+              // A mouse press would otherwise blur the question's safe answer.
+              if (event.defaultPrevented) pointer.preventDefault();
+            }
           }}
         >
           {/* Suspends Realtime router refreshes while open. Must sit INSIDE the
@@ -252,8 +341,10 @@ const DialogContent = React.forwardRef<
           <RegisterOpenDialog />
           {/* Mobile drag handle */}
           <div className="mx-auto h-1.5 w-12 shrink-0 rounded-full bg-muted sm:hidden" />
-          {children}
+          <DialogEditContext.Provider value={edits.edited}>{children}</DialogEditContext.Provider>
+          {edits.asking && <AskBeforeDiscard back={edits.back} discard={() => close.current?.click()} />}
           <DialogPrimitive.Close
+            ref={close}
             data-slot="dialog-close"
             disabled={pending}
             className={cn(

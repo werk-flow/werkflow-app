@@ -348,7 +348,7 @@ test.describe('A1 Dokumente @AUDIT-W1-A1', () => {
     // The select flips at once, but the dialog refuses dismissal while the
     // category save runs; the control is enabled again when the save ended.
     await expect(documentCategorySelect(details)).toBeEnabled();
-    await dismissDialog(details);
+    await dismissDialog(details, 'close');
     await expect(details).toHaveCount(0);
     await chooseDocumentFileAction(adminPage, fileName, 'details');
     await expect(documentAuditEvent(details, 'category_changed')).toBeVisible();
@@ -365,7 +365,7 @@ test.describe('A1 Dokumente @AUDIT-W1-A1', () => {
     await expect(documentAuditEvent(details, 'version_uploaded')).toBeVisible();
     // The upload holds the dialog until its details reload ended.
     await expect(documentNewVersionButton(details)).toBeEnabled();
-    await dismissDialog(details);
+    await dismissDialog(details, 'close');
     await expect(details).toHaveCount(0);
 
     await chooseDocumentFileAction(adminPage, fileName, 'delete');

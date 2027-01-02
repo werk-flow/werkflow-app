@@ -67,17 +67,18 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   children,
+  onOverlayClick,
   onEscapeKeyDown,
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
+}: React.ComponentProps<typeof AlertDialogPrimitive.Content> & { onOverlayClick?: () => void }) {
   const pending = React.useContext(AlertDialogPendingContext);
   const focusAfterPending = useFocusAfterPending(pending);
   const returnFocus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus });
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay />
+      <AlertDialogOverlay onClick={onOverlayClick} />
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         className={cn(

@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { visibleText } from '../golden/support/steps/shared';
@@ -138,7 +139,7 @@ test('a failed refresh keeps the customers and an open dialog, and can be tried 
   await expect(notice).toBeVisible();
   await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('Erika Beispiel');
   await expect(visibleText(page, 'Renate Söllner')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(notice).toHaveCount(0);
   await expect(visibleText(page, 'Renate Söllner')).toBeVisible();

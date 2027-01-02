@@ -207,9 +207,9 @@ test.describe('A6 Planung @AUDIT-W1-A6', () => {
     for (const label of Object.values(PLANNING_INTERNAL_TYPE_LABELS)) {
       await expect(adminPage.getByRole('option', { name: label, exact: true })).toBeVisible();
     }
-    // The open select list is the top layer: the first Escape closes it, the second the dialog.
+    // Escape closes the list, leaving the changed form underneath.
     await dismissDialog(adminPage.getByRole('listbox'));
-    await dismissDialog(labelDialog);
+    await dismissDialog(labelDialog, 'close');
     await expect(labelDialog).toHaveCount(0);
 
     // Büro plans a Besprechung (the default type) — the planner role includes

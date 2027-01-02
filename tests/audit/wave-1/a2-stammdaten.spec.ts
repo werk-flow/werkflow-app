@@ -136,7 +136,7 @@ test.describe('A2 Kundenstamm @AUDIT-W1-A2', () => {
       0,
     );
     await jobFormField(jobDialog, 'site').click();
-    await dismissDialog(jobDialog);
+    await dismissDialog(jobDialog, 'close');
 
     await openSeededCustomerDetail(adminPage, seeded.clientId);
     await restoreCustomerRelation(adminPage, 'contact', firstContact);

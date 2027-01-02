@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectSeparatePriceConfirmation } from './price-confirmation';
 import { openContractFixture } from './open-fixture';
@@ -83,6 +84,8 @@ test('an unmapped unit text rejects its articles until the office picks a unit, 
       priceFingerprint: (3000).toString(16).padStart(32, '0'),
     },
   ]);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });
 
 test('„Andere Dateien wählen“ leads back to the files and confirms nothing', async ({ page }) => {
@@ -341,7 +344,7 @@ test('the browser reads the files and sends only their parsed lines, each part s
 
 test('closing the preview drops it on the server', async ({ page }) => {
   const dialog = await openPreview(page);
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
   // The dropped preview must not come back: its „Übernehmen“ would name an import the server no longer has.

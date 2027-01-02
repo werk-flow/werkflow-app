@@ -81,7 +81,7 @@ function WorkArtifactDialog(props: WorkArtifactDialogProps) {
       }}
       pending={anyBusy}
     >
-      <DialogContent size="4xl">
+      <DialogContent size="4xl" dismissal={keeper ? 'keeps-draft' : undefined}>
         <DialogHeader>
           <DialogTitle>
             {detail ? (currentRevision?.title ?? 'Arbeitsnachweis') : 'Arbeitsnachweis erstellen'}

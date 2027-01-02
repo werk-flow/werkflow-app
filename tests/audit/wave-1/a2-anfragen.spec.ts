@@ -272,7 +272,7 @@ test.describe('A2 Anfragen @AUDIT-W1-A2', () => {
     await expect(noAssigneeOption(assigneeListbox)).toBeVisible();
     await expect(assigneeListbox.getByRole('option').filter({ hasText: assignee })).toBeVisible();
     await noAssigneeOption(assigneeListbox).click();
-    await dismissDialog(dialog);
+    await dismissDialog(dialog, 'close');
     await expect(dialog).toHaveCount(0);
 
     await createRequestViaDialog(bueroPage, {

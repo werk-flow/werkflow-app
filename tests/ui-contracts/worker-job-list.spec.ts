@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
@@ -194,7 +195,7 @@ for (const title of ['Heizzentrale erneuern', 'Heizkörper entlüften']) {
     await expect(field).toHaveValue('Pumpe');
     await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
     expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
-    await page.keyboard.press('Escape');
+    await discardDialogEdits(page);
     await expect(dialog).toHaveCount(0);
   });
 }

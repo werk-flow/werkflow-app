@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 import { textInDom } from '../golden/support/steps/shared';
@@ -281,7 +282,7 @@ test('a decision recorded meanwhile is shown instead, and closing discards the u
   await expect(recorded).toContainText('Mit Vorbehalt bestätigt');
   await expect(recorded).toContainText('Ohne Unterschrift erfasst');
 
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toHaveCount(0);
   const state = await page.evaluate(() => window.uiContractWorkArtifacts);
   expect(state.discards).toHaveLength(1);
@@ -422,7 +423,7 @@ test('closing after a lost answer keeps quiet about a signature the recorded sav
   await saveButton(dialog).click();
   await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toBeDisabled();
 
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
 
   await expect(dialog).toBeHidden();
   await expect(

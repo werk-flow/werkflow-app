@@ -189,6 +189,7 @@ export function OwnSicknessReportDialog({ open, onOpenChange }: OwnAbsenceDialog
   const isSaved = savedNotes.length > 0;
   return (
     <DialogLayout
+      dismissal={isSaved ? 'saved' : undefined}
       open={open}
       size="md"
       onOpenChange={(next) => !next && onClose(isSaved)}

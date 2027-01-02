@@ -311,7 +311,7 @@ test.describe('Wave 1 Audit A3 Personal @AUDIT-W1-A3', () => {
     await typeIntoDatePicker(duplicateDialog, PERSONNEL_COPY.entryDate, toDatePickerDigits(entryDate));
     await submitPersonnelRecordButton(duplicateDialog).click();
     await expect(duplicateDialog.getByText(PERSONNEL_COPY.numberTaken)).toBeVisible();
-    await dismissDialog(duplicateDialog);
+    await dismissDialog(duplicateDialog, 'close');
     await expect(duplicateDialog).toBeHidden();
     await adminPage.goto(`/mitarbeiter/${a3RecordId}`);
     await expect(visibleText(adminPage, employeeNumber)).toBeVisible();

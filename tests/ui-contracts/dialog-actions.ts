@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Both footer owners end at the dialog's inner edge, below the scroll area. */
 export async function expectDockedActions(footer: Locator) {
@@ -16,4 +16,10 @@ export async function expectDockedActions(footer: Locator) {
     };
   });
   expect(edges.bottom).toBe(edges.innerEdge);
+}
+
+/** Leave an edited dialog and confirm the loss of the draft. */
+export async function discardDialogEdits(page: Page) {
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Verwerfen', exact: true }).click();
 }

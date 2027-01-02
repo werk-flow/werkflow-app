@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { appFonts } from './app-fonts';
@@ -489,7 +490,7 @@ test('a taken site number stays marked until the number changes', async ({ page 
   await expect(number).toHaveAttribute('aria-invalid', 'true');
   await number.fill('HV-13');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(opener).toBeFocused();
 });
 

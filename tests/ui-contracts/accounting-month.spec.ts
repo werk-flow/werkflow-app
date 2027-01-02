@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { switchScheme } from '@/lib/testing/scheme';
 import {
@@ -208,7 +209,7 @@ for (const width of [375, 1280, 1920])
         await name.fill('');
         await save.click();
         await expect(name).toHaveAccessibleDescription(/Gib einen Namen ein/);
-        await name.press('Escape');
+        await discardDialogEdits(page);
         await expect(dialog).toHaveCount(0);
         await monthView(page, 'name');
         await main.getByRole('button', { name: 'Name kürzen' }).click();

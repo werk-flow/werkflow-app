@@ -614,9 +614,9 @@ const ARTICLE_TERMS_COPY = {
   priceKinds: { purchase: 'Einkaufspreis', sale: 'Verkaufspreis' },
 } as const;
 
-/** Closes the open article dialog with Escape: its tabs saved each change already. */
+/** Close the article after saving changes on its tabs. */
 export async function closeArticleDialog(dialog: Locator): Promise<void> {
-  await dismissDialog(dialog);
+  await dismissDialog(dialog, 'close');
 }
 
 /** One supplier's row in the open article dialog's „Lieferanten“ tab, after opening the tab. */

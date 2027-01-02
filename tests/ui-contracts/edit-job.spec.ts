@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
@@ -35,7 +36,7 @@ test('the job edit dialog opens on the title and leaves the Auftragsnummer unsel
     );
   expect(numberSelection, 'the Auftragsnummer keeps no selected text a keystroke could replace').toBe('');
 
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toHaveCount(0);
   await expect(trigger, 'closing the dialog returns focus to the menu that opened it').toBeFocused();
 });

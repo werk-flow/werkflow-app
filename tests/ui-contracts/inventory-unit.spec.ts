@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { filledPrimaryActions } from '../../lib/testing/primary-actions';
 import { openContractFixture } from './open-fixture';
@@ -61,7 +62,7 @@ test('a failed refresh keeps the open article dialog with its entries and the la
   await answer('loaded');
   await expect(stale).toHaveCount(0);
   await expect(name).toHaveValue('Edelstahlbogen 22 mm');
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
 
   // Another query's failed read shows no articles of the query before.
   await expect(article).toBeVisible();

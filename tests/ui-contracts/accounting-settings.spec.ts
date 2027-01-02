@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { test, expect, type Page, type TestInfo, type Locator } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { switchScheme } from '@/lib/testing/scheme';
@@ -314,7 +315,7 @@ for (const width of [375, 1280]) {
       await answerHeldWrite(page, 'invalid_country_code');
       await expect(dialog.getByLabel('Länderkürzel', { exact: true })).toBeFocused();
       await expect(dialog.getByText(/gültiges Länderkürzel/)).toBeVisible();
-      await page.keyboard.press('Escape');
+      await discardDialogEdits(page);
       await search.fill('10007');
       await expect(main.getByRole('button', { name: 'Ändern' })).toHaveCount(1);
       await main.getByRole('button', { name: 'Ändern' }).click();

@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
@@ -235,7 +236,7 @@ test('an Anlage is archived only with a reason, and a refusal keeps the reason u
   await expect(dialog.getByRole('alert')).toHaveText(EQUIPMENT_STALE);
   await expect(reason).toHaveValue('Kessel ist ausgebaut');
 
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(page.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toBeFocused();
   await openEquipmentAction(page, 'Abschlussaktion korrigieren');
   const correction = page.getByRole('dialog', { name: 'Abschlussaktion korrigieren?', exact: true });
@@ -379,7 +380,7 @@ test('a stale case still warns when the revision changes during the write', asyn
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await answerHeldWrite(page, 'unexpected_error');
   await expect(dialog.getByRole('alert')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await page
     .getByTestId('service-case-evidence')
     .getByRole('button', { name: 'Verknüpfen', exact: true })

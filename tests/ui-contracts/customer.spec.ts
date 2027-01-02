@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
@@ -128,7 +129,7 @@ test('a failed server refresh keeps the edited customer and retries in place', a
   const stale = textInDom(page, 'Die Kundenliste konnte nicht aktualisiert werden.');
   await expect(stale).toBeVisible();
   await expect(name).toHaveValue('Ungespeichert');
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(editor).toBeHidden();
   await expect(page.getByRole('table', { includeHidden: true })).toContainText('Ausgangsstand');
   await page.route('**/api/customer-page?*', (route) =>

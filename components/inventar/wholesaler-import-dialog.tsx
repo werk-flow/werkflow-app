@@ -370,6 +370,7 @@ export function WholesalerImportDialog({
     );
   return (
     <DialogLayout
+      dismissal={step.kind === 'result' ? 'saved' : undefined}
       open={open}
       onOpenChange={wholesalerImport.handleOpenChange}
       title="Großhandel importieren"

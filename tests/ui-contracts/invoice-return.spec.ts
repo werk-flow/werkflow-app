@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -29,7 +30,7 @@ test('a return repeated with another note keeps it, says why, and shows the firs
   await expect(dialog.getByRole('alert')).toContainText('Ein früherer Versuch hat andere Werte gespeichert.');
   await expect(note).toHaveValue('Menge prüfen');
 
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toHaveCount(0);
   await expect(main).toContainText('Zurückgegeben von Erika Musterfrau. Leistungszeitraum prüfen');
   await expect(trigger).toHaveCount(0);

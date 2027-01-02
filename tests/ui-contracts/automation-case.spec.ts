@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { z } from '../../lib/zod';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -350,7 +351,7 @@ test('an Anfrage somebody else ended leaves the typed text in the dialog and off
     await expect(dialog).toContainText('Heizkörper');
     await expect(pressed(page, 'Link erstellen')).toHaveCount(0);
   }
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toHaveCount(0);
 });
 

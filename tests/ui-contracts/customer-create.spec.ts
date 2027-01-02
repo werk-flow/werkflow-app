@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
 
@@ -68,7 +69,7 @@ test('changing a customer number checks for duplicates again and a refused numbe
   await number.fill('003-C');
   await expect(dialog.getByText('Diese Kundennummer ist bereits vergeben.')).toHaveCount(0);
   await expect(number).not.toHaveAttribute('aria-invalid', 'true');
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(page.getByRole('button', { name: 'Kunde hinzufügen' })).toBeFocused();
 });
 

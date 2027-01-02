@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { expect, test } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -139,7 +140,7 @@ test('a refused customer edit keeps the draft and compares the same opened value
     await expect(dialog.getByPlaceholder('Kundenname')).toHaveValue('Alpha');
     await expect(dialog.getByRole('radio', { name: 'Gewerblich' })).toBeChecked();
   }
-  await email.press('Escape');
+  await discardDialogEdits(page);
   await open.click();
   await expect(email).toHaveValue('changed@lindenhof.example');
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();

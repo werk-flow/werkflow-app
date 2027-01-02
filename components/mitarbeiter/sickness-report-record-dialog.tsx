@@ -31,6 +31,7 @@ export function RecordSicknessDialog({
   const { recorded, isSaving, evidenceRequired, setEvidenceRequired } = form;
   return (
     <DialogLayout
+      dismissal={recorded ? 'saved' : undefined}
       open
       size="md"
       onOpenChange={(open) => !open && onClose(recorded !== null)}

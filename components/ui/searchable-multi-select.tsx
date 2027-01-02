@@ -1,5 +1,6 @@
 'use client';
 
+import { useDialogChange } from '@/components/ui/open-dialog-context';
 import { plainButtonClassName } from '@/components/ui/plain-button';
 
 import * as PopoverPrimitive from '@radix-ui/react-popover';
@@ -137,7 +138,7 @@ export function SearchableMultiSelect({
   icon,
   options,
   selectedIds,
-  onSelectionChange,
+  onSelectionChange: change,
   placeholder = 'Auswählen…',
   selectedLabel,
   searchPlaceholder = 'Suchen…',
@@ -157,6 +158,7 @@ export function SearchableMultiSelect({
 }: SearchableMultiSelectProps) {
   const field = useFieldContext();
   const resolvedId = id ?? field?.controlId;
+  const onSelectionChange = useDialogChange(selectedIds, change);
   const popup = useSearchableSelectPopup(options, onSearchChange);
 
   const label = multiSelectLabel(selectedIds.length, placeholder, selectedLabel);

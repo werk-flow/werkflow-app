@@ -290,6 +290,17 @@ function draftRow(page: Page, title: string) {
   return page.getByTestId('device-drafts').getByRole('listitem').filter({ hasText: title });
 }
 
+test('Escape leaves a new job report on the device without asking to discard it', async ({ page }) => {
+  await openContractFixture(page, 'work-artifact-report');
+  await writeReport(page, 'Wartung Heizung', 0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await draftRow(page, 'Wartung Heizung').getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Ausgeführte Arbeiten', exact: true })).toHaveValue(
+    'Brenner gereinigt',
+  );
+});
+
 test('a report with two photos written without signal stays on the device, survives a reload and opens again with its text and photos', async ({
   page,
 }) => {

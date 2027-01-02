@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -238,7 +239,7 @@ test('unanswered decisions lock assignment', async ({ page }) => {
     await answerHeldWrite(page, result);
     await expect(submit).toBeEnabled();
   }
-  await page.keyboard.press('Escape');
+  await discardDialogEdits(page);
   await expect(dialog).toBeHidden();
   await expect(link).toHaveCount(0);
   await approve.click();

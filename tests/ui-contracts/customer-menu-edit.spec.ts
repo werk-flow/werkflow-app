@@ -1,3 +1,4 @@
+import { discardDialogEdits } from './dialog-actions';
 import { expect, test } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
@@ -44,7 +45,7 @@ test.describe('customer dialog at 375px', () => {
       'focus never left the dialog the menu item opened',
     ).toEqual([]);
 
-    await page.keyboard.press('Escape');
+    await discardDialogEdits(page);
     await expect(dialog).toHaveCount(0);
     await expect(trigger, 'closing the dialog returns focus to the menu that opened it').toBeFocused();
 

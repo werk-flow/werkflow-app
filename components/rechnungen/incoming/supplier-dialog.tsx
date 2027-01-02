@@ -88,6 +88,7 @@ export function InvoiceSupplierDialog(props: {
   return (
     <DialogLayout
       open
+      dismissal="asks-itself"
       onOpenChange={(open) => !open && close()}
       title="Lieferant zuordnen"
       description={seller ? 'Auf der Rechnung steht ' + seller + '.' : 'Wähle den Lieferanten der Rechnung.'}
