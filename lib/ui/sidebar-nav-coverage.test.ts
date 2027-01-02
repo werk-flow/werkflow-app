@@ -17,9 +17,9 @@ import { APP_FAMILIES, currentEntryOf } from '../../tests/audit/support/visual-f
 
 const appRoot = resolve(import.meta.dir, '../../app/(app)');
 
-// The settings area and the own problem reports are reached through the
+// The settings area with the own qualifications and the own problem reports are reached through the
 // profile card, which highlights itself on these routes instead of a nav item.
-const PROFILE_CARD_SECTIONS = ['/einstellungen', '/meldungen'];
+const PROFILE_CARD_SECTIONS = ['/einstellungen', '/qualifikationen', '/meldungen'];
 
 const routes = readdirSync(appRoot, { recursive: true, encoding: 'utf8' })
   .map((name) => name.replaceAll('\\', '/'))

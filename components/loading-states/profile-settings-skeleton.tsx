@@ -1,7 +1,8 @@
 'use client';
 
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
+import { OwnQualificationSectionsSkeleton } from '@/components/mitarbeiter/own-qualification-sections';
 import {
   NAME_GROUP,
   NAME_SUBMIT,
@@ -14,8 +15,12 @@ import { useSettingsHeader } from '@/components/settings/use-settings-header';
 import { FormGroupsLayout, FormPair } from '@/components/shared/form-layout';
 import { useUserProfile } from '@/components/user/user-profile-context';
 
-/** Einstellungen → Profil while it loads. */
-export function ProfileSettingsSkeleton(): ReactElement {
+/** Einstellungen → Profil while it loads. The page passes its qualifications, which have a read of their own. */
+export function ProfileSettingsSkeleton({
+  children = <OwnQualificationSectionsSkeleton />,
+}: {
+  children?: ReactNode;
+}): ReactElement {
   const { profile } = useUserProfile();
   const header = useSettingsHeader('profil');
   const picture = <ProfilePicturePlaceholder hasPicture={Boolean(profile?.avatarPath)} />;
@@ -33,6 +38,8 @@ export function ProfileSettingsSkeleton(): ReactElement {
         { ...PICTURE_GROUP, state: { kind: 'loading', sections: [{ fields: picture }] } },
         { ...NAME_GROUP, state: { kind: 'loading', sections: [{ fields }], submit: NAME_SUBMIT } },
       ]}
-    />
+    >
+      {children}
+    </FormGroupsLayout>
   );
 }

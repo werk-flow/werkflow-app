@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 
 import { WeeklyNumbersView } from '@/components/kennzahlen/weekly-numbers-view';
-import { KENNZAHLEN_SUBTITLE, KENNZAHLEN_TITLE } from '@/components/loading-states/kennzahlen-page-skeleton';
+import { KENNZAHLEN_HEADER, KENNZAHLEN_SUBTITLE } from '@/components/loading-states/kennzahlen-page-skeleton';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { weeksScope, type WeeklyNumbers } from '@/lib/weekly-numbers/format';
 
@@ -12,7 +12,11 @@ import { weeksScope, type WeeklyNumbers } from '@/lib/weekly-numbers/format';
  */
 export function WeeklyNumbersPage({ weeks }: { weeks: readonly WeeklyNumbers[] | null }): ReactElement {
   return (
-    <ListPage title={KENNZAHLEN_TITLE} summary={weeksScope(weeks ?? []) ?? KENNZAHLEN_SUBTITLE}>
+    <ListPage
+      title={KENNZAHLEN_HEADER.title}
+      back={KENNZAHLEN_HEADER.back}
+      summary={weeksScope(weeks ?? []) ?? KENNZAHLEN_SUBTITLE}
+    >
       <ListPageContent
         results={
           weeks

@@ -152,7 +152,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/dashboard'],
     route: fixed('/dashboard'),
-    heading: 'Start',
+    heading: /^Start: Guten (Morgen|Tag|Abend)/,
     embeddedCalendar: true,
   },
   { id: 'aufgaben', role: 'admin', covers: ['/aufgaben'], route: fixed('/aufgaben'), heading: 'Aufgaben' },
@@ -609,16 +609,19 @@ export const STANDALONE_FAMILIES: readonly StandaloneFamily[] = [
 /**
  * The navigation entry the shell marks on a page, by the first segment of its address: the entry of
  * that name, unless it stands here (`null`: none); the rail marks the account card on „Meine
- * Meldungen“ and the gear in the settings, which their own shell references show.
+ * Meldungen“, and the gear in the settings and on the own qualifications, which their own shell
+ * references show.
  */
 const ENTRY_OF_AREA: Readonly<Record<string, string | null>> = {
   arbeitsvorlagen: '/auftraege',
   service: '/service/faelle',
+  kennzahlen: '/dashboard',
   // The audit world's organization is not released for these two, so its navigation lacks them.
   ki: null,
   automationen: null,
   meldungen: null,
   einstellungen: null,
+  qualifikationen: null,
 };
 
 /** The first segment of an app address. */
@@ -647,8 +650,9 @@ export type ShellDevice = 'desktop' | 'phone';
 export function shellStateOf(route: string, device: ShellDevice): ShellState {
   const area = areaOf(route);
   if (area === 'aufgaben') return 'aufgaben';
-  if (device === 'desktop' && (area === 'meldungen' || area === 'einstellungen')) return area;
-  return 'ruhe';
+  if (device === 'phone') return 'ruhe';
+  if (area === 'qualifikationen') return 'einstellungen';
+  return area === 'meldungen' || area === 'einstellungen' ? area : 'ruhe';
 }
 
 /** Every reference of the app shell. No family shows the Büro's shell, so its navigation needs one state. */

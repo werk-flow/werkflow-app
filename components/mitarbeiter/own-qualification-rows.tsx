@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { ListPageRows } from '@/components/shared/list-page-frame';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -41,7 +40,7 @@ const COLUMNS: readonly SkeletonColumn[] = [
 
 /**
  * The columns' widths, never their content's: the same while loading and with every state. Each minimum
- * holds its widest text, so a tablet narrows the name first and then scrolls.
+ * holds its widest text, and their sum fits the narrowest column that shows the table.
  */
 const WIDTHS = [
   { width: '44%', minWidth: '14rem' },
@@ -109,7 +108,7 @@ function PhoneRow({ title, status, lines }: Record<'title' | 'status' | 'lines',
 
 function QualificationTable({ children }: { children: ReactNode }) {
   return (
-    <div className="hidden md:block">
+    <div className="hidden @3xl:block">
       <Table list scrollLabel="Tabelle der Qualifikationen">
         <colgroup>
           {WIDTHS.map((width, index) => (
@@ -123,100 +122,98 @@ function QualificationTable({ children }: { children: ReactNode }) {
   );
 }
 
-/** Rows on the phone, a table from the tablet up. A qualification opens nothing, so no row hovers. */
+/** Rows until the column holds the whole table: the profile gives it less room than the page of its own. */
+function RowsOrTable({ rows, table }: Record<'rows' | 'table', ReactNode>) {
+  return (
+    <div className="@container">
+      <div className="divide-y @3xl:hidden">{rows}</div>
+      <QualificationTable>{table}</QualificationTable>
+    </div>
+  );
+}
+
+/** A qualification opens nothing, so no row hovers. */
 export function OwnQualificationRows({
   capabilities,
   today,
 }: Pick<OwnQualificationProfile, 'capabilities'> & { today: string }) {
   return (
-    <>
-      <ListPageRows composed>
-        {capabilities.map(({ definition, record }) => (
-          <ListRow
-            key={record.id}
-            variant="result"
-            data-testid="own-qualification-card"
-            data-capability-name={definition.name}
-          >
-            <PhoneRow
-              title={<span className="min-w-0 font-semibold wrap-anywhere">{definition.name}</span>}
-              status={<OwnValidityPill record={record} today={today} />}
-              lines={
-                <>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {getCapabilityKindLabel(definition.kind)}
-                  </p>
-                  <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                    <Validity record={record} />
-                  </p>
-                  {definition.kind === 'certification' && (
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      <ProofBadges record={record} />
-                    </div>
-                  )}
-                </>
-              }
-            />
-          </ListRow>
-        ))}
-      </ListPageRows>
-      <QualificationTable>
-        {capabilities.map(({ definition, record }) => (
-          <TableRow
-            key={record.id}
-            data-testid="own-qualification-card"
-            data-capability-name={definition.name}
-          >
-            <TableCell>
-              <p className="font-semibold wrap-anywhere">{definition.name}</p>
-              <p className="text-xs text-muted-foreground">{getCapabilityKindLabel(definition.kind)}</p>
-            </TableCell>
-            <TableCell>
-              <OwnValidityPill record={record} today={today} />
-            </TableCell>
-            <TableCell className="tabular-nums">
-              <Validity record={record} />
-            </TableCell>
-            <TableCell>
-              {definition.kind === 'certification' ? (
-                <div className="flex flex-wrap gap-1.5">
-                  <ProofBadges record={record} />
-                </div>
-              ) : (
-                <span className="text-muted-foreground">—</span>
-              )}
-            </TableCell>
-          </TableRow>
-        ))}
-      </QualificationTable>
-    </>
+    <RowsOrTable
+      rows={capabilities.map(({ definition, record }) => (
+        <ListRow
+          key={record.id}
+          variant="result"
+          data-testid="own-qualification-card"
+          data-capability-name={definition.name}
+        >
+          <PhoneRow
+            title={<span className="min-w-0 font-semibold wrap-anywhere">{definition.name}</span>}
+            status={<OwnValidityPill record={record} today={today} />}
+            lines={
+              <>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {getCapabilityKindLabel(definition.kind)}
+                </p>
+                <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                  <Validity record={record} />
+                </p>
+                {definition.kind === 'certification' && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <ProofBadges record={record} />
+                  </div>
+                )}
+              </>
+            }
+          />
+        </ListRow>
+      ))}
+      table={capabilities.map(({ definition, record }) => (
+        <TableRow key={record.id} data-testid="own-qualification-card" data-capability-name={definition.name}>
+          <TableCell>
+            <p className="font-semibold wrap-anywhere">{definition.name}</p>
+            <p className="text-xs text-muted-foreground">{getCapabilityKindLabel(definition.kind)}</p>
+          </TableCell>
+          <TableCell>
+            <OwnValidityPill record={record} today={today} />
+          </TableCell>
+          <TableCell className="tabular-nums">
+            <Validity record={record} />
+          </TableCell>
+          <TableCell>
+            {definition.kind === 'certification' ? (
+              <div className="flex flex-wrap gap-1.5">
+                <ProofBadges record={record} />
+              </div>
+            ) : (
+              <span className="text-muted-foreground">—</span>
+            )}
+          </TableCell>
+        </TableRow>
+      ))}
+    />
   );
 }
 
 export function OwnQualificationRowsSkeleton() {
   return (
-    <>
-      <ListPageRows composed>
-        {Array.from({ length: 3 }, (_, index) => (
-          <ListRow key={index} variant="result" skeleton>
-            <PhoneRow
-              title={<Skeleton className="my-0.5 h-5 w-1/2" />}
-              status={pill}
-              lines={
-                <>
-                  <Skeleton className="mt-1 h-3 w-24" />
-                  <Skeleton className="mt-1.5 h-3 w-48" />
-                  <div className="mt-2 flex flex-wrap gap-1.5">{badges}</div>
-                </>
-              }
-            />
-          </ListRow>
-        ))}
-      </ListPageRows>
-      <QualificationTable>
-        <SkeletonRows columns={COLUMNS} rows={3} />
-      </QualificationTable>
-    </>
+    <RowsOrTable
+      rows={Array.from({ length: 3 }, (_, index) => (
+        <ListRow key={index} variant="result" skeleton>
+          <PhoneRow
+            title={<Skeleton className="my-0.5 h-5 w-1/2" />}
+            status={pill}
+            lines={
+              <>
+                <Skeleton className="mt-1 h-3 w-24" />
+                <Skeleton className="mt-1.5 h-3 w-48" />
+                <div className="mt-2 flex flex-wrap gap-1.5">{badges}</div>
+              </>
+            }
+          />
+        </ListRow>
+      ))}
+      table={<SkeletonRows columns={COLUMNS} rows={3} />}
+    />
   );
 }
 

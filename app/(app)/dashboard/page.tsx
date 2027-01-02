@@ -8,6 +8,7 @@ import { getCachedUser, getCachedMemberCount, getCachedMemberships } from '@/lib
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { DashboardCards } from '@/components/dashboard/dashboard-cards';
+import { OfficeGreeting } from '@/components/dashboard/office-greeting';
 import { OfficeStart, OfficeStartCalendar } from '@/components/dashboard/office-start';
 import { WeeklyFiguresFrame } from '@/components/dashboard/weekly-figures-frame';
 import { WorkerStart } from '@/components/dashboard/worker-start';
@@ -23,6 +24,7 @@ import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { canAdminister } from '@/lib/org/can-administer';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { type OrgRole } from '@/lib/roles';
+import { greetingWords } from '@/lib/ui/greeting';
 
 async function DashboardData({ activeOrgId }: { activeOrgId: string | null }) {
   if (!activeOrgId) return <DashboardCards initialMemberCount={null} />;
@@ -112,7 +114,7 @@ export default async function DashboardPage() {
 
   if (activeOrgId && role && canDoOfficeWork(role)) {
     return (
-      <ListPanesPage title={<RoleName href="/dashboard" />}>
+      <ListPanesPage title={<OfficeGreeting words={greetingWords(new Date())} />}>
         <FlashBanners />
         <OfficeStart
           figuresIcon={canAdminister(role) && <KindIcon action={ChartColumn} />}

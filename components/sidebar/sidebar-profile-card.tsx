@@ -109,6 +109,8 @@ export function SidebarProfileCard({
   const initials = `${profile.firstName?.[0] ?? ''}${profile.lastName?.[0] ?? ''}`.trim();
   const isIn = (section: string): boolean => pathname === section || pathname.startsWith(`${section}/`);
   const isActive = isIn('/meldungen') || isMenuOpen;
+  // The own qualifications belong to the profile, which the settings open with.
+  const inSettings = isIn('/einstellungen') || isIn('/qualifikationen');
 
   return (
     <div className="flex items-center gap-1">
@@ -164,7 +166,7 @@ export function SidebarProfileCard({
         title="Einstellungen"
         className={cn(
           'flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-hover',
-          isIn('/einstellungen') ? 'bg-accent text-sidebar-primary' : 'text-muted-foreground',
+          inSettings ? 'bg-accent text-sidebar-primary' : 'text-muted-foreground',
         )}
       >
         <Settings className="size-4" />

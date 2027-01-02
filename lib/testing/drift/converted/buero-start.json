@@ -3,6 +3,7 @@
   "files": [
     "app/(app)/dashboard/page.tsx",
     "app/(app)/dashboard/loading.tsx",
+    "components/dashboard/office-greeting.tsx",
     "components/dashboard/office-start.tsx",
     "components/dashboard/office-start-layout.tsx",
     "components/dashboard/office-start-parts.tsx",

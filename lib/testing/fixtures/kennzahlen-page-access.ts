@@ -43,7 +43,6 @@ const { readWeeklyOutcomeNumbers } = await import('@/lib/weekly-numbers/reads');
 const { ListPage, ListPageContent } = await import('@/components/shared/list-page');
 const { WeeklyNumbersPage } = await import('@/components/kennzahlen/weekly-numbers-page');
 const { WeeklyNumbersView } = await import('@/components/kennzahlen/weekly-numbers-view');
-const { navItemsFor } = await import('@/components/sidebar/sidebar-nav-items');
 const { GET } = await import('@/app/api/background-read/route');
 const page = () => KennzahlenPage();
 
@@ -78,10 +77,6 @@ for (const role of ['buero', 'employee'] as const) {
   assert.equal(world.adminClientRequests, 0, `a refused ${role} reached the database`);
   assert.deepEqual(await backgroundRead(ORGANIZATION_A), refused(403, 'not_authorized'), role);
   assert.deepEqual(await backgroundRead(ORGANIZATION_B), refused(403, 'organization_changed'), role);
-  assert.ok(
-    !navItemsFor(role).some((item) => item.href === '/kennzahlen'),
-    `the ${role} navigation shows Wochenzahlen`,
-  );
 }
 
 signInAs(world, null);
@@ -112,7 +107,6 @@ const view = field(loaded.results, 'content');
 assert.ok(isValidElement(view) && view.type === WeeklyNumbersView, 'the numbers are not in the results');
 assert.deepEqual(field(view, 'props', 'weeks'), [WEEK]);
 assert.equal(loaded.summary, 'Die ganze Firma, KW 46 bis KW 46 · nie für einzelne Personen');
-assert.ok(navItemsFor('admin').some((item) => item.href === '/kennzahlen'));
 
 assert.deepEqual(await backgroundRead(ORGANIZATION_B), refused(403, 'organization_changed'));
 assert.deepEqual(await backgroundRead(ORGANIZATION_A), {

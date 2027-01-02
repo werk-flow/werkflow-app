@@ -140,7 +140,7 @@ export function ProfileSettingsContractFixture(): ReactElement {
         </Button>
         <UserProfileProvider initialProfile={initialProfile}>
           <main>
-            <ProfileSettings />
+            <ProfileSettings>{null}</ProfileSettings>
           </main>
         </UserProfileProvider>
       </OrganizationProvider>

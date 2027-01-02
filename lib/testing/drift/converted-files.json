@@ -33,14 +33,16 @@
     "app/(app)/qualifikationen/loading.tsx",
     "components/loading-states/qualifikationen-page-skeleton.tsx",
     "components/mitarbeiter/own-qualification-overview.tsx",
-    "components/mitarbeiter/own-qualification-sections.tsx"
+    "components/mitarbeiter/own-qualification-sections.tsx",
+    "components/mitarbeiter/own-qualifications.tsx"
   ],
   "employee-qualifikationen": [
     "app/(app)/qualifikationen/page.tsx",
     "app/(app)/qualifikationen/loading.tsx",
     "components/loading-states/qualifikationen-page-skeleton.tsx",
     "components/mitarbeiter/own-qualification-overview.tsx",
-    "components/mitarbeiter/own-qualification-sections.tsx"
+    "components/mitarbeiter/own-qualification-sections.tsx",
+    "components/mitarbeiter/own-qualifications.tsx"
   ],
   "dialog-auftrag-erstellen": [
     "components/auftraege/forms/create-auftrag-project-dialog.tsx",

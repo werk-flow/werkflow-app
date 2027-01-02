@@ -9,16 +9,13 @@ import {
   Boxes,
   Inbox,
   ListTodo,
-  Award,
   Wrench,
   ReceiptText,
   Receipt,
-  BarChart3,
 } from 'lucide-react';
 
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { type OrgRole } from '@/lib/roles';
-import { canAdminister } from '@/lib/org/can-administer';
 import { roleNameOf, type RoleNamedHref } from '@/lib/ui/nav-names';
 
 /** The sidebar's areas. `Start` is the top one, which shows no words of its own. */
@@ -32,8 +29,6 @@ export type NavItem = {
   group: NavGroupName;
   /** If true, only admins and managers can see this item */
   managerOrAbove?: boolean;
-  /** If true, only admins see this item; the page refuses everyone else on the server. */
-  adminOnly?: boolean;
   /** The route section this item stays active in when it is wider than `href`. */
   activePrefix?: string;
 };
@@ -110,12 +105,6 @@ const navItems: NavEntry[] = [
     managerOrAbove: true,
   },
   {
-    href: '/qualifikationen',
-    label: 'Qualifikationen',
-    icon: Award,
-    group: 'Team',
-  },
-  {
     href: '/kunden',
     label: 'Kunden',
     icon: Building2,
@@ -134,23 +123,10 @@ const navItems: NavEntry[] = [
     group: 'Betrieb',
     managerOrAbove: true,
   },
-  {
-    href: '/kennzahlen',
-    label: 'Wochenzahlen',
-    icon: BarChart3,
-    group: 'Betrieb',
-    adminOnly: true,
-  },
 ];
 
 /** The order of the field worker's own area: where to go comes before the list of every job. */
-const FIELD_WORK: readonly string[] = [
-  '/kalender',
-  '/auftraege',
-  '/zeiterfassung',
-  '/inventar',
-  '/qualifikationen',
-];
+const FIELD_WORK: readonly string[] = ['/kalender', '/auftraege', '/zeiterfassung', '/inventar'];
 
 /**
  * The items a member with `role` sees, in the sidebar's order; the office pages refuse the others on
@@ -159,11 +135,7 @@ const FIELD_WORK: readonly string[] = [
 export function navItemsFor(role: OrgRole | undefined): NavItem[] {
   const isManager = role !== undefined && canDoOfficeWork(role);
   const items = navItems
-    .filter(
-      (item) =>
-        (!item.managerOrAbove || isManager) &&
-        (!item.adminOnly || (role !== undefined && canAdminister(role))),
-    )
+    .filter((item) => !item.managerOrAbove || isManager)
     .map(
       (item): NavItem => ({
         ...item,
@@ -178,7 +150,9 @@ export function navItemsFor(role: OrgRole | undefined): NavItem[] {
 
 /** Whether the item is the highlighted sidebar entry for `pathname`. */
 export function isNavItemActive(item: Pick<NavItem, 'href' | 'activePrefix'>, pathname: string): boolean {
+  // Pages without an entry of their own mark the one that leads to them.
   if (pathname === '/arbeitsvorlagen') return item.href === '/auftraege';
+  if (pathname === '/kennzahlen') return item.href === '/dashboard';
   const section = item.activePrefix ?? item.href;
   return pathname === section || pathname.startsWith(section + '/');
 }
