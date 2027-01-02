@@ -106,7 +106,7 @@ function InvoicePreviewDetails({ entry }: { entry: InvoiceListEntry }) {
   const recipient = preview ? preview.recipientName : listedRecipient;
   const own = [
     ...(recipient ? [{ id: 'recipient', label: 'Rechnung an', value: recipient }] : []),
-    { id: 'gross', label: 'Brutto', value: formatEuroCents(entry.grossCents) },
+    { id: 'gross', label: 'Brutto', value: formatEuroCents((preview ?? entry).grossCents) },
   ];
   if (!preview && !view.isLoading)
     return (

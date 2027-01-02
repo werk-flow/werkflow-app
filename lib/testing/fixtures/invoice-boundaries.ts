@@ -452,6 +452,7 @@ for (const role of ['admin', 'buero'] as const) {
     success: true,
     preview: {
       recipientName: null,
+      grossCents: 3571,
       issueDate: null,
       serviceStart: null,
       serviceEnd: null,

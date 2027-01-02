@@ -224,9 +224,13 @@ test('a wide list shows the chosen invoice beside it and drops the late answer o
   await expect(draft.getByRole('link')).toHaveAttribute('href', path);
   await expect(pane.getByRole('link', { name: 'Öffnen', exact: true })).toHaveAttribute('href', path);
   await expect.poll(() => reads(page)).toEqual([ISSUED_ID, DRAFT_ID]);
-  const empty = { ...INVOICE_PREVIEW, issueDate: null, work: null, positions: [], positionTotal: 0 };
+  // A colleague emptied the draft after the list was read: its amount comes with its positions.
+  const nothing = { grossCents: 0, positions: [], positionTotal: 0 };
+  const empty = { ...INVOICE_PREVIEW, issueDate: null, work: null, ...nothing };
+  await expect(pane.getByText('-116,62')).toBeVisible();
   await answer(page, 1, { success: true, preview: empty });
   await expect(pane.getByText('Noch keine Positionen')).toBeVisible();
+  await expect(pane.getByText('-116,62')).toHaveCount(0);
   await expect(pane.getByText('Ohne Bezug')).toBeVisible();
   await answer(page, 0, { success: true, preview: INVOICE_PREVIEW });
   await expect(pane.getByText('Monteurstunde')).toHaveCount(0);
