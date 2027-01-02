@@ -4,7 +4,7 @@ import { FormPair } from '@/components/shared/form-pair';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatAlternativeMark, formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { formatAlternativeMark, formatScreenEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { lineSourceLabel } from '@/lib/invoices/line-sources';
 import { taxRateBasisPoints } from '@/lib/invoicing/calculate';
 import { contentFormOf, liveContentFigures } from '@/lib/offers/content-form';
@@ -49,7 +49,7 @@ function textBar(words: string, className = 'w-fit max-w-full text-sm') {
 
 // Tabular digits size the wrapping lines without sending amounts in the fallback.
 function amountWidth(cents: number) {
-  return formatEuroCents(cents).replace(/\d/g, '0');
+  return formatScreenEuroCents(cents).replace(/\d/g, '0');
 }
 
 function percentWidth(permille: number | null) {

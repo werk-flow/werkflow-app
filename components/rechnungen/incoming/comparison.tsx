@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { useMediaQuery } from '@/hooks/use-media-query';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import {
   comparisonQuantityText,
   countedUnitLabel,
@@ -102,8 +102,9 @@ function comparisonFigures(line: ComparedRow['line']) {
       ? stated
       : quantity(line.stated_quantity, stated);
   const basis = comparisonQuantityText(line.price_quantity);
-  const invoicePrice = line.unit_price_cents === null ? null : decimalPriceText(line.unit_price_cents);
-  const orderPrice = line.order_price_cents === null ? null : formatEuroCents(line.order_price_cents);
+  const invoicePrice =
+    line.unit_price_cents === null ? null : decimalPriceText(line.unit_price_cents).replace(/ €$/, '\u00a0€');
+  const orderPrice = line.order_price_cents === null ? null : formatScreenEuroCents(line.order_price_cents);
   const priceUnit = line.counted_in ? unit : stated;
   const showBasis =
     basis !== '1' ||

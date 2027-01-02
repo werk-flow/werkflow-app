@@ -8,7 +8,7 @@ import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
-import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import { IDS_BASKET_CHOICES, type IdsBasketChoice, type IdsBasketLineView } from '@/lib/ids/basket-schemas';
 import { offersBasketChoice } from '@/lib/ids/basket-proposals';
 import { parseIdsDecimal, scaledIdsDecimal } from '@/lib/ids/ids-decimal';
@@ -53,7 +53,7 @@ function keepsProposal(view: IdsBasketLineView, decision: LineDecision): boolean
 function shopPriceLabel(view: IdsBasketLineView, decision: LineDecision): string | null {
   if (!view.shopPrice) return null;
   const per = perLabel(view, view.shopPrice.priceQuantity);
-  const shop = `Shop ${formatEuroCents(view.shopPrice.cents)} ${per}`;
+  const shop = `Shop ${formatScreenEuroCents(view.shopPrice.cents)} ${per}`;
   if (!view.comparison || !keepsProposal(view, decision)) return shop;
   const { articleCents, differencePermille } = view.comparison;
   const difference =
@@ -63,7 +63,7 @@ function shopPriceLabel(view: IdsBasketLineView, decision: LineDecision): string
           minimumFractionDigits: 1,
           maximumFractionDigits: 1,
         })} %)`;
-  return `${shop} · Artikel ${formatEuroCents(articleCents)} ${per}${difference}`;
+  return `${shop} · Artikel ${formatScreenEuroCents(articleCents)} ${per}${difference}`;
 }
 
 /** The option text of a choice for this line. */

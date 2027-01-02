@@ -12,7 +12,7 @@ import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { TextLink } from '@/components/ui/text-link';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { OFFER_STATUS_LABELS } from '@/lib/offers/types';
 import {
   agreedTimeAndMaterial,
@@ -209,7 +209,7 @@ function ExtraFacts({ extra }: { extra: OfficeOrderExtra }) {
     ['Was', extra.changeDescription],
     ['Kunde', answered ? answer : extra.authorizationState === 'requested' ? 'Angefragt' : 'Nicht angefragt'],
     ['Abrechnung', extra.priceBasis ? EXTRA_PRICE_BASIS_LABELS[extra.priceBasis] : 'Noch offen'],
-    ['Betrag netto', extra.amountCents === null ? null : formatEuroCents(extra.amountCents)],
+    ['Betrag netto', extra.amountCents === null ? null : formatScreenEuroCents(extra.amountCents)],
     ['Vereinbart', agreedTimeAndMaterial(extra) ? 'Nach Aufwand, Sätze im Auftragsumfang' : null],
     ['Terminauswirkung', extra.scheduleImpact],
     ['Nachweis', `Version ${extra.revisionNumber}`],
@@ -237,7 +237,7 @@ function ExtraHistory({ extra }: { extra: OfficeOrderExtra }) {
             <p className="font-medium">
               {EXTRA_EVENT_LABELS[event.type]}
               {(event.type === 'priced' || event.type === 'agreed') && event.amountCents !== null
-                ? ` · ${formatEuroCents(event.amountCents)}`
+                ? ` · ${formatScreenEuroCents(event.amountCents)}`
                 : ''}
             </p>
             <p className="text-xs text-muted-foreground">

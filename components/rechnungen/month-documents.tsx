@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Marker } from '@/components/ui/marker';
 import type { HandoverRead } from '@/lib/accounting/handover-read';
 import type { MonthPreview } from '@/lib/accounting/month-preview';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { INVOICE_KIND_LABELS } from '@/lib/invoices/types';
 import { formatGermanDate } from '@/lib/utils';
 import { CONTROL_LABELS } from './month-skeleton';
@@ -20,9 +20,9 @@ export function MonthControls({
   const values = [
     String(totals.documents),
     String(totals.bookings),
-    formatEuroCents(totals.debit_cents),
-    formatEuroCents(totals.credit_cents),
-    formatEuroCents(totals.open_change_cents),
+    formatScreenEuroCents(totals.debit_cents),
+    formatScreenEuroCents(totals.credit_cents),
+    formatScreenEuroCents(totals.open_change_cents),
   ];
   return <MetadataFacts fields={CONTROL_LABELS.map((label, i) => ({ label, value: values[i] ?? '' }))} />;
 }
@@ -42,7 +42,7 @@ export function MonthDocuments({
           title={doc.document_number || 'Rechnungsnummer fehlt'}
           status={
             <strong className="tabular-nums">
-              {doc.sum_cents === null ? '—' : formatEuroCents(doc.sum_cents)}
+              {doc.sum_cents === null ? '—' : formatScreenEuroCents(doc.sum_cents)}
             </strong>
           }
           meta={

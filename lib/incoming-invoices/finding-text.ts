@@ -1,4 +1,4 @@
-import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import type { InvoiceFinding, RuleCheck, SupplierInvoiceLine, SupplierInvoiceValues } from './model';
 import type { InvoiceRecord } from './record-schema';
 
@@ -163,7 +163,7 @@ function incomingFindingText(finding: InvoiceFinding, values: Totals | null): st
     return invoiceAmountMismatch;
   const sum = values.net_cents + values.tax_cents;
   if (!Number.isSafeInteger(sum)) return invoiceAmountMismatch;
-  return `Netto und USt. ergeben ${formatEuroCents(sum)}, auf der Rechnung stehen ${formatEuroCents(values.gross_cents)}. Vergleiche die Werte mit dem Original.`;
+  return `Netto und USt. ergeben ${formatScreenEuroCents(sum)}, auf der Rechnung stehen ${formatScreenEuroCents(values.gross_cents)}. Vergleiche die Werte mit dem Original.`;
 }
 
 /** Keep the specific finding when it already explains the result of the check. */

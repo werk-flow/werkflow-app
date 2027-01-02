@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { formatGermanDate, formatGermanDateRange } from '@/lib/utils';
 import { openWerkflowInvoice } from '@/lib/werkflow-billing/billing-actions';
@@ -90,7 +90,7 @@ export function BillingInvoicesCard({
                 </div>
                 <div className="flex items-center justify-between gap-4 sm:justify-end">
                   <span className="text-sm font-medium tabular-nums">
-                    {formatEuroCents(invoice.grossCents)}
+                    {formatScreenEuroCents(invoice.grossCents)}
                   </span>
                   <Button
                     type="button"

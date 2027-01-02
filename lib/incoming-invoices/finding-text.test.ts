@@ -35,7 +35,7 @@ test('all 32 fixed codes parse and give distinct German guidance, only passed co
   expect(texts.size).toBe(32);
   expect(
     texts.has(
-      'Netto und USt. ergeben 1.190,00 €, auf der Rechnung stehen 1.195,00 €. Vergleiche die Werte mit dem Original.',
+      'Netto und USt. ergeben 1.190,00\u00a0€, auf der Rechnung stehen 1.195,00\u00a0€. Vergleiche die Werte mit dem Original.',
     ),
   ).toBe(true);
   expect(invoiceReadingTexts(null, null)).toEqual([

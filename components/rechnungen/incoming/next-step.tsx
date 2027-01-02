@@ -9,7 +9,7 @@ import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import type { useGroupRead } from '@/hooks/use-group-read';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { decideIncomingInvoice } from '@/lib/incoming-invoices/decision-actions';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
 import { CreditStep, useInvoiceCredits, type CreditSource } from './credit-step';
@@ -81,7 +81,7 @@ function invoiceNextStep(
       secondary,
     };
   }
-  const amount = values.gross_cents === null ? 'Rechnung' : formatEuroCents(values.gross_cents);
+  const amount = values.gross_cents === null ? 'Rechnung' : formatScreenEuroCents(values.gross_cents);
   return {
     title: amount + ' prüfen und freigeben',
     detail: invoiceDeadline(record),

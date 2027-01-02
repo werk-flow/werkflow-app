@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type { OmdBasketLookup } from '@/lib/inventory/omd-schemas';
 import { getInventoryUnitLabel } from '@/lib/inventory/types';
 import type { IdsBasketDetail } from '@/lib/ids/basket-schemas';
@@ -71,7 +71,7 @@ function foundPriceText(article: OmdBasketLookup['found'][number]): string {
   const kind = article.priceKind === 'net' ? 'Nettopreis' : 'Listenpreis';
   const unit = getInventoryUnitLabel(article.unit);
   const per = article.priceQuantity === 1 ? unit : `${article.priceQuantity} ${unit}`;
-  return `${kind} ${formatEuroCents(article.priceCents)} je ${per}`;
+  return `${kind} ${formatScreenEuroCents(article.priceCents)} je ${per}`;
 }
 
 /** The lookup's state: what the wholesaler answered, the failure, and the pending flag of both steps. */

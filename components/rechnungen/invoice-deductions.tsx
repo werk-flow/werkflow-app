@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { draftAmounts, type DraftAmounts } from '@/lib/invoices/amounts';
 import { allowancePercentOf } from '@/lib/invoices/prepayment-skonto';
 import {
@@ -134,12 +134,12 @@ function DeductionList({ deductions }: { deductions: readonly InvoiceDeductionEn
               {rows.map((row) => (
                 <span key={row.taxRateBasisPoints} className="block">
                   <span className="text-muted-foreground">netto </span>
-                  {formatEuroCents(row.netCents)}
+                  {formatScreenEuroCents(row.netCents)}
                   <span className="text-muted-foreground">
                     {' '}
                     · USt. {formatTaxRate(row.taxRateBasisPoints)}{' '}
                   </span>
-                  {formatEuroCents(row.taxCents)}
+                  {formatScreenEuroCents(row.taxCents)}
                 </span>
               ))}
             </span>
@@ -163,29 +163,29 @@ function DeductionTotals({ amounts, storno }: { amounts: DraftAmounts; storno: b
         <>
           <div className="flex justify-between gap-4">
             <dt>Gesamtleistung netto</dt>
-            <dd className="shrink-0">{formatEuroCents(undeducted.lineNetCents)}</dd>
+            <dd className="shrink-0">{formatScreenEuroCents(undeducted.lineNetCents)}</dd>
           </div>
           <div className="flex justify-between gap-4 text-muted-foreground">
             <dt>{storno ? 'Skonto für Anzahlung' : 'abzüglich Skonto für Anzahlung'}</dt>
-            <dd className="shrink-0">{formatEuroCents(-undeducted.allowanceCents)}</dd>
+            <dd className="shrink-0">{formatScreenEuroCents(-undeducted.allowanceCents)}</dd>
           </div>
         </>
       )}
       <div className="flex justify-between gap-4">
         <dt>{skonto ? 'Gesamtleistung brutto nach Skonto' : 'Gesamtleistung brutto'}</dt>
-        <dd className="shrink-0">{formatEuroCents(undeducted.grossCents)}</dd>
+        <dd className="shrink-0">{formatScreenEuroCents(undeducted.grossCents)}</dd>
       </div>
       <div className="flex justify-between gap-4 text-muted-foreground">
         <dt>{storno ? 'Anzahlungen und Abschläge' : 'abzüglich Anzahlungen und Abschläge'}</dt>
-        <dd className="shrink-0">{formatEuroCents(totals.grossCents - undeducted.grossCents)}</dd>
+        <dd className="shrink-0">{formatScreenEuroCents(totals.grossCents - undeducted.grossCents)}</dd>
       </div>
       <div className="flex justify-between gap-4 text-muted-foreground">
         <dt>darin Umsatzsteuer</dt>
-        <dd className="shrink-0">{formatEuroCents(totals.taxCents)}</dd>
+        <dd className="shrink-0">{formatScreenEuroCents(totals.taxCents)}</dd>
       </div>
       <div className="flex justify-between gap-4 font-semibold">
         <dt>{storno ? 'Betrag der Stornorechnung' : 'Zu zahlen'}</dt>
-        <dd className="shrink-0">{formatEuroCents(totals.grossCents)}</dd>
+        <dd className="shrink-0">{formatScreenEuroCents(totals.grossCents)}</dd>
       </div>
     </dl>
   );

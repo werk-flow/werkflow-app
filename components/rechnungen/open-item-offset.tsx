@@ -14,7 +14,7 @@ import { useFormDraft } from '@/hooks/use-form-draft';
 import type { OpenItem } from '@/lib/invoices/open-items';
 import {
   formatGroupedEuroAmount as amountText,
-  formatScreenEuroCents as formatEuroCents,
+  formatScreenEuroCents,
 } from '@/lib/document-rendering/format';
 import { listSetOffInvoices, setOffCredit, type SetOffAmounts } from '@/lib/invoices/open-item-actions';
 import { AMOUNT_KIND } from '@/lib/ui/amount-input';
@@ -95,12 +95,13 @@ function offsetOption(row: SetOffInvoice) {
   const day = row.due_date ? ', fällig ' + formatGermanDate(row.due_date) : '';
   return {
     value: row.supplier_invoice_id,
-    label: `${row.invoice_number ?? 'Ohne Nummer'}: ${formatEuroCents(row.open_cents)} offen${day}`,
+    label: `${row.invoice_number ?? 'Ohne Nummer'}: ${formatScreenEuroCents(row.open_cents)} offen${day}`,
   };
 }
 
 function offsetHint(amount: number | null | undefined, open: number, problem?: string) {
-  if (amount && !problem) return `Danach sind noch ${formatEuroCents(open - amount)} auf der Rechnung offen.`;
+  if (amount && !problem)
+    return `Danach sind noch ${formatScreenEuroCents(open - amount)} auf der Rechnung offen.`;
 }
 
 const offsetFailures = {
@@ -234,7 +235,7 @@ function OffsetDialog(props: OffsetProps) {
     if (!dialog || dialog !== document.activeElement) return null;
     return dialog.querySelector<HTMLElement>('#invoice, [data-slot="section-error"] button');
   });
-  const credit = formatEuroCents(props.item.creditCents);
+  const credit = formatScreenEuroCents(props.item.creditCents);
   return (
     <DialogLayout
       open
