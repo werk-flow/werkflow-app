@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { timeInput } from '../golden/support/steps/shared';
+import { measureInteractions } from '@/lib/testing/interaction-audit/measure';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDefined } from '@/lib/testing/spec-support/expect-defined';
 import { LIVE_READ_HELD_ATTRIBUTE, LIVE_READ_PENDING_ATTRIBUTE } from '@/lib/ui/route-refresh-signal';
@@ -470,16 +472,194 @@ test('multi choice announces selected options and supports Space, arrows, Home a
   await expect(section.getByRole('button', { name: 'Nach der Mehrfachauswahl' })).toBeFocused();
 });
 
-test('a click on the label of a date or time field focuses it', async ({ page }) => {
-  const section = page.getByRole('region', { name: 'Feldeingabe' });
-  for (const [name, id] of [
-    ['Einsatzdatum', 'date'],
-    ['Einsatzbeginn', 'time'],
-  ] as const) {
-    const control = section.getByRole('group', { name, exact: true });
-    await section.locator(`label[for="${id}"]`).click();
-    await expect(control).toBeFocused();
+test.describe('phone time entry', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
+
+  const hours = { position: { x: 24, y: 18 } };
+  const minutes = { position: { x: 68, y: 18 } };
+  const time = (page: Page) =>
+    page.getByRole('region', { name: 'Feldeingabe' }).locator('div:has(> [data-segment="hours"])');
+
+  test.beforeEach(async ({ page }) => {
+    const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+    if (!css) throw new Error('Run the styled contracts through test:ui.');
+    await page.addStyleTag({ path: css });
+  });
+
+  test('a label tap focuses the field and starts a time at hours', async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Feldeingabe' });
+    await section.locator('label[for="date"]').tap();
+    await expect(section.getByRole('group', { name: 'Einsatzdatum', exact: true })).toBeFocused();
+    const label = section.locator('label[for="time"]');
+    const box = expectDefined(await label.boundingBox(), 'the time label');
+    await label.tap({ position: { x: box.width - 8, y: box.height / 2 } });
+    const input = timeInput(section, 'Einsatzbeginn');
+    await expect(input).toBeFocused();
+    await page.keyboard.type('0730');
+    await expect(input).toHaveValue('07:30');
+  });
+
+  test('both full-height targets focus a numeric editor and four digits fill the time', async ({ page }) => {
+    const field = time(page);
+    const input = timeInput(page, 'Einsatzbeginn');
+    const box = expectDefined(await field.boundingBox(), 'the time field');
+    // Safari needs focus inside the gesture. A later focus would also pass toBeFocused().
+    const taps = await field.evaluateHandle((frame) => {
+      const focused: boolean[] = [];
+      document.addEventListener('click', (event) => {
+        const editor = frame.querySelector('input:focus:enabled:read-write[inputmode="numeric"]');
+        focused.push(editor instanceof HTMLInputElement && editor.type === 'text' && event.target === editor);
+      });
+      return focused;
+    });
+    await field.tap({ position: { x: 8, y: 2 } });
+    expect(await taps.jsonValue()).toEqual([true]);
+    await expect(input).toBeFocused();
+    expect(await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(
+      16,
+    );
+    await page.keyboard.type('0005');
+    await expect(field).toHaveText('00:05');
+    await input.blur();
+    await field.tap({ position: { x: box.width - 8, y: box.height - 2 } });
+    expect(await taps.jsonValue()).toEqual([true, true]);
+    await expect(input).toBeFocused();
+    await page.keyboard.type('48');
+    await expect(field).toHaveText('00:48');
+    await page.setViewportSize({ width: 820, height: 375 });
+    await expect(input).toHaveCSS('font-size', '16px');
+  });
+
+  test('text and deletion without keydown edit the chosen part, including a pasted time', async ({
+    page,
+  }) => {
+    const field = time(page);
+    await field.tap(hours);
+    await page.keyboard.insertText('0');
+    await page.keyboard.insertText('1');
+    await page.keyboard.insertText('35');
+    await expect(field).toHaveText('01:35');
+    await page.evaluate(() => document.execCommand('delete'));
+    await expect(field).toHaveText('01:00');
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.context().grantPermissions(['clipboard-write']);
+    await page.evaluate(() => navigator.clipboard.writeText('23:59'));
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect(field).toHaveText('23:59');
+    await field.tap(hours);
+    await page.keyboard.insertText('2');
+    await page.keyboard.insertText('1:30');
+    await expect(field).toHaveText('01:30');
+
+    // Some phone keyboards preview a digit before committing the entire composition.
+    await field.tap(hours);
+    const keyboard = await page.context().newCDPSession(page);
+    await keyboard.send('Input.imeSetComposition', { text: '1', selectionStart: 1, selectionEnd: 1 });
+    await keyboard.send('Input.insertText', { text: '12' });
+    await expect(field).toHaveText('12:30');
+    const changes = page.getByLabel('Zeitänderungen');
+    const before = Number(await changes.textContent());
+    await keyboard.send('Input.imeSetComposition', { text: '4', selectionStart: 1, selectionEnd: 1 });
+    await expect(field).toHaveText('12:04');
+    await expect(changes).toHaveText(String(before));
+    await page.getByRole('button', { name: 'Zeit übernehmen' }).tap();
+    await expect(page.getByLabel('Gespeicherte Zeit')).toHaveText('12:04');
+    await expect(changes).toHaveText(String(before + 1));
+  });
+
+  for (const start of ['hours', 'minutes']) {
+    for (const order of ['before', 'after']) {
+      test(`switching from ${start} ${order} composition ends keeps the edit on its original part`, async ({
+        page,
+      }) => {
+        const field = time(page);
+        const fromHours = start === 'hours';
+        const target = fromHours ? minutes : hours;
+        await field.tap(fromHours ? hours : minutes);
+        const keyboard = await page.context().newCDPSession(page);
+        await keyboard.send('Input.imeSetComposition', { text: '12', selectionStart: 2, selectionEnd: 2 });
+        const expected = fromHours ? '12:00' : '08:12';
+        await expect(field).toHaveText(expected);
+        if (order === 'before') await field.tap(target);
+        await keyboard.send('Input.insertText', { text: '12' });
+        if (order === 'after') await field.tap(target);
+        await expect(field).toHaveText(expected);
+        await expect(page.getByLabel('Zeitänderungen')).toHaveText('1');
+        await page.keyboard.type('4');
+        await expect(field).toHaveText(fromHours ? '12:04' : '04:12');
+      });
+    }
   }
+
+  test('Enter during composition does not save the previous job time', async ({ page }) => {
+    const input = timeInput(page, 'Auftragszeit');
+    const saved = page.getByLabel('Gespeicherte Auftragszeit');
+    await input.tap(hours);
+    await page.keyboard.type('12');
+    const keyboard = await page.context().newCDPSession(page);
+    await keyboard.send('Input.imeSetComposition', { text: '4', selectionStart: 1, selectionEnd: 1 });
+    const enters = await page.evaluateHandle(() => {
+      const keys: string[] = [];
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') keys.push(event.key);
+      });
+      return keys;
+    });
+    await page.keyboard.press('Enter');
+    await expect(saved).toBeEmpty();
+    expect(await enters.jsonValue()).toEqual([]);
+    await keyboard.send('Input.insertText', { text: '4' });
+    await page.keyboard.press('Enter');
+    await expect(saved).toHaveText('12:04');
+  });
+
+  test('a fresh digit replaces the selected part and completed digits start a new part', async ({ page }) => {
+    const field = time(page);
+    await field.tap(hours);
+    await page.keyboard.type('0204');
+    await expect(field).toHaveText('02:04');
+    await field.tap(hours);
+    await page.keyboard.type('1');
+    await expect(field).toHaveText('01:04');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('37');
+    await expect(field).toHaveText('03:07');
+    await page.keyboard.type('15');
+    await expect(field).toHaveText('03:15');
+    await field.tap(minutes);
+    await page.keyboard.type('012');
+    await expect(field).toHaveText('03:02');
+  });
+
+  test('mouse and arrows edit the named field, Tab leaves after minutes and Enter submits', async ({
+    page,
+  }) => {
+    const field = time(page);
+    await field.evaluate((frame) => frame.setAttribute('data-field-worker', ''));
+    const audit = { role: 'employee', id: 'time', width: 375, scheme: 'light' };
+    expect(await measureInteractions(page, audit, field.locator('..'))).toEqual([]);
+    await field.click(minutes);
+    await page.keyboard.press('ArrowDown');
+    await expect(field).toHaveText('08:59');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowUp');
+    await expect(field).toHaveText('09:00');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Zeit übernehmen' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    const editor = timeInput(page, 'Einsatzbeginn');
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveAccessibleDescription(/Uhrzeit prüfen.*Berliner Ortszeit.*Pflichtfeld/);
+    await expect(field).toHaveAttribute('data-invalid', 'true');
+    await expect(editor).toHaveAttribute('aria-invalid', 'true');
+    await expect(editor).toHaveAttribute('aria-required', 'true');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.type('25');
+    await page.keyboard.press('Enter');
+    await expect(page.getByLabel('Gespeicherte Zeit')).toHaveText('09:25');
+  });
 });
 
 test('row action selection restores its trigger without stealing a newly opened dialog focus', async ({

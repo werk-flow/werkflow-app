@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { timeInput, typeIntoTimeInput } from '../golden/support/steps/shared';
 import { MAX_TIMELINE_ROWS } from '@/lib/time-corrections/timeline';
 import {
   CLOCKED_OUT_STATE,
@@ -67,7 +68,7 @@ const activity = (form: Locator, number: number): Locator =>
     .getByRole('listitem')
     .filter({ has: form.page().getByText(`Tätigkeit ${number}`, { exact: true }) });
 
-/** The timeline shows exactly these activities, each with its kind and times; an empty time shows its colon alone. */
+/** The timeline shows exactly these activities, each with its kind and times; an empty time has no value. */
 async function expectActivities(form: Locator, ...rows: [kind: string, from: string, to: string][]) {
   await expect(form.getByRole('region', { name: 'Ablauf des Tages' }).getByRole('listitem')).toHaveCount(
     rows.length,
@@ -75,14 +76,13 @@ async function expectActivities(form: Locator, ...rows: [kind: string, from: str
   for (const [index, [kind, from, to]] of rows.entries()) {
     const row = activity(form, index + 1);
     await expect(row.getByRole('combobox', { name: 'Art' })).toHaveText(kind);
-    await expect(row.getByRole('group', { name: 'Von' })).toHaveText(from);
-    await expect(row.getByRole('group', { name: 'Bis' })).toHaveText(to);
+    await expect(timeInput(row, 'Von')).toHaveValue(from);
+    await expect(timeInput(row, 'Bis')).toHaveValue(to);
   }
 }
 
 async function typeTime(row: Locator, field: 'Von' | 'Bis', digits: string): Promise<void> {
-  await row.getByRole('group', { name: field }).focus();
-  await row.page().keyboard.type(digits);
+  await typeIntoTimeInput(row, timeInput(row, field), digits);
 }
 
 /** Files the timeline with a reason; the server accepts it. Answers what the request proposed. */
@@ -185,7 +185,7 @@ test('a start without an end stays the first activity whatever is planned that d
   page,
 }) => {
   const form = await openCorrection(page, 'employee', START_WITHOUT_END);
-  await expectActivities(form, ['Arbeit', '07:00', ':']);
+  await expectActivities(form, ['Arbeit', '07:00', '']);
   // No planned visit is asked for, so none can take the kept start's place.
   expect(await page.evaluate(() => window.uiContractPlannedVisits.calls)).toEqual([]);
 
@@ -238,7 +238,7 @@ test('a session with more activities than a timeline holds opens an empty one an
         : ['switch', capturedAt, workOn(index % 2 ? JOB_B : JOB_A)],
   );
   const form = await openCorrection(page, 'employee', [...chain, ['end', '2026-11-09T15:00:00.000Z']]);
-  await expectActivities(form, ['Arbeit', ':', ':']);
+  await expectActivities(form, ['Arbeit', '', '']);
   await typeTime(activity(form, 1), 'Von', '0700');
   await typeTime(activity(form, 1), 'Bis', '1600');
   await file(page, form);
@@ -251,8 +251,8 @@ test('a session with only a start and an end opens the plain form for an Admin',
     ['start', '2026-11-09T06:00:00.000Z'],
     ['end', '2026-11-09T15:00:00.000Z'],
   ]);
-  await expect(form.getByRole('group', { name: 'Einstempeln' })).toHaveText('07:00');
-  await expect(form.getByRole('group', { name: 'Ausstempeln' })).toHaveText('16:00');
+  await expect(timeInput(form, 'Einstempeln')).toHaveValue('07:00');
+  await expect(timeInput(form, 'Ausstempeln')).toHaveValue('16:00');
   await expect(form.getByRole('combobox', { name: /^Mitarbeiter/ })).toContainText('Erika Muster');
   await expect(form.getByRole('region', { name: 'Ablauf des Tages' })).toHaveCount(0);
   await form.getByRole('button', { name: 'Speichern', exact: true }).click();

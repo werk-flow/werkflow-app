@@ -185,9 +185,19 @@ async function expectMaintenanceColumns(header: Locator, row: Locator, columns: 
   const containment = await row.evaluate((element) => {
     const action = element.lastElementChild;
     if (!action) throw new Error('The maintenance row has no action cell.');
+    const body = element.closest('[data-page-body]');
+    if (!body) throw new Error('The maintenance row has no page body.');
+    // The stacked link's hover background fills the page gutters. Its content must stay inside the row.
+    const content = element.querySelector('a[data-slot="list-row"]') ?? element;
+    const rowBounds = element.getBoundingClientRect();
     const bounds = action.getBoundingClientRect();
     return {
-      rowOverflow: element.scrollWidth - element.clientWidth,
+      pageOverflow: body.scrollWidth - body.clientWidth,
+      contentOverflow: content.scrollWidth - content.clientWidth,
+      cellsContained: [content, action].every((cell) => {
+        const box = cell.getBoundingClientRect();
+        return box.left >= rowBounds.left - 1 && box.right <= rowBounds.right + 1;
+      }),
       actionOverflow: action.scrollWidth - action.clientWidth,
       controlsContained: Array.from(action.querySelectorAll('button')).every((button) => {
         const control = button.getBoundingClientRect();
@@ -195,7 +205,9 @@ async function expectMaintenanceColumns(header: Locator, row: Locator, columns: 
       }),
     };
   });
-  expect(containment.rowOverflow).toBeLessThanOrEqual(1);
+  expect(containment.pageOverflow).toBeLessThanOrEqual(1);
+  expect(containment.contentOverflow).toBeLessThanOrEqual(1);
+  expect(containment.cellsContained).toBe(true);
   expect(containment.actionOverflow).toBeLessThanOrEqual(1);
   expect(containment.controlsContained).toBe(true);
 }
