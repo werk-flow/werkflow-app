@@ -31,7 +31,7 @@ const retryOfferRevisionDeliverySchema = z.object({
 
 /**
  * The caller, and the id and filed PDF of the named revision. Whether a later
- * revision replaced it is request_document_delivery's question: a press
+ * revision replaced it is request_shown_document_delivery's question: a press
  * repeated after a lost answer replays from the record first, and only a new
  * send of a replaced revision is refused (offer_revision_superseded).
  */
@@ -51,7 +51,7 @@ async function namedRevision(
 }
 
 /** Sends the revision's filed PDF to one recipient, once per filled form. */
-// separate-writes: outside-system — request_document_delivery records the delivery as sending before the mail goes out, and settle_document_delivery records the answer after it; an unsettled delivery can be sent again under the same key.
+// separate-writes: outside-system — request_shown_document_delivery records the delivery as sending before the mail goes out, and settle_document_delivery records the answer after it; an unsettled delivery can be sent again under the same key.
 export async function sendOfferRevisionEmail(
   rawInput: z.input<typeof sendOfferRevisionEmailSchema>,
 ): Promise<DeliveryOutcome> {
@@ -68,6 +68,7 @@ export async function sendOfferRevisionEmail(
       recipient: input.recipient,
       emailSubject: input.subject,
       text: input.text,
+      shownAttempts: input.shownAttempts,
     });
   } catch (error) {
     logError('sendOfferRevisionEmail: unexpected error', error);

@@ -4,6 +4,8 @@
 // codes take theirs from lib/action-messages.ts.
 
 export const DELIVERY_REFUSALS: Readonly<Record<string, string>> = {
+  deliveries_changed:
+    'Bei diesem Versuch wurde nichts versendet oder vermerkt. Prüfe vor dem nächsten Versuch, was sich beim Versand geändert hat.',
   delivery_not_found: 'Diesen Versand gibt es nicht mehr.',
   delivery_not_retryable: 'Dieser Versand lässt sich nicht erneut senden.',
   rate_limited: 'Gerade wurden sehr viele E-Mails versendet. Versuche es in einer Stunde erneut.',

@@ -43,7 +43,7 @@ declare global {
      * Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. On a
      * record, as read after its first send, after a read that failed, or after another session's cancel.
      */
-    uiContractDeliveryRefresh: ((read?: 'failed' | 'cancelled') => void) | null;
+    uiContractDeliveryRefresh: ((read?: 'failed' | 'cancelled' | 'resent') => void) | null;
     /** Hydrates the server-rendered draft, as its script does once it has loaded. */
     uiContractHydrateEditor: (() => void) | null;
     /** What React reported while it hydrated the server-rendered „Versand“, such as a mismatch. */
@@ -333,63 +333,67 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
 
 const HOUR = 60 * 60 * 1000;
 
+/** `entries` as the page reads them; each of the `hidden` older ones took one attempt. */
+export const deliveryList = (entries: DeliveryEntry[], hidden = 0): DeliveryList => ({
+  total: entries.length + hidden,
+  attempts: entries.reduce((sum, entry) => sum + entry.attempts, hidden),
+  entries,
+});
+
 /**
  * One sent email, one failed email whose retry window is open, and one whose
  * first attempt went unanswered before a retry failed and the window closed.
  */
-export const DELIVERIES: DeliveryList = {
-  total: 3,
-  entries: [
-    {
-      id: '98000000-0000-4000-8000-000000000003',
-      channel: 'email',
-      state: 'failed',
-      recipient: 'verwaltung@lindenhof.example',
-      subject: 'Rechnung RE-2037-001 – Haustechnik Sonnenberg GmbH',
-      note: '',
-      attempts: 2,
-      failureCode: 'email_provider_503',
-      outcomeUnknown: true,
-      createdAt: '2037-11-21T10:00:00.000Z',
-      sentAt: null,
-      createdBy: 'Erika Musterfrau',
-      retryFrom: null,
-      retryUntil: null,
-    },
-    {
-      id: '98000000-0000-4000-8000-000000000002',
-      channel: 'email',
-      state: 'failed',
-      recipient: 'buchhaltung@lindenhof.example',
-      subject: 'Rechnung RE-2037-001 – Haustechnik Sonnenberg GmbH',
-      note: '',
-      attempts: 1,
-      failureCode: 'email_provider_503',
-      outcomeUnknown: false,
-      createdAt: '2037-11-21T09:30:00.000Z',
-      sentAt: null,
-      createdBy: 'Erika Musterfrau',
-      retryFrom: new Date(Date.now() - HOUR).toISOString(),
-      retryUntil: new Date(Date.now() + HOUR).toISOString(),
-    },
-    {
-      id: '98000000-0000-4000-8000-000000000001',
-      channel: 'email',
-      state: 'sent',
-      recipient: 'erika.musterfrau@lindenhof.example',
-      subject: 'Rechnung RE-2037-001 – Haustechnik Sonnenberg GmbH',
-      note: '',
-      attempts: 1,
-      failureCode: null,
-      outcomeUnknown: false,
-      createdAt: '2037-11-20T09:00:00.000Z',
-      sentAt: '2037-11-20T09:00:05.000Z',
-      createdBy: 'Erika Musterfrau',
-      retryFrom: null,
-      retryUntil: null,
-    },
-  ],
-};
+export const DELIVERIES = deliveryList([
+  {
+    id: '98000000-0000-4000-8000-000000000003',
+    channel: 'email',
+    state: 'failed',
+    recipient: 'verwaltung@lindenhof.example',
+    subject: 'Rechnung RE-2037-001 – Haustechnik Sonnenberg GmbH',
+    note: '',
+    attempts: 2,
+    failureCode: 'email_provider_503',
+    outcomeUnknown: true,
+    createdAt: '2037-11-21T10:00:00.000Z',
+    sentAt: null,
+    createdBy: 'Erika Musterfrau',
+    retryFrom: null,
+    retryUntil: null,
+  },
+  {
+    id: '98000000-0000-4000-8000-000000000002',
+    channel: 'email',
+    state: 'failed',
+    recipient: 'buchhaltung@lindenhof.example',
+    subject: 'Rechnung RE-2037-001 – Haustechnik Sonnenberg GmbH',
+    note: '',
+    attempts: 1,
+    failureCode: 'email_provider_503',
+    outcomeUnknown: false,
+    createdAt: '2037-11-21T09:30:00.000Z',
+    sentAt: null,
+    createdBy: 'Erika Musterfrau',
+    retryFrom: new Date(Date.now() - HOUR).toISOString(),
+    retryUntil: new Date(Date.now() + HOUR).toISOString(),
+  },
+  {
+    id: '98000000-0000-4000-8000-000000000001',
+    channel: 'email',
+    state: 'sent',
+    recipient: 'erika.musterfrau@lindenhof.example',
+    subject: 'Rechnung RE-2037-001 – Haustechnik Sonnenberg GmbH',
+    note: '',
+    attempts: 1,
+    failureCode: null,
+    outcomeUnknown: false,
+    createdAt: '2037-11-20T09:00:00.000Z',
+    sentAt: '2037-11-20T09:00:05.000Z',
+    createdBy: 'Erika Musterfrau',
+    retryFrom: null,
+    retryUntil: null,
+  },
+]);
 
 /** The page's delivery read once it has answered. React reads such a promise without waiting, on the server too. */
 export function answeredRead<T>(state: T): Promise<T> {
@@ -464,7 +468,7 @@ export function InvoiceDeliveryRetryContractFixture({
         failureCode: 'email_provider_422',
       }));
   }, []);
-  return <InvoiceDeliveriesContractFixture cancelled={false} list={{ total: 1, entries: [entry] }} />;
+  return <InvoiceDeliveriesContractFixture cancelled={false} list={deliveryList([entry])} />;
 }
 
 const MINUTE = 60 * 1000;
@@ -477,27 +481,24 @@ const MINUTE = 60 * 1000;
  */
 export function mountInvoiceDeliveriesHydration(root: HTMLElement): void {
   const hydratedAt = Date.now();
-  const sending: DeliveryList = {
-    total: 1,
-    entries: [
-      {
-        id: '98000000-0000-4000-8000-000000000004',
-        channel: 'email',
-        state: 'sending',
-        recipient: 'erika.musterfrau@lindenhof.example',
-        subject: 'Rechnung RE-2037-001 – Haustechnik Sonnenberg GmbH',
-        note: '',
-        attempts: 1,
-        failureCode: null,
-        outcomeUnknown: false,
-        createdAt: new Date(hydratedAt - 11 * MINUTE).toISOString(),
-        sentAt: null,
-        createdBy: 'Erika Musterfrau',
-        retryFrom: new Date(hydratedAt - MINUTE).toISOString(),
-        retryUntil: new Date(hydratedAt + 23 * 60 * MINUTE).toISOString(),
-      },
-    ],
-  };
+  const sending = deliveryList([
+    {
+      id: '98000000-0000-4000-8000-000000000004',
+      channel: 'email',
+      state: 'sending',
+      recipient: 'erika.musterfrau@lindenhof.example',
+      subject: 'Rechnung RE-2037-001 – Haustechnik Sonnenberg GmbH',
+      note: '',
+      attempts: 1,
+      failureCode: null,
+      outcomeUnknown: false,
+      createdAt: new Date(hydratedAt - 11 * MINUTE).toISOString(),
+      sentAt: null,
+      createdBy: 'Erika Musterfrau',
+      retryFrom: new Date(hydratedAt - MINUTE).toISOString(),
+      retryUntil: new Date(hydratedAt + 23 * 60 * MINUTE).toISOString(),
+    },
+  ]);
   const page = <InvoiceDeliveriesContractFixture cancelled={false} list={sending} />;
   const clock = Date.now;
   Date.now = () => hydratedAt - 5 * MINUTE;

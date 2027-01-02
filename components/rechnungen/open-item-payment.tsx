@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { ANSWER_LOST, describeFailure } from '@werkflow/copy/action-messages';
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { useKeptRecordGuard } from '@/components/shared/kept-record';
 import { useBanner } from '@/components/ui/banner';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
@@ -277,6 +278,7 @@ export function PaymentDialog(props: PaymentProps) {
   const payment = usePayment(props);
   const { title, description, submit, pending, error } = payment;
   const { onClose } = props;
+  const guard = useKeptRecordGuard(submit);
   return (
     <DialogLayout
       open
@@ -287,8 +289,9 @@ export function PaymentDialog(props: PaymentProps) {
         kind: 'form',
         form: {
           kind: 'ready',
-          onSubmit: submit,
+          onSubmit: guard.onWrite,
           submit: { label: title, pending, pendingLabel: 'Wird gespeichert…' },
+          feedback: guard.feedback,
           error,
           sections: [
             {

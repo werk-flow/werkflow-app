@@ -28331,6 +28331,19 @@ export type Database = {
         };
         Returns: boolean;
       };
+      record_shown_manual_delivery: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_document_id: string;
+          p_note: string;
+          p_organization_id: string;
+          p_shown_attempts: number;
+          p_subject_id: string;
+          p_subject_kind: string;
+        };
+        Returns: string;
+      };
       record_supplier_invoice_payment: {
         Args: {
           p_actor_id: string;
@@ -29066,6 +29079,24 @@ export type Database = {
           p_recipient_email: string;
           p_reply_to: string;
           p_sender_name: string;
+          p_subject_id: string;
+          p_subject_kind: string;
+        };
+        Returns: Json;
+      };
+      request_shown_document_delivery: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_document_id: string;
+          p_email_subject: string;
+          p_from_header: string;
+          p_message_text: string;
+          p_organization_id: string;
+          p_recipient_email: string;
+          p_reply_to: string;
+          p_sender_name: string;
+          p_shown_attempts: number;
           p_subject_id: string;
           p_subject_kind: string;
         };

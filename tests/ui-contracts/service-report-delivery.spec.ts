@@ -257,3 +257,28 @@ test('the field’s problem is read with the note about an earlier email, and a 
     beside: 0,
   });
 });
+
+test('a record refused for a send added meanwhile keeps its note and needs a deliberate press', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'service-report-delivery');
+  await page.getByRole('button', { name: 'Versand' }).click();
+  const dialog = page.getByRole('dialog');
+  const open = dialog.getByRole('button', { name: 'Als manuell versendet markieren' });
+  await open.click();
+  await dialog.getByLabel('Notiz').fill('per Post');
+  await dialog.getByRole('button', { name: 'Als versendet markieren' }).click();
+  await heldAttemptKey(page, 1);
+  await page.evaluate(() => {
+    window.uiContractDeliveryLong = true;
+  });
+  await answerHeldWrite(page, 'deliveries_changed');
+  await expect(dialog.getByText(/^Bei diesem Versuch wurde nichts versendet oder vermerkt\./)).toBeVisible();
+  await expect(dialog.getByText('E-Mail an rechnungen.und.berichte@', { exact: false })).toBeVisible();
+  await open.click();
+  await expect(dialog.getByLabel('Notiz')).toHaveValue('per Post');
+  await dialog.getByRole('button', { name: 'Trotzdem vermerken' }).click();
+  await heldAttemptKey(page, 2);
+  const shown = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+  expect(shown).toMatchObject([{ shownAttempts: 0 }, { shownAttempts: 1 }]);
+});

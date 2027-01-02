@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { useKeptRecordGuard } from '@/components/shared/kept-record';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
@@ -88,6 +89,7 @@ export function ReversePaymentDialog(props: Props) {
       articles[entry.kind] + ' ist zurückgenommen.',
     );
   }
+  const guard = useKeptRecordGuard(submit);
   const title = entryTitles[entry.kind] + ' zurücknehmen';
   return (
     <DialogLayout
@@ -99,8 +101,9 @@ export function ReversePaymentDialog(props: Props) {
         kind: 'form',
         form: {
           kind: 'ready',
-          onSubmit: submit,
+          onSubmit: guard.onWrite,
           submit: { label: 'Zurücknehmen', pending, pendingLabel: 'Wird zurückgenommen…' },
+          feedback: guard.feedback,
           error,
           sections: [
             {
