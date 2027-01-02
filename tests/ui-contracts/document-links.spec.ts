@@ -10,7 +10,8 @@ test.beforeEach(async ({ page }, testInfo) => {
       body: '<html lang="de"><body><div id="root"></div></body></html>',
     }),
   );
-  await page.goto(`http://localhost/ui-contracts${testInfo.title.includes('ordinary') ? '?ordinary=1' : ''}`);
+  const kind = ['ordinary', 'retained', 'unclassified'].find((word) => testInfo.title.includes(word));
+  await page.goto(`http://localhost/ui-contracts${kind ? `?${kind}=1` : ''}`);
   await page.evaluate(() => {
     window.uiContractFixture = 'document-links';
     window.documentLinkWrites = [];
@@ -31,6 +32,8 @@ test.beforeEach(async ({ page }, testInfo) => {
   }
 });
 
+const TECHNICIAN_HINT = 'Monteure der ausgewählten Aufträge und Projekte können das Dokument öffnen.';
+
 for (const width of [375, 1280]) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test.describe(`${width} ${colorScheme}`, () => {
@@ -40,6 +43,7 @@ for (const width of [375, 1280]) {
       }, testInfo) => {
         const dialog = page.getByRole('dialog', { name: 'Verknüpfungen verwalten' });
         await expect(dialog).toBeVisible();
+        await expect(dialog.getByText(TECHNICIAN_HINT)).toHaveCount(0);
         await expect(dialog.getByRole('button', { name: 'Aufträge', exact: true })).toHaveCount(0);
         await expect(dialog.getByRole('button', { name: 'Projekte', exact: true })).toHaveCount(0);
         await expect(dialog.getByRole('button', { name: 'Mitarbeiter', exact: true })).toHaveCount(0);
@@ -65,6 +69,23 @@ for (const width of [375, 1280]) {
     });
   }
 }
+
+// A goods receipt's original has a retention class and opens to technicians all the same.
+test('a retained document says that technicians can open it', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: 'Verknüpfungen verwalten' });
+  await expect(dialog.getByText(TECHNICIAN_HINT)).toBeVisible();
+});
+
+test('an unclassified offer promises no technician that they can open it', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: 'Verknüpfungen verwalten' });
+  await expect(dialog.getByRole('button', { name: 'Aufträge', exact: true })).toBeVisible();
+  await expect(dialog.getByText(TECHNICIAN_HINT)).toHaveCount(0);
+});
+
+test('an ordinary document says before any choice that technicians can open it', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: 'Verknüpfungen verwalten' });
+  await expect(dialog.getByText(TECHNICIAN_HINT)).toBeVisible();
+});
 
 test('an ordinary document keeps every target and retries a failed target read', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Verknüpfungen verwalten' });
