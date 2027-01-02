@@ -1,5 +1,5 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { SettingsWithoutOptions } from '@/components/settings/settings-without-options';
 
 export default function KundenSettingsLoading() {
-  return <SettingsSectionSkeleton slug="kunden" />;
+  return <SettingsWithoutOptions slug="kunden" loading />;
 }

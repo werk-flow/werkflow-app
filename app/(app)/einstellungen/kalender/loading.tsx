@@ -1,5 +1,5 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { SettingsWithoutOptions } from '@/components/settings/settings-without-options';
 
 export default function KalenderSettingsLoading() {
-  return <SettingsSectionSkeleton slug="kalender" />;
+  return <SettingsWithoutOptions slug="kalender" loading />;
 }

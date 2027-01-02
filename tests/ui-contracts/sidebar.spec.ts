@@ -361,9 +361,9 @@ test('the admin settings sheet returns focus or follows a link, and Back reveals
 test('Back in the settings moves only the link strip and keeps the page where it was read', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/kunden');
+  await openSettings(page, 'admin', 375, '/einstellungen/abonnement-abrechnung');
   const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
-  const customers = strip.getByRole('link', { name: 'Kunden' });
+  const subscription = strip.getByRole('link', { name: 'Abonnement & Abrechnung' });
   const wholesaler = strip.getByRole('link', { name: 'Großhändler' });
   await wholesaler.click();
   await expect(wholesaler).toHaveAttribute('aria-current', 'page');
@@ -384,8 +384,8 @@ test('Back in the settings moves only the link strip and keeps the page where it
     });
   expect(await scrolled()).toEqual([[true, 400, 0]]);
   await page.goBack();
-  await expect(customers).toHaveAttribute('aria-current', 'page');
-  await expect.poll(() => visibleInStrip(customers)).toBe(true);
+  await expect(subscription).toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => visibleInStrip(subscription)).toBe(true);
   expect(await scrolled()).toEqual([[true, 400, 0]]);
 });
 
@@ -439,6 +439,39 @@ for (const [name, loadedControl, width] of [
     if (width < 1024) await expect.poll(() => visibleInStrip(link(ACCOUNT))).toBe(true);
     expect(new Set(await page.evaluate(() => window.settingsTitleCounts))).toEqual(new Set([1]));
   });
+
+for (const role of ['admin', 'buero'] as const)
+  for (const width of [375, 1280])
+    test(`an area without options says so where its loading view held the place, for ${role} at ${width} px`, async ({
+      page,
+    }) => {
+      await openSettings(page, role, width, ACCOUNT_PATH);
+      const main = page.getByRole('main');
+      const navigation =
+        width < 1024
+          ? main.getByRole('navigation')
+          : page.getByRole('complementary', { name: 'Einstellungsbereiche' });
+      const region = main.locator('[data-pattern-region="fields"]').filter({ visible: true });
+      const lines = () =>
+        region.evaluate((fields) =>
+          [...(fields.firstElementChild?.children ?? [])].map((line) => {
+            const { x, y, width, height } = line.getBoundingClientRect();
+            return { x, y, width: Math.round(width), height };
+          }),
+        );
+      for (const name of ['Start', 'Kalender', 'Kunden']) {
+        await navigation.getByRole('link', { name, exact: true }).click();
+        await expect(main.getByRole('heading', { level: 1 })).toHaveText(name);
+        await expect(region.locator('[data-slot="skeleton"]')).toHaveCount(2);
+        const held = await lines();
+        await page.evaluate(() => window.sidebarSettingsLoaded?.());
+        await expect(region).toHaveText(
+          /^Noch keine Einstellungen.*Sobald es Einstellungen gibt, findest du sie hier\.$/,
+        );
+        await expect(region.locator('[data-slot="skeleton"]')).toHaveCount(0);
+        expect(await lines()).toEqual(held);
+      }
+    });
 
 test('a settings page that arrives keeps the open sheet, its focus and the place of the link strip', async ({
   page,
@@ -579,8 +612,8 @@ test('a settings page keeps its scroll position on every return, and another pag
     await visit('Großhändler', 'Einstellungen', 200);
   }
   await visit(JOBS, JOBS, 120);
-  await visit('Kunden', 'Einstellungen', 0);
-  // Kunden and Großhändler take turns using the same body.
+  await visit('Abonnement & Abrechnung', 'Einstellungen', 0);
+  // Both pages without a frame of their own take turns using the same body.
   await visit(JOBS, JOBS, 120);
   await visit('Großhändler', 'Einstellungen', 200);
 });
