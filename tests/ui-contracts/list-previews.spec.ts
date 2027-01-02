@@ -270,3 +270,23 @@ test('an invoice list without room for the preview loads none and its row opens 
   await expect.poll(() => navigations(page)).toEqual([`/rechnungen/${ISSUED_ID}`]);
   expect(await previewLoaded(page)).toBe(false);
 });
+
+const PREVIEW_LISTS = [
+  ['customer', 'Kunden'],
+  ['invoice-list', undefined],
+  ['leistungen', 'Leistungen'],
+] as const;
+for (const [fixture, heading] of PREVIEW_LISTS)
+  test(`nothing in a row cuts off the focus ring of its preview button: ${fixture}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await openContractFixture(page, fixture, { stylesheet: true, ...(heading && { heading }) });
+    const opener = page.getByRole('button', { name: /^Vorschau: / }).first();
+    await expect(opener).toBeVisible();
+    const clipping = await opener.evaluate((button) => {
+      const clips: string[] = [];
+      for (let box = button.parentElement; box && box.tagName !== 'TR'; box = box.parentElement)
+        if (getComputedStyle(box).overflow !== 'visible') clips.push(box.className);
+      return clips;
+    });
+    expect(clipping).toEqual([]);
+  });

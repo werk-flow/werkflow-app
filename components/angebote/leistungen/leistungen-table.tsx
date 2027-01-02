@@ -62,21 +62,16 @@ function LeistungTableRow({
           <RowNameButton name={entry.name} onOpen={() => actions.onOpenPrices(entry)} />
           {entry.archived && <ArchivedPill />}
         </div>
-        <div className="truncate text-xs text-muted-foreground" title={entry.description || undefined}>
+        <div className="flex gap-1 text-xs text-muted-foreground" title={entry.description || undefined}>
           <PreviewOpener
             entry={entry}
             preview={preview}
             label={`${entry.leistungNumber} ${entry.name}`}
-            className="tabular-nums"
+            className="max-w-full shrink-0 truncate tabular-nums"
           >
             {entry.leistungNumber}
           </PreviewOpener>
-          {entry.description && (
-            <>
-              {' · '}
-              <span>{entry.description}</span>
-            </>
-          )}
+          {entry.description && <span className="truncate">· {entry.description}</span>}
         </div>
       </TableCell>
       <TableCell>{LEISTUNG_KIND_LABELS[entry.kind]}</TableCell>
