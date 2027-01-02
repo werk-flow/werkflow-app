@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { planManualEntrySubmission } from '@/components/manual-entry-submission';
 import type { KeptClockEvent } from '@/lib/time-corrections/timeline';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 
 // docs/features/time-tracking.md, "Manual entries": a typed time is Berlin time on every device, and
 // the day it is checked against is the whole Berlin day.
@@ -87,9 +88,10 @@ for (const zone of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritimati']) 
   });
 }
 
+const WORK: TimeActivitySelection = { kind: 'work', allocationKind: 'unallocated', jobId: null };
 /** A session the phone kept: its start and its end as captured. */
 const keptSession = (start: string, end: string): KeptClockEvent[] => [
-  { operationId: 'start', action: 'start', capturedAt: start, selection: { kind: 'work', jobId: null } },
+  { operationId: 'start', action: 'start', capturedAt: start, selection: WORK },
   { operationId: 'end', action: 'end', capturedAt: end, selection: null },
 ];
 
