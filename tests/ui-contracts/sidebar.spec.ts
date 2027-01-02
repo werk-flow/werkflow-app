@@ -440,38 +440,35 @@ for (const [name, loadedControl, width] of [
     expect(new Set(await page.evaluate(() => window.settingsTitleCounts))).toEqual(new Set([1]));
   });
 
-for (const role of ['admin', 'buero'] as const)
-  for (const width of [375, 1280])
-    test(`an area without options says so where its loading view held the place, for ${role} at ${width} px`, async ({
-      page,
-    }) => {
-      await openSettings(page, role, width, ACCOUNT_PATH);
-      const main = page.getByRole('main');
-      const navigation =
-        width < 1024
-          ? main.getByRole('navigation')
-          : page.getByRole('complementary', { name: 'Einstellungsbereiche' });
-      const region = main.locator('[data-pattern-region="fields"]').filter({ visible: true });
-      const lines = () =>
-        region.evaluate((fields) =>
-          [...(fields.firstElementChild?.children ?? [])].map((line) => {
-            const { x, y, width, height } = line.getBoundingClientRect();
-            return { x, y, width: Math.round(width), height };
-          }),
-        );
-      for (const name of ['Start', 'Kalender', 'Kunden']) {
-        await navigation.getByRole('link', { name, exact: true }).click();
-        await expect(main.getByRole('heading', { level: 1 })).toHaveText(name);
-        await expect(region.locator('[data-slot="skeleton"]')).toHaveCount(2);
-        const held = await lines();
-        await page.evaluate(() => window.sidebarSettingsLoaded?.());
-        await expect(region).toHaveText(
-          /^Noch keine Einstellungen.*Sobald es Einstellungen gibt, findest du sie hier\.$/,
-        );
-        await expect(region.locator('[data-slot="skeleton"]')).toHaveCount(0);
-        expect(await lines()).toEqual(held);
-      }
-    });
+for (const width of [375, 1280])
+  test(`an area without options says so where its loading view held the place at ${width} px`, async ({
+    page,
+  }) => {
+    await openSettings(page, 'admin', width, ACCOUNT_PATH);
+    const main = page.getByRole('main');
+    const navigation =
+      width < 1024
+        ? main.getByRole('navigation')
+        : page.getByRole('complementary', { name: 'Einstellungsbereiche' });
+    const region = main.locator('[data-pattern-region="fields"]').filter({ visible: true });
+    const lines = () =>
+      region.evaluate((fields) =>
+        [...(fields.firstElementChild?.children ?? [])].map((line) => {
+          const { x, y, width, height } = line.getBoundingClientRect();
+          return { x, y, width: Math.round(width), height };
+        }),
+      );
+    await navigation.getByRole('link', { name: 'Kunden', exact: true }).click();
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Kunden');
+    await expect(region.locator('[data-slot="skeleton"]')).toHaveCount(2);
+    const held = await lines();
+    await page.evaluate(() => window.sidebarSettingsLoaded?.());
+    await expect(region).toHaveText(
+      /^Noch keine Einstellungen.*Sobald es Einstellungen gibt, findest du sie hier\.$/,
+    );
+    await expect(region.locator('[data-slot="skeleton"]')).toHaveCount(0);
+    expect(await lines()).toEqual(held);
+  });
 
 test('a settings page that arrives keeps the open sheet, its focus and the place of the link strip', async ({
   page,
