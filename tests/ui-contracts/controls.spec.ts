@@ -472,14 +472,6 @@ test('multi choice announces selected options and supports Space, arrows, Home a
   await expect(section.getByRole('button', { name: 'Nach der Mehrfachauswahl' })).toBeFocused();
 });
 
-test('a click on the label of a date or time field focuses it', async ({ page }) => {
-  const section = page.getByRole('region', { name: 'Feldeingabe' });
-  await section.locator('label[for="date"]').click();
-  await expect(section.getByRole('group', { name: 'Einsatzdatum', exact: true })).toBeFocused();
-  await section.locator('label[for="time"]').click();
-  await expect(timeInput(section, 'Einsatzbeginn')).toBeFocused();
-});
-
 test.describe('phone time entry', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
 
@@ -492,6 +484,19 @@ test.describe('phone time entry', () => {
     const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
     if (!css) throw new Error('Run the styled contracts through test:ui.');
     await page.addStyleTag({ path: css });
+  });
+
+  test('a label tap focuses the field and starts a time at hours', async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Feldeingabe' });
+    await section.locator('label[for="date"]').tap();
+    await expect(section.getByRole('group', { name: 'Einsatzdatum', exact: true })).toBeFocused();
+    const label = section.locator('label[for="time"]');
+    const box = expectDefined(await label.boundingBox(), 'the time label');
+    await label.tap({ position: { x: box.width - 8, y: box.height / 2 } });
+    const input = timeInput(section, 'Einsatzbeginn');
+    await expect(input).toBeFocused();
+    await page.keyboard.type('0730');
+    await expect(input).toHaveValue('07:30');
   });
 
   test('both full-height targets focus a numeric editor and four digits fill the time', async ({ page }) => {
@@ -521,6 +526,8 @@ test.describe('phone time entry', () => {
     await expect(input).toBeFocused();
     await page.keyboard.type('48');
     await expect(field).toHaveText('00:48');
+    await page.setViewportSize({ width: 820, height: 375 });
+    await expect(input).toHaveCSS('font-size', '16px');
   });
 
   test('text and deletion without keydown edit the chosen part, including a pasted time', async ({
@@ -543,6 +550,21 @@ test.describe('phone time entry', () => {
     await page.keyboard.insertText('2');
     await page.keyboard.insertText('1:30');
     await expect(field).toHaveText('01:30');
+
+    // Some phone keyboards preview a digit before committing the entire composition.
+    await field.tap(hours);
+    const keyboard = await page.context().newCDPSession(page);
+    await keyboard.send('Input.imeSetComposition', { text: '1', selectionStart: 1, selectionEnd: 1 });
+    await keyboard.send('Input.insertText', { text: '12' });
+    await expect(field).toHaveText('12:30');
+    const changes = page.getByLabel('Zeitänderungen');
+    const before = Number(await changes.textContent());
+    await keyboard.send('Input.imeSetComposition', { text: '4', selectionStart: 1, selectionEnd: 1 });
+    await expect(field).toHaveText('12:04');
+    await expect(changes).toHaveText(String(before));
+    await page.getByRole('button', { name: 'Zeit übernehmen' }).tap();
+    await expect(page.getByLabel('Gespeicherte Zeit')).toHaveText('12:04');
+    await expect(changes).toHaveText(String(before + 1));
   });
 
   test('a fresh digit replaces the selected part and completed digits start a new part', async ({ page }) => {

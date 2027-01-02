@@ -113,6 +113,7 @@ function ContractFixture(): React.JSX.Element {
   const [multiple, setMultiple] = useState<string[]>([]);
   const [date, setDate] = useState<Date>();
   const [time, setTime] = useState('08:00');
+  const [timeChanges, setTimeChanges] = useState(0);
   const [savedTime, setSavedTime] = useState('');
   const [created, setCreated] = useState(false);
   const [dialog, setDialog] = useState(false);
@@ -186,10 +187,17 @@ function ContractFixture(): React.JSX.Element {
               error="Uhrzeit prüfen"
               required
             >
-              <TimeInput value={time} onChange={setTime} />
+              <TimeInput
+                value={time}
+                onChange={(next) => {
+                  setTime(next);
+                  setTimeChanges((count) => count + 1);
+                }}
+              />
             </Field>
             <Button type="submit">Zeit übernehmen</Button>
             <output aria-label="Gespeicherte Zeit">{savedTime}</output>
+            <output aria-label="Zeitänderungen">{timeChanges}</output>
           </form>
         </section>
         <section aria-label="Zeilenaktionen">

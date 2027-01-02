@@ -10,6 +10,7 @@ import {
   handleTimeSegmentKeyDown,
   padTimeSegment,
   parseTimeInputValue,
+  timeAfterEdit,
   type TimeSegment as Segment,
 } from '@/components/ui/time-input-keys';
 import { cn } from '@/lib/utils';
@@ -92,19 +93,40 @@ function timeInputClassName(
 }
 
 /** The separator divides the two full-height tap targets, even in a field with a leading icon. */
-function segmentAt(event: React.MouseEvent<HTMLInputElement>): Segment {
-  const minutes = event.currentTarget.parentElement?.querySelector('[data-segment="minutes"]');
-  return minutes && event.clientX >= minutes.getBoundingClientRect().left ? 'minutes' : 'hours';
+function segmentAt({ currentTarget, clientX, clientY }: React.MouseEvent<HTMLInputElement>): Segment {
+  // A label forwards its own click coordinates to the input. Start those edits at hours.
+  const { top, right, bottom, left } = currentTarget.getBoundingClientRect();
+  if (clientX < left || clientX >= right || clientY < top || clientY >= bottom) return 'hours';
+  const minutes = currentTarget.parentElement?.querySelector('[data-segment="minutes"]');
+  return minutes && clientX >= minutes.getBoundingClientRect().left ? 'minutes' : 'hours';
 }
 
-/** Deletion can reach the textbox without a Backspace key, just like inserted text. */
-function insertedText(event: React.ChangeEvent<HTMLInputElement>): string | null {
-  const source = event.nativeEvent;
-  if (source instanceof InputEvent) {
-    if (source.inputType.startsWith('delete')) return null;
-    if (source.data !== null) return source.data;
+/** Show a keyboard's provisional digits, but report only the committed time to the form. */
+function useTimeEditor(value: string, onChange: TimeInputProps['onChange'], disabled?: boolean) {
+  const [selection, select] = React.useState<TimeSelection | null>(null);
+  const [composition, setComposition] = React.useState<{ input: string; text: string }>();
+  const edit = selection && !disabled ? { selection, select, value, onChange } : null;
+  const preview = edit && composition && timeAfterEdit(edit, composition.text);
+
+  function change({ nativeEvent, currentTarget }: React.ChangeEvent<HTMLInputElement>) {
+    if (!edit) return;
+    if (nativeEvent instanceof InputEvent) {
+      if (nativeEvent.isComposing) {
+        setComposition({ input: currentTarget.value, text: nativeEvent.data ?? '' });
+        return;
+      }
+      if (nativeEvent.inputType.startsWith('delete')) return editTime(edit, null);
+      if (nativeEvent.data !== null) return editTime(edit, nativeEvent.data);
+    }
+    editTime(edit, currentTarget.value);
   }
-  return event.currentTarget.value;
+
+  function commit(event: React.CompositionEvent<HTMLInputElement>) {
+    setComposition(undefined);
+    if (edit) editTime(edit, event.data);
+  }
+
+  return { edit, select, preview, input: composition?.input ?? value, change, commit };
 }
 
 /** The editable value and the two highlighted parts share one tab stop. */
@@ -129,8 +151,7 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
     ref,
   ) => {
     const field = useFieldContext();
-    const [selection, select] = React.useState<TimeSelection | null>(null);
-    const edit = selection && { selection, select, value, onChange };
+    const { edit, select, preview, input, change, commit } = useTimeEditor(value, onChange, disabled);
     const ariaInvalid = invalid ?? (field?.invalid || undefined);
 
     return (
@@ -138,7 +159,7 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
       <div
         ref={ref}
         role="group"
-        data-active={selection ? true : undefined}
+        data-active={edit ? true : undefined}
         data-invalid={ariaInvalid}
         className={timeInputClassName(disabled, field, className)}
         onFocus={(event) => {
@@ -151,7 +172,8 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
         }}
         onKeyDown={(event) => {
           onKeyDown?.(event);
-          if (!event.defaultPrevented && !disabled && edit) handleTimeSegmentKeyDown(event, edit);
+          if (!event.defaultPrevented && !event.nativeEvent.isComposing && edit)
+            handleTimeSegmentKeyDown(event, edit);
         }}
         {...props}
       >
@@ -160,8 +182,9 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
           id={id ?? field?.controlId}
           inputMode="numeric"
           autoComplete="off"
+          // Safari paints a blue caret and the global selection colors reveal duplicate digits.
           className={cn(
-            'absolute inset-0 size-full cursor-pointer bg-transparent text-transparent caret-transparent outline-none [&::selection]:bg-transparent! [&::selection]:text-transparent!',
+            'absolute inset-0 size-full cursor-pointer bg-transparent text-base text-transparent caret-transparent outline-none [&::selection]:bg-transparent! [&::selection]:text-transparent!',
             FIELD_WORKER_TARGET_CLASS,
           )}
           disabled={disabled}
@@ -173,17 +196,19 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
           }
           aria-invalid={ariaInvalid}
           aria-required={required ?? (field?.required || undefined)}
-          value={value}
+          value={input}
           onClick={(event) => {
             // Leave text before the caret for keyboards that delete without a Backspace key.
             event.currentTarget.setSelectionRange(value.length, value.length);
             select({ segment: segmentAt(event) });
           }}
-          onChange={(event) => {
-            if (edit && !disabled) editTime(edit, insertedText(event));
-          }}
+          onCompositionEnd={commit}
+          onChange={change}
         />
-        <TimeInputSegments activeSegment={selection?.segment ?? null} {...parseTimeInputValue(value)} />
+        <TimeInputSegments
+          activeSegment={preview?.selection.segment ?? edit?.selection.segment ?? null}
+          {...parseTimeInputValue(preview?.value ?? value)}
+        />
       </div>
     );
   },

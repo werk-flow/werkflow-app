@@ -27,8 +27,8 @@ interface TimeEdit {
   onChange: (value: string) => void;
 }
 
-/** Process a whole insertion before reporting it. A paste can cross the segment boundary. */
-export function editTime(edit: TimeEdit, text: string | null) {
+/** Preview a whole insertion without committing provisional keyboard text. */
+export function timeAfterEdit(edit: TimeEdit, text: string | null) {
   const parts = parseTimeInputValue(edit.value);
   let { segment, first } = edit.selection;
   if (text === null) {
@@ -56,8 +56,17 @@ export function editTime(edit: TimeEdit, text: string | null) {
       }
     }
   }
-  edit.select(first === undefined ? { segment } : { segment, first });
-  edit.onChange(`${padTimeSegment(parts.hours)}:${padTimeSegment(parts.minutes)}`);
+  return {
+    selection: first === undefined ? { segment } : { segment, first },
+    value: `${padTimeSegment(parts.hours)}:${padTimeSegment(parts.minutes)}`,
+  };
+}
+
+export function editTime(edit: TimeEdit, text: string | null) {
+  const next = timeAfterEdit(edit, text);
+  if (!next) return;
+  edit.select(next.selection);
+  edit.onChange(next.value);
 }
 
 /** Digits arrive through the input event, including those from a physical keyboard. */
