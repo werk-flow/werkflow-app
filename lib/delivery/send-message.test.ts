@@ -7,6 +7,7 @@ const { messageOutbox } = await import('./send-message-outbox');
 test('SMS bills whole escaped characters and surrogate pairs at the multipart boundary', () => {
   for (const [letter, size] of [
     ['ä', 160],
+    ['Δ', 160],
     ['€', 80],
     ['…', 70],
     ['📷', 35],

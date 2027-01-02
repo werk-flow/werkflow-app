@@ -1,15 +1,12 @@
 // GSM 03.38 default alphabet and extension table. One character outside them
 // switches the whole message to UTF-16 code units (UCS-2 billing).
-const basic = new Set(
-  '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡' +
-    'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà',
-);
+const basic = /^[@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&'()*+,./0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà-]$/u;
 const extended = new Set('\f^{}\\[~]|€');
 
 /** An escape sequence or a surrogate pair has to fit entirely in one part. */
 export function smsParts(text: string): number {
   const characters = Array.from(text);
-  const gsm = characters.every((character) => basic.has(character) || extended.has(character));
+  const gsm = characters.every((character) => basic.test(character) || extended.has(character));
   const capacity = gsm ? 153 : 67;
   let total = 0;
   let used = 0;
