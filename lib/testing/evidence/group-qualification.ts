@@ -10,7 +10,12 @@ import {
 } from './group-evidence';
 import type { TestGroup } from '../selection/test-groups';
 import { TEST_SCOPE_PREFIXES } from '../selection/test-scope-prefixes';
-import { isTestInput, RUNTIME_LOADED_SUPPORT, runnerPilotInputs } from '../selection/group-selection';
+import {
+  isTestInput,
+  RUNTIME_LOADED_SUPPORT,
+  runnerPilotInputs,
+  VISUAL_REFERENCES,
+} from '../selection/group-selection';
 import type { PlaywrightTarget } from '../runner/run-policy';
 import { BROWSER_INPUT_DRIFT_MESSAGE } from './test-evidence';
 
@@ -49,6 +54,12 @@ const KIND_OWNED_PREFIXES: Readonly<Record<TestGroup['kind'], readonly string[]>
 const BROWSER_KINDS: ReadonlySet<TestGroup['kind']> = new Set(['golden', 'audit', 'canary']);
 /** Part of a browser proof's environment: a dependency change voids it, an application edit does not. */
 const BROWSER_DEPENDENCY_INPUTS: readonly string[] = ['bun.lock', 'bunfig.toml', 'package.json'];
+/**
+ * SQL files and component contracts never open a visual reference, so a redraw keeps their passes,
+ * even where an unresolved import widens their inputs to the whole repository. The static gates
+ * keep the references: docs:check and test:coverage list the tracked files.
+ */
+const KINDS_WITHOUT_REFERENCES: ReadonlySet<TestGroup['kind']> = new Set(['sql', 'ui']);
 const GROUP_OWNED_PREFIXES: Readonly<Record<string, readonly string[]>> = {
   'static:lint': ['eslint-rules/'],
   'static:format': ['.prettierignore', '.editorconfig'],
@@ -132,6 +143,7 @@ export function createGroupQualification(
   snapshot: InputSnapshot,
 ): GroupQualificationContext {
   const files = Object.keys(snapshot.files);
+  const withoutReferences = files.filter((file) => !file.startsWith(VISUAL_REFERENCES));
   const known = new Set(files);
   const graph = sourceImportGraph(repositoryRoot, files);
   const definitions: EvidenceGroup[] = groups.map((group) => ({
@@ -177,7 +189,12 @@ export function createGroupQualification(
                   ...BROWSER_DEPENDENCY_INPUTS.filter((file) => known.has(file)),
                 ]),
               ].sort()
-            : groupInputFiles({ group: definition, groups: definitions, files, graph });
+            : groupInputFiles({
+                group: definition,
+                groups: definitions,
+                files: KINDS_WITHOUT_REFERENCES.has(group.kind) ? withoutReferences : files,
+                graph,
+              });
       return {
         inputs,
         fingerprint: groupFingerprint(definition, snapshot, inputs),

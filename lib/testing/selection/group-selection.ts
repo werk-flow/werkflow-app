@@ -98,6 +98,9 @@ export function runnerPilotInputs(groupId: string, files: readonly string[]): st
   return RUNNER_PILOTS.has(groupId) ? files.filter(isRunnerInput) : [];
 }
 
+/** Playwright reads each visual reference, image and text, by its path. */
+export const VISUAL_REFERENCES = 'tests/audit/visual/references.spec.ts-snapshots/';
+
 /**
  * Test support a module loads by directory at run time, which no import names, such as the open
  * acceptance sets, one file each (tests/audit/support/acceptance-sets.ts). A group that executes
@@ -108,8 +111,7 @@ export const RUNTIME_LOADED_SUPPORT: Readonly<Record<string, string>> = {
   'tests/audit/support/acceptance-sets.ts': 'tests/audit/support/acceptance-sets/',
   // One file per converted page of the drift guard.
   'lib/testing/drift/converted.ts': 'lib/testing/drift/converted/',
-  // Playwright reads each visual reference, image and text, by its path.
-  'tests/audit/visual/references.spec.ts': 'tests/audit/visual/references.spec.ts-snapshots/',
+  'tests/audit/visual/references.spec.ts': VISUAL_REFERENCES,
 };
 
 type IndexedGroup = SelectableGroup & { inputs: ReadonlySet<string>; rendered: ReadonlySet<string> };
