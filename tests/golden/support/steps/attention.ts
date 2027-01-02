@@ -80,8 +80,8 @@ export function callbackTaskLink(scope: Page | Locator, requestNumber: string): 
 }
 
 /** The task link of a person's pending time approval. */
-export function timeApprovalTaskLink(scope: Page | Locator, personName: string): Locator {
-  return attentionTaskLink(scope, `Zeitfreigabe von ${personName} öffnen`);
+export function timeApprovalTaskLink(scope: Page | Locator, personName: string, when: string): Locator {
+  return attentionTaskLink(scope, `Zeitfreigabe von ${personName} öffnen, ${when}`);
 }
 
 /** The task link of a person's pending vacation request (P1-06). */

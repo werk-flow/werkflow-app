@@ -220,6 +220,7 @@ const TASK_OF_EVERY_KIND: AttentionTask[] = [
     sourceId: 'session-1',
     personName: 'Max Muster',
     date: '2026-09-26',
+    time: '10:00–11:00',
     jobTitle: null,
     openSinceDays: 42,
   },
