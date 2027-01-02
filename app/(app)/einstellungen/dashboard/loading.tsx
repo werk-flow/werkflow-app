@@ -1,5 +1,5 @@
-import { SettingsWithoutOptions } from '@/components/settings/settings-without-options';
+import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 
 export default function DashboardSettingsLoading() {
-  return <SettingsWithoutOptions slug="dashboard" loading />;
+  return <SettingsSectionSkeleton slug="dashboard" />;
 }

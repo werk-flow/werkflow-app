@@ -11,7 +11,10 @@ const NO_OPTIONS = {
   nextStep: 'Sobald es Einstellungen gibt, findest du sie hier.',
 };
 
-/** A settings area without options yet, and the same page while it loads. */
+/**
+ * A settings area without options yet, and the same page while it loads. Its `loading.tsx` takes it through
+ * `SettingsSectionSkeleton`: imported there directly, it cuts a script of every cold start in two.
+ */
 export function SettingsWithoutOptions({
   slug,
   loading = false,
