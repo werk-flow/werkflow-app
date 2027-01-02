@@ -245,7 +245,7 @@ test('named arrow hooks forward callbacks through their specific callers', () =>
 
 const jobRoute = 'app/(app)/auftraege/[jobNumber]/page.tsx';
 
-function jobGaps(field: string[], office: string[]) {
+function jobGaps(field: string[], office: string[], fieldRead = '') {
   return plantedProbe({
     [jobRoute]: `import { FieldWorkPackPage } from '@/components/field';
       import { JobDetailContent } from '@/components/office';
@@ -257,9 +257,13 @@ function jobGaps(field: string[], office: string[]) {
         return <JobDetailContent />;
       }
       export default function Page() { return <Data />; }`,
+    'lib/responsibilities/work-lead.ts': `export function getWorkLeadScope() { return admin.from('work_leads'); }`,
     'components/field.tsx': `import { Overview } from './overview';
+      import { getWorkLeadScope } from '@/lib/responsibilities/work-lead';
       export async function FieldWorkPackPage() {
-        await admin.from('clients').select('*, inventory_items(*), inventory_locations(*), work_leads(*)');
+        await getWorkLeadScope();
+        ${fieldRead}
+        await admin.from('clients').select('*, inventory_items(*), inventory_locations(*)');
         await admin.from('work_handover_packages');
         await admin.from('job_instruction_item_evidence_fulfillments');
         return <Overview />;
@@ -292,8 +296,14 @@ test('the office cannot refresh the employee page and an assignment signal canno
   ]);
 });
 
-test('the field job needs a readable signal for contact and inventory rows, and never shows the lead', () => {
+test('only the lead scope lookup is exempt from field job coverage', () => {
   expect(jobGaps(fieldJobs, officeJobs)).toEqual([]);
+  expect(jobGaps(fieldJobs, officeJobs, "await admin.from('work_leads');")).toEqual([
+    ['employee', ['work_leads']],
+  ]);
+});
+
+test('the field job needs a readable signal for contact and inventory rows', () => {
   expect(
     jobGaps(
       [
@@ -318,8 +328,9 @@ test('the field material reader needs its own assignment signal even with invent
   const view = (tables: string[]) =>
     plantedProbe({
       'components/view.tsx': `function Lines() {
+      const enabled = !isAdminOrManager && Boolean(jobId);
       const fieldView = useLiveView({
-        enabled: !isAdminOrManager && Boolean(jobId),
+        enabled,
         tables: ${JSON.stringify(tables)}, read: () => admin.from('inventory_items').select('inventory_locations(*)'),
       });
     }`,

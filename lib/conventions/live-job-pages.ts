@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import type { RealtimeTable } from '@/lib/realtime/tables';
+import { liveExpression } from './live-view-program';
 import { routeOfPage } from './route-groups';
 import { unwrap } from './query-chains';
 
@@ -38,11 +39,15 @@ export function jobPages(source: ts.SourceFile): LivePage[] {
 }
 
 /** Client-owned lines have their own reader enabled only for the employee. */
-export function fieldOnly(enabled: ts.Expression | undefined): boolean {
-  if (!enabled) return false;
-  const value = unwrap(enabled);
+export function fieldOnly(
+  checker: ts.TypeChecker,
+  enabled: ts.Expression | undefined,
+  seen = new Set<ts.Node>(),
+): boolean {
+  const value = liveExpression(checker, enabled, seen);
+  if (!value) return false;
   if (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
-    return fieldOnly(value.left) || fieldOnly(value.right);
+    return fieldOnly(checker, value.left, seen) || fieldOnly(checker, value.right, seen);
   return (
     ts.isPrefixUnaryExpression(value) &&
     value.operator === ts.SyntaxKind.ExclamationToken &&
@@ -122,7 +127,7 @@ const personnelLookups = new Set([
 /** Shared server readers reach data which this job page does not present to this role. */
 export function jobPageShows(role: JobAudience, source: string, file: string): boolean {
   if (role === 'employee') {
-    if (source === 'work_leads') return false; // Office panel only.
+    if (source === 'work_leads' && file === 'lib/responsibilities/work-lead.ts') return false;
     if (source === 'employee_records' && personnelLookups.has(file)) return false;
     // Only managers check whether an original can accept new document links.
     if (source === 'invoices' && file === 'lib/documents/link-options.ts') return false;

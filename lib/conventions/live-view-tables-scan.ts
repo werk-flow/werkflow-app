@@ -112,7 +112,8 @@ export function liveTableProbe(input: {
         sites.add(site);
         if (!view.read) throw new Error(`${file}: give useLiveView a statically traceable read`);
         const role =
-          ts.isCallExpression(node) && fieldOnly(liveOption(node.arguments[0], 'enabled'))
+          ts.isCallExpression(node) &&
+          fieldOnly(program.getTypeChecker(), liveOption(node.arguments[0], 'enabled'))
             ? 'employee'
             : undefined;
         const missing = missingLiveSources(readers.tables(view.read), view.tables, role);

@@ -66,17 +66,16 @@ export function liveBindingValue(
   return property && ts.isPropertyAssignment(property) ? property.initializer : undefined;
 }
 
-/** A literal query argument, optionally named by immutable local or imported bindings. */
-export function liveLiteralString(
+/** Follow immutable local or imported bindings for query arguments and hook options. */
+export function liveExpression(
   checker: ts.TypeChecker,
   node: ts.Expression | undefined,
   seen = new Set<ts.Node>(),
-): string | undefined {
+): ts.Expression | undefined {
   if (!node || seen.has(node)) return undefined;
   seen.add(node);
   const value = unwrap(node);
-  if (ts.isStringLiteralLike(value)) return value.text;
-  if (!ts.isIdentifier(value)) return undefined;
+  if (!ts.isIdentifier(value)) return value;
   const declaration = liveValueDeclaration(checker, value);
   if (
     !declaration ||
@@ -85,5 +84,5 @@ export function liveLiteralString(
     (declaration.parent.flags & ts.NodeFlags.Const) === 0
   )
     return undefined;
-  return liveLiteralString(checker, declaration.initializer, seen);
+  return liveExpression(checker, declaration.initializer, seen);
 }
