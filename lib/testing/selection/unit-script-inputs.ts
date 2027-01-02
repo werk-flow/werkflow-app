@@ -48,6 +48,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/boat/part-folder.ts',
+    coveredBy: [{ module: 'lib/testing/boat/part-folder.ts', test: 'lib/testing/boat/part-folder.test.ts' }],
+  },
+  {
     path: 'scripts/boat/reference-updates.ts',
     coveredBy: [
       { module: 'lib/testing/boat/reference-updates.ts', test: 'lib/testing/boat/reference-updates.test.ts' },
