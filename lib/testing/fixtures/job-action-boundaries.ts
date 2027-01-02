@@ -446,6 +446,7 @@ world.tables.projects?.push({
   organization_id: ORGANIZATION_A,
   client_id: otherClientId,
 });
+assert.equal(sentChanges.length, 7);
 sentChanges.length = 0;
 for (const edit of [
   { projectId: otherProjectId, expected: { projectId: null, clientId: null } },

@@ -4,9 +4,14 @@ import type { Job } from './types';
 
 export type PickedProjectJob = { id: string; clientId?: string | null };
 
-/** Keep the selected customer's id through a deferred create, including a known empty customer. */
-export function pickedProjectJobs(ids: string[], options: JobEntityOption[]): PickedProjectJob[] {
+/** The selected jobs with their customer, a known empty one included. One known from an earlier pick stays. */
+export function pickedProjectJobs(
+  ids: string[],
+  options: JobEntityOption[],
+  earlier: PickedProjectJob[],
+): PickedProjectJob[] {
   const customers = new Map(options.map(({ value, clientId }) => [value, clientId]));
+  for (const { id, clientId } of earlier) if (clientId !== undefined) customers.set(id, clientId);
   return ids.map((id) => {
     const clientId = customers.get(id);
     return clientId === undefined ? { id } : { id, clientId };

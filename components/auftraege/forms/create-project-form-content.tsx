@@ -5,9 +5,9 @@ import type { EmbeddedFormState } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { pickedProjectJobs } from '@/lib/jobs/project-job-links';
 import { createProject, type CreateProjectInput } from '@/lib/projects/actions';
 import { type Job, type Project } from '@/lib/jobs/types';
+import { usePickedProjectJobs } from '../shared/use-picked-project-jobs';
 import { useDraftClient, type ClientSelectItem } from '../shared/client-select-with-create';
 import { toLocalDateString } from '@/lib/utils';
 import {
@@ -89,6 +89,7 @@ function useCreateProjectSubmit(
     setHasAttemptedSubmit,
     resetForm,
   } = form;
+  const selected = usePickedProjectJobs(selectedJobIds, form.jobSearch.options);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,7 +104,6 @@ function useCreateProjectSubmit(
     if (focusFirstInvalidField(fieldErrors)) return;
 
     const input = buildCreateProjectInput(form);
-    const selected = pickedProjectJobs(selectedJobIds, form.jobSearch.options);
 
     if (onSubmitDeferred) {
       onSubmitDeferred({ input, selected });

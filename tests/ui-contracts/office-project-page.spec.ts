@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { JobEntityOption } from '@/lib/jobs/option-types';
 import { DEFAULT_STALE_NOTICE } from '@/components/shared/stale-region';
 import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import {
@@ -523,14 +524,29 @@ test('assigning jobs compares the picked customers and keeps only the refused jo
     { value: '9a000000-0000-4000-8000-000000000155', label: 'AUF-2026-155', clientId: 'customer-a' },
     { value: 'job-b', label: 'AUF-2026-156', clientId: 'customer-b', projectId: 'other-project' },
   ];
-  const jobsRead = () =>
-    page.evaluate(() => window.optionContract.requests.findIndex(({ kind }) => kind === 'jobs'));
-  await expect.poll(jobsRead).toBeGreaterThanOrEqual(0);
-  await page.evaluate(({ index, options }) => window.optionContract.resolve(index, options), {
-    index: await jobsRead(),
-    options,
-  });
+  const jobsRead = (selected: number) =>
+    page.evaluate(
+      (selected) =>
+        window.optionContract.requests.findIndex(
+          ({ kind, selectedIds }) => kind === 'jobs' && (selectedIds?.length ?? 0) === selected,
+        ),
+      selected,
+    );
+  const answerJobsRead = async (selected: number, options: JobEntityOption[]) => {
+    await expect.poll(() => jobsRead(selected)).toBeGreaterThanOrEqual(0);
+    await page.evaluate(({ index, options }) => window.optionContract.resolve(index, options), {
+      index: await jobsRead(selected),
+      options,
+    });
+  };
+  await answerJobsRead(0, options);
   for (const option of options) await page.getByRole('option', { name: option.label }).click();
+  // The read after the last pick already holds a colleague's customer. The save still names the picked ones.
+  await answerJobsRead(2, [
+    ...options.map((option) => ({ ...option, clientId: 'customer-of-a-colleague' })),
+    { value: 'job-c', label: 'AUF-2026-157' },
+  ]);
+  await expect(page.getByRole('option', { name: 'AUF-2026-157' })).toBeVisible();
   await page.keyboard.press('Escape');
   const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
   await save.click();

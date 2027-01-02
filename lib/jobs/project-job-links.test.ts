@@ -8,6 +8,7 @@ const selected = pickedProjectJobs(
     { value: 'a', label: 'A', clientId: null },
     { value: 'b', label: 'B', clientId: 'customer', projectId: 'other' },
   ],
+  [],
 );
 
 const linkCalls = [
@@ -15,6 +16,20 @@ const linkCalls = [
   ['b', { projectId: 'project', expected: { projectId: null, clientId: 'customer' } }],
   ['c', { projectId: 'project', expected: { projectId: null } }],
 ];
+
+test('a picked job keeps its customer when the picker reads another one, until it is deselected', () => {
+  const changed = ['a', 'b', 'c'].map((value) => ({ value, label: value, clientId: 'colleague' }));
+  expect(pickedProjectJobs(['a', 'b', 'c'], changed, selected)).toEqual([
+    { id: 'a', clientId: null },
+    { id: 'b', clientId: 'customer' },
+    { id: 'c', clientId: 'colleague' },
+  ]);
+  const withoutB = pickedProjectJobs(['a'], changed, selected);
+  expect(pickedProjectJobs(['a', 'b'], changed, withoutB)).toEqual([
+    { id: 'a', clientId: null },
+    { id: 'b', clientId: 'colleague' },
+  ]);
+});
 
 test('creating a project keeps only successful links and compares even an empty customer', async () => {
   const calls: unknown[] = [];
