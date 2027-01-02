@@ -140,6 +140,8 @@ export async function expectReady(
   view: CaptureSpec['view']['kind'],
   /** The one row a screen of a running answer shows on purpose: it stays busy, and nothing else may. */
   running?: Locator,
+  /** The one region that fails on this screen on purpose (`CompanyScreen.failed`): it shows, and no other fails. */
+  failed?: RegExp,
 ): Promise<void> {
   await expect(page, 'a capture of a sign-in or onboarding screen is missing evidence').not.toHaveURL(
     /\/(login|signup|onboarding)(\/|$)/,
@@ -162,7 +164,8 @@ export async function expectReady(
   // The page behind it settled before its trigger was pressed.
   if (running) await settledBut(page, running);
   else await settled(view === 'dialog' ? scope : page);
-  await expect(page.locator('[data-slot="section-error"]:visible')).toHaveCount(0);
+  if (failed) await expect(page.locator('[data-slot="section-error"]:visible')).toHaveText([failed]);
+  else await expect(page.locator('[data-slot="section-error"]:visible')).toHaveCount(0);
   for (const launcher of [clockInLauncher(page), runningClockLauncher(page)])
     if (await launcher.count()) await expect(launcher).toBeEnabled();
   // The shell's „Problem melden“ renders only once React owns its events

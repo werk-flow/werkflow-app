@@ -183,6 +183,8 @@ export function BillingSubscription({
   const { state, canCancel, canResume } = subscription;
   const change = useCancellationChange(organizationId);
   const [cancelling, setCancelling] = useState(false);
+  // Cancelled elsewhere while the question was open: it must not come back with a later state.
+  if (cancelling && !canCancel) setCancelling(false);
   return (
     <>
       <FormGroup

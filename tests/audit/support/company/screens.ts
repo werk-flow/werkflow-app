@@ -60,6 +60,8 @@ export type CompanyScreen = {
   reveal?: string;
   /** The titles of the regions that stay empty on this screen, because the company has nothing there. */
   empty?: readonly string[];
+  /** The title of the one region that fails on this screen, because its data comes from a service no test calls. */
+  failed?: RegExp;
   /** A member the seed added who opens the screen in place of the role's founding member. */
   member?: CompanyMember;
   /** The page's loading view, held while its server render waits (acceptance-states.ts), in place of its data. */
@@ -952,6 +954,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/einstellungen/abonnement-abrechnung',
     shows: [/Dein WerkFlow-Abo\s*Aktiv/, /Nr\. MUSTER-\w+-0011/],
+    // Tests have no Stripe key, so the page answers without a request (`resolveStripeGateway`).
+    failed: /Nächste Zahlung konnte nicht geladen werden/,
   },
   {
     id: 'support-meldungen',

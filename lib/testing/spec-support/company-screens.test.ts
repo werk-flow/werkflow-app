@@ -43,3 +43,9 @@ test('every screen names data that proves it is filled, under an id of its own',
   const ids = COMPANY_SCREENS.map(({ id }) => id);
   expect(new Set(ids).size).toBe(ids.length);
 });
+
+test('only the next payment, which Stripe alone knows, may fail on a screen', () => {
+  expect(COMPANY_SCREENS.filter(({ failed }) => failed).map(({ id }) => id)).toEqual([
+    'admin-einstellungen-abonnement',
+  ]);
+});

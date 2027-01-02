@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { SubscriptionView } from '@/lib/werkflow-billing/billing-view';
+import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // Einstellungen → Abonnement & Abrechnung: what an Admin can do in each state of the subscription, and that
 // the next payment fails, and comes back, on its own.
@@ -69,6 +71,15 @@ async function open(
 const main = (page: Page) => page.getByRole('main');
 const fact = (page: Page, label: string) =>
   main(page).getByRole('term').filter({ hasText: label }).locator('xpath=following-sibling::dd');
+const refreshTo = (page: Page, read: Window['billingRead']) =>
+  page.evaluate(
+    ({ next, event }) => {
+      if (next === undefined) delete window.billingRead;
+      else window.billingRead = next;
+      window.dispatchEvent(new Event(event));
+    },
+    { next: read, event: ROUTE_REFRESH_EVENT },
+  );
 const retry = (page: Page) => main(page).getByRole('button', { name: 'Erneut versuchen' });
 
 test('cancelling asks first, keeps a refusal in the dialog, and can be taken back', async ({ page }) => {
@@ -97,6 +108,22 @@ test('cancelling asks first, keeps a refusal in the dialog, and can be taken bac
   await answerHeldWrite(page, 'stripe_unavailable');
   await expect(main(page).getByRole('form', { name: 'Dein WerkFlow-Abo' }).getByRole('alert')).toBeVisible();
   await expect(takeBack).toBeEnabled();
+});
+
+test('a question left open goes when the subscription was cancelled elsewhere, and stays away', async ({
+  page,
+}) => {
+  await open(page);
+  await main(page).getByRole('button', { name: 'Abo kündigen' }).click();
+  const question = page.getByRole('alertdialog', { name: 'Abo kündigen?' });
+  await expect(question).toBeVisible();
+  await refreshTo(page, { subscription: ENDING, invoices: [] });
+  await expect(question).toHaveCount(0);
+  await expect(main(page).getByText('Gekündigt zum 15.01.2027')).toBeVisible();
+  await refreshTo(page, undefined);
+  // Read by text alone: an open question would hide the page from a lookup by role.
+  await expect(visibleText(page, 'Aktiv', true)).toBeVisible();
+  await expect(question).toHaveCount(0);
 });
 
 test('the next payment fails on its own, and its retry brings the date, the amount and the payment method', async ({
