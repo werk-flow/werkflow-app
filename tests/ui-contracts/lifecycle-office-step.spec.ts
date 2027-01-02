@@ -14,7 +14,15 @@ function assessSite(site: SiteReadinessFacts) {
   return { dimensions, unplannedReason, snapshot: [] };
 }
 
-async function openOffice(page: Page, seed: Partial<WorkLifecycleSnapshot>) {
+async function openOffice(
+  page: Page,
+  seed: {
+    readinessLoadFailed?: boolean;
+    readiness?: ReturnType<typeof assessSite>;
+    executionState?: 'in_progress';
+    resolvedBlockers?: WorkLifecycleSnapshot['resolvedBlockers'];
+  },
+) {
   await page.addInitScript((snapshot) => {
     window.uiContractLifecycleSeed = snapshot;
   }, seed);
