@@ -58,6 +58,7 @@ function einsatzRow(assignment: FieldSyncTodayAssignment, current: boolean, now:
         Läuft
       </StatusPill>
     ) : (
+      !instructionsDone &&
       upcoming && (
         <StatusPill domain="planning" state="planned">
           Geplant

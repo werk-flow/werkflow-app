@@ -19,3 +19,12 @@ export function getJobInstructionErrorMessage(error: string | undefined): string
   if (!error) return unexpected;
   return describeFailure(error, ERROR_MESSAGES, unexpected);
 }
+
+/** A lost answer leaves the outcome open, even when the optimistic row rolls back. */
+export function unconfirmedStep(content: string, next: string): string {
+  const name = content
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/^(.{48}).+$/u, '$1…');
+  return `Keine Bestätigung für „${name}“. Prüfe den Schritt, sobald du wieder Netz hast. ${next}`;
+}

@@ -601,6 +601,21 @@ test('a colleague’s change to the step being ticked refreshes the page once th
   expect(await pageReads(page)).toBe(1);
 });
 
+test('a lost tick answer names the step and asks for a check before retrying a possibly saved tick', async ({
+  page,
+}) => {
+  await openJob(page);
+  await valve(page).click();
+  await expectHeldWrite(page, TICK);
+  await answerHeldWrite(page, 'transport');
+  await expect(valve(page)).not.toBeChecked();
+  const banner = page.getByRole('alert');
+  await expect(banner).toContainText('Absperrventil prüfen');
+  await expect(banner).toContainText(/prüfe.*bei Bedarf/i);
+  await answerStepRead(page, { 'item-1': { isCompleted: true, completionVersion: 1 } });
+  await expect(valve(page)).toBeChecked();
+});
+
 test('a refused tick is taken back, and the list is read until it knows the user’s latest change', async ({
   page,
 }) => {

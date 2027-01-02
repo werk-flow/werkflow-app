@@ -11,7 +11,7 @@ import type {
   JobInstructionItemWithDetails,
 } from '@/lib/jobs/types';
 import { ownWrites } from '@/lib/realtime/own-writes';
-import { ERROR_MESSAGES, getJobInstructionErrorMessage } from './job-instruction-errors';
+import { getJobInstructionErrorMessage, unconfirmedStep } from './job-instruction-errors';
 import type { JobInstructionItemList, RenderedInstructionItem } from './use-job-instruction-item-list';
 
 type JobInstructionRowActionsOptions = {
@@ -92,7 +92,10 @@ export function createJobInstructionRowActions({
       }
       errorMessage = getJobInstructionErrorMessage(result.error);
     } catch {
-      errorMessage = ERROR_MESSAGES.toggle_failed;
+      errorMessage = unconfirmedStep(
+        item.content,
+        item.isCompleted ? 'Entferne den Haken bei Bedarf erneut.' : 'Hake ihn bei Bedarf erneut ab.',
+      );
     }
 
     replaceItem(item);
@@ -109,13 +112,15 @@ export function createJobInstructionRowActions({
       }
       setItems((currentItems) => currentItems.filter((entry) => entry.id !== item.id));
     } catch {
-      showErrorBanner(ERROR_MESSAGES.delete_failed);
+      showErrorBanner(unconfirmedStep(item.content, 'Lösche ihn bei Bedarf erneut.'));
     }
   }
 
+  // A reorder sends the full id list, so it waits for any row mutation.
+  const isReorderingDisabled = anyBusy || items.some((item) => item.isOptimistic);
+
   async function handleMoveItem(itemId: string, direction: -1 | 1) {
-    // A reorder sends the full id list, so it waits for any row mutation.
-    if (anyBusy || items.some((item) => item.isOptimistic)) return;
+    if (isReorderingDisabled) return;
 
     const currentIndex = items.findIndex((item) => item.id === itemId);
     const nextIndex = currentIndex + direction;
@@ -140,7 +145,7 @@ export function createJobInstructionRowActions({
       }
       errorMessage = getJobInstructionErrorMessage(result.error);
     } catch {
-      errorMessage = ERROR_MESSAGES.reorder_failed;
+      errorMessage = unconfirmedStep(currentItem.content, 'Verschiebe ihn bei Bedarf erneut.');
     }
 
     setItems((currentItems) => inPreviousOrder(currentItems, items));
@@ -148,14 +153,7 @@ export function createJobInstructionRowActions({
     await syncItemsFromServer();
   }
 
-  const isReorderingDisabled = anyBusy || items.some((item) => item.isOptimistic);
-
-  return {
-    handleToggleItem,
-    handleDeleteItem,
-    handleMoveItem,
-    isReorderingDisabled,
-  };
+  return { handleToggleItem, handleDeleteItem, handleMoveItem, isReorderingDisabled };
 }
 
 export type JobInstructionRowActions = ReturnType<typeof createJobInstructionRowActions>;

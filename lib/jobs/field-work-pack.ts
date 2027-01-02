@@ -127,8 +127,14 @@ export function projectFieldJobDetails(job: JobWithDetails): JobWithDetails {
   };
 }
 
+export function jobSiteAddress(
+  site: Pick<JobSite, 'street' | 'postalCode' | 'city'> | null | undefined,
+  location: string | null,
+): string | null {
+  return (site && formatSiteAddress(site)) || location || null;
+}
+
 export function projectFieldWorkPackJob(job: JobWithDetails): FieldWorkPackJob {
-  const siteAddress = job.site ? formatSiteAddress(job.site) : '';
   return {
     id: job.id,
     jobNumber: job.jobNumber,
@@ -142,7 +148,7 @@ export function projectFieldWorkPackJob(job: JobWithDetails): FieldWorkPackJob {
     customerName: job.client?.name ?? null,
     customerPhone: job.client?.phone ?? null,
     siteName: job.site?.name ?? null,
-    siteAddress: siteAddress || job.location || null,
+    siteAddress: jobSiteAddress(job.site, job.location),
     accessNotes: job.site?.accessNotes ?? null,
     contactName: job.contact?.name ?? null,
     contactRole: job.contact?.role ?? null,
