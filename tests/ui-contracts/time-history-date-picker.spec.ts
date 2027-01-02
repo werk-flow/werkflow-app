@@ -4,6 +4,86 @@ import { answerFieldEditor, fieldEditorLoads, holdFieldEditor, openContractFixtu
 
 test.use({ hasTouch: true });
 
+test.describe('calendar selection on a phone', () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+  test.beforeEach(async ({ page }) => {
+    await openContractFixture(page, 'forgiving-field', { stylesheet: true, extraCss: appFonts() });
+    await page.getByRole('main').evaluate((main) => main.setAttribute('data-field-worker', ''));
+    await page.evaluate(() => document.fonts.ready);
+  });
+
+  test('tapping the selected day closes without reporting a change', async ({ page }) => {
+    const date = page.getByRole('group', { name: 'Datum von' });
+    await date.getByRole('button', { name: 'Kalender öffnen' }).tap();
+    await page.getByRole('gridcell', { selected: true }).getByRole('button').tap();
+    await expect(page.getByRole('grid')).toHaveCount(0);
+    await expect(date).toBeFocused();
+    await expect(date).toContainText('10.12.2026');
+    await expect(page.getByRole('button', { name: 'Nächsten Stand zeigen' })).toBeDisabled();
+  });
+
+  test('only a populated optional date offers removal and returns focus after clearing', async ({ page }) => {
+    const date = page.getByRole('group', { name: 'Termin am' });
+    const remove = page.getByRole('button', { name: 'Datum entfernen' });
+    await date.getByRole('button').tap();
+    await remove.tap();
+    await expect(page.getByRole('grid')).toHaveCount(0);
+    await expect(date).toBeFocused();
+    await expect(date).not.toContainText(/\d/);
+    await expect(page.getByLabel('Gespeicherte Termine')).toBeEmpty();
+    await date.getByRole('button').tap();
+    await expect(page.getByRole('grid')).toBeVisible();
+    await expect(remove).toHaveCount(0);
+  });
+
+  test('the loading grid can reach the last four-digit December without a year after it', async ({
+    page,
+  }) => {
+    const date = page.getByRole('group', { name: 'Termin am' });
+    await date.focus();
+    await page.keyboard.type('31129999');
+    await expect(date).toContainText('31.12.9999');
+    await holdFieldEditor(page);
+    await date.getByRole('button').tap();
+    await expect(page.getByRole('status', { name: 'Kalender wird geladen' })).toBeVisible();
+    await answerFieldEditor(page, true);
+    await expect(page.getByRole('gridcell', { selected: true })).toHaveText('31');
+  });
+
+  for (const side of ['top', 'bottom']) {
+    test(`six weeks and removal fit on the ${side} side without moving on load`, async ({ page }) => {
+      const date = page.getByRole('group', { name: 'Termin am' });
+      await date.focus();
+      await page.keyboard.type('29112026');
+      await expect(date).toContainText('29.11.2026');
+      await date.evaluate(
+        (field, top) => {
+          document.body.style.paddingTop = `${Math.max(0, top - field.getBoundingClientRect().top)}px`;
+          window.scrollBy(0, field.getBoundingClientRect().top - top);
+        },
+        side === 'top' ? 620 : 100,
+      );
+      await holdFieldEditor(page);
+      await date.getByRole('button').tap();
+      const popup = page.getByRole('dialog');
+      await expect(popup.getByRole('status')).toBeVisible();
+      await expect(popup).toBeFocused();
+      await expect(popup).toHaveAttribute('data-side', side);
+      const size = () => popup.evaluate((panel) => [panel.clientWidth, panel.clientHeight]);
+      const loading = await size();
+      await answerFieldEditor(page, true);
+      await expect(popup.getByRole('gridcell')).toHaveCount(42);
+      await expect(popup.getByRole('gridcell', { selected: true }).getByRole('button')).toBeFocused();
+      await expect(popup).toHaveAttribute('data-side', side);
+      expect(await size()).toEqual(loading);
+      const remove = popup.getByRole('button', { name: 'Datum entfernen' });
+      await expect(popup.getByRole('grid')).toBeInViewport({ ratio: 1 });
+      await expect(remove).toBeInViewport({ ratio: 1 });
+      expect(await remove.evaluate((button) => button.clientHeight)).toBeGreaterThanOrEqual(44);
+    });
+  }
+});
+
 for (const width of [375, 1280]) {
   const phone = width < 768;
   const role = phone ? 'employee' : 'buero';

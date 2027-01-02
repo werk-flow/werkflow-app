@@ -14,6 +14,7 @@ import { openMaterialQuantity } from './job-material-dialog-model';
 import type { MaterialCommands } from './job-material-line-row';
 import { lazyMaterialReservationDialog } from './lazy-material-reservation-dialog';
 import { openPlannedQuantity, reservationPlaces } from './job-material-reservation-model';
+import { materialSelectionIntent } from './lazy-material-selection-dialog';
 
 type OfficeActions = {
   line: JobMaterialLine;
@@ -62,6 +63,7 @@ export function OfficeMaterialActions(props: OfficeActions) {
           variant="ghost"
           size="icon"
           label={open ? 'Verbraucht' : 'Entnahme buchen'}
+          {...materialSelectionIntent}
           onClick={open ? commands.onUse : commands.onTake}
           disabled={isBusy}
         >
@@ -82,17 +84,17 @@ export function OfficeMaterialActions(props: OfficeActions) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {open && take && (
-            <DropdownMenuItem onSelect={commands.onTake}>
+            <DropdownMenuItem {...materialSelectionIntent} onSelect={commands.onTake}>
               <CheckCircle2 /> Entnahme buchen
             </DropdownMenuItem>
           )}
           {open && (locationsUnknown || locations.some((place) => place.isActive)) && (
-            <DropdownMenuItem onSelect={commands.onReturn}>
+            <DropdownMenuItem {...materialSelectionIntent} onSelect={commands.onReturn}>
               <RotateCcw /> Zurücklegen
             </DropdownMenuItem>
           )}
           <ReservationCommand {...props} />
-          <DropdownMenuItem onSelect={commands.onEdit}>
+          <DropdownMenuItem {...materialSelectionIntent} onSelect={commands.onEdit}>
             <Pencil /> Position bearbeiten
           </DropdownMenuItem>
           {line.usedQuantity === 0 && (

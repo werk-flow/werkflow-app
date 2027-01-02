@@ -108,7 +108,7 @@ function DocumentDateField({ archive, editable, disabled, date }: DocumentDateFi
       <p className="text-xs text-muted-foreground">Belegdatum</p>
       <div className="mt-1">
         {editable ? (
-          <Field label="Belegdatum" hideLabel htmlFor={date.controlId} error={date.error}>
+          <Field label="Belegdatum" hideLabel required htmlFor={date.controlId} error={date.error}>
             <div className="flex flex-wrap items-center gap-2">
               <DatePicker
                 value={date.draft ?? parseIsoLocalDate(archive.documentDate)}

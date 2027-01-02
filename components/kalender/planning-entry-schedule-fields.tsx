@@ -234,7 +234,7 @@ function PlanningRecurrenceEnd({
           />
         </Field>
       ) : (
-        <Field density="form" label="Letztes Datum" htmlFor="planning-until">
+        <Field density="form" label="Letztes Datum" htmlFor="planning-until" required>
           <DatePicker
             ariaLabel="Letztes Datum der Serie"
             value={parseIsoLocalDate(untilDate)}

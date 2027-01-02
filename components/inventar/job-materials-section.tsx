@@ -22,9 +22,9 @@ import type {
   ProjectMaterialSummary,
 } from '@/lib/inventory/types';
 import { fieldMaterialLine } from './job-material-line-row';
-import { MaterialSelectionDialog } from './job-material-selection-dialog';
 import { jobMaterialsHeader } from './job-materials-header';
 import { lazyMaterialReservationDialog } from './lazy-material-reservation-dialog';
+import { lazyMaterialSelectionDialog } from './lazy-material-selection-dialog';
 import { materialLineCount } from './material-line-count';
 import type { officeMaterialLine } from './office-material-line';
 import type { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
@@ -230,13 +230,23 @@ function SectionMaterialDialog({
   materialDialog,
   ...props
 }: { materialDialog: ReturnType<typeof useJobMaterialDialog> } & Pick<
-  ComponentProps<typeof MaterialSelectionDialog>,
+  ComponentProps<typeof lazyMaterialSelectionDialog.Dialog>,
   'catalogFailure' | 'isSaving' | 'isAdminOrManager' | 'onSave' | 'canReportShortage'
 >) {
+  const { dialog, setDialog } = materialDialog;
+  // Clearing the draft closes the dialog. Keep its last rows through the exit animation.
+  const [last, setLast] = useState(dialog);
+  if (dialog && last !== dialog) setLast(dialog);
+  const shown = dialog ?? last;
+  if (!shown) return null;
   return (
-    <MaterialSelectionDialog
-      dialog={materialDialog.dialog}
-      setDialog={materialDialog.setDialog}
+    <lazyMaterialSelectionDialog.Dialog
+      open={dialog !== null}
+      onOpenChange={(open) => {
+        if (!open) setDialog(null);
+      }}
+      dialog={shown}
+      setDialog={setDialog}
       items={materialDialog.pickerItems}
       locations={materialDialog.pickerLocations}
       isSearching={materialDialog.isPickerLoading}

@@ -16,6 +16,7 @@ import {
 import { openMaterialQuantity } from './job-material-dialog-model';
 import { ARCHIVED_PLACE } from './job-material-reservation-model';
 import { materialQuantityPills } from './material-movement-pill';
+import { materialSelectionIntent } from './lazy-material-selection-dialog';
 
 export type MaterialCommands = {
   onTake: () => void;
@@ -128,15 +129,27 @@ function fieldMaterialActions(
 ) {
   return (
     <div className="flex flex-wrap gap-2">
-      <Button variant="outline" size="sm" onClick={onTake} disabled={isBusy}>
+      <Button {...materialSelectionIntent} variant="outline" size="sm" onClick={onTake} disabled={isBusy}>
         <CheckCircle2 />
         Entnahme buchen
       </Button>
-      <Button variant="outline" size="sm" onClick={onUse} disabled={isBusy || stillOpen <= 0}>
+      <Button
+        {...materialSelectionIntent}
+        variant="outline"
+        size="sm"
+        onClick={onUse}
+        disabled={isBusy || stillOpen <= 0}
+      >
         <Hammer />
         Verbraucht
       </Button>
-      <Button variant="outline" size="sm" onClick={onReturn} disabled={isBusy || stillOpen <= 0}>
+      <Button
+        {...materialSelectionIntent}
+        variant="outline"
+        size="sm"
+        onClick={onReturn}
+        disabled={isBusy || stillOpen <= 0}
+      >
         <RotateCcw />
         Zurücklegen
       </Button>
