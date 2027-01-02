@@ -164,14 +164,16 @@ export function WorkLifecycleResolvedBlockers({ snapshot, openDialog }: WorkLife
               </p>
               <p className="text-muted-foreground">{blocker.resolution_note || 'Ohne Lösungsnotiz'}</p>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              {...openDialog({ type: 'reopen-blocker', blocker })}
-            >
-              Wieder öffnen
-            </Button>
+            {blocker.kind === 'blocker' && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                {...openDialog({ type: 'reopen-blocker', blocker })}
+              >
+                Wieder öffnen
+              </Button>
+            )}
           </div>
         ))}
       </div>

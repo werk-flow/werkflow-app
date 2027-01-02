@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { composeReadiness, type SiteReadinessFacts } from '@/lib/dispatch/readiness';
-import { workTransitionActionLabel } from '@/lib/work-lifecycle/types';
+import { openBlocker } from '@/lib/testing/fixtures/work-lifecycle';
+import { workTransitionActionLabel, type WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { nextStepPanel, openContractFixture } from './open-fixture';
 
 function assessSite(site: SiteReadinessFacts) {
@@ -13,19 +14,40 @@ function assessSite(site: SiteReadinessFacts) {
   return { dimensions, unplannedReason, snapshot: [] };
 }
 
-async function openOffice(
-  page: Page,
-  seed: {
-    readinessLoadFailed?: boolean;
-    readiness?: ReturnType<typeof assessSite>;
-    executionState?: 'in_progress';
-  },
-) {
+async function openOffice(page: Page, seed: Partial<WorkLifecycleSnapshot>) {
   await page.addInitScript((snapshot) => {
     window.uiContractLifecycleSeed = snapshot;
   }, seed);
   await openContractFixture(page, 'lifecycle', { stylesheet: true });
 }
+
+test('the office sees both resolutions but can reopen only the ordinary blocker', async ({ page }) => {
+  await openOffice(page, {
+    resolvedBlockers: [
+      { ...openBlocker('parking'), state: 'resolved', reason: 'customer', resolution_note: 'Ready for work' },
+      {
+        ...openBlocker('blocker'),
+        id: 'material',
+        state: 'resolved',
+        reason: 'material',
+        resolution_note: 'Delivered',
+      },
+    ],
+  });
+  const disclosure = page.getByRole('button', { name: 'Gelöste Blocker', exact: true });
+  await disclosure.click();
+  const list = disclosure.locator('+ div');
+  const rows = list.locator(':scope > div > div');
+  const parking = rows.filter({ hasText: 'Ready for work' });
+  const blocker = rows.filter({ hasText: 'Delivered' });
+  await expect(parking.getByText('Kunde', { exact: true })).toBeVisible();
+  await expect(parking.getByText('Ready for work', { exact: true })).toBeVisible();
+  await expect(blocker.getByText('Material', { exact: true })).toBeVisible();
+  await expect(blocker.getByText('Delivered', { exact: true })).toBeVisible();
+  const reopen = { name: 'Wieder öffnen', exact: true };
+  await expect(list.getByRole('button', reopen)).toHaveCount(1);
+  await expect(blocker.getByRole('button', reopen)).toBeVisible();
+});
 
 test('an unstaffed all-day visit today opens planning because a team edit leaves it untouched', async ({
   page,
