@@ -337,7 +337,7 @@ assert.deepEqual(Array.isArray(saved?.p_lines) ? saved.p_lines.map((line: unknow
 // The pages read only the caller's organization.
 world.rpc = ({ name }) =>
   name === 'list_invoice_page'
-    ? { data: { total: 0, hasAny: false, rows: [] }, error: null }
+    ? { data: { total: 0, waitingCount: 0, hasAny: false, rows: [] }, error: null }
     : { data: null, error: null };
 world.rpcCalls.length = 0;
 await renderTree(() => InvoicesPage({ searchParams: Promise.resolve({}) }));
