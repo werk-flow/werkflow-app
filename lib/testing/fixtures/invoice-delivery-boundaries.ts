@@ -83,6 +83,11 @@ const deliveries: Delivery[] = [];
 // The limiter refuses every check, or only the one action it names.
 let limiterAllows = true;
 let limitedAction: string | null = null;
+/** The attempts of the document, as its page reads them (list_document_deliveries). */
+const attemptsNow = () =>
+  deliveries
+    .filter((delivery) => delivery.organizationId === ORGANIZATION_A)
+    .reduce((sum, delivery) => sum + delivery.attempt, 0);
 const refused = (message: string) => ({ data: null, error: { code: 'P0001', message } });
 const payloadOf = (delivery: Delivery, claimed: boolean) => ({
   deliveryId: delivery.id,
@@ -105,11 +110,13 @@ world.rpc = ({ name, args }) => {
     return { data: own ? issued : null, error: null };
   }
   if (args.p_organization_id !== ORGANIZATION_A) return refused('not_authorized');
-  if (name === 'request_document_delivery' || name === 'record_manual_delivery') {
+  if (name === 'request_shown_document_delivery' || name === 'record_shown_manual_delivery') {
     if (args.p_subject_id !== invoiceId || args.p_document_id !== originalId)
       return refused('document_not_found');
     const earlier = deliveries.find((delivery) => delivery.attemptKey === args.p_attempt_key);
-    if (name === 'record_manual_delivery') return { data: earlier?.id ?? crypto.randomUUID(), error: null };
+    if (!earlier && args.p_shown_attempts !== attemptsNow()) return refused('deliveries_changed');
+    if (name === 'record_shown_manual_delivery')
+      return { data: earlier?.id ?? crypto.randomUUID(), error: null };
     if (earlier) return { data: payloadOf(earlier, false), error: null };
     const delivery: Delivery = {
       id: crypto.randomUUID(),
@@ -174,7 +181,7 @@ const mailsOf = (deliveryId: string) =>
   memoryOutbox.messages().filter((mail) => mail.idempotencyKey === `document-delivery/${deliveryId}`);
 const invoiceMail = { invoiceId, recipient, subject: mailSubject, text: mailText };
 const send = (attemptKey: string, extra: Record<string, unknown> = {}) =>
-  sendInvoiceEmail({ ...invoiceMail, attemptKey, ...extra });
+  sendInvoiceEmail({ ...invoiceMail, attemptKey, shownAttempts: attemptsNow(), ...extra });
 const callsNamed = (name: string) => world.rpcCalls.filter((call) => call.name === name);
 
 // A field worker reaches nothing.
@@ -190,7 +197,8 @@ await assertRefused(
     ],
     [
       'markInvoiceSentManually',
-      () => markInvoiceSentManually({ invoiceId, attemptKey: crypto.randomUUID(), note: '' }),
+      () =>
+        markInvoiceSentManually({ invoiceId, attemptKey: crypto.randomUUID(), shownAttempts: 0, note: '' }),
     ],
   ],
   { success: false, error: 'not_authorized' },
@@ -207,7 +215,12 @@ await assertRefused(
     [
       'markInvoiceSentManually foreign',
       () =>
-        markInvoiceSentManually({ invoiceId: foreignInvoiceId, attemptKey: crypto.randomUUID(), note: '' }),
+        markInvoiceSentManually({
+          invoiceId: foreignInvoiceId,
+          attemptKey: crypto.randomUUID(),
+          shownAttempts: 0,
+          note: '',
+        }),
     ],
   ],
   { success: false, error: 'invoice_not_found' },
@@ -267,7 +280,7 @@ assert.equal(mailsOf(foreignDelivery.id).length, 0, 'a foreign delivery was sent
 limiterAllows = false;
 world.rpcCalls.length = 0;
 assert.deepEqual(await send(crypto.randomUUID()), { success: false, error: 'rate_limited' });
-assert.equal(callsNamed('request_document_delivery').length, 0, 'a limited send was recorded');
+assert.equal(callsNamed('request_shown_document_delivery').length, 0, 'a limited send was recorded');
 limiterAllows = true;
 
 // The same press twice, as after a lost answer: one delivery, one mail, with
@@ -278,7 +291,7 @@ const first = await send(pressKey, { documentId: foreignDocumentId });
 const again = await send(pressKey, { documentId: foreignDocumentId });
 assert.deepEqual(first, { success: true, state: 'sent', failureCode: null });
 assert.equal(again.success && again.state, 'sent');
-const requests = callsNamed('request_document_delivery');
+const requests = callsNamed('request_shown_document_delivery');
 assert.equal(requests.length, 2);
 for (const { args } of requests) {
   assert.equal(args.p_document_id, originalId, 'the attachment was not the invoice original');
@@ -310,7 +323,7 @@ syncTable();
 limiterAllows = false;
 world.rpcCalls.length = 0;
 assert.deepEqual(await send(pressKey), { success: true, state: 'sent', failureCode: null });
-assert.equal(callsNamed('request_document_delivery').length, 0, 'a limited press reached the request');
+assert.equal(callsNamed('request_shown_document_delivery').length, 0, 'a limited press reached the request');
 // The same key with another mail never answers the earlier mail's result: the limit's refusal stands.
 for (const changed of [
   { recipient: 'andere@lindenhof.example' },
@@ -319,7 +332,7 @@ for (const changed of [
 ]) {
   assert.deepEqual(await send(pressKey, changed), { success: false, error: 'rate_limited' });
 }
-assert.equal(callsNamed('request_document_delivery').length, 0, 'a limited press reached the request');
+assert.equal(callsNamed('request_shown_document_delivery').length, 0, 'a limited press reached the request');
 limiterAllows = true;
 // Pressed again once the sending address is gone: the recorded result, not a configuration error.
 delete process.env.FROM_EMAIL;
@@ -327,6 +340,31 @@ process.env.VERCEL_ENV = 'preview';
 assert.deepEqual(await send(pressKey), { success: true, state: 'sent', failureCode: null });
 delete process.env.VERCEL_ENV;
 process.env.FROM_EMAIL = 'WerkFlow <rechnung@werkflow.example>';
+
+// A page from before that send: a new press is refused and sends nothing, by email or by hand. The first press
+// repeated from it still answers its own send.
+const mailsBefore = memoryOutbox.messages().length;
+assert.deepEqual(await send(crypto.randomUUID(), { shownAttempts: 0 }), {
+  success: false,
+  error: 'deliveries_changed',
+});
+assert.deepEqual(
+  await markInvoiceSentManually({ invoiceId, attemptKey: crypto.randomUUID(), shownAttempts: 0, note: '' }),
+  { success: false, error: 'deliveries_changed' },
+);
+assert.deepEqual(await send(pressKey, { shownAttempts: 0 }), {
+  success: true,
+  state: 'sent',
+  failureCode: null,
+});
+assert.equal(memoryOutbox.messages().length, mailsBefore, 'an outdated page sent a mail');
+// A caller that names no number is refused before any call.
+world.rpcCalls.length = 0;
+assert.deepEqual(await send(crypto.randomUUID(), { shownAttempts: undefined }), {
+  success: false,
+  error: 'invalid_input',
+});
+assert.equal(world.rpcCalls.length, 0);
 
 // The provider fails: the delivery is failed with its code; the retry sends it once, a second retry not at all.
 const realFetch = globalThis.fetch;
@@ -337,7 +375,7 @@ delete process.env.FROM_EMAIL;
 world.rpcCalls.length = 0;
 assert.deepEqual(await send(crypto.randomUUID()), { success: false, error: 'send_unavailable' });
 assert.equal(
-  callsNamed('request_document_delivery').length,
+  callsNamed('request_shown_document_delivery').length,
   0,
   'a send without a sending address was recorded',
 );
@@ -481,10 +519,15 @@ assert.equal(callsNamed('retry_document_delivery').length, 0, 'a report delivery
 // Manual sending names the invoice's own original too.
 world.rpcCalls.length = 0;
 assert.deepEqual(
-  await markInvoiceSentManually({ invoiceId, attemptKey: crypto.randomUUID(), note: 'per Post am 20.11.' }),
+  await markInvoiceSentManually({
+    invoiceId,
+    attemptKey: crypto.randomUUID(),
+    shownAttempts: attemptsNow(),
+    note: 'per Post am 20.11.',
+  }),
   { success: true },
 );
-const [manual] = callsNamed('record_manual_delivery');
+const [manual] = callsNamed('record_shown_manual_delivery');
 assert.equal(manual?.args.p_document_id, originalId);
 assert.equal(manual?.args.p_note, 'per Post am 20.11.');
 

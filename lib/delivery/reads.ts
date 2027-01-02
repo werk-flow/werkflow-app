@@ -19,6 +19,7 @@ const DELIVERY_LIST_LIMIT = 50;
 
 const listSchema = z.object({
   total: z.number().int().nonnegative(),
+  attempts: z.number().int().nonnegative(),
   rows: z
     .array(
       z.object({
@@ -53,5 +54,6 @@ export async function readDocumentDeliveries(
   });
   const parsed = listSchema.safeParse(selected.data);
   if (selected.error || !parsed.success) throw new Error('delivery_list_read_failed');
-  return { total: parsed.data.total, entries: parsed.data.rows };
+  const { total, attempts, rows } = parsed.data;
+  return { total, attempts, entries: rows };
 }

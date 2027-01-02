@@ -51,7 +51,8 @@ export type DeliveryEntry = {
   retryUntil: string | null;
 };
 
-export type DeliveryList = { total: number; entries: DeliveryEntry[] };
+/** `attempts` counts those of every delivery, also of the ones that `entries` leaves out. */
+export type DeliveryList = { total: number; attempts: number; entries: DeliveryEntry[] };
 
 /** What the email form proposes; the office changes each before it sends. */
 export type DeliveryMailDefaults = { recipient: string; subject: string; text: string };
@@ -62,15 +63,20 @@ export type DeliveryView = { list: DeliveryList; defaults: DeliveryMailDefaults 
 /** An address the transport takes: one recipient, no display name. */
 export const recipientSchema = z.email().max(254);
 
+/** `DeliveryList.attempts` as the office saw it: the send is refused when another attempt was added since. */
+const shownAttemptsSchema = z.number().int().nonnegative();
+
 export const sendDocumentEmailSchema = z.object({
   /** One key per filled form: a repeated press sends nothing again. */
   attemptKey: uuidSchema,
   recipient: z.string().trim().pipe(recipientSchema),
   subject: z.string().trim().min(1).max(DELIVERY_LIMITS.subject),
   text: z.string().trim().max(DELIVERY_LIMITS.text),
+  shownAttempts: shownAttemptsSchema,
 });
 
 export const recordManualDeliverySchema = z.object({
   attemptKey: uuidSchema,
   note: z.string().trim().max(DELIVERY_LIMITS.note),
+  shownAttempts: shownAttemptsSchema,
 });

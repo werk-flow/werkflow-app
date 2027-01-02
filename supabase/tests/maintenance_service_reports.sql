@@ -346,6 +346,16 @@ begin
     raise exception 'the list read other sends than the report''s';
   end if;
 
+  -- A dialog opened before those two sends is refused; one that shows both records another.
+  perform pg_temp.expect_refusal('a record from a dialog from before the report''s sends', format(
+    'select public.record_shown_manual_delivery(%L, %L, gen_random_uuid(), ''service_report'', %L, %L, '''', 0)',
+    v_admin, v_org, '47160000-0000-4000-8000-000000000083', '47160000-0000-4000-8000-000000000094'),
+    'deliveries_changed');
+  if public.record_shown_manual_delivery(v_admin::uuid, v_org::uuid, gen_random_uuid(), 'service_report',
+    '47160000-0000-4000-8000-000000000083', '47160000-0000-4000-8000-000000000094', '', 2) is null then
+    raise exception 'a record from a current dialog answered nothing';
+  end if;
+
   -- Regenerated since, the report's failed send is not retried: the customer gets the newer one.
   perform public.register_maintenance_service_report(
     v_org::uuid, v_admin::uuid, '47160000-0000-4000-8000-000000000086', '47160000-0000-4000-8000-000000000071',

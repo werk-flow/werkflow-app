@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { useClientRead } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useStaleRecordGuard, type RetryStale } from './stale-record-guard';
+import { technicianAccessHint } from './technician-access-hint';
 
 type AttachDocumentDialogProps = {
   open: boolean;
@@ -274,7 +275,8 @@ export function AttachDocumentDialog({
       title="Vorhandenes Dokument verknüpfen"
       description={
         <>
-          Wähle ein oder mehrere Dokumente aus der Dokumentenablage{target}.
+          Wähle ein oder mehrere Dokumente aus der Dokumentenablage{target}.{' '}
+          {technicianAccessHint(targetType, 'Dokumente')}
           <span className="mt-1 block" role="status">
             {dialog.selectedDocumentIds.size} ausgewählt
           </span>

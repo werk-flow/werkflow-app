@@ -46,8 +46,8 @@ function readServiceReportDeliveryContract(): unknown {
     success: true,
     delivery: {
       list: window.uiContractDeliveryLong
-        ? { total: 1, entries: [UNANSWERED_EMAIL] }
-        : { total: 0, entries: [] },
+        ? { total: 1, attempts: 1, entries: [UNANSWERED_EMAIL] }
+        : { total: 0, attempts: 0, entries: [] },
       defaults: {
         recipient: 'hausmeister@lindenhof.example',
         subject: 'Servicebericht zur Wartung vom 12.11.2037 – Haustechnik Sonnenberg GmbH',

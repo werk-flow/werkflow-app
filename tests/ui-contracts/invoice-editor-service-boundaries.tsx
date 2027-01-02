@@ -92,14 +92,18 @@ export async function releaseUnremarkableInvoices(input: BatchReleaseInput) {
   return { success: true as const, ...outcome };
 }
 
-export async function markInvoiceSentManually(input: { invoiceId: string; note: string }) {
+export async function markInvoiceSentManually(input: {
+  invoiceId: string;
+  note: string;
+  shownAttempts: number;
+}) {
   const refusal = await holdWrite('markInvoiceSentManually', input);
   return refusal ? { success: false as const, error: refusal } : { success: true as const };
 }
 
 /** `lost` is a send whose answer never arrives: the mail may have gone out. */
 export async function sendInvoiceEmail(
-  input: DeliveryMailDefaults & { invoiceId: string; attemptKey: string },
+  input: DeliveryMailDefaults & { invoiceId: string; attemptKey: string; shownAttempts: number },
 ) {
   const refusal = await holdWrite('sendInvoiceEmail', input);
   if (refusal === 'email_provider_422')

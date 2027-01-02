@@ -42,7 +42,7 @@ async function reportDocument(
 }
 
 /** Sends the report's filed PDF to one recipient, once per filled form. */
-// separate-writes: outside-system — request_document_delivery records the delivery as sending before the mail goes out, and settle_document_delivery records the answer after it; an unsettled delivery can be sent again under the same key.
+// separate-writes: outside-system — request_shown_document_delivery records the delivery as sending before the mail goes out, and settle_document_delivery records the answer after it; an unsettled delivery can be sent again under the same key.
 export async function sendServiceReportEmail(
   rawInput: z.input<typeof sendServiceReportEmailSchema>,
 ): Promise<DeliveryOutcome> {
@@ -59,6 +59,7 @@ export async function sendServiceReportEmail(
       recipient: input.recipient,
       emailSubject: input.subject,
       text: input.text,
+      shownAttempts: input.shownAttempts,
     });
   } catch (error) {
     logError('sendServiceReportEmail: unexpected error', error);
@@ -102,6 +103,7 @@ export async function markServiceReportSentManually(
       subject: { kind: 'service_report', id: input.reportId },
       documentId: target.documentId,
       note: input.note,
+      shownAttempts: input.shownAttempts,
     });
   } catch (error) {
     logError('markServiceReportSentManually: unexpected error', error);
