@@ -123,9 +123,11 @@ export function DocumentLinkDialog({
   const dialog = useDocumentLinkDialogState({ document, open, onOpenChange, onComplete });
   const guard = useStaleRecordGuard(retryStale, dialog.handleSave, 'Deine Auswahl bleibt erhalten.');
 
+  // The dialog cannot tell a goods receipt's original, which technicians open despite its retention
+  // class, so it treats every document as one: the hint may warn too much, never too little.
   const openToTechnicians =
     document?.archive &&
-    isFieldDocument({ category: document.category, retention_class: document.archive.retentionClass });
+    isFieldDocument({ category: document.category, retention_class: document.archive.retentionClass }, true);
   const activeTarget = dialog.targets.find((target) => target.type === dialog.targetType);
 
   return (

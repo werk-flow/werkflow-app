@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }, testInfo) => {
       body: '<html lang="de"><body><div id="root"></div></body></html>',
     }),
   );
-  const kind = ['ordinary', 'retained'].find((word) => testInfo.title.includes(word));
+  const kind = ['ordinary', 'retained', 'unclassified'].find((word) => testInfo.title.includes(word));
   await page.goto(`http://localhost/ui-contracts${kind ? `?${kind}=1` : ''}`);
   await page.evaluate(() => {
     window.uiContractFixture = 'document-links';
@@ -70,7 +70,13 @@ for (const width of [375, 1280]) {
   }
 }
 
-test('a retained document promises no technician that they can open it', async ({ page }) => {
+// A goods receipt's original has a retention class and opens to technicians all the same.
+test('a retained document says that technicians can open it', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: 'Verknüpfungen verwalten' });
+  await expect(dialog.getByText(TECHNICIAN_HINT)).toBeVisible();
+});
+
+test('an unclassified offer promises no technician that they can open it', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Verknüpfungen verwalten' });
   await expect(dialog.getByRole('button', { name: 'Aufträge', exact: true })).toBeVisible();
   await expect(dialog.getByText(TECHNICIAN_HINT)).toHaveCount(0);

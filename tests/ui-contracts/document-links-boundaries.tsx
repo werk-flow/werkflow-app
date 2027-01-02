@@ -8,15 +8,16 @@ import { contractDocument } from './document-upload-boundaries';
 export function DocumentLinksContractFixture(): React.JSX.Element {
   const [open, setOpen] = useState(true);
   const query = new URLSearchParams(window.location.search);
-  const original = !query.has('ordinary') && !query.has('retained');
+  const original = !query.has('ordinary') && !query.has('retained') && !query.has('unclassified');
+  const unclassified = query.has('ordinary') || query.has('unclassified');
   const document: OrganizationDocument = {
     ...contractDocument('offer-original', 'Angebot.pdf'),
     canAddLinks: !original,
-    category: original ? 'offer' : 'other',
+    category: original || query.has('unclassified') ? 'offer' : 'other',
     archive: {
       documentDate: '2026-03-14',
-      retentionClass: query.has('ordinary') ? null : 'ten_years',
-      retentionEndsOn: query.has('ordinary') ? null : '2036-12-31',
+      retentionClass: unclassified ? null : 'ten_years',
+      retentionEndsOn: unclassified ? null : '2036-12-31',
       filedAt: null,
       filer: null,
     },
