@@ -25,8 +25,6 @@ type LineProps = {
   onRemove: () => void;
   errors: Record<string, string | undefined>;
   disabled: boolean;
-  /** A draft that waits for release: its lines show without a way to remove them. */
-  readOnly: boolean;
 };
 
 /** The units a line offers: every unit in use, and a retired one the line already has. */
@@ -43,14 +41,12 @@ export function InvoiceLinesFields({
   onChange,
   errors,
   disabled,
-  readOnly = false,
 }: {
   lines: DraftLineForm[];
   lineNetCents: Array<number | null>;
   onChange: (lines: DraftLineForm[]) => void;
   errors: Record<string, string | undefined>;
   disabled: boolean;
-  readOnly?: boolean;
 }) {
   if (lines.length === 0)
     return (
@@ -73,23 +69,13 @@ export function InvoiceLinesFields({
           onRemove={() => onChange(lines.filter((_line, at) => at !== index))}
           errors={errors}
           disabled={disabled}
-          readOnly={readOnly}
         />
       ))}
     </ol>
   );
 }
 
-function InvoiceLineFields({
-  index,
-  line,
-  netCents,
-  onChange,
-  onRemove,
-  errors,
-  disabled,
-  readOnly,
-}: LineProps) {
+function InvoiceLineFields({ index, line, netCents, onChange, onRemove, errors, disabled }: LineProps) {
   return (
     <DraftLineFrame
       index={index}
@@ -111,18 +97,16 @@ function InvoiceLineFields({
         </Field>
       }
       remove={
-        readOnly ? null : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            label={`Position ${index + 1} entfernen`}
-            onClick={onRemove}
-            disabled={disabled}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        )
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          label={`Position ${index + 1} entfernen`}
+          onClick={onRemove}
+          disabled={disabled}
+        >
+          <Trash2 className="size-4" />
+        </Button>
       }
       amounts={
         <LineAmountFields index={index} line={line} onChange={onChange} errors={errors} disabled={disabled} />
@@ -155,7 +139,7 @@ function LineAmountFields({
   onChange,
   errors,
   disabled,
-}: Omit<LineProps, 'onRemove' | 'netCents' | 'readOnly'>) {
+}: Omit<LineProps, 'onRemove' | 'netCents'>) {
   return (
     <>
       <Field

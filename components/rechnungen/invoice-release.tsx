@@ -1,22 +1,20 @@
 'use client';
 
-import { Send, Undo2 } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
-import { useKeptRecord, useKeptRecordGuard } from '@/components/shared/kept-record';
+import { useKeptRecordGuard } from '@/components/shared/kept-record';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
-import { useHydrated } from '@/hooks/use-hydrated';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
 import { INVOICE_RETURN_NOTE_MAX_LENGTH, type InvoiceRelease } from '@/lib/invoices/release';
 import { returnInvoiceToDraft, submitInvoiceForRelease } from '@/lib/invoices/release-actions';
-import { formatBerlinDateTime } from '@/lib/utils';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
 
 const SUBMIT_FAILED = INVOICE_FAILURE_MESSAGES.submit_failed ?? '';
@@ -85,24 +83,7 @@ export function SubmitInvoiceButton({
 }
 
 /** „Zurückgeben“: the Admin turns a waiting invoice back into a draft, with an optional note for Büro. */
-export function ReturnInvoiceButton({ invoice }: { invoice: { id: string; version: number } }) {
-  const [open, setOpen] = useState(false);
-  // The server's HTML shows the button before its handler is there. On old data it waits for the retry.
-  const hydrated = useHydrated();
-  const kept = useKeptRecord();
-  const disabled = !hydrated || kept?.stale;
-  return (
-    <>
-      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
-        <Undo2 className="size-4" />
-        Zurückgeben
-      </Button>
-      {open && <ReturnInvoiceDialog invoice={invoice} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
-function ReturnInvoiceDialog({
+export function ReturnInvoiceDialog({
   invoice,
   onClose,
 }: {
@@ -187,25 +168,14 @@ function ReturnInvoiceDialog({
   );
 }
 
-/** Who submitted a waiting invoice and when, or why a returned one is a draft again. */
-export function InvoiceReleaseNotice({ release, isAdmin }: { release: InvoiceRelease; isAdmin: boolean }) {
-  if (release.submission) {
-    const by = release.submission.byName ? ` von ${release.submission.byName}` : '';
-    return (
-      <div className="rounded-lg border bg-card p-4 text-sm break-words">
-        <span className="font-medium">Zur Freigabe vorgelegt{by}</span> am{' '}
-        {formatBerlinDateTime(release.submission.at)}.{' '}
-        {isAdmin
-          ? 'Prüfe die Rechnung und gib sie frei, oder gib sie mit einem Hinweis zurück.'
-          : 'Bis ein Admin sie freigibt oder zurückgibt, lässt sie sich nicht ändern.'}
-      </div>
-    );
-  }
-  if (!release.returned) return null;
-  const by = release.returned.byName ? ` von ${release.returned.byName}` : '';
+/** Why a returned invoice is a draft again. */
+export function InvoiceReturnNotice({ returned }: Pick<InvoiceRelease, 'returned'>) {
+  // Hidden while empty: this draft was never returned.
+  if (!returned) return null;
+  const by = returned.byName ? ` von ${returned.byName}` : '';
   return (
     <div className="rounded-lg bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
-      {release.returned.releaseOff ? (
+      {returned.releaseOff ? (
         <>
           <span className="font-medium">Wieder ein Entwurf:</span> Ein Admin hat die Freigabe ausgeschaltet,
           während die Rechnung vorlag.
@@ -213,7 +183,7 @@ export function InvoiceReleaseNotice({ release, isAdmin }: { release: InvoiceRel
       ) : (
         <>
           <span className="font-medium">Zurückgegeben{by}.</span>{' '}
-          {release.returned.note ?? 'Bearbeite die Rechnung und lege sie erneut vor.'}
+          {returned.note ?? 'Bearbeite die Rechnung und lege sie erneut vor.'}
         </>
       )}
     </div>

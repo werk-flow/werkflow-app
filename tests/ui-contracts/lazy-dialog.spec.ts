@@ -1,3 +1,4 @@
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { textInDom } from '../golden/support/steps/shared';
@@ -154,12 +155,19 @@ test('a failed download closes the open with an error, and the next open retries
 });
 
 /** A manager's job page whose save the server refuses with a warning that cannot download. */
-async function openWarnedJob(page: Page, warning: 'planning' | 'qualification' | 'both'): Promise<void> {
+async function openWarnedJob(
+  page: Page,
+  warning: 'planning' | 'qualification' | 'both',
+  inProject = false,
+): Promise<void> {
   await openContractPage(page);
-  await page.evaluate((value) => {
-    window.uiContractFixture = 'warning-download';
-    window.uiContractWarnings = { warning: value, downloads: 'fail', reasons: [], createdNumbers: [] };
-  }, warning);
+  await page.evaluate(
+    (given) => {
+      window.uiContractFixture = 'warning-download';
+      window.uiContractWarnings = { ...given, downloads: 'fail', reasons: [], createdNumbers: [] };
+    },
+    { warning, inProject },
+  );
   await loadContractBundle(page);
 }
 
@@ -272,26 +280,66 @@ const RELATIONS = [
   },
 ];
 
-for (const { relation, opener, title, label, edit } of RELATIONS)
+/** Opens a relation dialog, chooses the option, and lets a refresh bring a colleague's values behind it. */
+async function chooseBeforeColleague(
+  page: Page,
+  { opener, title, label }: Pick<(typeof RELATIONS)[number], 'opener' | 'title' | 'label'>,
+): Promise<Locator> {
+  await page.getByRole('button', { name: opener }).click();
+  const dialog = page.getByRole('dialog', { name: title });
+  await dialog.getByRole('combobox').click();
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
+  await page.evaluate((option) => window.optionContract.resolve(0, [option]), { value: CHOSEN, label });
+  await page.getByRole('option', { name: label }).click();
+  await expect(dialog.getByRole('combobox')).toContainText(label);
+
+  await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
+  await expect(textInDom(page, 'Heizkörper tauschen')).toHaveCount(1);
+  await expect(dialog.getByRole('combobox')).toContainText(label);
+  return dialog;
+}
+
+for (const { relation, edit, ...choice } of RELATIONS)
   test(`the ${relation} dialog of the job page keeps the choice when a refresh brings a colleague’s, and saves it with the values it opened with`, async ({
     page,
   }) => {
     await openWarnedJob(page, 'planning');
     await setDownloads(page, 'work');
-    await page.getByRole('button', { name: opener }).click();
-    const dialog = page.getByRole('dialog', { name: title });
-    await dialog.getByRole('combobox').click();
-    await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
-    await page.evaluate((option) => window.optionContract.resolve(0, [option]), { value: CHOSEN, label });
-    await page.getByRole('option', { name: label }).click();
-    await expect(dialog.getByRole('combobox')).toContainText(label);
-
-    await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
-    await expect(textInDom(page, 'Heizkörper tauschen')).toHaveCount(1);
-    await expect(dialog.getByRole('combobox')).toContainText(label);
+    const dialog = await chooseBeforeColleague(page, choice);
     await dialog.getByRole('button', { name: 'Speichern' }).click();
     await expect.poll(() => page.evaluate(() => window.uiContractWarnings?.edits)).toEqual([edit]);
   });
+
+test('the customer dialog of a job in a project saves with the values the project opened with, and a refusal keeps the choice', async ({
+  page,
+}) => {
+  await openWarnedJob(page, 'planning', true);
+  await setDownloads(page, 'work');
+  const label = 'Familie Brandt';
+  const dialog = await chooseBeforeColleague(page, {
+    opener: 'Kunde zuordnen',
+    title: 'Kunde zum Projekt hinzufügen',
+    label,
+  });
+  const save = dialog.getByRole('button', { name: 'Speichern' });
+  await save.click();
+  await expectHeldWrite(page, 'update-project');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
+    projectId: '9a000000-0000-4000-8000-000000000205',
+    input: {
+      clientId: CHOSEN,
+      expected: { ...openedRelations, siteId: '9a000000-0000-4000-8000-000000000206' },
+    },
+  });
+  await answerHeldWrite(page, 'project_changed');
+  await expect(dialog.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(dialog.getByRole('combobox')).toContainText(label);
+
+  await save.click();
+  await expectHeldWrite(page, 'update-project', 'update-project');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(dialog.getByText('Der Kunde konnte nicht gespeichert werden.')).toBeVisible();
+});
 
 test('a confirmed crew save runs until the next warning has downloaded, and taking that back saves nothing', async ({
   page,

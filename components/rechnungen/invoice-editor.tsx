@@ -22,7 +22,6 @@ import {
   type DraftForm,
 } from '@/lib/invoices/draft-form';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
-import type { DraftAction } from '@/lib/invoices/release';
 import { INVOICE_WORK_TABLES, INVOICES_CRUMB, type InvoiceDetail } from '@/lib/invoices/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { InvoiceCatalogLine } from './invoice-catalog-line';
@@ -32,7 +31,6 @@ import { InvoiceLinesFields } from './invoice-lines-fields';
 import { SubmitInvoiceButton } from './invoice-release';
 import { termsSections } from './invoice-terms-fields';
 import { InvoiceTotals } from './invoice-totals';
-import { InvoiceWaitingForm } from './invoice-waiting-form';
 
 const SAVE_FAILED = INVOICE_FAILURE_MESSAGES.save_failed ?? '';
 
@@ -48,34 +46,35 @@ function liveAmounts(form: DraftForm): DraftAmounts | null {
   }
 }
 
+type EditorProps = {
+  invoice: InvoiceDetail;
+  /** Büro's draft while invoices need a release: it is submitted, not issued. */
+  submits?: boolean;
+  /** Whom and what the draft bills, over its fields. */
+  facts?: ReactElement | null;
+  /** What comes off the lines' totals, right under them. */
+  settlement?: readonly FormSection[];
+  /** The invoices this one belongs with, last. */
+  related?: readonly FormSection[];
+};
+
 /**
  * The draft's lines and terms with their totals. The totals follow every
  * keystroke through the invoice core; „Speichern“ sends the whole draft, and
  * the server computes and stores the amounts again. Another session's save
  * shows here at once while nothing is typed; with own changes it asks for a
- * reload, and a save from the older version is refused. A draft that waits
- * for release shows the same fields, none of them editable. `action` says
- * what a draft offers its caller (lib/invoices/release.ts). A change into or
- * out of a waiting draft mounts another form: an answer the draft's editor
- * still waits for, such as a catalog line, lands on nothing. An issued invoice
- * is a record (invoice-record.tsx) and never comes here.
+ * reload, and a save from the older version is refused. An invoice that waits
+ * for its release or is issued is a record (invoice-waiting.tsx,
+ * invoice-record.tsx) and never comes here: an answer the editor still waits
+ * for, such as a catalog line, lands on nothing.
  */
 export function InvoiceEditor({
   invoice,
-  action = 'issue',
-  facts,
+  submits = false,
+  facts = null,
   settlement = [],
   related = [],
-}: {
-  invoice: InvoiceDetail;
-  action?: DraftAction;
-  /** Whom and what the draft bills, over its fields. */
-  facts?: ReactElement;
-  /** What comes off the lines' totals, right under them. */
-  settlement?: readonly FormSection[];
-  /** The invoices this one belongs with, last. */
-  related?: readonly FormSection[];
-}) {
+}: EditorProps) {
   // The facts show the customer's and recipient's names and the work's label, which other sessions change.
   useRealtimeRouterRefresh({
     tables: ['invoices', 'clients', ...(invoice.work ? [INVOICE_WORK_TABLES[invoice.work.kind]] : [])],
@@ -85,43 +84,19 @@ export function InvoiceEditor({
   // Between „Ausstellen“ and „Zur Freigabe vorlegen“ the editor stays, with what is typed in it.
   return (
     <div inert={!hydrated}>
-      {action === 'release' || action === 'waiting' ? (
-        <InvoiceWaitingForm
-          key={invoice.id}
-          invoice={invoice}
-          facts={facts}
-          settlement={settlement}
-          related={related}
-          releases={action === 'release'}
-        />
-      ) : (
-        <InvoiceEditorForm
-          key={invoice.id}
-          invoice={invoice}
-          facts={facts}
-          settlement={settlement}
-          related={related}
-          submits={action === 'submit'}
-        />
-      )}
+      <InvoiceEditorForm
+        key={invoice.id}
+        invoice={invoice}
+        submits={submits}
+        facts={facts}
+        settlement={settlement}
+        related={related}
+      />
     </div>
   );
 }
 
-function InvoiceEditorForm({
-  invoice,
-  submits,
-  facts,
-  settlement,
-  related,
-}: {
-  invoice: InvoiceDetail;
-  /** Büro's draft while invoices need a release: it is submitted, not issued. */
-  submits: boolean;
-  facts: ReactElement | undefined;
-  settlement: readonly FormSection[];
-  related: readonly FormSection[];
-}) {
+function InvoiceEditorForm({ invoice, submits, facts, settlement, related }: Required<EditorProps>) {
   const draft = useDraftState(invoice);
   const { form, setForm } = draft;
   // Why the last save or submit was refused. The next press of either clears it.

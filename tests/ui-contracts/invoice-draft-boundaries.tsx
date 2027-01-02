@@ -5,11 +5,11 @@ import { KeptRecord } from '@/components/shared/kept-record';
 import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
 import { InvoiceLoading } from '@/components/rechnungen/invoice-draft-skeleton';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
+import { InvoiceWaiting } from '@/components/rechnungen/invoice-waiting';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RecordNavigation, useRecordNavigation } from '@/components/shared/record-title';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import type { InvoiceRelease } from '@/lib/invoices/release';
 import type { InvoiceDetail } from '@/lib/invoices/types';
 import { CalendarOrganizationContext } from './calendar-service-boundaries';
 import { answeredRead } from './invoice-editor-boundaries';
@@ -20,9 +20,9 @@ import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 // release is required, and one that waits for that release. `issued` is the same page after the issue.
 
 type Page = ComponentProps<typeof InvoiceDraft>;
+type WaitingPage = ComponentProps<typeof InvoiceWaiting>;
 
 const ORGANIZATION_ID = '00000000-0000-4000-8000-000000000001';
-const RELEASE: InvoiceRelease = { required: false, waitingCount: 0, submission: null, returned: null };
 const DRAFT: InvoiceDetail = {
   ...PLAIN,
   id: '96000000-0000-4000-8000-000000000401',
@@ -32,7 +32,7 @@ const DRAFT: InvoiceDetail = {
   original: null,
   chain: [],
 };
-const OPEN: Page = { invoice: DRAFT, release: RELEASE, role: 'admin', title: 'Rechnungsentwurf' };
+const OPEN: Page = { invoice: DRAFT, returned: null, submits: false, title: 'Rechnungsentwurf' };
 const FINAL_DRAFT: InvoiceDetail = {
   ...FINAL,
   id: '96000000-0000-4000-8000-000000000203',
@@ -58,11 +58,11 @@ const FINAL_DRAFT: InvoiceDetail = {
     removed: false,
   },
 };
-const WAITING: InvoiceRelease = {
-  ...RELEASE,
-  required: true,
-  waitingCount: 1,
+const WAITING: WaitingPage = {
+  invoice: DRAFT,
   submission: { at: '2037-11-19T08:05:00Z', byName: 'Max Mustermann' },
+  title: 'Rechnungsentwurf',
+  isAdmin: true,
 };
 
 const EXAMPLES = {
@@ -92,16 +92,12 @@ const EXAMPLES = {
   },
   returned: {
     ...OPEN,
-    role: 'buero',
-    release: {
-      ...RELEASE,
-      required: true,
-      returned: {
-        at: '2037-11-19T08:05:00Z',
-        byName: 'Max Mustermann',
-        note: 'Leistungszeitraum prüfen',
-        releaseOff: false,
-      },
+    submits: true,
+    returned: {
+      at: '2037-11-19T08:05:00Z',
+      byName: 'Max Mustermann',
+      note: 'Leistungszeitraum prüfen',
+      releaseOff: false,
     },
   },
   final: { ...OPEN, invoice: FINAL_DRAFT, title: 'Schlussrechnung' },
@@ -110,11 +106,46 @@ const EXAMPLES = {
     invoice: { ...INSTALMENT, id: DRAFT.id, invoiceNumber: null, status: 'entwurf', original: null },
     title: 'Abschlagsrechnung',
   },
-  waiting: { ...OPEN, release: WAITING },
-  'waiting-buero': { ...OPEN, role: 'buero', release: WAITING },
 } satisfies Record<string, Page>;
 
-export type DraftExample = keyof typeof EXAMPLES | 'issued' | 'loading';
+/** A Schlussrechnung whose instalment already covers it. */
+const SETTLED: InvoiceDetail = {
+  ...FINAL_DRAFT,
+  discountDays: 7,
+  discountBasisPoints: 200,
+  lineNetCents: 10_000,
+  taxCents: 1900,
+  grossCents: 11_900,
+  lines: FINAL_DRAFT.lines
+    .slice(0, 1)
+    .map((line) => ({ ...line, quantity: '1', unitPriceCents: 10_000, priceQuantity: 1 })),
+  prepaymentSkonto: null,
+  allowances: [],
+  deductions: FINAL_DRAFT.deductions
+    .slice(0, 1)
+    .map((entry) => ({ ...entry, netCents: 10_000, taxCents: 1900 })),
+  deductibleCount: 1,
+};
+
+/** The invoices that wait for their release. */
+const WAITING_EXAMPLES = {
+  waiting: WAITING,
+  'waiting-buero': { ...WAITING, isAdmin: false },
+  'waiting-final': { ...WAITING, invoice: FINAL_DRAFT, title: 'Schlussrechnung' },
+  'waiting-settled': { ...WAITING, invoice: SETTLED, title: 'Schlussrechnung' },
+  /** More instalments than one invoice deducts: what is left to pay stays unknown. */
+  'waiting-unknown': { ...WAITING, invoice: { ...SETTLED, deductibleCount: 101 }, title: 'Schlussrechnung' },
+} satisfies Record<string, WaitingPage>;
+
+export type DraftExample =
+  | keyof typeof EXAMPLES
+  | keyof typeof WAITING_EXAMPLES
+  | 'issued'
+  | 'loading'
+  | 'waiting-loading';
+
+const isWaiting = (example: DraftExample): example is keyof typeof WAITING_EXAMPLES =>
+  example in WAITING_EXAMPLES;
 
 declare global {
   interface Window {
@@ -124,17 +155,19 @@ declare global {
      * own refresh, such as a retry, reads it unchanged.
      */
     uiContractDraftRead?: (read: 'newer' | 'same' | 'failed') => void;
+    /** Renders a waiting invoice again for a viewer who is no Admin any more. */
+    uiContractLoseAdmin?: () => void;
   }
 }
 
 /** The loading view before and after a control of the app opens the draft: that control knows its title. */
-function DraftLoading() {
+function DraftLoading({ shape }: { shape: 'form' | 'waiting' }) {
   const pathname = usePathname();
   const remember = useRecordNavigation();
   return (
     <>
       <InvoiceLoading />
-      <Button onClick={() => remember?.(pathname, 'Rechnungsentwurf', 'form')}>Entwurf öffnen</Button>
+      <Button onClick={() => remember?.(pathname, 'Rechnungsentwurf', shape)}>Entwurf öffnen</Button>
     </>
   );
 }
@@ -155,18 +188,40 @@ function IssuedInvoice() {
   );
 }
 
+/** The invoice as another session saved it meanwhile. */
+function savedElsewhere(invoice: InvoiceDetail): InvoiceDetail {
+  const [line, ...lines] = invoice.lines;
+  return {
+    ...invoice,
+    version: invoice.version + 1,
+    lines: line ? [{ ...line, name: 'Meisterstunde' }, ...lines] : [],
+  };
+}
+
+function WaitingRecord({ page }: { page: WaitingPage }) {
+  const [isAdmin, setIsAdmin] = useState(page.isAdmin);
+  const [invoice, setInvoice] = useState<InvoiceDetail | null>(page.invoice);
+  useEffect(() => {
+    window.uiContractLoseAdmin = () => setIsAdmin(false);
+    window.uiContractDraftRead = (next) =>
+      setInvoice(
+        next === 'failed' ? null : next === 'newer' ? savedElsewhere(page.invoice) : { ...page.invoice },
+      );
+    const refresh = () => setInvoice({ ...page.invoice });
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
+  }, [page]);
+  return (
+    <KeptRecord recordId={page.invoice.id} failed={invoice === null}>
+      {!invoice ? <p>Keine Rechnung</p> : <InvoiceWaiting {...page} invoice={invoice} isAdmin={isAdmin} />}
+    </KeptRecord>
+  );
+}
+
 function DraftPage({ page, issued }: { page: Page; issued: boolean }) {
   const [read, setRead] = useState<Page | null>(page);
   useEffect(() => {
-    const [line, ...lines] = page.invoice.lines;
-    const newer: Page = {
-      ...page,
-      invoice: {
-        ...page.invoice,
-        version: page.invoice.version + 1,
-        lines: line ? [{ ...line, name: 'Meisterstunde' }, ...lines] : [],
-      },
-    };
+    const newer: Page = { ...page, invoice: savedElsewhere(page.invoice) };
     window.uiContractDraftRead = (next) =>
       setRead(next === 'failed' ? null : next === 'newer' ? newer : { ...page });
     const refresh = () => setRead({ ...page });
@@ -186,7 +241,7 @@ export function InvoiceDraftContractFixture() {
     <CalendarOrganizationContext.Provider value={ORGANIZATION_ID}>
       <BannerProvider>
         <main>
-          {example === 'loading' ? (
+          {example === 'loading' || example === 'waiting-loading' ? (
             <OrganizationProvider
               initialMemberships={[
                 {
@@ -201,9 +256,11 @@ export function InvoiceDraftContractFixture() {
               initialActiveOrgCookieNeedsSync={false}
             >
               <RecordNavigation>
-                <DraftLoading />
+                <DraftLoading shape={example === 'loading' ? 'form' : 'waiting'} />
               </RecordNavigation>
             </OrganizationProvider>
+          ) : isWaiting(example) ? (
+            <WaitingRecord page={WAITING_EXAMPLES[example]} />
           ) : (
             <DraftPage page={example === 'issued' ? OPEN : EXAMPLES[example]} issued={example === 'issued'} />
           )}

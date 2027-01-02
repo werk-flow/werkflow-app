@@ -14,7 +14,7 @@ export type RecordAction = RecordLabel & {
   /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
   focusKey?: string;
   preload?: () => void;
-} & (Command | { href: string; onClick?: never });
+} & (Command | { href: string; onClick?: never; /** Opens beside the page, as a PDF does. */ newTab?: true });
 export type StepAction = (RecordAction | (RecordLabel & Busy & { form: string; href?: never })) & {
   /** Not filled, on a page whose one filled button stands elsewhere. */
   outline?: true;
@@ -36,12 +36,15 @@ export function actionLink(item: RecordAction & { href: string }) {
       {item.label}
     </>
   );
+  const tab = item.newTab && ({ target: '_blank', rel: 'noopener' } as const);
   return item.href.startsWith('/') ? (
-    <Link href={item.href} prefetch={false}>
+    <Link href={item.href} prefetch={false} {...tab}>
       {body}
     </Link>
   ) : (
-    <a href={item.href}>{body}</a>
+    <a href={item.href} {...tab}>
+      {body}
+    </a>
   );
 }
 

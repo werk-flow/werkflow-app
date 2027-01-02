@@ -34,11 +34,9 @@ type ProjectDraft = Required<
 
 type OpenedProject = Pick<Project, keyof ProjectDraft>;
 
-export function openedProjectCustomer({
-  clientId,
-  siteId,
-  contactId,
-}: OpenedProject): Pick<Project, 'clientId' | 'siteId' | 'contactId'> {
+type ProjectCustomer = Pick<Project, 'clientId' | 'siteId' | 'contactId'>;
+
+export function openedProjectCustomer({ clientId, siteId, contactId }: ProjectCustomer): ProjectCustomer {
   return { clientId, siteId, contactId };
 }
 

@@ -180,6 +180,11 @@ const ALL_DETAIL_PAGES = [
     pages: [FIELD_RECORD],
     skeleton: 'components/shared/field-record-loading.tsx',
   },
+  {
+    // It shares the invoice's route. The list and the release queue know which invoice waits.
+    pages: ['components/rechnungen/invoice-waiting.tsx'],
+    skeleton: 'components/rechnungen/invoice-waiting-skeleton.tsx',
+  },
 ];
 
 // The static time overviews use the same frame for their page and loading state.
