@@ -1,5 +1,7 @@
-import { SettingsPlaceholderPage } from '@/components/settings/settings-placeholder-page';
+import { SettingsWithoutOptions } from '@/components/settings/settings-without-options';
+import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 
-export default function DashboardSettingsPage() {
-  return <SettingsPlaceholderPage slug="dashboard" />;
+export default async function DashboardSettingsPage() {
+  await readSettingsSectionMembership('dashboard');
+  return <SettingsWithoutOptions slug="dashboard" />;
 }

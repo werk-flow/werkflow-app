@@ -2,13 +2,16 @@
 
 import { useState } from 'react';
 import { PlusCircle, UserPlus } from 'lucide-react';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { SwitcherSelect } from '@/components/ui/switcher-select';
 import { useOrganization } from './organization-context';
 import { useSidebar } from '@/components/sidebar/app-shell';
 import { CreateOrgDialog } from './create-org-dialog';
-import { JoinOrgDialog } from './join-org-dialog';
 import { getRoleLabel } from '@/lib/roles';
 import { canAdminister } from '@/lib/org/can-administer';
+
+// Only joining an organization needs the code form on the field worker's phone.
+const lazyJoinOrgDialog = lazyDialog(() => import('./join-org-dialog').then((mod) => mod.JoinOrgDialog));
 
 export function OrganizationSwitcher() {
   const { memberships, activeOrgId, setActiveOrg, isLoading, isSwitchingOrg } = useOrganization();
@@ -68,7 +71,7 @@ export function OrganizationSwitcher() {
           adminOrganizationId={adminOrganizationId}
         />
       )}
-      <JoinOrgDialog open={isJoinDialogOpen} onOpenChange={setIsJoinDialogOpen} />
+      <lazyJoinOrgDialog.Dialog open={isJoinDialogOpen} onOpenChange={setIsJoinDialogOpen} />
     </>
   );
 }

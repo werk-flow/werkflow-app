@@ -156,10 +156,10 @@ function OrderDesktopTable({ rows, preview }: { rows: PurchaseOrderListRow[]; pr
               </p>
             )}
           </OrderTitleCell>
-          <TableCell className="wrap-anywhere">
+          <TableCell className="text-balance wrap-break-word hyphens-auto">
             <OrderTarget target={row.target} />
           </TableCell>
-          <TableCell className="wrap-anywhere">{row.kommission ?? '—'}</TableCell>
+          <TableCell className="text-balance wrap-break-word hyphens-auto">{row.kommission ?? '—'}</TableCell>
           <TableCell numeric>{row.lineCount}</TableCell>
           <TableCell>
             <PurchaseOrderStateBadge state={row.state} />

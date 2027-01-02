@@ -89,6 +89,7 @@ function savedDetail(input: SaveWorkArtifactInput): WorkArtifactDetail {
     created_by: actor,
     updated_at: at,
     void_reason: null,
+    voided_as_draft: false,
     voided_at: null,
     voided_by: null,
     canReview: false,

@@ -22,7 +22,7 @@ const MAPPED: Readonly<Record<string, InventoryUnitCode>> = {
   SET: 'set',
 };
 
-/** Codes WerkFlow names in German but counts in no inventory unit. */
+/** Codes with a stored German label but no inventory unit. */
 const UNMAPPED_LABELS: Readonly<Record<string, string>> = {
   DZN: 'Dutzend',
   GRM: 'Gramm',
@@ -32,6 +32,30 @@ const UNMAPPED_LABELS: Readonly<Record<string, string>> = {
   CMT: 'Zentimeter',
   CMK: 'Quadratzentimeter',
   CMQ: 'Kubikzentimeter',
+};
+
+// SQL also matches by label. Adding these display names to the RPC table would change which units count as equal.
+const DISPLAY_LABELS: Readonly<Record<string, string>> = {
+  ...UNMAPPED_LABELS,
+  HUR: 'Std.',
+  MIN: 'Min.',
+  DAY: 'Tag',
+  WEE: 'Woche',
+  MON: 'Monat',
+  ANN: 'Jahr',
+  LS: 'Pauschale',
+  KMT: 'km',
+  MLT: 'ml',
+  KWH: 'kWh',
+  XRO: 'Rolle',
+  XPK: 'Packung',
+  XCT: 'Karton',
+  XSA: 'Sack',
+  XCQ: 'Kartusche',
+  XBE: 'Bund',
+  XPX: 'Palette',
+  XRD: 'Stange',
+  XRG: 'Ring',
 };
 
 /** A code's inventory unit, or a refusal. No guessed unit or pack conversion. */
@@ -47,13 +71,13 @@ export function tradeUnitOf(code: string): { unit: InventoryUnitCode | null; lab
     const definition = INVENTORY_UNITS.find((unit) => unit.code === mapped.unit);
     return { unit: mapped.unit, label: definition?.label ?? mapped.unit };
   }
-  const label = Object.hasOwn(UNMAPPED_LABELS, code) ? UNMAPPED_LABELS[code] : undefined;
+  const label = Object.hasOwn(DISPLAY_LABELS, code) ? DISPLAY_LABELS[code] : undefined;
   return { unit: null, label: label ?? code };
 }
 
 /**
- * Every known code with its unit and German label, as take_over_ids_basket
- * reads it: the server passes this table, so the database keeps no copy.
+ * The unit and label mappings that basket takeover and invoice comparison
+ * read. The server passes this table, so the database keeps no copy.
  */
 export function tradeUnitCodeTable(): Record<string, { unit: InventoryUnitCode | null; label: string }> {
   return Object.fromEntries(
