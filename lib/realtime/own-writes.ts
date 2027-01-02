@@ -97,15 +97,16 @@ type SaveTarget =
   | { table: 'job_instruction_items' | 'jobs'; id: string }
   | { table: 'job_material_lines'; jobId: string; itemId: string };
 
-type RunningSave = { deadline: number; target: SaveTarget | undefined };
+type SaveMatch = (event: RealtimeChangeEvent) => boolean;
+type RunningSave = { deadline: number; target: SaveMatch | undefined };
 
 /** A change of a held lead row; the holding names no step, so only its stamp tells whose write it was. */
 function isLeadTouch(event: RealtimeChangeEvent): boolean {
   return event.table === 'work_leads' && event.eventType === 'UPDATE';
 }
 
-function matchesTarget(event: RealtimeChangeEvent, target: SaveTarget | undefined): boolean {
-  if (!target || !event.new) return false;
+function matchesTarget(event: RealtimeChangeEvent, target: SaveTarget): boolean {
+  if (!event.new) return false;
   if (target.table === 'job_instruction_items' && isLeadTouch(event)) return true;
   if (event.table !== target.table) return false;
   return target.table !== 'job_material_lines'
@@ -130,7 +131,11 @@ type OwnWriteRegistry = {
   runningTicksSaved: () => Promise<boolean>;
 };
 
-function createSaveHolds() {
+/** Route renders share one set of holds. A live view holds only its own saves. */
+export function createSaveHolds(): {
+  begin: (target?: SaveMatch) => () => void;
+  heldForSave: OwnWriteRegistry['heldForSave'];
+} {
   const runningSaves = new Set<RunningSave>();
   // Only saves running on arrival may hold the event. When there is a specific
   // match, an unrelated task (including the outer dialog) cannot keep it waiting.
@@ -185,7 +190,7 @@ function createSaveHolds() {
     for (const save of runningSaves) {
       const expires = save.deadline + (save.target ? OWN_SAVE_HOLD_MS : 0);
       if (now >= expires) runningSaves.delete(save);
-      else if (matchesTarget(event, save.target)) {
+      else if (save.target?.(event)) {
         matching.set(save, Math.min(expires, now + OWN_SAVE_HOLD_MS));
       } else if (now < save.deadline && !save.target) {
         // A tick, a status change or an individual material booking never holds unrelated events.
@@ -198,7 +203,14 @@ function createSaveHolds() {
     schedule();
     return true;
   };
-  return { runningSaves, release, heldForSave };
+  return {
+    begin: (target) => {
+      const running = { deadline: Date.now() + OWN_SAVE_HOLD_MS, target };
+      runningSaves.add(running);
+      return () => release(running);
+    },
+    heldForSave,
+  };
 }
 
 /** Counts each saved tick, so a page that was away learns that it missed one. */
@@ -233,7 +245,7 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
   let saves: SaveRecord[] = [];
   const insertedLines = new Map<string, number>();
   const ticks = createTickCount();
-  const { runningSaves, release, heldForSave } = createSaveHolds();
+  const { begin, heldForSave } = createSaveHolds();
   const recorded = <Result>(result: Result, now = Date.now(), target?: SaveTarget): Result => {
     const save: SaveRecord = { stamps: new Set(), rowIds: new Set(), at: now };
     if (target?.table === 'jobs' || target?.table === 'job_instruction_items') {
@@ -256,8 +268,7 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
   return {
     recorded: (result, now) => recorded(result, now),
     track: async (save, target) => {
-      const running = { deadline: Date.now() + OWN_SAVE_HOLD_MS, target };
-      runningSaves.add(running);
+      const release = begin(target && ((event) => matchesTarget(event, target)));
       const tickCounted = target?.table === 'job_instruction_items' ? ticks.follow(save) : null;
       try {
         const result = recorded(await save, Date.now(), target);
@@ -272,7 +283,7 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
         return result;
       } finally {
         await tickCounted?.();
-        release(running);
+        release();
       }
     },
     heldForSave,

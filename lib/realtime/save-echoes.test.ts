@@ -30,6 +30,21 @@ const echo = event('planning_occurrences', { id: OCCURRENCE, version: 2 }, SAVE_
 const ownJob = event('jobs', { id: 'j1' }, SAVE_COMMIT);
 
 describe("a save's echo", () => {
+  test('a transport failure releases only the saving view’s matching events', async () => {
+    const echoes = createSaveEchoes();
+    const answer = Promise.withResolvers<void>();
+    const save = echoes.track('planning_occurrences', [OCCURRENCE], answer.promise, () => saved);
+    const judged: boolean[] = [];
+    const judge = () => judged.push(echoes.covers(echo));
+    expect(createSaveEchoes().heldForSave(echo, judge)).toBe(false);
+    expect(echoes.heldForSave(ownJob, judge)).toBe(false);
+    expect(echoes.heldForSave(echo, judge)).toBe(true);
+    answer.reject(new Error('offline'));
+    await expect(save).rejects.toThrow('offline');
+    expect(judged).toEqual([false]);
+    expect(echoes.heldForSave({ ...echo }, judge)).toBe(false);
+  });
+
   test('the named echo and the rows the save wrote in its transaction are covered', () => {
     const echoes = createSaveEchoes();
     echoes.expect(saved, 0);

@@ -24,8 +24,9 @@ import {
 import { logError } from '@/lib/logging';
 import { createLiveReads, type LiveReadRequest, type LiveReads } from '@/lib/realtime/live-reads';
 import { createReadCauses, type ReadCauses } from '@/lib/realtime/read-cause';
+import type { SaveEchoes } from '@/lib/realtime/save-echoes';
 import { isOlderThanOwnTick } from '@/lib/realtime/tick-pages';
-import { createTrailingScheduler, type TrailingScheduler } from '@/lib/realtime/scheduler';
+import { createTrailingScheduler } from '@/lib/realtime/scheduler';
 import { useAnyDialogOpen } from '@/components/ui/open-dialog-context';
 import { liveUpdatesHeld, useLiveUpdateHoldChanges } from '@/lib/ui/interaction-hold';
 import { useHeldReadFlag, useLiveReadMarker, type LiveReadMarker } from '@/lib/ui/route-refresh-signal';
@@ -108,6 +109,8 @@ export type UseLiveViewOptions<T> = {
    * the filter by design — after a gap, the read must run.
    */
   eventFilter?: (event: RealtimeChangeEvent) => boolean;
+  /** For optimistic overlays that stay above event reads until the save's refresh covers its echo. */
+  saveEchoes?: SaveEchoes;
   /**
    * Surface-specific suspension in addition to the shared dialog suspension
    * (for example an inline editor that is not a Dialog). While true, events
@@ -160,7 +163,7 @@ export type LiveViewState<T> = {
    */
   replace: () => Promise<void>;
   /**
-   * Discards the read in flight and its follow-up without starting a new one.
+   * Discards stale reads. Views tracking save echoes keep outstanding event reads.
    * Call before applying an optimistic local mutation so a stale response
    * cannot overwrite it.
    */
@@ -179,25 +182,29 @@ export type LiveViewState<T> = {
  * read, a sustained stream reads at least once a second. The marker shows the
  * queued read until it runs or a suspension or reset cancels it.
  */
-function createMarkedScheduler(run: () => void, marker: LiveReadMarker): TrailingScheduler {
+function createMarkedScheduler(run: () => void, marker: LiveReadMarker, echoes: SaveEchoes | undefined) {
+  const batch: Array<RealtimeChangeEvent | undefined> = [];
   const scheduler = createTrailingScheduler({
     delayMs: REALTIME_DEBOUNCE_MS,
     maxWaitMs: REALTIME_MAX_DEFER_MS,
     run: () => {
       marker.queued(false);
+      // A save can answer between the hold deadline and the end of the debounce.
+      if (echoes && batch.splice(0).every((event) => event && echoes.covers(event))) return;
       run();
     },
   });
   return {
-    schedule: () => {
+    schedule: (event?: RealtimeChangeEvent) => {
+      if (echoes) batch.push(event);
       marker.queued(true);
       scheduler.schedule();
     },
     cancel: () => {
+      batch.length = 0;
       marker.queued(false);
       return scheduler.cancel();
     },
-    pending: scheduler.pending,
   };
 }
 
@@ -352,7 +359,7 @@ type SchedulingRefs = {
   invalidatedAtRef: RefObject<number>;
   suspendedRef: RefObject<boolean>;
   pendingWhileSuspendedRef: RefObject<boolean>;
-  schedulerRef: RefObject<TrailingScheduler | null>;
+  schedulerRef: RefObject<ReturnType<typeof createMarkedScheduler> | null>;
   eventFilterRef: RefObject<((event: RealtimeChangeEvent) => boolean) | undefined>;
 };
 
@@ -360,7 +367,6 @@ type SchedulingInputs = {
   runRead: (kind: LiveReadRequest) => Promise<void>;
   causes: ReadCauses;
   liveRead: LiveReadMarker;
-  clearTimer: () => void;
   suspended: boolean;
 };
 
@@ -369,6 +375,8 @@ type SubscriptionInputs = {
   tables: readonly RealtimeTable[];
   enabled: boolean;
   serverData: boolean;
+  saveEchoes: SaveEchoes | undefined;
+  resetKey: string | null;
 };
 
 /**
@@ -388,21 +396,39 @@ function useEventReads(
     schedulerRef,
     eventFilterRef,
   } = refs;
-  const { runRead, causes, liveRead, clearTimer, suspended } = inputs;
-  const { subscribe, tables, enabled, serverData } = subscription;
+  const { runRead, causes, liveRead, suspended } = inputs;
+  const { subscribe, tables, enabled, serverData, saveEchoes, resetKey } = subscription;
+  // A held event can outlive its subscription. Never schedule it in a later scope.
+  const scope = useRef(0);
+  useEffect(() => {
+    return () => {
+      scope.current += 1;
+      schedulerRef.current?.cancel();
+      schedulerRef.current = null;
+    };
+  }, [enabled, resetKey, saveEchoes, schedulerRef]);
 
   const scheduleRead = useCallback(
-    (recordInvalidation = true) => {
+    (event?: RealtimeChangeEvent) => {
       if (!enabledRef.current) return;
-      if (recordInvalidation) invalidatedAtRef.current = performance.now();
+      if (event) invalidatedAtRef.current = performance.now();
       if (suspendedRef.current || liveUpdatesHeld()) {
         pendingWhileSuspendedRef.current = true;
         return;
       }
-      schedulerRef.current ??= createMarkedScheduler(() => void runRead('event'), liveRead);
-      schedulerRef.current.schedule();
+      schedulerRef.current ??= createMarkedScheduler(() => void runRead('event'), liveRead, saveEchoes);
+      schedulerRef.current.schedule(event);
     },
-    [runRead, pendingWhileSuspendedRef, liveRead, enabledRef, invalidatedAtRef, suspendedRef, schedulerRef],
+    [
+      runRead,
+      pendingWhileSuspendedRef,
+      liveRead,
+      enabledRef,
+      invalidatedAtRef,
+      suspendedRef,
+      schedulerRef,
+      saveEchoes,
+    ],
   );
 
   // Suspension boundary: entering drops a pending timer into the queue flag;
@@ -416,14 +442,14 @@ function useEventReads(
       if (suspendedRef.current || liveUpdatesHeld() || !pendingWhileSuspendedRef.current) return;
       pendingWhileSuspendedRef.current = false;
       causes.held();
-      scheduleRead(false);
+      scheduleRead();
     },
     [scheduleRead, causes, pendingWhileSuspendedRef, suspendedRef, schedulerRef],
   );
   useEffect(() => {
     suspendedRef.current = suspended;
     holdBoundary(suspended);
-  }, [suspended, clearTimer, holdBoundary, suspendedRef]);
+  }, [suspended, holdBoundary, suspendedRef]);
   useLiveUpdateHoldChanges(holdBoundary);
 
   useRealtimeTables({
@@ -433,8 +459,13 @@ function useEventReads(
     serverData,
     onEvent: (event: RealtimeChangeEvent) => {
       if (!shouldScheduleRealtimeRefresh(event, eventFilterRef.current)) return;
-      causes.scheduled(event);
-      scheduleRead();
+      const arrival = scope.current;
+      const judge = () => {
+        if (arrival !== scope.current || saveEchoes?.covers(event)) return;
+        causes.scheduled(event);
+        scheduleRead(event);
+      };
+      if (!saveEchoes?.heldForSave(event, judge)) judge();
     },
   });
 }
@@ -504,7 +535,7 @@ function useViewState<T>(
 
 export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T> {
   const { tables, read, initialData, eventFilter, enabled = true, suspend = false } = options;
-  const { readKey = '', resetKey = null, visitId } = options;
+  const { readKey = '', resetKey = null, visitId, saveEchoes } = options;
 
   const subscribe = useRealtimeSubscribe();
   const anyDialogOpen = useAnyDialogOpen();
@@ -518,7 +549,7 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
   // unnecessary): isLoading must not stay true after a failed first read.
   const [hasSettled, setHasSettled] = useState(initialData !== undefined);
 
-  const schedulerRef = useRef<TrailingScheduler | null>(null);
+  const schedulerRef = useRef<ReturnType<typeof createMarkedScheduler> | null>(null);
   const pendingWhileSuspendedRef = useHeldReadFlag();
   const liveRead = useLiveReadMarker();
   const suspendedRef = useRef(suspended);
@@ -543,18 +574,13 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
     { read, readKey, eventFilter, enabled },
   );
 
-  const clearTimer = useCallback(() => {
-    schedulerRef.current?.cancel();
-  }, []);
-
   /** The read in flight, its follow-up and a queued event read are dropped; none commits. */
   const discard = useCallback(() => {
     reads.discard();
-    clearTimer();
-  }, [reads, clearTimer]);
+    schedulerRef.current?.cancel();
+  }, [reads]);
 
-  // A queued event read still runs after a refresh: every event costs its one
-  // read whatever order the echo and the save's answer arrive in.
+  // An uncovered event still needs its queued read even if a save refreshes the view.
   const runRead = useCallback(
     async (kind: LiveReadRequest) => {
       if (!enabledRef.current) return;
@@ -565,8 +591,8 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
 
   useEventReads(
     { enabledRef, invalidatedAtRef, suspendedRef, pendingWhileSuspendedRef, schedulerRef, eventFilterRef },
-    { runRead, causes, liveRead, clearTimer, suspended },
-    { subscribe, tables, enabled, serverData: initialData !== undefined },
+    { runRead, causes, liveRead, suspended },
+    { subscribe, tables, enabled, serverData: initialData !== undefined, saveEchoes, resetKey },
   );
 
   // Initial read, reset handling, and enable transitions.
@@ -597,6 +623,7 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
 
   return useViewState(
     { data, enabled, hasSettled, isRefreshing, isStale, error },
-    { refresh, replace, invalidate: discard, setDataExternally },
+    // The next save must preserve queued and outstanding event reads until this view leaves.
+    { refresh, replace, invalidate: saveEchoes ? reads.invalidate : discard, setDataExternally },
   );
 }

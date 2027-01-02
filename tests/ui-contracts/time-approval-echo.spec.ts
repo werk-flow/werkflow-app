@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { LIVE_TARGET_MS } from '@/lib/testing/responsiveness-tolerance';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { addSecondSession } from './time-approval-support';
 
 // The approval list reads its own review once (freshness contract, rule 8): the
 // read after the review covers the review's echo, the two reviewed entries in one
@@ -24,8 +26,21 @@ async function emitOwnEcho(page: Page): Promise<void> {
   );
 }
 
+async function changeReviewedEntry(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    window.calendarContract.emit(
+      'time_entries',
+      { id: 'contract-session-in', status: 'pending', updated_at: '2026-10-02T08:00:00.400000+00:00' },
+      '2026-10-02T08:00:00.410Z',
+    ),
+  );
+}
+
 async function approve(page: Page): Promise<void> {
-  await page.getByTitle('Genehmigen - Eintrag bleibt erhalten', { exact: true }).click();
+  await page
+    .getByTestId('pending-session-contract-session-in')
+    .getByTitle('Genehmigen - Eintrag bleibt erhalten', { exact: true })
+    .click();
   await expectHeldWrite(page, 'review-entries');
 }
 
@@ -37,6 +52,20 @@ test.beforeEach(async ({ page }) => {
   await sessionReads(page, 1);
 });
 
+// The answer can arrive during the hold or during the debounce that follows it.
+for (const answerAt of [400, 1_050]) {
+  test(`an early echo costs no extra read when the review answers at ${answerAt} ms`, async ({ page }) => {
+    await approve(page);
+    await emitOwnEcho(page);
+    await page.clock.runFor(answerAt);
+    await sessionReads(page, 1);
+    await answerHeldWrite(page, null);
+    await expect(page.getByRole('alert')).toContainText('Der Zeiteintrag wurde genehmigt.');
+    await page.clock.runFor(1_000);
+    await sessionReads(page, 2);
+  });
+}
+
 test('the own review’s echo after its answer starts no second read', async ({ page }) => {
   await approve(page);
   await answerHeldWrite(page, null);
@@ -47,12 +76,14 @@ test('the own review’s echo after its answer starts no second read', async ({ 
   await sessionReads(page, 2);
 });
 
-test('the queue reads a review echo while the answer is still pending', async ({ page }) => {
+test('a held review echo triggers a read by the live deadline without an answer', async ({ page }) => {
   await approve(page);
   await emitOwnEcho(page);
-  await page.clock.runFor(400);
+  const pendingAt = 400;
+  await page.clock.runFor(pendingAt);
+  await sessionReads(page, 1);
+  await page.clock.runFor(LIVE_TARGET_MS - pendingAt);
   await sessionReads(page, 2);
-  await answerHeldWrite(page, null);
 });
 
 test('a colleague’s approval of another entry in the same millisecond is still read', async ({ page }) => {
@@ -78,13 +109,53 @@ test('a later change to a reviewed entry is still read', async ({ page }) => {
   await answerHeldWrite(page, null);
   await sessionReads(page, 2);
   await emitOwnEcho(page);
-  await page.evaluate(() =>
-    window.calendarContract.emit(
-      'time_entries',
-      { id: 'contract-session-in', status: 'pending', updated_at: '2026-10-02T08:00:00.400000+00:00' },
-      '2026-10-02T08:00:00.410Z',
-    ),
-  );
+  await changeReviewedEntry(page);
   await page.clock.runFor(400);
   await sessionReads(page, 3);
+});
+
+test('a colleague’s change to a reviewed entry before the answer still gets its own read', async ({
+  page,
+}) => {
+  await approve(page);
+  await emitOwnEcho(page);
+  await changeReviewedEntry(page);
+  // Both events reach the debounce before the answer. Only one belongs to this save.
+  await page.clock.runFor(1_050);
+  await answerHeldWrite(page, null);
+  await sessionReads(page, 2);
+  await page.clock.runFor(400);
+  await sessionReads(page, 3);
+});
+
+test('a refusal releases a waiting change and stops holding later changes', async ({ page }) => {
+  await approve(page);
+  await emitOwnEcho(page);
+  await answerHeldWrite(page, 'entry_not_pending');
+  await sessionReads(page, 2);
+  await page.clock.runFor(400);
+  await sessionReads(page, 3);
+  await changeReviewedEntry(page);
+  await page.clock.runFor(400);
+  await sessionReads(page, 4);
+});
+
+test('a second approval preserves a colleague’s queued read even if neither answer arrives', async ({
+  page,
+}) => {
+  await addSecondSession(page);
+  await sessionReads(page, 2);
+  await approve(page);
+  await changeReviewedEntry(page);
+  // The hold expires before the second press, but the shared debounce has not fired yet.
+  const secondPress = 1_050;
+  await page.clock.runFor(secondPress);
+  await sessionReads(page, 2);
+  await page.getByTitle('Genehmigen - Eintrag bleibt erhalten', { exact: true }).click();
+  await expectHeldWrite(page, 'review-entries', 'review-entries');
+  await page.clock.runFor(LIVE_TARGET_MS - secondPress);
+  await sessionReads(page, 3);
+  await emitOwnEcho(page);
+  await page.clock.runFor(400);
+  await sessionReads(page, 4);
 });
