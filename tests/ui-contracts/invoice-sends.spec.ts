@@ -166,9 +166,9 @@ for (const { kind, fixture = 'invoice-record-plain', open, field, text, press } 
       extraCss: appFonts(),
     });
     await open(page);
-    const before = kind === 'sendInvoiceEmail' ? ['getInvoiceDeliveryDefaults'] : [];
-    if (before.length) {
-      await expectHeldWrite(page, ...before);
+    const readsDefaults = kind === 'sendInvoiceEmail';
+    if (readsDefaults) {
+      await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
       await answerHeldWrite(page, null);
     }
     const dialog = page.getByRole('dialog');
@@ -179,10 +179,11 @@ for (const { kind, fixture = 'invoice-record-plain', open, field, text, press } 
     const save = dialog.getByRole('button', { name: press, exact: true });
     await save.click();
     await expect(dialog.getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
-    expect(await writes(page), 'a write left from an outdated page').toBe(before.length);
+    expect(await writes(page), 'a write left from an outdated page').toBe(readsDefaults ? 1 : 0);
     await page.evaluate(() => window.uiContractRecordRead('same'));
     await expect(dialog.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
     await expect(input).toHaveValue(text);
     await save.click();
-    await expectHeldWrite(page, ...before, kind);
+    if (readsDefaults) await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', kind);
+    else await expectHeldWrite(page, kind);
   });
