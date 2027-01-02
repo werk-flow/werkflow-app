@@ -429,7 +429,7 @@ export function installActionWorld(
   const beforeWrite: BeforeWrite = (table) => {
     const interleave = world.beforeNextWrite;
     world.beforeNextWrite = null;
-    interleave?.(table);
+    return interleave?.(table);
   };
   // Results are copies, as over the network: a later write must not change a row an action read earlier.
   const database = () => {
