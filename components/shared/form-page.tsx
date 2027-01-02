@@ -68,6 +68,8 @@ export function FormGroup({
           stale={read?.stale ?? false}
           onRetry={read?.onRetry ?? (async () => undefined)}
           {...(covered && { notice: null })}
+          // Below its notice the group keeps a section's distance.
+          className="not-first:mt-7.5"
         >
           <FormGroupBody {...group} />
         </StaleRegion>

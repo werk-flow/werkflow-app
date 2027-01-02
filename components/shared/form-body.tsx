@@ -398,7 +398,7 @@ function GroupHeading({
     <div className="mb-3.5">
       <SectionTitle
         as="h2"
-        className={cn('text-foreground', heading && 'flex-wrap gap-x-2.5 gap-y-1.5 wrap-anywhere')}
+        className={cn('text-foreground', heading && 'flex-wrap gap-x-2.5 gap-y-1 wrap-anywhere')}
       >
         {heading ?? title}
       </SectionTitle>

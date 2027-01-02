@@ -96,7 +96,7 @@ export function StoredValue({
 }) {
   const labelId = useId();
   return (
-    <div className="grid min-w-0 content-start gap-1.5" role="group" aria-labelledby={labelId}>
+    <div className="flex min-w-0 flex-col gap-1.5" role="group" aria-labelledby={labelId}>
       <p id={labelId} className="text-action font-medium">
         {label}
       </p>
