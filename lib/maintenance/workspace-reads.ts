@@ -246,7 +246,7 @@ function toMaintenancePlanItem(
   };
 }
 
-type VisitJob = { number: string | null; hasScheduledVisit: boolean };
+type VisitJob = { number: string | null; hasScheduledVisit: boolean; parked: boolean };
 
 function toMaintenanceDueItem(
   due: Tables<'maintenance_due_work'>,
@@ -270,6 +270,7 @@ function toMaintenanceDueItem(
     jobId: due.job_id,
     jobNumber: visitJob?.number ?? null,
     hasScheduledVisit: visitJob?.hasScheduledVisit ?? false,
+    jobParked: visitJob?.parked ?? false,
     scopeOutcome: due.scope_outcome,
     completedOn: due.completed_on,
     exceptionReason: due.exception_reason,
@@ -570,7 +571,7 @@ export async function readMaintenanceWorkspace(
     readInBatches(jobIds, (batch) =>
       admin
         .from('jobs')
-        .select(`id, job_number, ${JOB_VISITS_EMBED}`)
+        .select(`id, job_number, status, ${JOB_VISITS_EMBED}`)
         .eq('organization_id', organizationId)
         .eq('scheduled_visits.organization_id', organizationId)
         .eq('scheduled_visits.status', 'scheduled')
@@ -591,7 +592,11 @@ export async function readMaintenanceWorkspace(
   const visitJobs = new Map(
     jobResult.data.map((job) => [
       job.id,
-      { number: job.job_number, hasScheduledVisit: (job.scheduled_visits[0]?.count ?? 0) > 0 },
+      {
+        number: job.job_number,
+        hasScheduledVisit: (job.scheduled_visits[0]?.count ?? 0) > 0,
+        parked: job.status === 'geparkt',
+      },
     ]),
   );
   return {

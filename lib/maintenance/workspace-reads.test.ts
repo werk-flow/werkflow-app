@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 
+import { takesVisit } from './due-action-fields';
+
 // The workspace reads one page of each list from `read_maintenance_workspace_page`
 // and hydrates the rows. The option catalog holds active sites only. A plan
 // whose site was later deactivated used to vanish from the workspace together
@@ -217,21 +219,32 @@ test.skipIf(!ISOLATED)('a due item follows the scheduled visits of its job, not 
   });
   const PLANNED_IN_CALENDAR = '00000000-0000-4000-8000-000000000011';
   const CANCELLED_IN_CALENDAR = '00000000-0000-4000-8000-000000000012';
+  const PARKED = '00000000-0000-4000-8000-000000000013';
   tableRows.maintenance_due_work = [
     visitDue(PLANNED_IN_CALENDAR, 'job-planned', null),
     visitDue(CANCELLED_IN_CALENDAR, 'job-cancelled', 'cancelled-visit'),
+    visitDue(PARKED, 'job-parked', 'visit-cancelled-by-parking'),
   ];
   tableRows.jobs = [
-    { id: 'job-planned', job_number: 'AUF-1', scheduled_visits: [{ count: 1 }] },
-    { id: 'job-cancelled', job_number: 'AUF-2', scheduled_visits: [{ count: 0 }] },
+    { id: 'job-planned', job_number: 'AUF-1', status: 'nicht_bearbeitet', scheduled_visits: [{ count: 1 }] },
+    {
+      id: 'job-cancelled',
+      job_number: 'AUF-2',
+      status: 'nicht_bearbeitet',
+      scheduled_visits: [{ count: 0 }],
+    },
+    { id: 'job-parked', job_number: 'AUF-3', status: 'geparkt', scheduled_visits: [{ count: 0 }] },
   ];
-  selection.due.ids = [PLANNED_IN_CALENDAR, CANCELLED_IN_CALENDAR];
+  selection.due.ids = [PLANNED_IN_CALENDAR, CANCELLED_IN_CALENDAR, PARKED];
   try {
     const result = await getMaintenanceWorkspace(QUERY);
     if (!result.success) throw new Error(result.error);
-    expect(result.workspace.dueWork.map((due) => [due.jobNumber, due.hasScheduledVisit])).toEqual([
-      ['AUF-1', true],
-      ['AUF-2', false],
+    expect(
+      result.workspace.dueWork.map((due) => [due.jobNumber, due.hasScheduledVisit, takesVisit(due)]),
+    ).toEqual([
+      ['AUF-1', true, false],
+      ['AUF-2', false, true],
+      ['AUF-3', false, false],
     ]);
     expect(jobReadFilters).toEqual([
       ['organization_id', 'org'],

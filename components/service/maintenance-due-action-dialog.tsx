@@ -23,7 +23,7 @@ import {
   type MaintenanceDueItem,
 } from '@/lib/maintenance/types';
 import { useJobEntityOptions, type JobEntityOptionsState } from '@/hooks/use-job-entity-options';
-import type { MaintenanceDueActionKind } from '@/lib/maintenance/due-action-fields';
+import { takesVisit, type MaintenanceDueActionKind } from '@/lib/maintenance/due-action-fields';
 import { keepFocusOffSubmit } from '@/lib/ui/submit-focus';
 import { useMaintenanceDueAction, type MaintenanceDueActionController } from './use-maintenance-due-action';
 import { useFocusAfterRetry } from './maintenance-dialog-focus';
@@ -54,7 +54,7 @@ function isDueActionKind(value: string): value is MaintenanceDueActionKind {
 
 function isActionOffered(kind: MaintenanceDueActionKind, due: MaintenanceDueItem): boolean {
   if (kind === 'create_visit') return due.status === 'open';
-  if (kind === 'schedule') return due.status === 'visit_created' && !due.hasScheduledVisit;
+  if (kind === 'schedule') return takesVisit(due);
   return (kind !== 'complete' && kind !== 'visit_missed') || due.status === 'visit_created';
 }
 

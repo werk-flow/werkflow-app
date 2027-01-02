@@ -39,6 +39,7 @@ const due: MaintenanceDueItem = {
   jobId: '47400000-0000-4000-8000-000000000040',
   jobNumber: 'AUF-2037-42',
   hasScheduledVisit: false,
+  jobParked: false,
   scopeOutcome: null,
   completedOn: null,
   exceptionReason: null,

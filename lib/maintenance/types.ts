@@ -183,6 +183,8 @@ export type MaintenanceDueItem = {
   jobNumber: string | null;
   /** The visit job has a scheduled visit, wherever the office planned it. */
   hasScheduledVisit: boolean;
+  /** A parked visit job takes no visit until it goes back into the schedule. */
+  jobParked: boolean;
   scopeOutcome: MaintenanceScopeOutcome | null;
   completedOn: string | null;
   exceptionReason: string | null;
