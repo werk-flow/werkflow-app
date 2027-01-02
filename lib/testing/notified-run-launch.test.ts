@@ -64,7 +64,7 @@ HOME=/manager-home "$@" <&3 3<&- &
       '--',
       process.execPath,
       '-e',
-      'console.log(JSON.stringify([process.cwd(), process.env.WF_PROBE, process.env.HOME ?? null, process.env["BASH_FUNC_wf_probe%%"]]));',
+      'console.log(JSON.stringify([process.cwd(), process.env.WF_PROBE, process.env.HOME ?? null, process.env["BASH_FUNC_wf_probe%%"], process.env.T3CODE_CLAUDE_CLI ?? null]));',
     ],
     {
       cwd: directory,
@@ -73,6 +73,8 @@ HOME=/manager-home "$@" <&3 3<&- &
         NODE_ENV: 'test',
         PATH: directory,
         T3CODE_THREAD_ID: 'thread-1',
+        // T3 Code kills every process with this marker when it closes the agent's idle session.
+        T3CODE_CLAUDE_CLI: 'session-marker',
         WERKFLOW_UNHEARD_RUNS_DIR: join(directory, 'unheard'),
         WF_PROBE: value,
         'BASH_FUNC_wf_probe%%': exportedFunction,
@@ -85,7 +87,7 @@ HOME=/manager-home "$@" <&3 3<&- &
   const usesSystemd = process.platform === 'linux' && systemd === 'available';
   expect(run.status, run.stderr).toBe(0);
   expect(run.stdout).toContain(usesSystemd ? `systemd user unit ${unit}` : 'with the detached launcher');
-  expect(run.stdout).toContain(JSON.stringify([realpathSync(directory), value, null, exportedFunction]));
+  expect(run.stdout).toContain(JSON.stringify([realpathSync(directory), value, null, exportedFunction, null]));
   expect(readdirSync(join(runs, id))).not.toContain('environment');
   if (process.platform === 'linux' && systemd !== 'missing') {
     const args = readFileSync(join(directory, 'systemd-arguments'), 'utf8').trimEnd().split('\n');

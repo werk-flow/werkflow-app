@@ -35,7 +35,10 @@ import { startUserService } from '../lib/testing/user-service';
 // A transient user service puts the supervisor outside the harness's systemd
 // scope. The fallback launcher exits at once so the detached supervisor also
 // escapes a harness that stops process groups and walks its process tree.
+// It also drops the marker T3 Code sets on macOS: two minutes after a turn ends,
+// T3 kills every process that still carries it, whatever its parent or group.
 
+const SESSION_MARKER = 'T3CODE_CLAUDE_CLI';
 const LAUNCH_FLAG = '--launch';
 const WAIT_FLAG = '--wait';
 const SUPERVISE_FLAG = '--supervise';
@@ -172,6 +175,7 @@ async function start(argumentList: readonly string[]): Promise<void> {
   const record = createRun(parsed.options);
   saveRecord(record);
   closeSync(openSync(record.log, 'a'));
+  delete process.env[SESSION_MARKER];
   const unit = startSystemdSupervisor(record);
   if (unit !== null) {
     console.log(`[run-notified] launched supervisor in systemd user unit ${unit}.`);
