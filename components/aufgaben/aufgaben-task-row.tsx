@@ -230,15 +230,16 @@ function MaintenanceDueTaskRow({ task }: { task: AttentionMaintenanceDueTask }) 
 
 function AttentionApprovalTaskRow({ task }: { task: AttentionApprovalTask }) {
   if (task.sourceType === 'time_session_approval') {
+    const when = [formatGermanDate(task.date), task.time].filter(Boolean).join(', ');
     return (
       <TaskLink
         href="/zeiterfassung?tab=approvals"
-        ariaLabel={`Zeitfreigabe von ${task.personName} öffnen`}
+        ariaLabel={`Zeitfreigabe von ${task.personName} öffnen, ${when}`}
         sourceId={task.sourceId}
         title={task.personName}
       >
         <p className="text-xs text-muted-foreground tabular-nums">
-          {formatGermanDate(task.date)}
+          {when}
           {task.jobTitle ? ` · ${task.jobTitle}` : ''}
           {` · ${formatOpenSince(task.openSinceDays)}`}
         </p>

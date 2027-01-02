@@ -198,11 +198,13 @@ export function computeVacationBalance(
   };
 }
 
-/** „3 Tage", „0,5 Tage", „1 Tag" — German day formatting for balances. */
+const dayNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+
 export function formatVacationDays(days: number): string {
-  const formatted = new Intl.NumberFormat('de-DE', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 1,
-  }).format(days);
-  return `${formatted} ${days === 1 ? 'Tag' : 'Tage'}`;
+  return `${dayNumber.format(days)} ${days === 1 ? 'Tag' : 'Tage'}`;
+}
+
+export function formatVacationShare(days: number | null, entitlement: number): string {
+  const count = days === null ? '—' : dayNumber.format(days);
+  return `${count} von ${dayNumber.format(entitlement)} ${entitlement === 1 ? 'Tag' : 'Tagen'}`;
 }
