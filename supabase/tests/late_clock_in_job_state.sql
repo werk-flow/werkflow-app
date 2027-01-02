@@ -22,19 +22,19 @@ select person.id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'auth
   '{"first_name":"Erika","last_name":"Beispiel"}'::jsonb, now(), now()
 from (
   select pg_temp.admin() as id union all select pg_temp.colleague()
-  union all select pg_temp.id(n, 'd') from generate_series(1, 21) n
+  union all select pg_temp.id(n, 'd') from generate_series(1, 22) n
 ) person;
 insert into public.organizations (id, name, admin_id, unique_code)
 values (pg_temp.org(), 'Beispiel Haustechnik', pg_temp.admin(), 'LATECLK1');
 insert into public.organization_members (organization_id, user_id, role)
 select pg_temp.org(), pg_temp.colleague(), 'employee'::public.org_role
-union all select pg_temp.org(), pg_temp.id(n, 'd'), 'employee'::public.org_role from generate_series(1, 21) n;
+union all select pg_temp.org(), pg_temp.id(n, 'd'), 'employee'::public.org_role from generate_series(1, 22) n;
 insert into public.jobs (id, organization_id, title, job_number, created_by)
 select pg_temp.id(n, 'e'), pg_temp.org(), 'Heizkörper tauschen', 'LATECLK-' || n, pg_temp.admin()
-from generate_series(1, 21) n;
+from generate_series(1, 22) n;
 insert into public.job_assignments (organization_id, job_id, user_id, assigned_by)
 select pg_temp.org(), pg_temp.id(n, 'e'), person, pg_temp.admin()
-from generate_series(1, 21) n, unnest(array[pg_temp.id(n, 'd'), pg_temp.colleague()]) person;
+from generate_series(1, 22) n, unnest(array[pg_temp.id(n, 'd'), pg_temp.colleague()]) person;
 
 create function pg_temp.move_job(p_case integer, p_states public.work_execution_state[]) returns void
 language plpgsql as $$
@@ -281,8 +281,17 @@ begin
   perform pg_temp.park(21, '1 hour');
   perform pg_temp.expect('call-out captured between two parkings', pg_temp.clock(21, '2 hours', 'callout'),
     'active, not_started 0');
-  if (select count(*) from public.jobs where id in (select pg_temp.id(n, 'e') from generate_series(17, 21) n)
-      and status = 'geparkt') is distinct from 5
+
+  -- The interruption keeps the job parked, and its parking still decides which time is recorded.
+  perform pg_temp.move_job(22, '{in_progress}');
+  perform pg_temp.park(22, '1 hour');
+  perform pg_temp.move_job(22, '{interrupted}');
+  perform pg_temp.expect('clock-in captured after parking interrupted work', pg_temp.clock(22, '30 minutes'),
+    'time_transition_job_unavailable, interrupted 2');
+  perform pg_temp.expect('clock-in captured before parking interrupted work', pg_temp.clock(22, '2 hours'),
+    'active, interrupted 2');
+  if (select count(*) from public.jobs where id in (select pg_temp.id(n, 'e') from generate_series(17, 22) n)
+      and status = 'geparkt') is distinct from 6
   then raise exception 'recording time from before parking took a job out of parking'; end if;
 end $$;
 
