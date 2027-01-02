@@ -347,8 +347,19 @@ export function JobFilesContractFixture(): React.JSX.Element {
   );
 }
 
-/** The files of a job as the office manages them, or of a project that also links its job's last file directly. */
-export function OfficeFilesContractFixture({ project = false }: { project?: boolean }): React.JSX.Element {
+const OFFICE_FILE_TARGETS = {
+  job: { kind: 'job', jobId: 'contract-job' },
+  project: { kind: 'project', projectId: 'contract-project' },
+  client: { kind: 'client', clientId: 'contract-client' },
+} as const;
+
+/** The files of a record as the office manages them; a project also links its job's last file directly. */
+export function OfficeFilesContractFixture({
+  target = 'job',
+}: {
+  target?: keyof typeof OFFICE_FILE_TARGETS;
+}): React.JSX.Element {
+  const project = target === 'project';
   const files = useContractFiles();
   const [stale, setStale] = useState(false);
   useEffect(() => {
@@ -372,11 +383,8 @@ export function OfficeFilesContractFixture({ project = false }: { project?: bool
               ? [{ jobId: 'contract-job', jobNumber: null, jobTitle: 'Bad erneuern', documents: files }]
               : []
           }
-          documentTarget={
-            project
-              ? { kind: 'project', projectId: 'contract-project' }
-              : { kind: 'job', jobId: 'contract-job' }
-          }
+          documentTarget={OFFICE_FILE_TARGETS[target]}
+          contextLabel="Heizungsmodernisierung Lindenhof"
           canUpload
           canManage
           retryStale={stale ? async () => setStale(false) : undefined}
@@ -388,7 +396,7 @@ export function OfficeFilesContractFixture({ project = false }: { project?: bool
 
 answerReads({
   'attachable-documents': (input) =>
-    window.uiContractFixture === 'office-files'
+    /^(?:office|project|client)-files$/.test(window.uiContractFixture ?? '')
       ? { success: true, documents: [contractDocument('plan', 'Plan.pdf')], hasMore: false }
       : unexpectedRead('attachable-documents', input),
 });
