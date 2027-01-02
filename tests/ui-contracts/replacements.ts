@@ -656,6 +656,9 @@ export const contractReplacements: BunPlugin = {
           return { path: join(import.meta.dir, 'office-job-service-boundaries.ts') };
       },
     );
+    builder.onResolve({ filter: /^\.\/job-material-selection-dialog$/ }, () => ({
+      path: join(import.meta.dir, 'material-dialog-download.ts'),
+    }));
     builder.onResolve({ filter: /^@\/lib\/inventory\/reservation-actions$/ }, () => ({
       path: join(import.meta.dir, 'material-boundaries.ts'),
     }));

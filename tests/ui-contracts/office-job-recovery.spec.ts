@@ -64,6 +64,28 @@ async function expectHeld(content: Locator) {
   expect(await content.evaluate((node) => node.closest('[inert]') !== null)).toBe(true);
 }
 
+test('the job loads the material form on intent and returns focus after a press and a keyboard open', async ({
+  page,
+}) => {
+  await openJob(page);
+  const plan = main(page).getByRole('button', { name: 'Material planen', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Material planen', exact: true });
+  const downloads = () =>
+    page.evaluate(() => performance.getEntriesByName('material-selection-dialog').length);
+  await expect(plan).toBeEnabled();
+  expect(await downloads(), 'the job alone must not load the material form').toBe(0);
+  await plan.hover();
+  await expect.poll(downloads).toBe(1);
+  await plan.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(plan).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(plan).toBeFocused();
+});
+
 test('an ordered job links its waiting basket and focuses a blank Nachtrag price without writing', async ({
   page,
 }) => {

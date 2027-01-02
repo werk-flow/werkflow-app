@@ -44,8 +44,10 @@ const SUBMIT_LABELS: Record<MaterialDialogMode, string> = {
 };
 
 type MaterialSelectionDialogProps = {
-  dialog: MaterialDialogState | null;
-  setDialog: (dialog: MaterialDialogState | null) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  dialog: MaterialDialogState;
+  setDialog: (dialog: MaterialDialogState) => void;
   items: InventoryPickerOption[];
   locations: InventoryLocation[];
   /** The catalog read of the page failed; the dialog keeps what it knows and retries. */
@@ -65,7 +67,7 @@ type MaterialSelectionDialogProps = {
 /** The changes the dialog makes to its open state; each clears the shown error. */
 function materialDialogEditor(
   currentDialog: MaterialDialogState,
-  setDialog: (dialog: MaterialDialogState | null) => void,
+  setDialog: MaterialSelectionDialogProps['setDialog'],
   {
     locations,
     mode,
@@ -206,7 +208,6 @@ function materialPositions(
 
 export function MaterialSelectionDialog(props: MaterialSelectionDialogProps) {
   const { dialog, setDialog, items, locations, catalogFailure, isSaving } = props;
-  if (!dialog) return null;
 
   const { mode } = dialog;
   const { title, description } = getMaterialDialogCopy(mode);
@@ -221,7 +222,7 @@ export function MaterialSelectionDialog(props: MaterialSelectionDialogProps) {
   const editor = materialDialogEditor(dialog, setDialog, { locations, mode, canAddMultiple });
 
   return (
-    <Dialog open onOpenChange={(open) => !open && setDialog(null)} pending={isSaving}>
+    <Dialog open={props.open} onOpenChange={props.onOpenChange} pending={isSaving}>
       <DialogContent size={catalog === 'collapsed' || catalog === 'single' ? 'lg' : '4xl'}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -238,7 +239,7 @@ export function MaterialSelectionDialog(props: MaterialSelectionDialogProps) {
         >
           <DialogBody
             // The save sends the rows as they were; an edit made meanwhile would be lost.
-            inert={isSaving}
+            inert={!props.open || isSaving}
             className={cn(
               'grid grid-cols-1 gap-5 py-1',
               twoColumns && 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.9fr)]',
@@ -281,7 +282,7 @@ export function MaterialSelectionDialog(props: MaterialSelectionDialogProps) {
             canSubmit={canSubmit}
             mode={mode}
             isSaving={isSaving}
-            onCancel={() => setDialog(null)}
+            onCancel={() => props.onOpenChange(false)}
           />
         </form>
       </DialogContent>
