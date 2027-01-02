@@ -1,6 +1,6 @@
-import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, JOB_IS_PARKED } from '@werkflow/copy/action-messages';
 import { expect, test, type Page } from '@playwright/test';
-import { visibleText } from '../golden/support/steps/shared';
+import { visibleText, typeIntoDatePicker } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
@@ -75,6 +75,16 @@ test('a title edit sends only the title with the one the dialog opened with, and
     ),
   ).toBeVisible();
   await expect(title).toHaveValue('Heizkörper spülen');
+
+  // Somebody parked the job meanwhile, and a parked job takes no date.
+  await typeIntoDatePicker(dialog, 'Geplantes Datum', '20112037');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update-job', 'update-job');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[1]?.input)).toMatchObject({
+    input: { plannedDate: '2037-11-20', expected: { plannedDate: null } },
+  });
+  await answerHeldWrite(page, 'planning_job_parked');
+  await expect(dialog.getByText(JOB_IS_PARKED)).toBeVisible();
 });
 
 test('a save without changes closes the dialog and hands the page no job to wait for', async ({ page }) => {
@@ -89,6 +99,30 @@ test('a save without changes closes the dialog and hands the page no job to wait
   await expect(dialog).toHaveCount(0);
   await expect(visibleText(page, 'Auftrag gespeichert.')).toBeVisible();
   expect(await page.evaluate(() => window.uiContractJobsHandedOver)).toBeUndefined();
+});
+
+test('an emptied Projektnummer is asked for at its field and sends nothing', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfficeProject = { failed: [] };
+  });
+  await openContractFixture(page, 'office-project-page');
+  await page.getByRole('main').getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Projekt bearbeiten' });
+  const number = dialog.getByLabel('Projektnummer');
+  await expect(number).not.toHaveValue('');
+  await dialog.getByLabel('Titel').fill('North');
+  await number.fill(' ');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+
+  await expect(number).toHaveAccessibleDescription('Bitte gib eine Projektnummer ein.');
+  await expect(number).toBeFocused();
+  await expect(dialog.getByLabel('Titel')).toHaveValue('North');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  await number.fill('PRJ-2027-9');
+  await expect(number).toHaveAccessibleDescription('');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update-project');
 });
 
 test('a project name edit keeps its opening value and the entered name after a conflict', async ({

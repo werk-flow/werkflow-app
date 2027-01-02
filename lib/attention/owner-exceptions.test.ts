@@ -114,6 +114,7 @@ describe('the exceptions on the owner start', () => {
         sourceId: 'session',
         personName: 'Max Mustermann',
         date: '2026-11-18',
+        time: '10:00–11:00',
         jobTitle: null,
         openSinceDays: 1,
       },

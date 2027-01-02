@@ -5,8 +5,8 @@ import { articlePriceState, describePack, formatArticlePrice } from './article-t
 
 describe('article terms read as the office says them', () => {
   test('a price names the base units it is stated for', () => {
-    expect(formatArticlePrice(412, 1, 'meter')).toBe('4,12 € je m');
-    expect(formatArticlePrice(61000, 100, 'piece')).toBe('610,00 € je 100 Stk');
+    expect(formatArticlePrice(412, 1, 'meter')).toBe('4,12\u00a0€ je m');
+    expect(formatArticlePrice(61000, 100, 'piece')).toBe('610,00\u00a0€ je 100 Stk');
   });
 
   test('a pack reads as a sentence, and a supplier selling in the base unit says so', () => {

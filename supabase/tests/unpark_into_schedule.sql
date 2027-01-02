@@ -265,6 +265,73 @@ begin
 end;
 $$;
 
+-- Parking has its own lifecycle, even when the responsible employee owns the blocker.
+do $$
+declare
+  org constant uuid := '26104170-0000-0000-0000-000000000010';
+  office constant uuid := '26104170-0000-0000-0000-000000000001';
+  employee constant uuid := '26104170-0000-0000-0000-000000000002';
+  target constant uuid := '26104170-0000-0000-0000-000000000051';
+  owner_id uuid;
+  parking uuid;
+  blocker uuid;
+  job_before public.jobs;
+  blocker_before public.work_blockers;
+  events_before public.work_blocker_events[];
+begin
+  select id into strict owner_id from public.employee_records where organization_id = org and user_id = employee;
+  parking := public.park_work_target(org, office, 'job', target, 0, 'material', null, owner_id, '2037-11-15');
+  perform pg_temp.expect_refusal('stale parking as a blocker', format(
+    $sql$select public.set_work_blocker_state(%L, %L, %L, 0, 'resolved', 'Delivered')$sql$,
+    org, office, parking), 'work_blocker_stale_version');
+  perform pg_temp.expect_refusal('responsible employee resolving a parking', format(
+    $sql$select public.set_work_blocker_state(%L, %L, %L, 1, 'resolved', 'Delivered')$sql$,
+    org, employee, parking), 'work_blocker_not_authorized');
+  perform pg_temp.expect_refusal('office resolving a parking as a blocker', format(
+    $sql$select public.set_work_blocker_state(%L, %L, %L, 1, 'resolved', 'Delivered')$sql$,
+    org, office, parking), 'work_blocker_invalid_input');
+  if (select status from public.jobs where id = target) is distinct from 'geparkt'
+    or not exists (select 1 from public.work_blockers where id = parking and state = 'open' and version = 1)
+    or (select count(*) from public.work_blocker_events where blocker_id = parking) <> 1
+  then raise exception 'refused resolution changed the parked job or its history'; end if;
+
+  perform public.unpark_work_target(org, office, 'job', target, 1, 'Ready for work');
+  select * into strict job_before from public.jobs where id = target;
+  select * into strict blocker_before from public.work_blockers where id = parking;
+  select array_agg(e order by e.id) into events_before from public.work_blocker_events e where blocker_id = parking;
+  if job_before.status is distinct from 'in_bearbeitung' or blocker_before.state is distinct from 'resolved'
+  then raise exception 'unpark did not return the job to work'; end if;
+
+  perform pg_temp.expect_refusal('reopening a parking as a blocker', format(
+    $sql$select public.set_work_blocker_state(%L, %L, %L, 2, 'open', 'Still waiting',
+      'material', null, %L, '2037-11-15')$sql$,
+    org, office, parking, owner_id), 'work_blocker_invalid_input');
+  if (select j from public.jobs j where id = target) is distinct from job_before
+    or (select b from public.work_blockers b where id = parking) is distinct from blocker_before
+    or (select array_agg(e order by e.id) from public.work_blocker_events e where blocker_id = parking)
+       is distinct from events_before
+  then raise exception 'refused reopen changed the job, parking or history'; end if;
+
+  -- An earlier reopen could leave an open parking on a job still in progress.
+  update public.work_blockers set state = 'open', resolved_at = null, resolved_by = null,
+    resolution_note = null, version = 3 where id = parking;
+  perform public.unpark_work_target(org, office, 'job', target, 3, 'Ready again');
+  if not exists (select 1 from public.work_blockers where id = parking and state = 'resolved' and version = 4)
+    or (select status from public.jobs where id = target) is distinct from 'in_bearbeitung'
+  then raise exception 'could not leave an old reopened parking'; end if;
+
+  select blocker_id into strict blocker from public.upsert_work_blocker(
+    org, office, null, null, target, null, null, 'blocker', 'material', null, owner_id, '2037-11-15');
+  perform public.set_work_blocker_state(org, office, blocker, 1, 'resolved', 'Delivered');
+  perform public.set_work_blocker_state(org, office, blocker, 2, 'open', 'Incomplete',
+    'material', null, owner_id, '2037-11-15');
+  if not exists (select 1 from public.work_blockers where id = blocker and state = 'open' and version = 3)
+    or (select array_agg(event_type order by after_state->>'version') from public.work_blocker_events
+        where blocker_id = blocker) is distinct from array['created', 'resolved', 'reopened']
+  then raise exception 'ordinary blocker did not resolve and reopen with both events'; end if;
+end;
+$$;
+
 reset role;
 
 -- Only the service role executes the function.

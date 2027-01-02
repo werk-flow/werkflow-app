@@ -144,7 +144,12 @@ export function JobFilesSection({
       </section>
       {canUpload && camera.input}
       {canUpload && picker.input}
-      <DocumentReadDialogs section={section} documentTarget={documentTarget} retryStale={undefined} />
+      <DocumentReadDialogs
+        section={section}
+        documentTarget={documentTarget}
+        canManage={false}
+        retryStale={undefined}
+      />
     </div>
   );
 }

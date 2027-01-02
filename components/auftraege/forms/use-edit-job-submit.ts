@@ -3,7 +3,7 @@
 import { useContext, useLayoutEffect, useRef } from 'react';
 import { StaleWorkList } from '../shared/stale-work-list';
 import { useBanner } from '@/components/ui/banner';
-import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, describeFailure, JOB_IS_PARKED } from '@werkflow/copy/action-messages';
 import { updateJob } from '@/lib/jobs/actions';
 import type { AssignmentApproval } from '@/lib/qualifications/types';
 import type { Job } from '@/lib/jobs/types';
@@ -30,6 +30,7 @@ const ERROR_MESSAGES = {
   job_has_several_visits:
     'Dieser Auftrag hat inzwischen mehrere Termine. Datum, Uhrzeit und Dauer änderst du in der Plantafel.',
   update_failed: 'Fehler beim Aktualisieren des Auftrags.',
+  planning_job_parked: JOB_IS_PARKED,
   stale_occurrence: PLANNING_CHANGED_MESSAGE,
 } satisfies Record<string, string>;
 

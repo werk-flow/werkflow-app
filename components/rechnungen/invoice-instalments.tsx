@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { INVOICE_KIND_LABELS, type InvoiceDetail } from '@/lib/invoices/types';
 import { formatGermanDate } from '@/lib/utils';
 import { InvoiceStatusBadge } from './invoice-status-badge';
@@ -70,9 +70,9 @@ function InstalmentList({
                   </span>
                   <span className="tabular-nums sm:ml-auto">
                     <span className="text-muted-foreground">netto </span>
-                    {formatEuroCents(entry.lineNetCents)}
+                    {formatScreenEuroCents(entry.lineNetCents)}
                     <span className="text-muted-foreground"> · brutto </span>
-                    {formatEuroCents(entry.grossCents)}
+                    {formatScreenEuroCents(entry.grossCents)}
                   </span>
                 </li>
               );

@@ -58,7 +58,7 @@ export function MonthPageSkeleton({ title }: { title?: string }) {
     <RecordPageFrame
       variant="standard"
       back={MONTHS_BACK}
-      number={title ?? ''}
+      number={title ?? null}
       state={{
         kind: 'ready',
         title: title ?? MONTHS_BACK.label,

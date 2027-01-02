@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import { updateJobInstructionItemContent } from '@/lib/jobs/instruction-items-actions';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
-import { ERROR_MESSAGES, getJobInstructionErrorMessage } from './job-instruction-errors';
+import { ERROR_MESSAGES, getJobInstructionErrorMessage, unconfirmedStep } from './job-instruction-errors';
 import { resizeTextareaElement } from './job-instruction-textarea';
 import type { JobInstructionItemList } from './use-job-instruction-item-list';
 
@@ -94,7 +94,7 @@ export function useJobInstructionItemEditing({
       }
       errorMessage = getJobInstructionErrorMessage(result.error);
     } catch {
-      errorMessage = ERROR_MESSAGES.update_failed;
+      errorMessage = unconfirmedStep(item.content, 'Bearbeite ihn bei Bedarf erneut.');
     } finally {
       sending.current.delete(id);
       if (!waiting.current.has(id)) clearEditingValue(id, content);

@@ -1,17 +1,21 @@
 'use client';
 
+import type { AuthError } from '@supabase/supabase-js';
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 
 import { NewPasswordFieldsForm } from '@/components/password/new-password-fields-form';
+import { StandaloneActions } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { clearEmailChangeChallengeQuietly } from '@/hooks/use-sign-out';
+import { isRejectedIdentity } from '@/lib/auth/identity-errors';
 import { clearServiceWorkerCaches } from '@/lib/offline/service-worker-caches';
 import { logError } from '@/lib/logging';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { cn } from '@/lib/utils';
 import { endSessionAfterCheck } from '@/components/shared/unsent-work-gate';
 import { clearTodayOnDevice } from '@/lib/field-sync/device/today-wipe';
 import { clearManualEntryBridge } from '@/lib/time-tracking/manual-entry-bridge-storage';
@@ -125,6 +129,20 @@ function watchRecoveryToken({
   };
 }
 
+/**
+ * Whether a refused save means that the link's session is over. Auth says `validation_failed` both about a
+ * password, such as one that is too long, and about a stored token it cannot renew. Only after the second one
+ * auth-js has removed the session.
+ */
+async function hasLinkSessionEnded(
+  supabase: ReturnType<typeof createSupabaseBrowserClient>,
+  refusal: AuthError,
+): Promise<boolean> {
+  if (refusal.code !== 'validation_failed') return isRejectedIdentity(refusal);
+  const { data, error } = await supabase.auth.getSession();
+  return !error && !data.session;
+}
+
 /** Saves the new password, ends every session and leaves for the login page. */
 async function resetPasswordAndLeave({
   supabase,
@@ -132,12 +150,15 @@ async function resetPasswordAndLeave({
   values,
   isRedirectingRef,
   setFormError,
+  refuseLink,
 }: {
   supabase: ReturnType<typeof createSupabaseBrowserClient>;
   router: ReturnType<typeof useRouter>;
   values: PasswordWithConfirmationValues;
   isRedirectingRef: RefObject<boolean>;
   setFormError: (message: string | null) => void;
+  /** The link's session no longer counts, so saving again cannot work: only a new link leads on. */
+  refuseLink: (message: string) => void;
 }): Promise<void> {
   // Before the password changes: this ends every session, and what the phone holds unsent could not be sent after it.
   await endSessionAfterCheck(setFormError, async () => {
@@ -148,9 +169,8 @@ async function resetPasswordAndLeave({
       });
 
       if (updateError) {
-        // Check for specific error types
-        if (updateError.message?.includes('expired') || updateError.message?.includes('invalid')) {
-          setFormError('Der Link ist abgelaufen oder ungültig. Bitte fordere einen neuen Link an.');
+        if (await hasLinkSessionEnded(supabase, updateError)) {
+          refuseLink('Der Link ist abgelaufen oder ungültig. Bitte fordere einen neuen Link an.');
         } else {
           // Translate password errors to user-friendly German messages
           const friendly = translateSupabasePasswordError(updateError);
@@ -201,7 +221,8 @@ async function resetPasswordAndLeave({
   });
 }
 
-export function ResetPasswordForm() {
+/** `expectsForm`: the server read the link's session, so the check holds the place of the form that follows. */
+export function ResetPasswordForm({ expectsForm }: { expectsForm: boolean }) {
   const router = useRouter();
   // Use SSR browser client to read session from cookies (set by server-side callback)
   // This enables cross-browser and incognito password reset
@@ -221,47 +242,53 @@ export function ResetPasswordForm() {
     setFormError(null);
 
     await runSubmit(() =>
-      resetPasswordAndLeave({ supabase, router, values, isRedirectingRef, setFormError }),
+      resetPasswordAndLeave({
+        supabase,
+        router,
+        values,
+        isRedirectingRef,
+        setFormError,
+        refuseLink: (message) => {
+          setTokenError(message);
+          setTokenState('invalid');
+        },
+      }),
     );
   };
 
-  // Loading state
-  if (tokenState === 'loading') {
-    return (
-      <div className="flex items-center justify-center py-8">
-        <p className="text-sm text-muted-foreground">Token wird überprüft…</p>
-      </div>
-    );
-  }
+  const checking = tokenState === 'loading' && (
+    <p className="col-start-1 row-start-1 py-8 text-center text-sm text-muted-foreground">
+      Token wird überprüft…
+    </p>
+  );
+  if (checking && !expectsForm) return checking;
 
   // Invalid token state
   if (tokenState === 'invalid') {
     return (
-      <div className="grid gap-4">
-        <div className="rounded-lg bg-destructive-soft p-4 text-sm text-destructive">
-          {tokenError ?? INVALID_LINK_MESSAGE}
-        </div>
-        <div className="flex justify-center">
-          <Button asChild>
-            <Link href="/forgot-password">Neuen Link anfordern</Link>
-          </Button>
-        </div>
-      </div>
+      <StandaloneActions error={tokenError ?? INVALID_LINK_MESSAGE}>
+        <Button asChild size="form-submit">
+          <Link href="/forgot-password">Neuen Link anfordern</Link>
+        </Button>
+      </StandaloneActions>
     );
   }
 
-  // Valid token - show password reset form
+  // The form: unseen while the check runs, usable once the link's session stands.
   return (
-    <>
-      <NewPasswordFieldsForm
-        formError={formError}
-        isSubmitting={isSubmitting}
-        submitLabel="Passwort zurücksetzen"
-        submittingLabel="Passwort wird gespeichert…"
-        onSubmit={handleSubmit}
-      />
+    <div className="grid">
+      {checking}
+      <div className={cn('col-start-1 row-start-1', checking && 'invisible')}>
+        <NewPasswordFieldsForm
+          formError={formError}
+          isSubmitting={isSubmitting}
+          submitLabel="Passwort zurücksetzen"
+          submittingLabel="Passwort wird gespeichert…"
+          onSubmit={handleSubmit}
+        />
+      </div>
       {/* The reset ends the session, which may ask about unsent work: outside the app shell it renders here. */}
       <UnsentWorkHost />
-    </>
+    </div>
   );
 }

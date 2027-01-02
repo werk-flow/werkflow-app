@@ -2,17 +2,10 @@
 
 import { KindIcon } from '@/components/ui/kind-icon';
 import type { OwnVacationOverview } from '@/lib/vacation/actions';
-import { formatVacationDays } from '@/lib/vacation/balance';
+import { formatVacationDays, formatVacationShare } from '@/lib/vacation/balance';
 import { AbsencePanel, NewAbsenceButton } from './absence-section';
 import { lazyVacationRequestDialog } from './own-absence-dialogs';
 import { REQUEST_ERROR_MESSAGES } from './vacation-section-messages';
-
-function formatGermanNumber(value: number): string {
-  return new Intl.NumberFormat('de-DE', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 1,
-  }).format(value);
-}
 
 type OwnVacationBalanceSummaryProps = {
   overview: OwnVacationOverview | null;
@@ -25,6 +18,7 @@ export function OwnVacationBalanceSummary({
   balance,
   setShowRequestDialog,
 }: OwnVacationBalanceSummaryProps) {
+  const pending = overview?.requests.filter((request) => request.status === 'pending').length ?? 0;
   const hasRecord = !!overview?.employeeRecordId;
   // Non-null exactly when an entitlement is stored for the year.
   const entitlementDays = balance?.entitlementDays ?? null;
@@ -44,8 +38,8 @@ export function OwnVacationBalanceSummary({
         <span className="text-sm font-semibold">Urlaubsanspruch {overview?.year}</span>
         {balance && entitlementDays !== null ? (
           <span className="text-xs text-muted-foreground tabular-nums">
-            {formatGermanNumber(takenDays)} von {formatGermanNumber(entitlementDays)} Tagen genommen
-            {plannedDays > 0 ? `, ${formatGermanNumber(plannedDays)} verplant` : ''}
+            {formatVacationShare(takenDays, entitlementDays)} genommen
+            {plannedDays > 0 ? `, ${plannedDays.toLocaleString('de-DE')} verplant` : ''}
           </span>
         ) : null}
       </div>
@@ -66,7 +60,9 @@ export function OwnVacationBalanceSummary({
             <span>
               {balance.pendingDays > 0
                 ? `${formatVacationDays(balance.pendingDays)} angefragt`
-                : 'Keine offenen Anträge'}
+                : pending > 0
+                  ? `${pending} ${pending === 1 ? 'Antrag' : 'Anträge'} offen`
+                  : 'Keine offenen Anträge'}
             </span>
             <span className="font-semibold text-foreground tabular-nums">
               {formatVacationDays(balance.remainingDays ?? 0)} <span className="font-normal">Resturlaub</span>

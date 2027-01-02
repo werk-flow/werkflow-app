@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
+import type { PickedProjectJob } from '@/lib/jobs/project-job-links';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { JobMultiSelect } from '../shared/job-multi-select';
+import { usePickedProjectJobs } from '../shared/use-picked-project-jobs';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 const JOBS_FIELD_ID = 'project-jobs-assignment-jobs';
@@ -20,7 +22,7 @@ interface ProjectJobsAssignmentDialogProps {
   isSaving?: boolean;
   saveError?: string | null;
   /** Resolves with the jobs that were linked; they leave the selection. */
-  onSave: (jobIds: string[]) => Promise<string[]>;
+  onSave: (jobs: PickedProjectJob[]) => Promise<string[]>;
 }
 
 /**
@@ -38,6 +40,7 @@ export function ProjectJobsAssignmentDialog({
   const [selectedJobIds, setSelectedJobIds] = useState<string[]>([]);
   const [attempted, setAttempted] = useState(false);
   const jobSearch = useJobEntityOptions({ kind: 'jobs', purpose: 'project-jobs' }, selectedJobIds);
+  const pickedJobs = usePickedProjectJobs(selectedJobIds, jobSearch.options);
 
   // Set during render, never in an effect: every opening starts from a clean selection.
   const [adoptedOpen, setAdoptedOpen] = useState(false);
@@ -57,7 +60,7 @@ export function ProjectJobsAssignmentDialog({
       focusFirstInvalidField({ [JOBS_FIELD_ID]: JOBS_REQUIRED_MESSAGE });
       return;
     }
-    const linkedJobIds = new Set(await onSave(selectedJobIds));
+    const linkedJobIds = new Set(await onSave(pickedJobs));
     // A partial failure keeps only the jobs that still need a retry.
     setSelectedJobIds((current) => current.filter((jobId) => !linkedJobIds.has(jobId)));
   };

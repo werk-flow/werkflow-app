@@ -1,5 +1,5 @@
 import { SectionTitle } from '@/components/shared/section-title';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type { CalculationFigures, OfferCalculation } from '@/lib/offers/calculation';
 import type { SectionForm } from '@/lib/offers/content-form';
 
@@ -27,12 +27,12 @@ function FigureRow({
   total?: boolean;
 }) {
   const cells: Array<[string, string]> = [
-    ['Kosten', formatEuroCents(figures.costCents)],
+    ['Kosten', formatScreenEuroCents(figures.costCents)],
     ...(adjustments
-      ? [['Nachlass/Zuschlag', formatEuroCents(figures.adjustmentCents)] satisfies [string, string]]
+      ? [['Nachlass/Zuschlag', formatScreenEuroCents(figures.adjustmentCents)] satisfies [string, string]]
       : []),
-    ['Verkauf netto', formatEuroCents(figures.saleCents)],
-    ['Marge', formatEuroCents(figures.marginCents)],
+    ['Verkauf netto', formatScreenEuroCents(figures.saleCents)],
+    ['Marge', formatScreenEuroCents(figures.marginCents)],
     ['Marge %', figures.marginPermille === null ? '–' : formatMarginPercent(figures.marginPermille)],
   ];
   return (

@@ -23,6 +23,7 @@ import { INVENTORY_PICKER_PAGE_SIZE } from '@/lib/inventory/types';
 import { cn } from '@/lib/utils';
 import {
   addItemToDialogRows,
+  getLocationOptions,
   getMaterialDialogCopy,
   materialDialogCatalog,
   matchesItemSearch,
@@ -50,6 +51,7 @@ type MaterialSelectionDialogProps = {
   /** The catalog read of the page failed; the dialog keeps what it knows and retries. */
   catalogFailure: ReadFailure | null;
   isSaving: boolean;
+  canReportShortage: boolean;
   /** The office sees supplier details; a field worker never does. */
   isAdminOrManager: boolean;
   isSearching: boolean;
@@ -156,10 +158,12 @@ function MaterialCatalogColumn({
 function MaterialDialogFooter({
   mode,
   isSaving,
+  canSubmit,
   onCancel,
 }: {
   mode: MaterialDialogMode;
   isSaving: boolean;
+  canSubmit: boolean;
   onCancel: () => void;
 }) {
   return (
@@ -167,9 +171,11 @@ function MaterialDialogFooter({
       <Button type="button" variant="outline" onClick={onCancel} disabled={isSaving}>
         Abbrechen
       </Button>
-      <Button pending={isSaving} type="submit" disabled={isSaving}>
-        {SUBMIT_LABELS[mode]}
-      </Button>
+      {canSubmit && (
+        <Button pending={isSaving} type="submit" disabled={isSaving}>
+          {SUBMIT_LABELS[mode]}
+        </Button>
+      )}
     </DialogFooter>
   );
 }
@@ -184,20 +190,22 @@ function FurtherMaterialButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-export function MaterialSelectionDialog({
-  dialog,
-  setDialog,
-  items,
-  locations,
-  catalogFailure,
-  isSaving,
-  isAdminOrManager,
-  isSearching,
-  searchFailed,
-  onRetrySearch,
-  supplierCatalog,
-  onSave,
-}: MaterialSelectionDialogProps) {
+/** A stock update can remove the chosen Lager while the dialog is open. Ask for a new choice. */
+function materialPositions(
+  dialog: MaterialDialogState,
+  items: InventoryPickerOption[],
+  locations: InventoryLocation[],
+) {
+  return dialog.rows.map((row) => {
+    const item = items.find((entry) => entry.id === row.itemId);
+    const locationOptions = getLocationOptions(item, locations, dialog.mode);
+    const expired = dialog.mode === 'take' && !locationOptions.some(({ value }) => value === row.locationId);
+    return { row: expired ? { ...row, locationId: '' } : row, item, locationOptions };
+  });
+}
+
+export function MaterialSelectionDialog(props: MaterialSelectionDialogProps) {
+  const { dialog, setDialog, items, locations, catalogFailure, isSaving } = props;
   if (!dialog) return null;
 
   const { mode } = dialog;
@@ -206,6 +214,8 @@ export function MaterialSelectionDialog({
   const pickerFailure = mode === 'use' ? null : catalogFailure;
   const canAddMultiple = mode === 'plan' || mode === 'take';
   const catalog = materialDialogCatalog(dialog);
+  const positions = materialPositions(dialog, items, locations);
+  const canSubmit = mode !== 'take' || positions.every(({ row }) => row.locationId);
   const twoColumns = catalog === 'catalog' || catalog === 'locked';
   const fullWidth = cn(twoColumns && 'lg:col-span-2');
   const editor = materialDialogEditor(dialog, setDialog, { locations, mode, canAddMultiple });
@@ -221,7 +231,7 @@ export function MaterialSelectionDialog({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            onSave();
+            if (canSubmit) props.onSave();
           }}
           noValidate
           className="flex min-h-0 flex-1 flex-col"
@@ -237,25 +247,24 @@ export function MaterialSelectionDialog({
             {pickerFailure && <SectionError failure={pickerFailure} className={fullWidth} />}
             {catalog === 'catalog' && (
               <MaterialCatalogColumn
+                {...props}
                 dialog={dialog}
-                items={items}
                 catalogFailed={catalogFailure !== null}
-                showSupplier={isAdminOrManager}
-                isSearching={isSearching}
-                searchFailed={searchFailed}
-                onRetrySearch={onRetrySearch}
-                supplierCatalog={supplierCatalog}
+                showSupplier={props.isAdminOrManager}
                 editor={editor}
               />
             )}
             {catalog === 'locked' && <LockedItemNotice />}
 
             <SelectedMaterialPositions
-              rows={dialog.rows}
-              items={items}
-              locations={locations}
+              positions={positions}
+              error={isSaving ? null : dialog.error}
+              canReportShortage={props.canReportShortage}
               mode={mode}
-              canRemove={(canAddMultiple || mode === 'edit') && dialog.rows.length > 1}
+              canRemove={
+                (canAddMultiple || mode === 'edit') &&
+                (dialog.rows.length > 1 || (!canSubmit && catalog === 'catalog'))
+              }
               onUpdateRow={editor.updateRow}
               onRemoveRow={editor.removeRow}
             />
@@ -263,11 +272,17 @@ export function MaterialSelectionDialog({
             {catalog === 'collapsed' && (
               <FurtherMaterialButton onClick={() => editor.patchDialog({ catalogOpen: true })} />
             )}
-
-            <ErrorText className={fullWidth}>{dialog.error}</ErrorText>
+            <ErrorText key={dialog.error?.attempt} className={fullWidth}>
+              {!dialog.error?.quantityKey && dialog.error?.message}
+            </ErrorText>
           </DialogBody>
 
-          <MaterialDialogFooter mode={mode} isSaving={isSaving} onCancel={() => setDialog(null)} />
+          <MaterialDialogFooter
+            canSubmit={canSubmit}
+            mode={mode}
+            isSaving={isSaving}
+            onCancel={() => setDialog(null)}
+          />
         </form>
       </DialogContent>
     </Dialog>
@@ -276,17 +291,17 @@ export function MaterialSelectionDialog({
 
 /** The right column of the material dialog: the positions picked so far. */
 function SelectedMaterialPositions({
-  rows,
-  items,
-  locations,
+  positions,
+  error,
+  canReportShortage,
   mode,
   canRemove,
   onUpdateRow,
   onRemoveRow,
 }: {
-  rows: MaterialDialogRow[];
-  items: InventoryPickerOption[];
-  locations: InventoryLocation[];
+  positions: ReturnType<typeof materialPositions>;
+  error: MaterialDialogState['error'];
+  canReportShortage: boolean;
   mode: MaterialDialogMode;
   canRemove: boolean;
   onUpdateRow: (key: string, patch: Partial<MaterialDialogRow>) => void;
@@ -296,20 +311,22 @@ function SelectedMaterialPositions({
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <Label>Ausgewählte Positionen</Label>
-        <Badge variant="secondary">{rows.length}</Badge>
+        <Badge variant="secondary">{positions.length}</Badge>
       </div>
-      {rows.length === 0 ? (
+      {positions.length === 0 ? (
         <div className="rounded-md border border-dashed px-3 py-8 text-center text-sm text-muted-foreground">
           Wähle links einen oder mehrere Artikel aus.
         </div>
       ) : (
         <div className="space-y-3">
-          {rows.map((row) => (
+          {positions.map(({ row, item, locationOptions }) => (
             <MaterialDialogRowCard
               key={row.key}
+              quantityError={error?.quantityKey === row.key ? error : null}
+              canReportShortage={canReportShortage}
               row={row}
-              item={items.find((entry) => entry.id === row.itemId)}
-              locations={locations}
+              item={item}
+              locationOptions={locationOptions}
               mode={mode}
               canRemove={canRemove}
               onChange={(patch) => onUpdateRow(row.key, patch)}

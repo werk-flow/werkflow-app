@@ -1,17 +1,15 @@
 import { RecordTable } from '@/components/shared/record-table';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type { PurchaseOrderLine } from '@/lib/inventory/order-schemas';
 import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { ORDER_LINE_HEADERS, ORDER_LINES_LABEL } from './order-columns';
-
-const formatCents = (cents: number): string =>
-  (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 
 /** „12,90 € je 10 Stück“, or „—“ for a line without a price. */
 function orderLinePriceLabel(line: PurchaseOrderLine): string {
   if (line.priceCents === null) return '—';
   return line.priceQuantity === 1
-    ? `${formatCents(line.priceCents)} je ${line.unitText}`
-    : `${formatCents(line.priceCents)} je ${line.priceQuantity} ${line.unitText}`;
+    ? `${formatScreenEuroCents(line.priceCents)} je ${line.unitText}`
+    : `${formatScreenEuroCents(line.priceCents)} je ${line.priceQuantity} ${line.unitText}`;
 }
 
 /** „40 von 100 Meter“, or „—“ for a line that does not count in base units. */

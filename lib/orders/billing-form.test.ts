@@ -555,7 +555,7 @@ test('a Festpreis part beyond what remains, or of nothing, is refused at its amo
     expect(festpreisAmountCents(festpreis, form)).toBeNull();
     expect(parseStepForm([], { [festpreisKey(festpreis)]: form }, festpreis)).toEqual({
       ok: false,
-      errors: { [amountField]: 'Gib einen Betrag bis 280,00 € an.' },
+      errors: { [amountField]: 'Gib einen Betrag bis 280,00\u00a0€ an.' },
     });
   }
   // An excluded part names its reason.

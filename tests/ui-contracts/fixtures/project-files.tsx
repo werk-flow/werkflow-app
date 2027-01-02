@@ -1,4 +1,4 @@
 import { OfficeFilesContractFixture } from '../document-upload-boundaries';
 import { mountFixture } from '../mount-fixture';
 
-mountFixture(<OfficeFilesContractFixture project />);
+mountFixture(<OfficeFilesContractFixture target="project" />);

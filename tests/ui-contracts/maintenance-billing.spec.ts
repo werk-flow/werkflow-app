@@ -496,6 +496,14 @@ test('Enter plans a due item exactly once, and a lost answer keeps the choice fo
   const [first, second] = await sentWrites(page);
   // The same retry key: a save whose answer was lost is not made twice.
   expect(second?.input).toEqual(first?.input);
+  await answerHeldWrite(page, 'planning_job_parked');
+  await expect(
+    dialog.getByText(
+      'Der Auftrag ist geparkt. Öffne ihn, klicke auf „Weiterplanen“ und speichere den Termin danach hier.',
+    ),
+  ).toBeVisible();
+  await hours.press('Enter');
+  await expectHeldWrite(page, 'schedule-visit', 'schedule-visit', 'schedule-visit');
   await answerHeldWrite(page, null);
   await expect(dialog).toBeHidden();
 });

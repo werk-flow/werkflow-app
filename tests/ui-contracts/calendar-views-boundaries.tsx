@@ -742,7 +742,8 @@ export function CalendarDayContractFixture(): React.JSX.Element {
           ...shortEntries.map((entry) => ({
             ...entry,
             id: 'pending-' + entry.id,
-            timestamp: entry.timestamp.replace('T05:', 'T08:'),
+            // The recorded seconds stay in the entry, but not in its displayed minute.
+            timestamp: entry.timestamp.replace('T05:', 'T08:').replace(':00.000Z', ':49.000Z'),
             status: 'pending' as const,
           })),
         ]}

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
 import type { AiThreadSummary } from '@/lib/ai/thread-types';
 import type { KiStarter } from '@/lib/ui/ki-starters';
+import { textInDom } from '../golden/support/steps/shared';
 import { kiComposer } from '../golden/support/steps/ki';
 import { openContractFixture } from './open-fixture';
 
@@ -147,6 +148,19 @@ test('the phone start offers the first three questions of the company and leaves
     /^Welche Aufträge sind geparkt/,
   ]);
   await expect(starters(page).getByRole('button', { name: /^Was ist bei Familie Berger/ })).toBeHidden();
+});
+
+test('sending a suggested question clears the empty message error', async ({ page }) => {
+  await openWithStarters(page, 375);
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  const warning = textInDom(page, 'Schreib zuerst eine Nachricht.');
+  await expect(warning).toBeVisible();
+  await starters(page)
+    .getByRole('button', { name: /^Welche Aufträge haben noch keinen/ })
+    .click();
+  await expect(starters(page)).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
+  await expect(composer(page)).not.toHaveAttribute('aria-invalid', 'true');
 });
 
 test('a tapped question sends the Anfrage by its number, never its customer, and leaves the draft', async ({

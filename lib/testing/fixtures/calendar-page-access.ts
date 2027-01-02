@@ -77,6 +77,29 @@ function visit(id: string, organizationId: string, title: string, recordIds: str
   };
 }
 
+const site = {
+  organization_id: ORGANIZATION_A,
+  name: 'Haus 3',
+  street: 'Montageweg 3',
+  postalCode: '51065',
+  city: 'Köln',
+};
+const job = {
+  id: 'job',
+  organization_id: ORGANIZATION_A,
+  title: 'Eigener Termin',
+  description: null,
+  job_number: null,
+  status: 'nicht_bearbeitet',
+  priority: 'mittel',
+  location: 'Alter Ort',
+  execution_version: 0,
+  execution_state: null,
+  client: { id: 'client', name: 'Firma', address: 'Büroweg 1' },
+  project: { id: 'project', name: 'Sanierung', project_number: null },
+  site,
+};
+
 const world = await installPageWorld({
   employee_records: people.map((person) => ({
     ...person,
@@ -96,7 +119,13 @@ const world = await installPageWorld({
     { organization_id: ORGANIZATION_B, user_id: CALLER_ID, role: 'admin' },
   ],
   planning_occurrences: [
-    visit('6c000000-0000-4000-8000-000000000021', ORGANIZATION_A, 'Eigener Termin', [ownRecord]),
+    {
+      ...visit('6c000000-0000-4000-8000-000000000021', ORGANIZATION_A, job.title, [ownRecord]),
+      job_id: job.id,
+      entry_kind: 'job_visit',
+      internal_type: null,
+      job,
+    },
     visit('6c000000-0000-4000-8000-000000000022', ORGANIZATION_A, 'Termin von Berta', [colleagueRecord]),
     visit('6c000000-0000-4000-8000-000000000023', ORGANIZATION_A, 'Termin ohne Login', [noLoginRecord]),
     visit('6c000000-0000-4000-8000-000000000024', ORGANIZATION_B, 'Fremder Termin', [outsiderRecord]),
@@ -183,7 +212,26 @@ assert.deepEqual(await renderedCalendar(), {
   shownTitles: ['Eigener Termin'],
 });
 // The readers narrow the field worker themselves, not only the page.
-assert.deepEqual(await readTitles(), ['Eigener Termin']);
+const own = await getPlanningEntries(date, date);
+assert.ok(own.success);
+assert.deepEqual(
+  own.entries.map((entry) => entry.title),
+  [job.title],
+);
+assert.equal(
+  own.entries[0]?.location,
+  'Montageweg 3, 51065 Köln',
+  'the job site wins over the old location and billing address',
+);
+site.organization_id = ORGANIZATION_B;
+const foreignSite = await getPlanningEntries(date, date);
+assert.ok(foreignSite.success);
+assert.equal(
+  foreignSite.entries[0]?.location,
+  job.location,
+  'a foreign site must not supply the visit address',
+);
+site.organization_id = ORGANIZATION_A;
 const ownBoard = await getCalendarBoardContext({
   organizationId: ORGANIZATION_A,
   fromDate: date,

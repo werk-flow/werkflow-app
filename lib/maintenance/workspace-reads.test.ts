@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 
+import { takesVisit } from './due-action-fields';
+
 // The workspace reads one page of each list from `read_maintenance_workspace_page`
 // and hydrates the rows. The option catalog holds active sites only. A plan
 // whose site was later deactivated used to vanish from the workspace together
@@ -45,6 +47,7 @@ const selection = {
   coverages: { total: 0, hasAny: false, ids: NO_IDS },
 };
 let failingSiteLookup = false;
+const jobReadFilters: Array<[column: string, value: unknown]> = [];
 const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
 
 const admin = {
@@ -56,7 +59,10 @@ const admin = {
     let byId = false;
     const builder = {
       select: () => builder,
-      eq: () => builder,
+      eq: (column: string, value: unknown) => {
+        if (table === 'jobs') jobReadFilters.push([column, value]);
+        return builder;
+      },
       is: () => builder,
       lte: () => builder,
       order: () => builder,
@@ -119,6 +125,7 @@ afterAll(() => loggedFailures.mockRestore());
 beforeEach(() => {
   failingSiteLookup = false;
   rpcCalls.length = 0;
+  jobReadFilters.length = 0;
   loggedFailures.mockClear();
 });
 
@@ -199,6 +206,58 @@ test.skipIf(!ISOLATED)(
   },
 );
 
+test.skipIf(!ISOLATED)('a due item follows the scheduled visits of its job, not its own link', async () => {
+  const getMaintenanceWorkspace = await loadMaintenanceWorkspace();
+  const dueWork = tableRows.maintenance_due_work;
+  const visitDue = (id: string, jobId: string, linkedVisit: string | null) => ({
+    id,
+    maintenance_plan_id: PLAN,
+    status: 'visit_created',
+    due_date: '2020-01-01',
+    job_id: jobId,
+    planning_occurrence_id: linkedVisit,
+  });
+  const PLANNED_IN_CALENDAR = '00000000-0000-4000-8000-000000000011';
+  const CANCELLED_IN_CALENDAR = '00000000-0000-4000-8000-000000000012';
+  const PARKED = '00000000-0000-4000-8000-000000000013';
+  tableRows.maintenance_due_work = [
+    visitDue(PLANNED_IN_CALENDAR, 'job-planned', null),
+    visitDue(CANCELLED_IN_CALENDAR, 'job-cancelled', 'cancelled-visit'),
+    visitDue(PARKED, 'job-parked', 'visit-cancelled-by-parking'),
+  ];
+  tableRows.jobs = [
+    { id: 'job-planned', job_number: 'AUF-1', status: 'nicht_bearbeitet', scheduled_visits: [{ count: 1 }] },
+    {
+      id: 'job-cancelled',
+      job_number: 'AUF-2',
+      status: 'nicht_bearbeitet',
+      scheduled_visits: [{ count: 0 }],
+    },
+    { id: 'job-parked', job_number: 'AUF-3', status: 'geparkt', scheduled_visits: [{ count: 0 }] },
+  ];
+  selection.due.ids = [PLANNED_IN_CALENDAR, CANCELLED_IN_CALENDAR, PARKED];
+  try {
+    const result = await getMaintenanceWorkspace(QUERY);
+    if (!result.success) throw new Error(result.error);
+    expect(
+      result.workspace.dueWork.map((due) => [due.jobNumber, due.hasScheduledVisit, takesVisit(due)]),
+    ).toEqual([
+      ['AUF-1', true, false],
+      ['AUF-2', false, true],
+      ['AUF-3', false, false],
+    ]);
+    expect(jobReadFilters).toEqual([
+      ['organization_id', 'org'],
+      ['scheduled_visits.organization_id', 'org'],
+      ['scheduled_visits.status', 'scheduled'],
+    ]);
+  } finally {
+    tableRows.maintenance_due_work = dueWork ?? [];
+    delete tableRows.jobs;
+    selection.due.ids = [DUE];
+  }
+});
+
 test.skipIf(ISOLATED)('maintenance workspace reads pass in an isolated process', async () => {
   const child = Bun.spawn([process.execPath, 'test', import.meta.path], {
     env: { ...process.env, MAINTENANCE_WORKSPACE_READS_ISOLATED: '1' },
@@ -215,5 +274,5 @@ test.skipIf(ISOLATED)('maintenance workspace reads pass in an isolated process',
     `${stdout}
 ${stderr}`,
   ).toBe(0);
-  expect(stderr).toContain('4 pass');
+  expect(stderr).toContain('5 pass');
 });

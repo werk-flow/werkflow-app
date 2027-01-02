@@ -1,5 +1,14 @@
+'use client';
+
 import { CircleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+/** Field validation owns its focus. A page error must never move the page. */
+function revealDialogError(error: HTMLParagraphElement | null) {
+  if (error?.closest('[data-slot="dialog-body"]') && !error.closest('[data-slot="field"]')) {
+    error.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+}
 
 /**
  * The one inline error surface (feedback canon in the werkflow-design skill).
@@ -22,6 +31,8 @@ export function ErrorText({
 
   return (
     <p
+      key={typeof children === 'string' ? children : undefined}
+      ref={field ? undefined : revealDialogError}
       id={id}
       role="alert"
       className={cn(

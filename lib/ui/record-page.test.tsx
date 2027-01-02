@@ -143,7 +143,7 @@ test('a standard record needs neither a number nor placeholder actions or an emp
     />,
   );
   const loading = renderToStaticMarkup(
-    <RecordPage {...standard} state={{ kind: 'loading', main: [work], next: {} }} />,
+    <RecordPage {...standard} number={null} state={{ kind: 'loading', main: [work], next: {} }} />,
   );
   for (const page of [ready, loading]) {
     expect(page.match(/<h1\b/g)).toHaveLength(1);
@@ -238,7 +238,11 @@ test('the standard record pairs actions with inert placeholders and keeps real l
     />,
   );
   const loading = renderToStaticMarkup(
-    <RecordPage {...standard} state={{ kind: 'loading', action: edit, quick: [call], main: [work], next }} />,
+    <RecordPage
+      {...standard}
+      number={null}
+      state={{ kind: 'loading', action: edit, quick: [call], main: [work], next }}
+    />,
   );
   const waiting = renderToStaticMarkup(
     <RecordPage
@@ -263,7 +267,9 @@ test('the standard record pairs actions with inert placeholders and keeps real l
 
 test('a record outside the shell names its area, reads itself again and holds the form its step works on', () => {
   const outside = { ...standard, eyebrow: 'Werkstatt', refresh: 'Anfrage aktualisieren' } as const;
-  const render = (state: Extract<ComponentProps<typeof RecordPage>, { variant: 'standard' }>['state']) =>
+  const render = (
+    state: Extract<ComponentProps<typeof RecordPage>, { variant: 'standard'; number?: never }>['state'],
+  ) =>
     renderToStaticMarkup(
       <AppRouterContext.Provider value={inertRouter}>
         <RecordPage {...outside} state={state} />
@@ -281,7 +287,7 @@ test('a record outside the shell names its area, reads itself again and holds th
       { ...work, stacked: true, state: { kind: 'ready', content: blocks } },
     ],
   });
-  const loading = render({ kind: 'loading', next: { content: form }, main: [work] });
+  const loading = render({ kind: 'loading', unnumbered: true, next: { content: form }, main: [work] });
   const failed = render({ kind: 'failed', message: 'Lesen fehlgeschlagen', retry: () => undefined });
   for (const page of [ready, loading, failed]) expect(page).toMatch(/>Werkstatt<\/p><h1\b/);
   for (const page of [ready, loading])

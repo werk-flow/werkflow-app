@@ -25,6 +25,13 @@ export type JobVisitPlan = {
   upcoming: JobVisit[];
 };
 
+/**
+ * How many visits a job read embeds; the read filters them by organization and status. The database counts
+ * before the gateway caps rows. The other foreign key names only the legacy source.
+ */
+export const JOB_VISITS_EMBED =
+  'scheduled_visits:planning_occurrences!planning_occurrences_job_id_fkey(count)';
+
 /** How many upcoming visits the job form lists before „und n weitere“. */
 export const JOB_FORM_VISIT_LIMIT = 5;
 

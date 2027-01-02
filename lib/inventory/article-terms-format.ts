@@ -1,4 +1,4 @@
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type {
   ArticlePriceEntry,
   ArticlePriceKind,
@@ -20,7 +20,7 @@ export function unitShortLabelOrStored(unit: string): string {
 export function formatArticlePrice(amountCents: number, priceQuantity: PriceQuantity, unit: string): string {
   const per =
     priceQuantity === 1 ? unitShortLabelOrStored(unit) : `${priceQuantity} ${unitShortLabelOrStored(unit)}`;
-  return `${formatEuroCents(amountCents)} je ${per}`;
+  return `${formatScreenEuroCents(amountCents)} je ${per}`;
 }
 
 export const ARTICLE_PRICE_KIND_LABELS: Record<ArticlePriceKind, string> = {

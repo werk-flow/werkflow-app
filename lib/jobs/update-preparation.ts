@@ -247,6 +247,7 @@ function jobChangeColumns({
 
 /** The arguments of `update_job_with_assignments`: the job row and, when assessed, its assignments. */
 function jobUpdateArguments({
+  existing,
   orgId,
   jobId,
   actorId,
@@ -256,6 +257,7 @@ function jobUpdateArguments({
   assignmentAssessment,
   finalSelectedUserIds,
 }: {
+  existing: StoredJob;
   orgId: string;
   jobId: string;
   actorId: string;
@@ -275,6 +277,12 @@ function jobUpdateArguments({
           teamSourceId: input.assignmentTeamSourceId,
         })
       : null;
+  // The picker omits relations it cannot show. A supplied null still means the field was empty.
+  const {
+    clientId = existing.client_id,
+    siteId = existing.site_id,
+    contactId = existing.contact_id,
+  } = input.expected ?? {};
   const opened = input.expected && {
     ...input.expected,
     // A new customer belongs to the project read above, and a new project to the customer the form showed:
@@ -283,10 +291,10 @@ function jobUpdateArguments({
       input.clientId !== undefined && input.projectId === undefined
         ? resultingProjectId
         : input.expected.projectId,
-    clientId: 'client_id' in updateData || input.projectId ? input.expected.clientId : undefined,
+    clientId: 'client_id' in updateData || input.projectId ? clientId : undefined,
     // These two are compared only when the edit replaces them.
-    siteId: 'site_id' in updateData ? input.expected.siteId : undefined,
-    contactId: 'contact_id' in updateData ? input.expected.contactId : undefined,
+    siteId: 'site_id' in updateData ? siteId : undefined,
+    contactId: 'contact_id' in updateData ? contactId : undefined,
     // A new date assesses the team again: the people the server read must still be the team.
     ...(assignmentArguments && finalSelectedUserIds
       ? { selectedUserIds: input.expected.selectedUserIds ?? finalSelectedUserIds }
@@ -454,6 +462,7 @@ export async function prepareJobUpdate({
   return {
     success: true,
     arguments: jobUpdateArguments({
+      existing,
       orgId,
       jobId,
       actorId,

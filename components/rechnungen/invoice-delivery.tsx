@@ -19,7 +19,11 @@ import { retryWindowEnd } from '@/lib/delivery/retry-window';
 import { priorEmailAdvice } from '@/lib/delivery/failure-advice';
 import { retryInvoiceDelivery } from '@/lib/invoices/delivery-actions';
 import type { InvoiceDeliveryState, SendMode } from '@/lib/invoices/delivery-defaults';
-import { ManualDeliveryDialog, SendInvoiceEmailDialog } from './invoice-delivery-dialogs';
+import {
+  ManualDeliveryDialog,
+  SendInvoiceEmailDialog,
+  type InvoiceDeliveries,
+} from './invoice-delivery-dialogs';
 import { DELIVERY_FAILURE_MESSAGES } from './invoice-delivery-messages';
 
 const NEVER_SENT = {
@@ -175,28 +179,35 @@ export function InvoiceDeliverySection({
           />
         </StaleRegion>
       )}
-      {actions && (
-        <InvoiceSendDialogs invoiceId={invoiceId} invoiceNumber={invoiceNumber} list={shown} send={send} />
+      {actions && shown && (
+        <InvoiceSendDialogs
+          invoiceId={invoiceId}
+          invoiceNumber={invoiceNumber}
+          deliveries={{ list: shown, ...stale }}
+          send={send}
+        />
       )}
     </>
   );
 }
 
 /**
- * The open send dialog. It stays through a refresh that cannot read the deliveries: its attempt key makes a
- * repeated press after an unclear answer the same send, and a new dialog could send the invoice twice.
+ * The open send dialog. It stays through a refresh that cannot read the deliveries, and its send waits for the
+ * retry: its attempt key makes a repeated press after an unclear answer the same send, and a new dialog could
+ * send the invoice twice.
  */
 function InvoiceSendDialogs({
   invoiceId,
   invoiceNumber,
-  list,
+  deliveries,
   send: { proposed, open, setOpen, prepareSend, onSent },
 }: {
   invoiceId: string;
   invoiceNumber: string;
-  list: InvoiceDeliveryState['list'];
+  deliveries: InvoiceDeliveries;
   send: InvoiceSend;
 }) {
+  const { list } = deliveries;
   return (
     <>
       {open === 'email' && proposed && (
@@ -204,7 +215,8 @@ function InvoiceSendDialogs({
           invoiceId={invoiceId}
           invoiceNumber={invoiceNumber}
           defaults={proposed}
-          sentBefore={list && priorEmailAdvice(list.entries, list.earlierEmail)}
+          sentBefore={priorEmailAdvice(list.entries, list.earlierEmail)}
+          deliveries={deliveries}
           onSent={onSent}
           onClose={() => setOpen(null)}
         />
@@ -212,6 +224,7 @@ function InvoiceSendDialogs({
       {open === 'manual' && (
         <ManualDeliveryDialog
           invoiceId={invoiceId}
+          deliveries={deliveries}
           onSent={onSent}
           onClose={() => setOpen(null)}
           onEmail={() => {

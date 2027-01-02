@@ -1,13 +1,13 @@
 import { type ComponentProps, useEffect, useState } from 'react';
 
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
+import { KeptRecord } from '@/components/shared/kept-record';
 import { BannerProvider } from '@/components/ui/banner';
-import type { DeliveryList } from '@/lib/delivery/delivery-types';
 import { stornoOf } from '@/lib/invoices/cancel-model';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import type { InvoicePayments } from '@/lib/invoices/invoice-payment-history';
 import type { InvoiceDetail } from '@/lib/invoices/types';
-import { answeredRead, DELIVERIES } from './invoice-editor-boundaries';
+import { answeredRead, DELIVERIES, deliveryList } from './invoice-editor-boundaries';
 
 // Issued invoices as the invoice page reads them, each with what makes its figures different: payment
 // terms with Skonto, a Schlussrechnung with its Skonto für Anzahlung and deductions, the Stornorechnung
@@ -249,9 +249,22 @@ type Example = Omit<ComponentProps<typeof InvoiceRecord>, 'deliveries' | 'paymen
   sends: InvoiceDeliveryState | null;
 };
 
-const SENT: DeliveryList = { total: 1, entries: DELIVERIES.entries.slice(-1) };
-const FAILED = { total: 2, entries: DELIVERIES.entries.slice(0, 2) };
-const UNSENT = { total: 0, entries: [] };
+const SENT = deliveryList(DELIVERIES.entries.slice(-1));
+const FAILED = deliveryList(DELIVERIES.entries.slice(0, 2));
+const UNSENT = deliveryList([]);
+/** A colleague recorded a letter after the page was read. */
+const RESENT = deliveryList([
+  ...SENT.entries.map((entry) => ({
+    ...entry,
+    id: '98000000-0000-4000-8000-000000000006',
+    channel: 'manual' as const,
+    recipient: null,
+    subject: null,
+    note: 'per Post am 26.11.',
+    createdBy: 'Nina Muster',
+  })),
+  ...SENT.entries,
+]);
 const PLAIN_PAGE = {
   invoice: PLAIN,
   title: 'Rechnung RE-2037-101',
@@ -273,8 +286,7 @@ const EXAMPLES = {
     ...PLAIN_PAGE,
     sends: {
       list: {
-        total: 51,
-        entries: FAILED.entries.slice(1),
+        ...deliveryList(FAILED.entries.slice(1), 50),
         earlierEmail: {
           state: 'failed',
           createdAt: '2037-11-19T12:00:00Z',
@@ -287,14 +299,13 @@ const EXAMPLES = {
   },
   'earlier-sent': {
     ...PLAIN_PAGE,
-    sends: { list: { ...FAILED, total: 51, earlierSent: true }, sendMode: 'email' },
+    sends: { list: { ...deliveryList(FAILED.entries, 49), earlierSent: true }, sendMode: 'email' },
   },
   sending: {
     ...PLAIN_PAGE,
     sends: {
-      list: {
-        total: 1,
-        entries: SENT.entries.map((entry) => ({
+      list: deliveryList(
+        SENT.entries.map((entry) => ({
           ...entry,
           state: 'sending',
           retryFrom: '2037-11-20T09:10:00Z',
@@ -302,17 +313,14 @@ const EXAMPLES = {
           sentAt: null,
           channel: 'email',
         })),
-      },
+      ),
       sendMode: 'email',
     },
   },
   manual: {
     ...PLAIN_PAGE,
     sends: {
-      list: {
-        total: 1,
-        entries: SENT.entries.map((entry) => ({ ...entry, channel: 'manual', recipient: null })),
-      },
+      list: deliveryList(SENT.entries.map((entry) => ({ ...entry, channel: 'manual', recipient: null }))),
       sendMode: 'email',
     },
   },
@@ -444,6 +452,8 @@ export function balance(
 
 declare global {
   interface Window {
+    /** The page's next read of the invoice itself fails, or works again. */
+    uiContractRecordRead: (read: 'failed' | 'same') => void;
     uiContractPaymentRefresh: (read: 'payment-error' | 'partial' | 'paid' | 'reversed') => void;
   }
 }
@@ -453,14 +463,16 @@ export function InvoiceRecordContractFixture() {
   const page: Example | null = example && EXAMPLES[example];
   const [payments, setPayments] = useState(() => answeredRead(balance(page?.invoice ?? PLAIN, example)));
   const [cancelled, setCancelled] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [deliveries, setDeliveries] = useState(() => page?.sends && answeredRead(page.sends));
   useEffect(() => {
+    window.uiContractRecordRead = (read) => setFailed(read === 'failed');
     window.uiContractPaymentRefresh = (read) => setPayments(answeredRead(balance(PLAIN, read)));
     window.uiContractDeliveryRefresh = (read) => {
       setCancelled(read === 'cancelled');
       setDeliveries(
         answeredRead({
-          list: read === 'failed' ? null : SENT,
+          list: read === 'failed' ? null : read === 'resent' ? RESENT : SENT,
           sendMode: read === 'cancelled' ? null : 'email',
         }),
       );
@@ -470,19 +482,21 @@ export function InvoiceRecordContractFixture() {
     <BannerProvider>
       <main>
         {page && (
-          <InvoiceRecord
-            {...page}
-            phone={
-              example === 'phone-error'
-                ? 'failed'
-                : example === 'orphan'
-                  ? null
-                  : { phone: '030 12345678', href: 'tel:03012345678' }
-            }
-            payments={payments}
-            cancelModes={cancelled ? [] : page.cancelModes}
-            deliveries={deliveries ?? null}
-          />
+          <KeptRecord recordId={page.invoice.id} failed={failed}>
+            <InvoiceRecord
+              {...page}
+              phone={
+                example === 'phone-error'
+                  ? 'failed'
+                  : example === 'orphan'
+                    ? null
+                    : { phone: '030 12345678', href: 'tel:03012345678' }
+              }
+              payments={payments}
+              cancelModes={cancelled ? [] : page.cancelModes}
+              deliveries={deliveries ?? null}
+            />
+          </KeptRecord>
         )}
       </main>
     </BannerProvider>

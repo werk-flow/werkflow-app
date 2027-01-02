@@ -38,6 +38,7 @@ const TASKS: AttentionTask[] = [
     sourceId: 'session-1',
     personName: 'Max Mustermann',
     date: '2026-11-16',
+    time: '10:00–11:00',
     jobTitle: null,
     openSinceDays: 1,
   },

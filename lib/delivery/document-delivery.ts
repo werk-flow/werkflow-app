@@ -67,6 +67,7 @@ const refusal = writeRefusalFor(
     'delivery_not_found',
     'delivery_not_retryable',
     'delivery_retry_expired',
+    'deliveries_changed',
   ]),
 );
 
@@ -202,13 +203,15 @@ type DeliveryRequest = {
   recipient: string;
   emailSubject: string;
   text: string;
+  /** The attempts the office's page showed: the first press of a key is refused when there are others. */
+  shownAttempts: number;
 };
 
 /**
  * The recorded result of an earlier press under the same attempt key and
  * with the same mail, so a repeated press the limit refuses still answers
  * what happened; null when the caller made no such press or the mail differs
- * (request_document_delivery refuses that replay too); a failed read is the
+ * (request_shown_document_delivery refuses that replay too); a failed read is the
  * send's own failure.
  */
 async function recordedOutcome(
@@ -262,8 +265,8 @@ export async function sendDocument(
     return (await recordedOutcome(caller, request)) ?? SEND_UNAVAILABLE;
   }
   const answer = await createSupabaseAdminClient().rpc(
-    'request_document_delivery',
-    rpcArgs('request_document_delivery', {
+    'request_shown_document_delivery',
+    rpcArgs('request_shown_document_delivery', {
       p_actor_id: caller.userId,
       p_organization_id: caller.orgId,
       p_attempt_key: request.attemptKey,
@@ -276,9 +279,10 @@ export async function sendDocument(
       p_sender_name: sender.name,
       p_from_header: fromHeader,
       p_reply_to: sender.replyTo,
+      p_shown_attempts: request.shownAttempts,
     }),
   );
-  return sendClaimed(caller, answer, 'sendDocument: request_document_delivery failed');
+  return sendClaimed(caller, answer, 'sendDocument: request_shown_document_delivery failed');
 }
 
 /**
@@ -319,9 +323,11 @@ export async function retryDocumentDelivery(
 /** Records that the office sent the subject's document itself, by post or by hand, once per attempt key. */
 export async function recordManualDelivery(
   caller: DeliveryCaller,
-  request: { attemptKey: string; subject: DeliverySubject; documentId: string; note: string },
+  request: Pick<DeliveryRequest, 'attemptKey' | 'subject' | 'documentId' | 'shownAttempts'> & {
+    note: string;
+  },
 ): Promise<ActionResult> {
-  const { error } = await createSupabaseAdminClient().rpc('record_manual_delivery', {
+  const { error } = await createSupabaseAdminClient().rpc('record_shown_manual_delivery', {
     p_actor_id: caller.userId,
     p_organization_id: caller.orgId,
     p_attempt_key: request.attemptKey,
@@ -329,7 +335,9 @@ export async function recordManualDelivery(
     p_subject_id: request.subject.id,
     p_document_id: request.documentId,
     p_note: request.note,
+    p_shown_attempts: request.shownAttempts,
   });
-  if (error) return refusal(error, 'record_failed', 'recordManualDelivery: record_manual_delivery failed');
+  if (error)
+    return refusal(error, 'record_failed', 'recordManualDelivery: record_shown_manual_delivery failed');
   return { success: true };
 }

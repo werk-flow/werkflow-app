@@ -31,8 +31,11 @@ const LIST_ROW_VARIANTS = {
 
 export type ListRowVariant = keyof typeof LIST_ROW_VARIANTS;
 
+/** `"line"`: the line around the row and its end control shows the hover, so the row itself adds none. */
+type ListRowInteractive = boolean | 'line';
+
 type ListRowProps = React.HTMLAttributes<HTMLDivElement> & {
-  interactive?: boolean | undefined;
+  interactive?: ListRowInteractive | undefined;
   /** A bordered mobile card by default, a plain row in a divided list, or a panel without a border. */
   variant?: ListRowVariant;
   /** Render as the child element (a `Link`), keeping the row classes. */
@@ -46,7 +49,7 @@ type ListRowProps = React.HTMLAttributes<HTMLDivElement> & {
 };
 
 export function listRowClassName(
-  interactive: boolean | undefined,
+  interactive: ListRowInteractive | undefined,
   className?: string,
   variant: ListRowVariant = 'card',
 ): string {
@@ -55,6 +58,7 @@ export function listRowClassName(
     interactive && LIST_ROW_INTERACTIVE_CLASS,
     // A panel already sits on a tint, so its hover takes the next one: a chat's suggestions.
     interactive && variant === 'panel' && 'hover:bg-hover-ghost',
+    interactive === 'line' && 'hover:bg-transparent',
     FIELD_WORKER_ROW_LINK_CLASS,
     className,
   );

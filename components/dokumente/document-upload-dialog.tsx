@@ -264,6 +264,8 @@ type DocumentBatchUploadDialogProps = {
   onOpenChange: (open: boolean) => void;
   title?: string;
   description?: string;
+  /** Who else can open the files, for the office. */
+  accessHint?: string | null;
   items: DocumentUploadItem[];
   target: DocumentUploadTarget;
   allowFolderCreation?: boolean;
@@ -312,7 +314,9 @@ function useSuccessClose() {
 }
 
 function useDocumentUploadQueue(
-  input: Required<Omit<DocumentBatchUploadDialogProps, 'title' | 'description' | 'retryStale'>>,
+  input: Required<
+    Omit<DocumentBatchUploadDialogProps, 'title' | 'description' | 'accessHint' | 'retryStale'>
+  >,
 ) {
   const { open, onOpenChange, items, target, allowFolderCreation, onComplete } = input;
   const { run: runUploadTask, isPending } = usePendingTask();
@@ -411,6 +415,7 @@ function useDocumentUploadQueue(
 export function DocumentBatchUploadDialog({
   title = 'Dateien hochladen',
   description = 'Die Dateien werden automatisch hochgeladen.',
+  accessHint,
   allowFolderCreation = false,
   retryStale,
   ...props
@@ -423,7 +428,7 @@ export function DocumentBatchUploadDialog({
     <DocumentUploadDialog
       open={props.open}
       title={title}
-      description={description}
+      description={accessHint ? `${description} ${accessHint}` : description}
       rows={queue.rows}
       isRunning={queue.isRunning}
       notice={

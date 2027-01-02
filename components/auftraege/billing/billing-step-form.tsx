@@ -6,7 +6,7 @@ import { RegionContent, Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import type { EmptyStateProps } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import {
   festpreisAmountCents,
   festpreisKey,
@@ -217,7 +217,7 @@ export function StepForm({ review, stepSave }: { review: BillingReview; stepSave
           <>
             Netto abrechenbar in diesem Schritt:{' '}
             <span className="font-medium tabular-nums">
-              {formatEuroCents(stepNetCents(review, sources, forms))}
+              {formatScreenEuroCents(stepNetCents(review, sources, forms))}
             </span>
           </>
         }

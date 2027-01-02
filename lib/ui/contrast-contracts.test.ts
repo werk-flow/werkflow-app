@@ -109,6 +109,8 @@ const PAIRS: readonly Pairs[] = [
   ['label', ['primary-foreground'], ['primary', 'primary-hover', 'primary-active']],
   ['label', ['control-mark'], ['control']],
   ['label', ['destructive'], ['destructive@0.1/background', 'destructive@0.1/card']],
+  // A pressed destructive menu item.
+  ['label', ['destructive-soft-foreground'], ['destructive@0.05/destructive-soft']],
   // The chosen day or month, and today.
   ['label', ['background'], ['foreground', 'primary-text']],
   ['mark', ['input'], PAGE],

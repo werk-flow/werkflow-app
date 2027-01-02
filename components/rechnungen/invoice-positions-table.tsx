@@ -1,6 +1,6 @@
 import { ListRow } from '@/components/ui/list-row';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
-import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { draftAmountsOrNull } from '@/lib/invoices/amounts';
 import { quantityInput } from '@/lib/invoices/draft-form';
@@ -22,7 +22,7 @@ function billedQuantity(line: Line): string {
 
 /** „74,00 €“, or „134,50 € je 100“ where the price stands for several units. */
 function billedPrice(line: Line): string {
-  const price = formatEuroCents(line.unitPriceCents);
+  const price = formatScreenEuroCents(line.unitPriceCents);
   return line.priceQuantity === 1 ? price : `${price} je ${line.priceQuantity}`;
 }
 
@@ -41,7 +41,7 @@ export function InvoicePositions({ lines }: { lines: readonly Line[] }) {
   const amounts = draftAmountsOrNull(lines);
   const net = (index: number) => {
     const cents = amounts?.lineNetCents[index];
-    return cents === undefined ? null : formatEuroCents(cents);
+    return cents === undefined ? null : formatScreenEuroCents(cents);
   };
   return (
     <div className="space-y-3">

@@ -40,6 +40,20 @@ test('range and referenced-table or filters keep only the embedded items of the 
   ]);
 });
 
+test('a foreign key hint preserves the alias and the difference between outer and inner embeds', async () => {
+  const own = { id: 'own', job: { organization_id: 'a' } };
+  const admin = createInMemoryAdmin({
+    planning_occurrences: [own, { id: 'other', job: { organization_id: 'b' } }],
+  });
+  const read = (join: '' | '!inner') =>
+    admin
+      .from('planning_occurrences')
+      .select(`id, job:jobs!planning_occurrences_job_id_fkey${join}(organization_id)`)
+      .eq('job.organization_id', 'a');
+  expect((await read('')).data).toEqual([own, { id: 'other', job: null }]);
+  expect((await read('!inner')).data).toEqual([own]);
+});
+
 test('a !inner embed keeps its parent only while an embedded row passes every filter', async () => {
   const admin = createInMemoryAdmin(sessions());
   const cutoff = await admin

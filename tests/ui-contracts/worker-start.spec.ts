@@ -609,6 +609,19 @@ test('only the confirmed scheduled job gets the current summary, site shortcuts 
   await expect(row).toHaveCount(0);
 });
 
+test('a visit with every step done is no longer labelled planned before its start', async ({ page }) => {
+  const snapshot = TWO_EINSAETZE.snapshot;
+  const assignments = snapshot.assignments.map((job) => ({
+    ...job,
+    instructions: job.instructions.map((step) => ({ ...step, done: true })),
+  }));
+  const stored = { ...TWO_EINSAETZE, snapshot: { ...snapshot, assignments } };
+  await openStart(page, { stored }, '2026-11-17T06:59:30Z');
+  const row = einsaetze(page).getByRole('link', { name: /Heizung tauschen/ });
+  await expect(row).toContainText('Alle Arbeitsschritte erledigt');
+  await expect(row).not.toContainText('Geplant');
+});
+
 test('one work pack shows all visit windows and loses its planned label at the first start', async ({
   page,
 }) => {

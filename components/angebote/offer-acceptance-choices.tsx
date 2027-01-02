@@ -4,7 +4,7 @@ import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { formatAlternativeMark, formatEuroCents } from '@/lib/document-rendering/format';
+import { formatAlternativeMark, formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type { OfferOption } from '@/lib/offers/accepted-scope';
 import { SKONTO_NONE_TICKED_LABEL, skontoTierText, type SkontoTier } from '@/lib/offers/skonto-tiers';
 
@@ -20,7 +20,7 @@ function optionLabel(option: OfferOption): string {
     option.kind === 'bedarf'
       ? 'Bedarfsposition'
       : formatAlternativeMark({ number: option.replaces.number, differenceCents: option.differenceCents });
-  return `${option.number} ${option.name} (${what}, ${formatEuroCents(option.amountCents)})`;
+  return `${option.number} ${option.name} (${what}, ${formatScreenEuroCents(option.amountCents)})`;
 }
 
 /** The choice after `option` is ticked or cleared: one Alternativposition per replaced Position. */

@@ -1,9 +1,19 @@
-// The office project page's Server Actions and the reads of its sections. Its contracts submit only the project edit.
+// The office project page's Server Actions and the reads of its sections.
+import type { UpdateJobInput } from '@/lib/jobs/actions';
+import type { UpdateJobResult } from '@/lib/jobs/types';
 import { answerReads } from './background-read-boundaries';
-import { unexpectedWrite } from './held-write-boundary';
+import { job } from './example-job';
+import { holdWrite, unexpectedWrite } from './held-write-boundary';
 
 export { updateProject } from './warning-download-boundaries';
-export const updateJob = unexpectedWrite;
+export async function updateJob(jobId: string, input: UpdateJobInput): Promise<UpdateJobResult> {
+  if (jobId === job.id) {
+    window.uiContractWrites.calls.push({ kind: 'update-job', input: { jobId, input } });
+    return { success: true, job: { ...job, projectId: input.projectId ?? null } };
+  }
+  const refusal = await holdWrite('update-job', { jobId, input });
+  return { success: false, error: refusal ?? 'update_failed' };
+}
 export const deleteProject = unexpectedWrite;
 export const setProjectCapabilityRequirements = unexpectedWrite;
 

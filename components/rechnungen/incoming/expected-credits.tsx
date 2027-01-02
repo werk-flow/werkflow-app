@@ -9,7 +9,7 @@ import { RadioGroup } from '@/components/ui/radio-group';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { TextLink } from '@/components/ui/text-link';
 import { useGroupRead } from '@/hooks/use-group-read';
-import { formatEuroCents as euro } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents as euro } from '@/lib/document-rendering/format';
 import type { CreditRead, NoteMatches, OpenCredit } from '@/lib/incoming-invoices/credit-reads';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';

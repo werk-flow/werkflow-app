@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { setPrepaymentSkonto } from '@/lib/invoices/actions';
 import { prepaidShareBasisPoints, type PrepaymentSkonto } from '@/lib/invoices/prepayment-skonto';
 import type { InvoiceAllowanceEntry, InvoiceDetail } from '@/lib/invoices/types';
@@ -80,8 +80,8 @@ function DraftSkonto({
       <p className="text-muted-foreground">Vereinbart: {skonto.tiers.map(skontoTierText).join(', ')}.</p>
       <p className="text-muted-foreground">
         Angezahlt: {shareText(prepaidShareBasisPoints(skonto))} der Gesamtleistung (
-        {formatEuroCents(skonto.prepaidNetCents)} von {formatEuroCents(skonto.workNetCents)} netto, aus den
-        abgezogenen Anzahlungsrechnungen).
+        {formatScreenEuroCents(skonto.prepaidNetCents)} von {formatScreenEuroCents(skonto.workNetCents)}{' '}
+        netto, aus den abgezogenen Anzahlungsrechnungen).
       </p>
       {!reached ? (
         <p>Damit ist keine Stufe erreicht. Es wird kein Skonto abgezogen.</p>
@@ -114,13 +114,13 @@ function AllowanceList({ allowances }: { allowances: readonly InvoiceAllowanceEn
           className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0"
         >
           <span>
-            {formatTaxRate(allowance.percentBasisPoints)} auf {formatEuroCents(allowance.basisCents)}
+            {formatTaxRate(allowance.percentBasisPoints)} auf {formatScreenEuroCents(allowance.basisCents)}
             <span className="text-muted-foreground">
               {' '}
               netto · USt. {formatTaxRate(allowance.taxRateBasisPoints)}
             </span>
           </span>
-          <span className="ml-auto">{formatEuroCents(-allowance.amountCents)}</span>
+          <span className="ml-auto">{formatScreenEuroCents(-allowance.amountCents)}</span>
         </li>
       ))}
     </ul>

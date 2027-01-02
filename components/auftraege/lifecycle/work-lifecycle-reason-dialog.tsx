@@ -39,6 +39,7 @@ export function ReasonDialog({ title, description, submitLabel, onClose, onSubmi
     event.preventDefault();
     setAttempted(true);
     if (focusFirstInvalidField({ 'work-reason': reasonError })) return;
+    setError(null);
     void runReasonTask(async () => {
       const result = await onSubmit(reason.trim());
       if (!result.success) {

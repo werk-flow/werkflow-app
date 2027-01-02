@@ -309,6 +309,37 @@ world.failingTables.clear();
 assert.deepEqual(await reopen(), { success: false, error: 'work_action_failed' });
 assert.equal(logged.length, 0, 'a missing blocker is no failed read');
 
+// Reopening loads the parking context before the database refuses the state change.
+const parkingId = '88000000-0000-4000-8000-00000000000e';
+world.tables.work_blockers = [
+  {
+    id: parkingId,
+    organization_id: ORGANIZATION_A,
+    kind: 'parking',
+    reason: 'material',
+    responsible_employee_record_id: ownRecordId,
+    next_review_date: '2037-11-15',
+  },
+];
+world.rpcCalls.length = 0;
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'work_blocker_invalid_input' } });
+const refusedParking = { success: false, error: 'work_blocker_invalid_input' };
+assert.deepEqual(
+  await setWorkBlockerResolved({ blockerId: parkingId, expectedVersion: 1, resolutionNote: 'Delivered' }),
+  refusedParking,
+);
+assert.deepEqual(
+  await reopenWorkBlocker({ blockerId: parkingId, expectedVersion: 2, reason: 'Still waiting' }),
+  refusedParking,
+);
+assert.deepEqual(
+  world.rpcCalls.map(({ name, args }) => [name, args.p_state]),
+  [
+    ['set_work_blocker_state', 'resolved'],
+    ['set_work_blocker_state', 'open'],
+  ],
+);
+
 // A later edit can leave execution_version alone. Only the immutable event identifies our write.
 const eventId = '88000000-0000-4000-8000-00000000000c';
 const jobId = '88000000-0000-4000-8000-00000000000d';
