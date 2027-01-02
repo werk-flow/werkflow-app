@@ -73,8 +73,9 @@ from (values
 ) as team(n, job, org, person);
 -- Two jobs share an article. Only one names the Lager. The cancelled and
 -- foreign lines refer to both but neither belongs in a field read.
-insert into public.inventory_items (id, organization_id, name) values
-('fc000000-0000-4000-8000-000000000060', 'fc000000-0000-4000-8000-000000000010', 'Rohr');
+-- A line already uses the article, so only a legacy unit outside the list can be corrected.
+insert into public.inventory_items (id, organization_id, name, unit) values
+('fc000000-0000-4000-8000-000000000060', 'fc000000-0000-4000-8000-000000000010', 'Rohr', 'lfm');
 insert into public.inventory_locations (id, organization_id, name) values
 ('fc000000-0000-4000-8000-000000000061', 'fc000000-0000-4000-8000-000000000010', 'Halle');
 insert into public.job_material_lines (job_id, organization_id, item_id, preferred_location_id, status)
