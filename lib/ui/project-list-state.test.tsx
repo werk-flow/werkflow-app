@@ -212,23 +212,22 @@ describe('a project in the list of Aufträge', () => {
     const project = shownProject(example);
     const listPill = projectStatusPill(project);
     const { header, field } = pageOf(project, jobsOf(example));
-    // The narrow facts column may break the words onto a second line.
-    expect(field).toBe(renderToStaticMarkup(<StatusPill wrap {...listPill} />));
     const { word, origin, withOrigin } = projectStatusPills(project, projectStatusByJobs(project));
     const badge = renderToStaticMarkup(<StatusPill {...word} />);
     expect(header).toContain(badge);
     expect(withOrigin).toEqual(listPill);
-    const office = pageOf(project, jobsOf(example), true).field;
+    expect(pageOf(project, jobsOf(example), true).field).toBe(field);
     if (listPill.domain === 'work') {
       expect(origin).toBeNull();
       expect(word).toEqual(listPill);
-      expect(office).toBe(field);
+      expect(field).toBe(renderToStaticMarkup(<StatusPill wrap {...word} />));
     } else {
       const source = example.setStatus ? 'Altbestand' : 'automatisch';
       expect(origin).toBe(source);
       expect(listPill.children).toBe(`${word.children} · ${source}`);
-      expect(office).toContain(badge);
-      expect(office.replace(/<[^>]+>/g, '')).toBe(`${word.children} ${source}`);
+      // The source stands beside the pill, so the narrow facts column never breaks the pill.
+      expect(field).toContain(badge);
+      expect(field.replace(/<[^>]+>/g, '')).toBe(`${word.children} ${source}`);
     }
   });
 });
