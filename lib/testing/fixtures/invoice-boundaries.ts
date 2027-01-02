@@ -460,8 +460,7 @@ for (const role of ['admin', 'buero'] as const) {
       positions: [
         {
           name: 'Anzahlung 30 % gemäß Angebot ANG-2037-001',
-          quantity: '1',
-          unit: 'flat_rate',
+          quantity: '1 psch',
           netCents: 3001,
         },
       ],

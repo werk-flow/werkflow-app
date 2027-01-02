@@ -15,7 +15,6 @@ import type { InvoicePreview as PreviewData } from '@/lib/invoices/preview-read'
 import type { InvoiceListEntry } from '@/lib/invoices/types';
 import { formatGermanDate } from '@/lib/utils';
 import { InvoiceFactLink } from './invoice-fact-link';
-import { billedQuantity } from './invoice-positions-table';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 import { invoicePath, kindLabel, numberLabel, refersToLabel, useInvoiceOpening } from './invoices-list';
 
@@ -57,7 +56,7 @@ function PreviewPositions({
                 <li key={index} className="flex justify-between gap-4 py-2 first:pt-0">
                   <div className="min-w-0 wrap-anywhere">
                     <p className="font-semibold">{position.name}</p>
-                    <p className="text-muted-foreground tabular-nums">{billedQuantity(position)}</p>
+                    <p className="text-muted-foreground tabular-nums">{position.quantity}</p>
                   </div>
                   <span className="shrink-0 tabular-nums">{formatScreenEuroCents(position.netCents)}</span>
                 </li>

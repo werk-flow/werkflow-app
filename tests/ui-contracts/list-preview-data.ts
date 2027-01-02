@@ -93,11 +93,10 @@ export const INVOICE_PREVIEW: InvoicePreview = {
   serviceEnd: '2037-11-18',
   work: { kind: 'job', label: 'Auftrag AUF-2037-041 · Heizkreis spülen', href: '/auftraege/AUF-2037-041' },
   positions: [
-    { name: 'Monteurstunde', quantity: '3.5', unit: 'hour', netCents: 25_900 },
+    { name: 'Monteurstunde', quantity: '3,5 Std', netCents: 25_900 },
     {
       name: 'Heizungswasser aufbereiten und Anlage entlüften',
-      quantity: '1',
-      unit: 'flat_rate',
+      quantity: '1 psch',
       netCents: 14_950,
     },
   ],

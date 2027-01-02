@@ -20,6 +20,7 @@
     "lib/inventory/line-amount.ts",
     "lib/invoices/action-schemas.ts",
     "lib/invoices/amounts.ts",
+    "lib/invoices/billed-quantity.ts",
     "lib/invoices/billing-step-lines.ts",
     "lib/invoices/cancel-model.ts",
     "lib/invoices/customer-payment-terms.ts",

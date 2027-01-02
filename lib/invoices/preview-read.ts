@@ -3,6 +3,7 @@ import 'server-only';
 import type { ActionResult } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { resolveManagerContext } from '@/lib/org/manager-context';
+import { billedQuantity } from './billed-quantity';
 import { readInvoice } from './reads';
 import type { InvoiceDetail } from './types';
 
@@ -16,7 +17,8 @@ export type InvoicePreview = Pick<
 > & {
   /** Who receives the invoice when that is not its customer; an issued one keeps the name it was issued to. */
   recipientName: string | null;
-  positions: Pick<InvoiceDetail['lines'][number], 'name' | 'quantity' | 'unit' | 'netCents'>[];
+  /** `quantity` in words („3,5 Std“), so the list loads neither the units nor the editor's number forms. */
+  positions: { name: string; quantity: string; netCents: number }[];
   positionTotal: number;
 };
 
@@ -49,7 +51,7 @@ export async function readInvoicePreview(
       work,
       positions: lines
         .slice(0, PREVIEW_POSITIONS)
-        .map(({ name, quantity, unit, netCents }) => ({ name, quantity, unit, netCents })),
+        .map((line) => ({ name: line.name, quantity: billedQuantity(line), netCents: line.netCents })),
       positionTotal: lines.length,
     },
   };
