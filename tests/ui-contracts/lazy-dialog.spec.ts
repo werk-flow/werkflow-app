@@ -326,7 +326,10 @@ test('the customer dialog of a job in a project saves with the values the projec
   await expectHeldWrite(page, 'update-project');
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
     projectId: '9a000000-0000-4000-8000-000000000205',
-    input: { clientId: CHOSEN, expected: openedRelations },
+    input: {
+      clientId: CHOSEN,
+      expected: { ...openedRelations, siteId: '9a000000-0000-4000-8000-000000000206' },
+    },
   });
   await answerHeldWrite(page, 'project_changed');
   await expect(dialog.getByText(CHANGED_MEANWHILE)).toBeVisible();
