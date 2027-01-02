@@ -948,6 +948,12 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Bereit bis'],
   },
   {
+    id: 'admin-einstellungen-abonnement',
+    role: 'admin',
+    route: '/einstellungen/abonnement-abrechnung',
+    shows: [/Dein WerkFlow-Abo\s*Aktiv/, /Nr\. MUSTER-\w+-0011/],
+  },
+  {
     id: 'support-meldungen',
     role: 'support',
     route: '/support',
@@ -981,8 +987,6 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
   '/einstellungen/kunden': NO_OPTIONS,
   '/einstellungen/buchhaltung':
     'The accountant mapping of the company stands for its month list and holds no accounts. The accounting settings contract supplies a version with accounts.',
-  '/einstellungen/abonnement-abrechnung':
-    'Its next payment is an answer of Stripe, and no test reaches Stripe, so the region only ever shows its failure.',
   '/login': NO_COMPANY,
   '/signup': NO_COMPANY,
   '/forgot-password': NO_COMPANY,

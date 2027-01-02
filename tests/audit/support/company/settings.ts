@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { seedWholesalerConnection } from '../../../golden/support/db/wholesaler-connections';
+import { seedWerkflowSubscription } from '../../../golden/support/db/werkflow-billing';
 import { ownerLeave } from './people';
-import { berlinInstant, day, workday, type CompanySeed } from './records';
+import { berlinInstant, COMPANY_NAME, day, workday, type CompanySeed } from './records';
 
-/** What the owner set up: substitutes, onboarding, closing days, the on-call pay, a wholesaler login and a data export. */
+/** What the owner set up: substitutes, onboarding, closing days, the on-call pay, a wholesaler login, a data export and the WerkFlow subscription. */
 export async function seedSettings(seed: CompanySeed): Promise<void> {
   const { admin, organizationId, ownerId, records } = seed;
   const owner = { p_actor_id: ownerId, p_organization_id: organizationId };
@@ -69,6 +70,10 @@ export async function seedSettings(seed: CompanySeed): Promise<void> {
     .throwOnError();
   await seedWholesalerConnection({ organizationId, adminId: ownerId });
   await seedExport(seed);
+  await seedWerkflowSubscription(
+    { orgId: organizationId, orgName: COMPANY_NAME, users: { admin: { id: ownerId } } },
+    { cancelAtPeriodEnd: false },
+  );
 }
 
 /** Last week's data export: its data is built, the documents are not. No listed screen downloads the archive. */

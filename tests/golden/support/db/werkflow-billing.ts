@@ -15,7 +15,8 @@ function stripeIdsOf(organizationId: string) {
     subscription: `sub_test_${key}`,
     invoice: (index: number) => `in_test_${key}_${index}`,
     event: (index: number) => `evt_test_${key}_${index}`,
-    number: (index: number) => `MUSTER-${key.slice(0, 8)}-${String(index + 10).padStart(4, '0')}`,
+    // Its last digits: the KI organizations of two checkouts differ only there.
+    number: (index: number) => `MUSTER-${key.slice(-8)}-${String(index + 10).padStart(4, '0')}`,
   };
 }
 
@@ -27,22 +28,27 @@ function monthsFrom(date: string, months: number, days = 0): string {
   return day.toISOString().slice(0, 10);
 }
 
+/** What a subscription's seed needs of a world; a design review's company is another organization of its world. */
+type BilledWorld = Pick<TestWorld, 'orgId' | 'orgName'> & {
+  users: { admin: Pick<TestUser, 'id'> };
+};
+
 /** Two monthly invoices, the newest issued today. */
-async function issueInvoices(world: TestWorld, today: string): Promise<void> {
+async function issueInvoices({ orgId, orgName }: BilledWorld, today: string): Promise<void> {
   const admin = createAdminClient();
-  const ids = stripeIdsOf(world.orgId);
+  const ids = stripeIdsOf(orgId);
   for (const index of [0, 1]) {
     const issueDate = monthsFrom(today, -index);
     const hash = String(index + 1).repeat(64);
     const stripeInvoiceId = ids.invoice(index + 1);
     const { error } = await admin.rpc('issue_werkflow_invoice', {
-      p_organization_id: world.orgId,
+      p_organization_id: orgId,
       p_stripe_invoice_id: stripeInvoiceId,
       p_stripe_customer_id: ids.customer,
       p_stripe_event_id: ids.event(index + 1),
       p_number: ids.number(index + 1),
       p_issue_date: issueDate,
-      p_buyer: { name: world.orgName },
+      p_buyer: { name: orgName },
       p_payment_means: 'direct-debit',
       p_net_cents: 49900,
       p_tax_cents: 0,
@@ -65,7 +71,7 @@ async function issueInvoices(world: TestWorld, today: string): Promise<void> {
 /** An organization a seed bills, with the Admin who paid its Checkout. */
 type BilledOrganization = { orgId: string; admin: Pick<TestUser, 'id'> };
 
-function ownOrganization(world: TestWorld): BilledOrganization {
+function ownOrganization(world: BilledWorld): BilledOrganization {
   return { orgId: world.orgId, admin: world.users.admin };
 }
 
@@ -94,7 +100,7 @@ async function beginSubscription(organization: BilledOrganization): Promise<stri
  * so the last call's state wins.
  */
 export async function seedWerkflowSubscription(
-  world: TestWorld,
+  world: BilledWorld,
   { cancelAtPeriodEnd }: { cancelAtPeriodEnd: boolean },
 ): Promise<void> {
   // The server judges the period against its own clock, so the seed does too.

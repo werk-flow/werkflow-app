@@ -171,6 +171,7 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-einstellungen-grosshaendler': form,
   'buero-einstellungen-grosshaendler': form,
   'admin-einstellungen-datenexport': form,
+  'admin-einstellungen-abonnement': form,
   'support-meldungen': list(),
   'support-meldung': record(),
   'support-aufnehmen': form,

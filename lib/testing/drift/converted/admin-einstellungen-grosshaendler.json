@@ -2,6 +2,7 @@
   "screens": ["admin-einstellungen-grosshaendler"],
   "files": [
     "app/(app)/einstellungen/grosshaendler/page.tsx",
+    "app/(app)/einstellungen/grosshaendler/loading.tsx",
     "components/loading-states/wholesaler-settings-skeleton.tsx",
     "components/settings/wholesaler-connection-list.tsx",
     "components/settings/wholesaler-connection-card.tsx",
