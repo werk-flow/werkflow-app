@@ -337,16 +337,19 @@ assert.deepEqual(Array.isArray(saved?.p_lines) ? saved.p_lines.map((line: unknow
 // The pages read only the caller's organization.
 world.rpc = ({ name }) =>
   name === 'list_invoice_page'
-    ? { data: { total: 0, hasAny: false, rows: [] }, error: null }
+    ? { data: { total: 0, waitingCount: 0, hasAny: false, rows: [] }, error: null }
     : { data: null, error: null };
 world.rpcCalls.length = 0;
 await renderTree(() => InvoicesPage({ searchParams: Promise.resolve({}) }));
+await renderTree(() => InvoicesPage({ searchParams: Promise.resolve({ kunde: foreignClientId }) }));
 await renderTree(() => InvoicePage({ params: Promise.resolve({ invoiceId: foreignInvoiceId }) }));
 assert.deepEqual(
-  world.rpcCalls.map((call) => [call.name, call.args.p_organization_id]),
+  world.rpcCalls.map((call) => [call.name, call.args.p_organization_id, call.args.p_client_id]),
   [
-    ['list_invoice_page', ORGANIZATION_A],
-    ['get_invoice_with_billing_positions', ORGANIZATION_A],
+    ['list_invoice_page', ORGANIZATION_A, undefined],
+    // The function looks for a foreign customer's invoices only inside the caller's organization.
+    ['list_invoice_page', ORGANIZATION_A, foreignClientId],
+    ['get_invoice_with_billing_positions', ORGANIZATION_A, undefined],
   ],
 );
 

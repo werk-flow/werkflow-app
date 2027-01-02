@@ -14,6 +14,7 @@ import { ContactLink } from '@/components/kunden/contact-link';
 import { useCommunicationContactGuard } from '@/components/kunden/use-communication-contact-guard';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { customerListViewSchema } from '@/lib/clients/list-page';
+import type { InvoicePage } from '@/lib/invoices/list-page';
 import type { ClientContact } from '@/lib/clients/types';
 import type { CustomerRelationshipBundle } from '@/lib/customer-relationships/types';
 import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
@@ -296,6 +297,27 @@ const followUp: CustomerRelationshipBundle['followUps'][number] = {
   cancelledAt: null,
 };
 
+const NO_INVOICES: InvoicePage = { entries: [], total: 0, hasAnyInvoice: false, waitingCount: 0 };
+const CUSTOMER_INVOICES: InvoicePage = {
+  ...NO_INVOICES,
+  entries: [
+    {
+      id: '96000000-0000-4000-8000-000000000021',
+      invoiceNumber: 'RE-2037-011',
+      status: 'ausgestellt',
+      submitted: false,
+      kind: 'rechnung',
+      clientName: workClient.name,
+      recipientName: 'Hausverwaltung Lindenhof GmbH',
+      grossCents: 123_456,
+      updatedAt: '2037-11-20T09:00:00Z',
+      refersTo: null,
+    },
+  ],
+  total: 6,
+  hasAnyInvoice: true,
+};
+
 /** The same customer while loading and after all of its reads settle. */
 export function CustomerWorkContractFixture(): React.JSX.Element {
   const [failed, setFailed] = useState(false);
@@ -309,6 +331,7 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
   }, []);
   const [recordFailed, setRecordFailed] = useState(false);
   const [requestsFailed, setRequestsFailed] = useState(false);
+  const [invoices, setInvoices] = useState<InvoicePage | null>(CUSTOMER_INVOICES);
   const [ownerHasAccess, setOwnerHasAccess] = useState(true);
   return (
     <BannerProvider>
@@ -318,6 +341,7 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
           <Button onClick={() => setFailed(!failed)}>Arbeitsdaten umschalten</Button>
           <Button onClick={() => setRecordFailed(!recordFailed)}>Kundendaten umschalten</Button>
           <Button onClick={() => setRequestsFailed(!requestsFailed)}>Anfragen umschalten</Button>
+          <Button onClick={() => setInvoices(invoices ? null : NO_INVOICES)}>Rechnungen umschalten</Button>
           <Button onClick={() => setOwnerHasAccess(!ownerHasAccess)}>Zugang umschalten</Button>
           <div role="group" aria-label="Kunde lädt">
             <KundenDetailLoading />
@@ -350,6 +374,7 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
                         ],
                       },
                       offers: { entries: [], total: 0, hasAnyOffer: false },
+                      invoices,
                       conditions: { versions: [], total: 0, applyingId: null },
                       paymentTerms: { version: 0, own: null, organization: payment, applying: payment },
                       requests: requestsFailed ? null : [],

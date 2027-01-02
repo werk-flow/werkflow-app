@@ -969,7 +969,28 @@ test('invoice links and history restore the status and search, and an empty resu
   await page.getByRole('button', { name: 'Filter zurücksetzen', exact: true }).click();
   await expect(search).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Status: Alle', exact: true })).toBeVisible();
-  expect(await page.evaluate(() => window.listNavigationContract.requests.at(-1))).toBe('/rechnungen?');
+  expect(await page.evaluate(() => window.listNavigationContract.requests.at(-1))).toBe('/rechnungen?page=1');
+});
+
+test('a link to one customer filters the invoice list to it, by name and with one way back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openContractFixture(page, 'invoice-list', { stylesheet: true });
+  const commit = (query: string) =>
+    page.evaluate((query) => window.listNavigationContract.commit('/rechnungen?' + query), query);
+  const customer = 'kunde=96000000-0000-4000-8000-000000000001';
+  await commit(customer);
+  const chip = page.getByRole('button', { name: 'Kunde: Familie Sommer entfernen' });
+  await expect(chip).toBeVisible();
+  await commit(`${customer}&status=storniert`);
+  await expect(
+    visibleText(page, 'Für diesen Kunden passt keine Rechnung zu Suche und Status.'),
+  ).toBeVisible();
+  await commit(customer);
+  await chip.click();
+  await expect(chip).toHaveCount(0);
+  expect(await page.evaluate(() => window.listNavigationContract.requests.at(-1))).toBe('/rechnungen?page=1');
 });
 
 const paymentButton = (page: Page) =>

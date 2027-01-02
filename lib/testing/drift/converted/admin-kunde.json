@@ -12,6 +12,7 @@
     "components/kunden/client-linked-work-section.tsx",
     "components/kunden/client-requests-section.tsx",
     "components/kunden/client-offers-section.tsx",
+    "components/kunden/client-invoices-section.tsx",
     "components/kunden/client-metadata-fields.tsx",
     "components/kunden/client-held-roles-section.tsx",
     "components/kunden/client-payment-terms-section.tsx",

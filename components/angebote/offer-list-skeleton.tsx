@@ -2,6 +2,7 @@
 
 import type { ComponentProps } from 'react';
 
+import { CLIENT_FILTER_BUTTON } from '@/components/shared/client-filter-button';
 import { ListFilterSheetSkeleton, ListFiltersSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { PageActionLoading } from '@/components/shared/page-action';
@@ -9,17 +10,14 @@ import { ListPreviewSkeleton, ListResultSkeleton } from '@/components/shared/lis
 import { ListTableFrame, SkeletonRows } from '@/components/ui/skeleton-table';
 import { AngeboteNav } from './angebote-nav';
 import { OFFER_LIST, UNFILTERED } from './angebote-subpages';
-import { OFFER_COLUMNS, OFFER_FILTERS } from './offers-columns';
+import { OFFER_COLUMNS, OFFER_STATUS_FILTER } from './offers-columns';
 import { OfferStatusBadge } from './offers-list';
 
 const ROWS = 5;
 
 /** The list's tools and rows while they load, in the places the loaded ones take. */
 function OffersContentSkeleton() {
-  const filters = [OFFER_FILTERS.status, OFFER_FILTERS.client].map((filter) => ({
-    ...filter,
-    value: UNFILTERED,
-  }));
+  const filters = [{ ...OFFER_STATUS_FILTER, value: UNFILTERED }, CLIENT_FILTER_BUTTON];
   return (
     <ListContentFrame
       search={{ ...OFFER_LIST.search, loading: true }}

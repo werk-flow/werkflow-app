@@ -27029,6 +27029,7 @@ export type Database = {
       };
       list_invoice_page: {
         Args: {
+          p_client_id?: string;
           p_organization_id: string;
           p_page?: number;
           p_page_size?: number;

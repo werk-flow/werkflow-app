@@ -10,6 +10,7 @@ import { ClientConditionsSection } from '@/components/kunden/client-conditions-s
 import { ClientHeldRolesSection, heldSiteRoles } from '@/components/kunden/client-held-roles-section';
 import { ClientLinkedWorkSection } from '@/components/kunden/client-linked-work-section';
 import { buildClientMetadataFields } from '@/components/kunden/client-metadata-fields';
+import { ClientInvoicesSection } from '@/components/kunden/client-invoices-section';
 import { ClientOffersSection } from '@/components/kunden/client-offers-section';
 import { ClientPaymentTermsSection } from '@/components/kunden/client-payment-terms-section';
 import { clientQuickActions, useClientRecordTools } from '@/components/kunden/client-record-tools';
@@ -43,6 +44,7 @@ import type { CustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { ClientJobs } from '@/lib/jobs/related-job-reads';
 import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
+import type { InvoicePage } from '@/lib/invoices/list-page';
 import type { OfferPage } from '@/lib/offers/list-page';
 import { namesConditionLeistung, type CustomerConditions } from '@/lib/price-catalog/customer-conditions';
 import type { OpenClientRequest } from '@/lib/requests/open-client-requests';
@@ -69,6 +71,8 @@ interface KundenDetailContentProps {
   equipmentLoadFailed: boolean;
   /** The customer's newest offers; null for a failed read. */
   offers: OfferPage | null;
+  /** The customer's last changed invoices; null for a failed read. */
+  invoices: InvoicePage | null;
   /** The customer's Kundenkonditionen, newest version first; null for a failed read. */
   conditions: CustomerConditions | null;
   paymentTerms: CustomerPaymentTerms | null;
@@ -85,6 +89,7 @@ function useCustomerReads(props: KundenDetailContentProps) {
   const equipment = useGroupRead(props.equipmentLoadFailed ? null : props.equipment, key);
   const relationship = useGroupRead(props.relationshipBundle, key);
   const offers = useGroupRead(props.offers, key);
+  const invoices = useGroupRead(props.invoices, key);
   const requests = useGroupRead(props.requests, key);
   const conditions = useGroupRead(props.conditions, key);
   const terms = useGroupRead(props.paymentTerms, key);
@@ -99,6 +104,7 @@ function useCustomerReads(props: KundenDetailContentProps) {
     relationshipBundle: relationship.shown,
     requests: requests.shown,
     offers: offers.shown,
+    invoices: invoices.shown,
     conditions: conditions.shown,
     paymentTerms: terms.shown,
     documents: documents.shown,
@@ -109,6 +115,7 @@ function useCustomerReads(props: KundenDetailContentProps) {
       relationship: relationship.stale,
       requests: requests.stale,
       offers: offers.stale,
+      invoices: invoices.stale,
       conditions: conditions.stale,
       terms: terms.stale,
       documents: documents.stale,
@@ -297,9 +304,9 @@ function factGroups(
   ];
 }
 
-/** What runs, what the customer asked for, what is to follow up, what was offered. */
+/** What runs, what the customer asked for, what is to follow up, what was offered and billed. */
 function workGroups(props: ShownCustomer, relationship: ReturnType<typeof useCustomerRelationshipSections>) {
-  const { client, linkedWork, members, visibleColumns, requests, offers } = props;
+  const { client, linkedWork, members, visibleColumns, requests, offers, invoices } = props;
   return [
     recordGroup(
       'arbeit',
@@ -323,6 +330,11 @@ function workGroups(props: ShownCustomer, relationship: ReturnType<typeof useCus
           'Kundenhistorie, Nachfassaktionen und Kontaktvorgaben konnten nicht geladen werden',
         ),
     recordGroup('angebote', <ClientOffersSection clientId={client.id} offers={offers} />, props.stale.offers),
+    recordGroup(
+      'rechnungen',
+      <ClientInvoicesSection clientId={client.id} invoices={invoices} />,
+      props.stale.invoices,
+    ),
   ];
 }
 
@@ -395,6 +407,7 @@ function useKundenDetailRealtime(
       'document_links',
       'installed_equipment',
       'offers',
+      'invoices',
       'leistung_signals',
       // Who can own a follow-up.
       ...MEMBER_ACCESS_TABLES,

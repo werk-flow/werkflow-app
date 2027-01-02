@@ -57,14 +57,19 @@ const invoicePageSchema = z.object({
     .max(LIST_PAGE_SIZE),
 });
 
-/** One page of the organization's invoices, last changed first. */
-export async function readInvoicePage(organizationId: string, query: InvoiceListQuery): Promise<InvoicePage> {
+/** One page of the organization's invoices, or of one customer's, last changed first. */
+export async function readInvoicePage(
+  organizationId: string,
+  query: InvoiceListQuery,
+  pageSize: number = LIST_PAGE_SIZE,
+): Promise<InvoicePage> {
   const selected = await createSupabaseAdminClient().rpc('list_invoice_page', {
     p_organization_id: organizationId,
     ...(query.status ? { p_status: query.status } : {}),
     p_search: query.search,
     p_page: query.page,
-    p_page_size: LIST_PAGE_SIZE,
+    p_page_size: pageSize,
+    ...(query.clientId ? { p_client_id: query.clientId } : {}),
   });
   const parsed = invoicePageSchema.safeParse(selected.data);
   if (selected.error || !parsed.success) throw new Error('invoice_page_read_failed');

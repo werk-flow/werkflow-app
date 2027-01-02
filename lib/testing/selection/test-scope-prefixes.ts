@@ -126,6 +126,9 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
     'components/rechnungen/',
     'app/(app)/angebote/',
     'app/(app)/rechnungen/',
+    // The customer filter and its narrowing, of the offer list and the invoice list.
+    'hooks/use-client-filter.tsx',
+    'hooks/use-list-narrowing.ts',
   ],
   service: [
     'lib/installed-equipment/',
