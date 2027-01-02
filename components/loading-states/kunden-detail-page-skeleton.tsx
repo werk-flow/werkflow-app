@@ -6,7 +6,7 @@ import type { ReactElement } from 'react';
 import { WORK } from '@/components/shared/embedded-work-layout';
 import { SITE, FACT_LINES } from '@/components/kunden/fact-parts';
 import { CONDITIONS, DESCRIPTION, PAYMENT_TERMS } from '@/components/kunden/customer-terms-parts';
-import { loadingHistory, REQUESTS, OFFERS } from '@/components/kunden/customer-section-parts';
+import { loadingHistory, REQUESTS, FILE_ROW } from '@/components/kunden/customer-section-parts';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
 import { TIMELINE_FILTERS } from '@/components/kunden/customer-timeline-section';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
@@ -102,7 +102,8 @@ export function KundenDetailPageSkeleton() {
           loadingGroup('nachfassaktionen', 'Nachfassaktionen', DESCRIPTION, {
             action: { ...ADD, label: 'Anlegen' },
           }),
-          loadingGroup('angebote', 'Angebote', OFFERS, { count: null }),
+          loadingGroup('angebote', 'Angebote', FILE_ROW, { count: null }),
+          loadingGroup('rechnungen', 'Rechnungen', FILE_ROW, { count: null }),
         ],
         side: {
           afterMain: [

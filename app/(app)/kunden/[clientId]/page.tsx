@@ -18,6 +18,7 @@ import { readSiteAccessReview } from '@/lib/site-access-proposals/review-read';
 import { SITE_ACCESS_REVIEW_PARAM } from '@/lib/site-access-proposals/types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { logError } from '@/lib/logging';
+import { readInvoicePage } from '@/lib/invoices/reads';
 import { readOfferPage } from '@/lib/offers/reads';
 import { getOpenRequestsForClient } from '@/lib/requests/open-client-requests';
 import { readCustomerConditions } from '@/lib/price-catalog/customer-prices';
@@ -25,8 +26,8 @@ import { readCustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms-
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import KundenDetailLoading from './loading';
 
-/** The newest offers the customer's page lists; a link opens the rest. */
-const CUSTOMER_OFFER_COUNT = 5;
+/** The newest offers and invoices the customer's page lists; a link opens the rest of each. */
+const CUSTOMER_LIST_COUNT = 5;
 
 interface KundenDetailPageProps {
   params: Promise<{ clientId: string }>;
@@ -35,6 +36,7 @@ interface KundenDetailPageProps {
 
 /** Every read of the customer detail page, started together. */
 function readKundenDetail(clientId: string, activeOrgId: string, userId: string) {
+  const newest = { status: null, search: '', clientId, page: 1 };
   return Promise.all([
     getClientDetail(clientId),
     getClientRelations(clientId, { includeInactive: true }),
@@ -45,12 +47,14 @@ function readKundenDetail(clientId: string, activeOrgId: string, userId: string)
     getInstalledEquipmentForClient(clientId),
     getOrganizationUserPreferencesForView(activeOrgId, userId),
     getClientSiteRoles(clientId),
-    readOfferPage(activeOrgId, { status: null, search: '', clientId, page: 1 }, CUSTOMER_OFFER_COUNT).catch(
-      (error: unknown) => {
-        logError('kunde.offers_read_failed', error);
-        return null;
-      },
-    ),
+    readOfferPage(activeOrgId, newest, CUSTOMER_LIST_COUNT).catch((error: unknown) => {
+      logError('kunde.offers_read_failed', error);
+      return null;
+    }),
+    readInvoicePage(activeOrgId, newest, CUSTOMER_LIST_COUNT).catch((error: unknown) => {
+      logError('kunde.invoices_read_failed', error);
+      return null;
+    }),
     readCustomerConditions(activeOrgId, clientId, getBusinessTodayIso()).catch((error: unknown) => {
       logError('kunde.conditions_read_failed', error);
       return null;
@@ -98,6 +102,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
     { visibleColumns },
     siteRolesResult,
     offers,
+    invoices,
     conditions,
     paymentTerms,
     requestsResult,
@@ -150,6 +155,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
         equipment: equipmentResult.success ? equipmentResult.equipment : [],
         equipmentLoadFailed: !equipmentResult.success,
         offers,
+        invoices,
         conditions,
         paymentTerms,
         requests: requestsResult.success ? requestsResult.requests : null,

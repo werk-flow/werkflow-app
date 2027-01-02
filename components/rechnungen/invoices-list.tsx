@@ -7,41 +7,17 @@ import { useRouter } from 'next/navigation';
 import { ListPageRows } from '@/components/shared/list-page';
 import { PreviewOpener, type RowPreview } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
-import { useRecordNavigation } from '@/components/shared/record-title';
 import { FigureMarker } from '@/components/ui/figure-marker';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { formatScreenEuroCents } from '@/lib/document-rendering/format';
-import {
-  INVOICE_KIND_LABELS,
-  billsWorkChain,
-  invoiceDraftTitle,
-  type InvoiceListEntry,
-} from '@/lib/invoices/types';
+import type { InvoiceListEntry } from '@/lib/invoices/types';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatGermanDate } from '@/lib/utils';
+import { invoicePath, kindLabel, numberLabel, refersToLabel, useInvoiceOpening } from './invoice-entry';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 import { INVOICE_COLUMNS } from './invoices-columns';
-
-export const invoicePath = (entry: InvoiceListEntry) => `/rechnungen/${entry.id}`;
-
-/** A draft has no number until it is issued. */
-export function numberLabel(entry: InvoiceListEntry): string {
-  return entry.invoiceNumber ?? 'Ohne Nummer';
-}
-
-/** „Storno zu RE-2026-001“ or „Korrektur zu RE-2026-001“; null for an invoice that refers to none. */
-export function refersToLabel(entry: InvoiceListEntry): string | null {
-  if (!entry.refersTo) return null;
-  const number = entry.refersTo.invoiceNumber ?? 'Ohne Nummer';
-  return `${entry.refersTo.kind === 'storno' ? 'Storno' : 'Korrektur'} zu ${number}`;
-}
-
-/** „Anzahlungsrechnung“, „Abschlagsrechnung“ or „Schlussrechnung“; null for a plain Rechnung. */
-export function kindLabel(entry: InvoiceListEntry): string | null {
-  return billsWorkChain(entry.kind) ? INVOICE_KIND_LABELS[entry.kind] : null;
-}
 
 /** The admin's way to the invoices that wait for release. */
 export function WaitingInvoicesLink({ count }: { count: number }) {
@@ -60,15 +36,6 @@ export function WaitingInvoicesLink({ count }: { count: number }) {
       </span>
     </Link>
   );
-}
-
-/** An invoice without a number is a form, or a record of its own while it waits for its release. */
-export function useInvoiceOpening() {
-  const remember = useRecordNavigation();
-  return ({ id, status, kind, submitted }: InvoiceListEntry) => {
-    if (status === 'entwurf')
-      remember?.(`/rechnungen/${id}`, invoiceDraftTitle(kind), submitted ? 'waiting' : 'form');
-  };
 }
 
 /** Desktop table; a row shows its invoice beside the list, or opens it where no preview fits. */

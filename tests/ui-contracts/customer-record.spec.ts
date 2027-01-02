@@ -153,3 +153,26 @@ test('a lost completion shows an error banner and releases the follow-up for ano
   await expectHeldWrite(page, 'transition-follow-up', 'transition-follow-up');
   await answerHeldWrite(page, null);
 });
+
+test('the customer page lists its invoices, links to all of them and keeps a failed read apart', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  const record = page.getByRole('group', { name: 'Geladene Arbeit' });
+  const row = record.getByRole('link', { name: 'Rechnung öffnen: RE-2037-011' });
+  await expect(row).toContainText('1.234,56');
+  await expect(row).toContainText('Rechnung an Hausverwaltung Lindenhof GmbH');
+  await expect(record.getByRole('link', { name: 'Alle 6 Rechnungen anzeigen' })).toHaveAttribute(
+    'href',
+    /^\/rechnungen\?kunde=.+/,
+  );
+  const toggle = page.getByRole('button', { name: 'Rechnungen umschalten' });
+  const retry = record.getByRole('button', { name: 'Erneut versuchen' });
+  // A failed refresh keeps the rows and offers the retry; an empty answer says so.
+  await toggle.click();
+  await expect(row).toBeVisible();
+  await expect(retry).toHaveCount(1);
+  await toggle.click();
+  await expect(retry).toHaveCount(0);
+  await expect(visibleText(record, 'Für diesen Kunden gibt es noch keine Rechnung.')).toBeVisible();
+});

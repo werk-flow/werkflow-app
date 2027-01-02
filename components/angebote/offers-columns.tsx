@@ -1,14 +1,11 @@
-import { CircleDashed, UserRound } from 'lucide-react';
+import { CircleDashed } from 'lucide-react';
 
 import { Skeleton } from '@/components/ui/skeleton';
 import type { SkeletonColumn } from '@/components/ui/skeleton-table';
 
 // The frame the loaded list and its skeleton share, without the rows' and the pickers' code.
 
-export const OFFER_FILTERS = {
-  status: { label: 'Status', icon: CircleDashed },
-  client: { label: 'Kunde', icon: UserRound },
-} as const;
+export const OFFER_STATUS_FILTER = { label: 'Status', icon: CircleDashed };
 
 export const OFFER_COLUMNS: readonly SkeletonColumn[] = [
   {

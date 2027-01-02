@@ -16,7 +16,7 @@ import type { InvoiceListEntry } from '@/lib/invoices/types';
 import { formatGermanDate } from '@/lib/utils';
 import { InvoiceFactLink } from './invoice-fact-link';
 import { InvoiceStatusBadge } from './invoice-status-badge';
-import { invoicePath, kindLabel, numberLabel, refersToLabel, useInvoiceOpening } from './invoices-list';
+import { invoicePath, kindLabel, numberLabel, refersToLabel, useInvoiceOpening } from './invoice-entry';
 
 const waiting = <Skeleton className="h-5 w-32" />;
 

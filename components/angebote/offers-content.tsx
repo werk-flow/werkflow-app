@@ -1,7 +1,5 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListPagePager } from '@/components/shared/list-page';
@@ -11,64 +9,41 @@ import { PageActionButton, PageActionUnavailable, usePageAction } from '@/compon
 import type { RegionState } from '@/components/shared/section';
 import { Field } from '@/components/ui/field';
 import { RadioGroup } from '@/components/ui/radio-group';
-import { SearchableSelect } from '@/components/ui/searchable-single-select';
-import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
-import { useListNavigation } from '@/hooks/use-list-navigation';
+import { useClientFilter } from '@/hooks/use-client-filter';
+import { useListNarrowing } from '@/hooks/use-list-narrowing';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { OfferListQuery, OfferPage } from '@/lib/offers/list-page';
 import { OFFER_STATUS_LABELS, OFFER_STATUSES, type OfferStatus } from '@/lib/offers/types';
 import { OFFER_LIST, UNFILTERED } from './angebote-subpages';
 import { CreateOfferDialog } from './create-offer-dialog';
 import { OfferListPreview } from './offer-list-preview';
-import { OFFER_FILTERS } from './offers-columns';
+import { OFFER_STATUS_FILTER } from './offers-columns';
 import { OfferRows } from './offers-rows';
 
 const ALL_STATUSES = 'alle';
-const ALL_CLIENTS = 'Alle Kunden';
 
 const STATUS_OPTIONS = [
   { value: ALL_STATUSES, label: 'Alle Status' },
   ...OFFER_STATUSES.map((value) => ({ value, label: OFFER_STATUS_LABELS[value] })),
 ] satisfies { value: OfferStatus | typeof ALL_STATUSES; label: string }[];
 
-type Narrowing = Pick<OfferListQuery, 'status' | 'search' | 'clientId'>;
-
-/** Search, status and customer: the URL owns them, and a change shows in its first frame. */
-function useOfferNarrowing(query: OfferListQuery) {
-  const navigation = useListNavigation();
-  // The typed text and the chosen filters stay ahead of the URL while the read is under way.
-  const [requested, setRequested] = useState<Narrowing>(query);
-  const shown = navigation.busy ? requested : query;
-  function narrow(change: Partial<Narrowing>, delay = 0): void {
-    const next = { ...shown, ...change };
-    setRequested(next);
-    navigation.navigate({ q: next.search, status: next.status, kunde: next.clientId, page: 1 }, delay);
-  }
-  return { navigation, shown, narrow };
-}
-
 /** The two filters as the button row, the phone's sheet and the chips draw them. */
 function useOfferFilters(
-  { status, clientId }: Narrowing,
-  narrow: (change: Partial<Narrowing>) => void,
+  { status, clientId }: Pick<OfferListQuery, 'status' | 'clientId'>,
+  narrow: ReturnType<typeof useListNarrowing<OfferStatus>>['narrow'],
   entries: OfferPage['entries'],
 ) {
-  // The list names its customer, and its name is newer than the picker's after a rename.
-  const clientName = entries.find((entry) => entry.clientId === clientId)?.clientName;
-  const known = useMemo(
-    () => (clientId && clientName ? [{ value: clientId, label: clientName }] : []),
-    [clientId, clientName],
+  const client = useClientFilter(
+    clientId,
+    entries.find((entry) => entry.clientId === clientId)?.clientName,
+    (next) => narrow({ clientId: next }),
   );
-  const clients = useJobEntityOptions({ kind: 'clients' }, clientId ? [clientId] : [], known);
-  const client =
-    clientId &&
-    (clientName ?? clients.options.find((option) => option.value === clientId)?.label ?? '1 Kunde');
   return [
     {
-      ...OFFER_FILTERS.status,
+      ...OFFER_STATUS_FILTER,
       value: status ? OFFER_STATUS_LABELS[status] : UNFILTERED,
       fields: (id: string) => (
-        <Field label={OFFER_FILTERS.status.label} htmlFor={id}>
+        <Field label={OFFER_STATUS_FILTER.label} htmlFor={id}>
           <RadioGroup
             options={STATUS_OPTIONS}
             value={status ?? ALL_STATUSES}
@@ -79,30 +54,7 @@ function useOfferFilters(
       ),
       ...(status && { clear: () => narrow({ status: null }) }),
     },
-    {
-      ...OFFER_FILTERS.client,
-      value: client ?? UNFILTERED,
-      fields: (id: string) => (
-        <Field label={OFFER_FILTERS.client.label} htmlFor={id}>
-          <SearchableSelect
-            options={clients.options}
-            onSearchChange={clients.onSearchChange}
-            loading={clients.loading}
-            loadFailure={clients.loadFailure}
-            onLoadMore={clients.onLoadMore}
-            id={id}
-            value={clientId ?? ''}
-            onChange={(value) => narrow({ clientId: value || null })}
-            allowNone
-            noneLabel={ALL_CLIENTS}
-            placeholder={ALL_CLIENTS}
-            readOnlyLabel={client || undefined}
-            searchPlaceholder="Kunde suchen…"
-          />
-        </Field>
-      ),
-      ...(clientId && { clear: () => narrow({ clientId: null }) }),
-    },
+    client,
   ];
 }
 
@@ -137,7 +89,7 @@ export function OffersContent({ page, query }: { page: OfferPage | null; query: 
   useRealtimeRouterRefresh({ tables: ['offers', 'clients'] });
   const createDialog = usePageAction();
   const entries = page?.entries ?? NO_ENTRIES;
-  const { navigation, shown, narrow } = useOfferNarrowing(query);
+  const { busy, shown, narrow, turnPage } = useListNarrowing(query);
   const filters = useOfferFilters(shown, narrow, entries);
   const { activeOrgId } = useOrganization();
   const { current, opener, preview, close } = useRowPreview(
@@ -169,8 +121,8 @@ export function OffersContent({ page, query }: { page: OfferPage | null; query: 
       label={OFFER_LIST.title}
       page={query.page}
       total={page.total}
-      busy={navigation.busy}
-      onPageChange={(next) => navigation.navigate({ page: next })}
+      busy={busy}
+      onPageChange={turnPage}
     />
   );
 

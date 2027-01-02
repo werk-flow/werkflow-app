@@ -70,7 +70,7 @@ begin
   foreach v_role in array array['anon', 'authenticated'] loop
     if has_function_privilege(v_role, 'public.create_invoice(uuid,uuid,uuid,uuid,text,uuid,text)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.get_invoice_with_line_sources(uuid,uuid)', 'EXECUTE')
-      or has_function_privilege(v_role, 'public.list_invoice_page(uuid,text,text,integer,integer)', 'EXECUTE')
+      or has_function_privilege(v_role, 'public.list_invoice_page(uuid,text,text,integer,integer,uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'app_private.guard_invoice_kind()', 'EXECUTE') then
       raise exception '% reaches an invoice kind function', v_role;
     end if;

@@ -1,5 +1,6 @@
 import { CircleDashed } from 'lucide-react';
 import type { ComponentProps, ReactElement } from 'react';
+import { CLIENT_FILTER_BUTTON } from '@/components/shared/client-filter-button';
 import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListPreviewSkeleton, ListResultSkeleton } from '@/components/shared/list-result-frame';
@@ -85,7 +86,7 @@ export function InvoicesListSkeleton() {
   return (
     <InvoiceResults
       phoneFilter={<ListFilterSheetSkeleton />}
-      filters={<ListFiltersSkeleton filters={[INVOICE_STATUS_BUTTON]} />}
+      filters={<ListFiltersSkeleton filters={[INVOICE_STATUS_BUTTON, CLIENT_FILTER_BUTTON]} />}
       search={{ loading: true }}
       results={{ kind: 'loading', skeleton: rows }}
       detail={<ListPreviewSkeleton />}

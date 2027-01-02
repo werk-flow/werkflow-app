@@ -44,12 +44,12 @@ export function CustomerNotice({ children }: Content) {
   );
 }
 
-/** Offers and history have a full-width list followed by a left-aligned step. */
+/** Offers, invoices and history have a full-width list followed by a left-aligned step. */
 export function CustomerList({ children }: Content) {
   return <div className="grid justify-items-start gap-3">{children}</div>;
 }
 
-export function CustomerOfferRows({ children }: Content) {
+export function CustomerRows({ children }: Content) {
   return <div className="w-full divide-y border-y">{children}</div>;
 }
 
@@ -121,7 +121,8 @@ export const REQUESTS = (
   </div>
 );
 
-export const OFFERS = (
+/** An offer's and an invoice's row. */
+export const FILE_ROW = (
   <div className="border-y">
     <RecordRow loading kind="file" icon="offer" title="" status={<span className="h-[22px] w-16" />} />
   </div>

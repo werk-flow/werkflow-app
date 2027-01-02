@@ -83,7 +83,7 @@ begin
     if has_function_privilege(v_role, 'public.create_invoice(uuid,uuid,uuid,uuid,text,uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.save_invoice_draft(uuid,uuid,uuid,integer,uuid,jsonb,jsonb,jsonb)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.delete_invoice_draft(uuid,uuid,uuid,integer,uuid)', 'EXECUTE')
-      or has_function_privilege(v_role, 'public.list_invoice_page(uuid,text,text,integer,integer)', 'EXECUTE')
+      or has_function_privilege(v_role, 'public.list_invoice_page(uuid,text,text,integer,integer,uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.get_invoice(uuid,uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'app_private.invoice_attempt(uuid,uuid,uuid)', 'EXECUTE')
       or has_function_privilege(v_role, 'app_private.lock_invoice_draft(uuid,uuid,integer)', 'EXECUTE') then
@@ -293,6 +293,26 @@ begin
       where invoice.organization_id = '38050000-0000-4000-8000-000000000010'
       order by invoice.updated_at desc, invoice.id desc limit 1) then
     raise exception 'the first page of one gave %', v_page;
+  end if;
+  -- One customer's invoices: the Hausverwaltung receives the customer's invoice and has none of its own.
+  v_page := public.list_invoice_page('38050000-0000-4000-8000-000000000010', null, '', 1, 1,
+    '38050000-0000-4000-8000-000000000020');
+  if (v_page ->> 'total')::bigint is distinct from (select count(*) from public.invoices
+      where client_id = '38050000-0000-4000-8000-000000000020')
+    or jsonb_array_length(v_page -> 'rows') is distinct from 1
+    or (v_page #>> '{rows,0,clientName}') is distinct from 'WEG Lindenstraße 5' then
+    raise exception 'the customer''s invoices gave %', v_page;
+  end if;
+  v_page := public.list_invoice_page('38050000-0000-4000-8000-000000000010', null, 'lindenhof', 1, 50,
+    '38050000-0000-4000-8000-000000000021');
+  if (v_page ->> 'total') is distinct from '0' then
+    raise exception 'the recipient''s own invoices gave %', v_page;
+  end if;
+  -- Another organization never reads the customer's invoices by its id.
+  v_page := public.list_invoice_page('38050000-0000-4000-8000-000000000011', null, '', 1, 50,
+    '38050000-0000-4000-8000-000000000020');
+  if (v_page ->> 'total') is distinct from '0' or (v_page ->> 'hasAny') is distinct from 'false' then
+    raise exception 'another organization reads the customer''s invoices: %', v_page;
   end if;
   v_page := public.list_invoice_page('38050000-0000-4000-8000-000000000011', null, '', 1, 50);
   if (v_page ->> 'total') is distinct from '0' or (v_page ->> 'hasAny') is distinct from 'false' then

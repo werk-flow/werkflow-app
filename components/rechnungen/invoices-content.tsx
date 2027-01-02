@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPagePager } from '@/components/shared/list-page';
@@ -9,7 +9,8 @@ import type { RowPreview } from '@/components/shared/list-preview';
 import type { RegionState } from '@/components/shared/section';
 import { Field } from '@/components/ui/field';
 import { RadioGroup } from '@/components/ui/radio-group';
-import { useListNavigation } from '@/hooks/use-list-navigation';
+import { useClientFilter } from '@/hooks/use-client-filter';
+import { useListNarrowing } from '@/hooks/use-list-narrowing';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { InvoiceListQuery, InvoicePage } from '@/lib/invoices/list-page';
 import {
@@ -32,6 +33,7 @@ export function InvoiceCreation() {
 function resultsFor(
   page: InvoicePage | null,
   preview: RowPreview<InvoiceListEntry>,
+  clientId: string | null,
   onReset: () => void,
 ): RegionState {
   if (!page)
@@ -47,12 +49,16 @@ function resultsFor(
     empty: page.hasAnyInvoice
       ? {
           title: 'Keine Rechnungen gefunden',
-          reason: 'Zu Suche und Status passt keine Rechnung.',
+          reason: clientId
+            ? 'Für diesen Kunden passt keine Rechnung zu Suche und Status.'
+            : 'Zu Suche und Status passt keine Rechnung.',
           onReset,
         }
       : {
           title: 'Noch keine Rechnungen',
-          reason: 'Deine Organisation hat noch keine Rechnung geschrieben.',
+          reason: clientId
+            ? 'Für diesen Kunden gibt es noch keine Rechnung.'
+            : 'Deine Organisation hat noch keine Rechnung geschrieben.',
           action: <PageActionButton variant="outline">Erste Rechnung erstellen</PageActionButton>,
         },
   };
@@ -60,37 +66,35 @@ function resultsFor(
 
 type Status = InvoiceListFilter | 'alle';
 
-/** The one filter of the list. „Zur Freigabe“ says how many invoices wait. */
-function statusFilters(
+/** „Zur Freigabe“ says how many invoices wait. */
+function invoiceStatusFilter(
   status: InvoiceListFilter | null,
   waitingCount: number,
   changeStatus: (value: Status) => void,
-): ComponentProps<typeof ListFilters>['filters'] {
-  return [
-    {
-      ...INVOICE_STATUS_BUTTON,
-      value: status ? INVOICE_STATUS_LABELS[status] : INVOICE_STATUS_BUTTON.value,
-      fields: (id) => (
-        <Field label="Status" htmlFor={id}>
-          <RadioGroup<Status>
-            options={[
-              { value: 'alle', label: 'Alle' },
-              ...invoiceListFilterSchema.options.map((value) => ({
-                value,
-                label:
-                  value === 'zur_freigabe' && waitingCount > 0
-                    ? `${INVOICE_STATUS_LABELS[value]} (${waitingCount})`
-                    : INVOICE_STATUS_LABELS[value],
-              })),
-            ]}
-            value={status ?? 'alle'}
-            onChange={changeStatus}
-          />
-        </Field>
-      ),
-      ...(status && { clear: () => changeStatus('alle') }),
-    },
-  ];
+): ComponentProps<typeof ListFilters>['filters'][number] {
+  return {
+    ...INVOICE_STATUS_BUTTON,
+    value: status ? INVOICE_STATUS_LABELS[status] : INVOICE_STATUS_BUTTON.value,
+    fields: (id) => (
+      <Field label="Status" htmlFor={id}>
+        <RadioGroup<Status>
+          options={[
+            { value: 'alle', label: 'Alle' },
+            ...invoiceListFilterSchema.options.map((value) => ({
+              value,
+              label:
+                value === 'zur_freigabe' && waitingCount > 0
+                  ? `${INVOICE_STATUS_LABELS[value]} (${waitingCount})`
+                  : INVOICE_STATUS_LABELS[value],
+            })),
+          ]}
+          value={status ?? 'alle'}
+          onChange={changeStatus}
+        />
+      </Field>
+    ),
+    ...(status && { clear: () => changeStatus('alle') }),
+  };
 }
 
 export function InvoicesContent({
@@ -103,18 +107,17 @@ export function InvoicesContent({
   isAdmin: boolean;
 }) {
   useRealtimeRouterRefresh({ tables: ['invoices', 'clients'] });
-  const navigation = useListNavigation();
-  // Keep the latest text and status together while a debounced search or a page read is pending.
-  const [pending, setPending] = useState(query);
-  const { search, status } = navigation.busy ? pending : query;
+  const { busy, shown, narrow, turnPage } = useListNarrowing(query);
   const waitingCount = page?.waitingCount ?? 0;
   const { preview, detail } = useInvoicePreview(page?.entries ?? null, query);
-  const changeStatus = (value: Status) => {
-    const next = value === 'alle' ? null : value;
-    setPending({ search, status: next, page: 1 });
-    navigation.navigate({ status: next, page: 1 });
-  };
-  const filters = statusFilters(status, waitingCount, changeStatus);
+  // Every row of a filtered page names the one customer.
+  const listedName = shown.clientId === query.clientId ? page?.entries[0]?.clientName : undefined;
+  const filters = [
+    invoiceStatusFilter(shown.status, waitingCount, (value) =>
+      narrow({ status: value === 'alle' ? null : value }),
+    ),
+    useClientFilter(shown.clientId, listedName, (clientId) => narrow({ clientId })),
+  ];
   return (
     <InvoiceResults
       figures={isAdmin && waitingCount > 0 ? <WaitingInvoicesLink count={waitingCount} /> : null}
@@ -122,17 +125,13 @@ export function InvoicesContent({
       filters={<ListFilters filters={filters} />}
       chips={<ListFilterChips filters={filters} />}
       search={{
-        value: search,
-        onChange: (value) => {
-          setPending({ search: value, status, page: 1 });
-          navigation.navigate({ q: value, page: 1 }, 250);
-        },
+        value: shown.search,
+        onChange: (value) => narrow({ search: value }, 250),
       }}
-      resetKey={`${query.status}:${query.page}:${query.search}`}
-      results={resultsFor(page, preview, () => {
-        setPending({ search: '', status: null, page: 1 });
-        navigation.navigate({ q: null, status: null, page: null });
-      })}
+      resetKey={`${query.status}:${query.clientId}:${query.page}:${query.search}`}
+      results={resultsFor(page, preview, query.clientId, () =>
+        narrow({ search: '', status: null, clientId: null }),
+      )}
       detail={detail}
       pagination={
         page && (
@@ -140,11 +139,8 @@ export function InvoicesContent({
             label="Rechnungen"
             page={query.page}
             total={page.total}
-            busy={navigation.busy}
-            onPageChange={(next) => {
-              setPending(query);
-              navigation.navigate({ page: next });
-            }}
+            busy={busy}
+            onPageChange={turnPage}
           />
         )
       }

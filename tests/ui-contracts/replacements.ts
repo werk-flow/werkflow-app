@@ -458,6 +458,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('clients-table.tsx') ||
         args.importer.endsWith('customer-preview.tsx') ||
         args.importer.endsWith('client-offers-section.tsx') ||
+        args.importer.endsWith('client-invoices-section.tsx') ||
         args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
         args.importer.endsWith('billing-row.tsx') ||
         args.importer.endsWith('service-list-rows.tsx') ||
