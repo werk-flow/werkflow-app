@@ -12,7 +12,7 @@ export function FieldLiveOverview({ children }: { children: ReactNode }) {
     tables: [
       'work_artifacts',
       'jobs',
-      // An Anlage, or the job's customer, site or contact: an employee may not select those rows.
+      // An employee cannot select the equipment, contact or inventory rows behind this page.
       'job_equipment_signals',
       'projects',
       'job_assignments',
@@ -23,6 +23,7 @@ export function FieldLiveOverview({ children }: { children: ReactNode }) {
       'job_instruction_items',
       // A photo filed for a step moves the count of the photos the office asked for.
       'job_instruction_item_evidence_fulfillments',
+      'work_handover_packages',
       'job_material_lines',
       'inventory_stock_levels',
       'inventory_movements',
