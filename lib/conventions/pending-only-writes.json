@@ -1355,15 +1355,15 @@
     "pending": "inline",
     "reason": "baseline"
   },
-  "components/settings/billing/billing-invoices-card.tsx::openWerkflowInvoice": {
+  "components/settings/billing/billing-invoices.tsx::openWerkflowInvoice": {
     "pending": "inline",
     "reason": "money"
   },
-  "components/settings/billing/billing-subscription-card.tsx::cancelWerkflowSubscription": {
+  "components/settings/billing/billing-subscription.tsx::cancelWerkflowSubscription": {
     "pending": "dialog",
     "reason": "money"
   },
-  "components/settings/billing/billing-subscription-card.tsx::resumeWerkflowSubscription": {
+  "components/settings/billing/billing-subscription.tsx::resumeWerkflowSubscription": {
     "pending": "dialog",
     "reason": "money"
   },

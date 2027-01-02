@@ -21,15 +21,12 @@ function OwnSettingsNav() {
   return <SettingsNav {...useSettingsNavigation()} />;
 }
 
-/**
- * The header of a settings page that draws its own frame (`PAGE_FRAMES` in lib/settings/sections.ts), for the
- * page and its loading screen.
- */
+/** The header of a settings page, for the page and its loading screen. */
 export function useSettingsHeader(slug: SettingsSectionSlug): Header {
   const { section } = getSettingsRoute(getSettingsHref(slug));
   return {
     title: section.label,
-    ...(slug === 'buchhaltung' && { description: section.description }),
+    ...(section.description && { description: section.description }),
     nav: <OwnSettingsNav />,
   };
 }

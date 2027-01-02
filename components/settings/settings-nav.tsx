@@ -52,7 +52,7 @@ function keepInStrip(link: HTMLAnchorElement | null, placed: boolean, restored: 
   return () => observer.disconnect();
 }
 
-// Outside the component: a page that draws its own frame brings its own navigation, so the one whose sheet
+// Outside the component: each page brings its own navigation, so the one whose sheet
 // was used can be gone before the destination's title is there. Only one inside the frame is on the page at
 // a time; the organization switch's loading screen, outside it, leaves all of this alone.
 /** The link chosen in the sheet until its title has the focus; dropped once the person is somewhere else. */
@@ -80,7 +80,7 @@ export function focusDestination(href: string | null) {
   // Someone who already went on, such as into the search, keeps the focus.
   if (document.activeElement !== document.body) return;
   const page = mounted.strip?.closest('main');
-  const title = page?.querySelector<HTMLElement>('[data-area-title]') ?? page?.querySelector('h1');
+  const title = page?.querySelector('h1');
   if (!title) return;
   mounted.title = title;
   title.tabIndex = -1;

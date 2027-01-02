@@ -1032,6 +1032,10 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve({ filter: /^@\/lib\/wholesaler-access\/connection-actions$/ }, () => ({
       path: join(import.meta.dir, 'wholesaler-settings-service-boundaries.ts'),
     }));
+    // So do the actions of Einstellungen → Abonnement & Abrechnung, whose next payment the spec sets.
+    builder.onResolve({ filter: /^@\/lib\/werkflow-billing\/billing-(?:actions|page)$/ }, () => ({
+      path: join(import.meta.dir, 'billing-settings-service-boundaries.ts'),
+    }));
     // The writes of Einstellungen → Mitarbeiter wait there too, and its refresh names its tables.
     builder.onResolve(
       {

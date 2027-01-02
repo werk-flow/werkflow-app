@@ -53,8 +53,8 @@ export const ROLE_PRECHECKS: readonly RolePrecheck[] = [
     refusedRoles: ['buero', 'employee'],
     props: ['isAdmin', 'canAdministerAccess'],
     exempt: {
-      'components/settings/billing/billing-invoices-card.tsx': ADMIN_SECTION_REASON,
-      'components/settings/billing/billing-subscription-card.tsx': ADMIN_SECTION_REASON,
+      'components/settings/billing/billing-invoices.tsx': ADMIN_SECTION_REASON,
+      'components/settings/billing/billing-subscription.tsx': ADMIN_SECTION_REASON,
       'components/settings/organization-export/organization-export-card.tsx': ADMIN_SECTION_REASON,
       'components/settings/organization-export/use-export-builder.ts': ADMIN_SECTION_REASON,
     },

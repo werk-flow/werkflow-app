@@ -52,8 +52,6 @@ function followPageBody(body: HTMLElement): () => void {
     cancelAnimationFrame(frame);
     resizeObserver.disconnect();
     mutationObserver.disconnect();
-    // The element can stay on the page as something other than a page body (`PageBody passThrough`).
-    endRegion();
   };
 }
 

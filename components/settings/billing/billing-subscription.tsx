@@ -1,14 +1,12 @@
 'use client';
 
-import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactElement } from 'react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import type { FormGroupProps } from '@/components/shared/form-body';
+import { FormGroup } from '@/components/shared/form-layout';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ErrorText } from '@/components/ui/error-text';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -19,6 +17,15 @@ import {
 import { WERKFLOW_BILLING_MESSAGES } from '@/lib/werkflow-billing/billing-messages';
 import type { SubscriptionState, SubscriptionView } from '@/lib/werkflow-billing/billing-view';
 import { formatGermanDate } from '@/lib/utils';
+import {
+  CANCEL_SUBSCRIPTION,
+  CancelTerms,
+  RENEWS_MONTHLY,
+  SUBSCRIPTION_GROUP,
+  SubscribeStep,
+  SubscriptionHeading,
+  SubscriptionNote,
+} from './billing-parts';
 
 const FAILED = 'Das hat nicht geklappt. Versuche es erneut.';
 /** Stripe holds the change, but this page shows it only once its signal is recorded. */
@@ -26,7 +33,7 @@ const LATER = ' Diese Seite zeigt es in wenigen Minuten an.';
 
 const endDateText = (value: string | null) => formatGermanDate(value, { empty: 'Ende des bezahlten Monats' });
 
-function subscriptionBadge(state: SubscriptionState): ReactNode {
+function subscriptionPill(state: SubscriptionState): ReactElement {
   switch (state.kind) {
     case 'active':
       return (
@@ -68,7 +75,7 @@ function subscriptionBadge(state: SubscriptionState): ReactNode {
 function stateText(state: SubscriptionState): string {
   switch (state.kind) {
     case 'active':
-      return 'Dein Abo verlängert sich jeden Monat. Du kannst jederzeit kündigen, die Kündigung gilt zum Ende des bezahlten Monats.';
+      return RENEWS_MONTHLY;
     case 'ending':
       return `Du hast gekündigt. Dein Zugang läuft bis zum ${endDateText(state.endsAt)}, bis dahin kannst du die Kündigung zurücknehmen.`;
     case 'payment_open':
@@ -129,71 +136,75 @@ function useCancellationChange(organizationId: string) {
   return { confirmCancel, takeBack, resumePending: resume.isPending, resumeRefusal };
 }
 
+/** What the Admin can do with the subscription in this state, below its state in words. */
+function subscriptionStep(
+  { state, canCancel, canResume, canSubscribe }: SubscriptionView,
+  change: ReturnType<typeof useCancellationChange>,
+  askToCancel: () => void,
+): FormGroupProps['state'] {
+  const note = <SubscriptionNote text={stateText(state)} />;
+  if (canCancel)
+    return {
+      kind: 'ready',
+      sections: [{ fields: note }],
+      submit: { label: CANCEL_SUBSCRIPTION, pending: false },
+      onSubmit: askToCancel,
+    };
+  if (canResume)
+    return {
+      kind: 'ready',
+      sections: [{ fields: note }],
+      submit: { label: 'Kündigung zurücknehmen', pending: change.resumePending },
+      error: change.resumeRefusal,
+      onSubmit: () => void change.takeBack(),
+    };
+  if (!canSubscribe) return { kind: 'read', content: note };
+  return {
+    kind: 'read',
+    content: (
+      <>
+        {note}
+        <SubscribeStep label={state.kind === 'ended' ? 'Abo abschließen' : 'Abo neu abschließen'} />
+      </>
+    ),
+  };
+}
+
 /** The organization's subscription: its state in plain German, and cancelling or taking a cancellation back. */
-export function BillingSubscriptionCard({
+export function BillingSubscription({
   organizationId,
   subscription,
+  stale,
 }: {
   organizationId: string;
   subscription: SubscriptionView;
+  stale: NonNullable<FormGroupProps['stale']>;
 }) {
-  const { state, canCancel, canResume, canSubscribe } = subscription;
+  const { state, canCancel, canResume } = subscription;
   const change = useCancellationChange(organizationId);
-  const periodEnd = endDateText(paidUntil(state));
-
+  const [cancelling, setCancelling] = useState(false);
   return (
-    <Card>
-      <CardHeader>
-        {/* The badge wraps under the title on a phone instead of narrowing the text beside it. */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <CardTitle>Dein WerkFlow-Abo</CardTitle>
-          {subscriptionBadge(state)}
-        </div>
-        <CardDescription>{stateText(state)}</CardDescription>
-      </CardHeader>
-      {(canCancel || canResume || canSubscribe) && (
-        <CardContent className="space-y-2">
-          {canCancel && (
-            <ConfirmActionDialog
-              trigger={
-                <Button type="button" variant="outline">
-                  Abo kündigen
-                </Button>
-              }
-              title="Abo kündigen?"
-              description={
-                <>
-                  <p>
-                    Die Kündigung gilt zum Ende des bezahlten Monats. Dein Zugang läuft bis zum {periodEnd},
-                    danach bucht WerkFlow nichts mehr ab.
-                  </p>
-                  <p className="mt-2">
-                    Bis dahin kannst du die Kündigung hier zurücknehmen. Bezahlte Zeit wird nicht anteilig
-                    erstattet.
-                  </p>
-                </>
-              }
-              confirmLabel="Abo kündigen"
-              onConfirm={change.confirmCancel}
-            />
-          )}
-          {canResume && (
-            <>
-              <Button type="button" pending={change.resumePending} onClick={() => void change.takeBack()}>
-                Kündigung zurücknehmen
-              </Button>
-              <ErrorText>{change.resumeRefusal}</ErrorText>
-            </>
-          )}
-          {canSubscribe && (
-            <Button asChild>
-              <Link href="/upgrade">
-                {state.kind === 'ended' ? 'Abo abschließen' : 'Abo neu abschließen'}
-              </Link>
-            </Button>
-          )}
-        </CardContent>
+    <>
+      <FormGroup
+        id={SUBSCRIPTION_GROUP.id}
+        title={SUBSCRIPTION_GROUP.title}
+        heading={<SubscriptionHeading pill={subscriptionPill(state)} />}
+        first
+        // Cancelling is offered, never urged.
+        primary={canResume}
+        stale={stale}
+        state={subscriptionStep(subscription, change, () => setCancelling(true))}
+      />
+      {canCancel && (
+        <ConfirmActionDialog
+          open={cancelling}
+          onOpenChange={setCancelling}
+          title="Abo kündigen?"
+          description={<CancelTerms paidUntil={endDateText(paidUntil(state))} />}
+          confirmLabel={CANCEL_SUBSCRIPTION}
+          onConfirm={change.confirmCancel}
+        />
       )}
-    </Card>
+    </>
   );
 }

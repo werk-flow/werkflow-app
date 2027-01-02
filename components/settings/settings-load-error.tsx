@@ -11,11 +11,15 @@ import { useSettingsHeader } from './use-settings-header';
 
 const MESSAGE = 'Einstellungen konnten nicht geladen werden';
 
-/** The settings when the membership read failed: a page that draws its own frame keeps its title and navigation. */
+/** The settings when the membership read failed: the page keeps its title and navigation. */
 export function SettingsLoadError(): ReactElement {
-  const { section, ownsFrame, knowledge } = getSettingsRoute(usePathname());
+  const { section, knowledge } = getSettingsRoute(usePathname());
   const header = useSettingsHeader(section.slug);
-  const error = <RegionLoadError title={MESSAGE} />;
-  if (knowledge) return <KiOrganizationMemoryFrame>{error}</KiOrganizationMemoryFrame>;
-  return ownsFrame ? <FormLayout header={header} state={{ kind: 'failed', message: MESSAGE }} /> : error;
+  if (knowledge)
+    return (
+      <KiOrganizationMemoryFrame>
+        <RegionLoadError title={MESSAGE} />
+      </KiOrganizationMemoryFrame>
+    );
+  return <FormLayout header={header} state={{ kind: 'failed', message: MESSAGE }} />;
 }
