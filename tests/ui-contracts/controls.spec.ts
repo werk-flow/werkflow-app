@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { timeInput } from '../golden/support/steps/shared';
+import { measureInteractions } from '@/lib/testing/interaction-audit/measure';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDefined } from '@/lib/testing/spec-support/expect-defined';
 import { LIVE_READ_HELD_ATTRIBUTE, LIVE_READ_PENDING_ATTRIBUTE } from '@/lib/ui/route-refresh-signal';
@@ -482,6 +483,8 @@ test('a click on the label of a date or time field focuses it', async ({ page })
 test.describe('phone time entry', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
 
+  const hours = { position: { x: 24, y: 18 } };
+  const minutes = { position: { x: 68, y: 18 } };
   const time = (page: Page) =>
     page.getByRole('region', { name: 'Feldeingabe' }).locator('div:has(> [data-segment="hours"])');
 
@@ -495,10 +498,18 @@ test.describe('phone time entry', () => {
     const field = time(page);
     const input = timeInput(page, 'Einsatzbeginn');
     const box = expectDefined(await field.boundingBox(), 'the time field');
+    // Safari needs focus inside the gesture. A later focus would also pass toBeFocused().
+    const taps = await field.evaluateHandle((frame) => {
+      const focused: boolean[] = [];
+      document.addEventListener('click', (event) => {
+        const editor = frame.querySelector('input:focus:enabled:read-write[inputmode="numeric"]');
+        focused.push(editor instanceof HTMLInputElement && editor.type === 'text' && event.target === editor);
+      });
+      return focused;
+    });
     await field.tap({ position: { x: 8, y: 2 } });
+    expect(await taps.jsonValue()).toEqual([true]);
     await expect(input).toBeFocused();
-    await expect(input).toBeEditable();
-    await expect(input).toHaveAttribute('inputmode', 'numeric');
     expect(await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(
       16,
     );
@@ -506,6 +517,7 @@ test.describe('phone time entry', () => {
     await expect(field).toHaveText('00:05');
     await input.blur();
     await field.tap({ position: { x: box.width - 8, y: box.height - 2 } });
+    expect(await taps.jsonValue()).toEqual([true, true]);
     await expect(input).toBeFocused();
     await page.keyboard.type('48');
     await expect(field).toHaveText('00:48');
@@ -515,25 +527,30 @@ test.describe('phone time entry', () => {
     page,
   }) => {
     const field = time(page);
-    await field.locator('[data-segment="hours"]').tap();
+    await field.tap(hours);
     await page.keyboard.insertText('0');
     await page.keyboard.insertText('1');
     await page.keyboard.insertText('35');
     await expect(field).toHaveText('01:35');
     await page.evaluate(() => document.execCommand('delete'));
     await expect(field).toHaveText('01:00');
-    await field.locator('[data-segment="hours"]').tap();
-    await page.keyboard.insertText('23:59');
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.context().grantPermissions(['clipboard-write']);
+    await page.evaluate(() => navigator.clipboard.writeText('23:59'));
+    await page.keyboard.press('ControlOrMeta+v');
     await expect(field).toHaveText('23:59');
+    await field.tap(hours);
+    await page.keyboard.insertText('2');
+    await page.keyboard.insertText('1:30');
+    await expect(field).toHaveText('01:30');
   });
 
   test('a fresh digit replaces the selected part and completed digits start a new part', async ({ page }) => {
     const field = time(page);
-    const hours = field.locator('[data-segment="hours"]');
-    await hours.tap();
+    await field.tap(hours);
     await page.keyboard.type('0204');
     await expect(field).toHaveText('02:04');
-    await hours.tap();
+    await field.tap(hours);
     await page.keyboard.type('1');
     await expect(field).toHaveText('01:04');
     await page.keyboard.press('Backspace');
@@ -541,7 +558,7 @@ test.describe('phone time entry', () => {
     await expect(field).toHaveText('03:07');
     await page.keyboard.type('15');
     await expect(field).toHaveText('03:15');
-    await field.locator('[data-segment="minutes"]').tap();
+    await field.tap(minutes);
     await page.keyboard.type('012');
     await expect(field).toHaveText('03:02');
   });
@@ -550,7 +567,10 @@ test.describe('phone time entry', () => {
     page,
   }) => {
     const field = time(page);
-    await field.locator('[data-segment="minutes"]').click();
+    await field.evaluate((frame) => frame.setAttribute('data-field-worker', ''));
+    const audit = { role: 'employee', id: 'time', width: 375, scheme: 'light' };
+    expect(await measureInteractions(page, audit, field.locator('..'))).toEqual([]);
+    await field.click(minutes);
     await page.keyboard.press('ArrowDown');
     await expect(field).toHaveText('08:59');
     await page.keyboard.press('ArrowLeft');

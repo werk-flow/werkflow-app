@@ -12,7 +12,6 @@ import {
   parseTimeInputValue,
   type TimeSegment as Segment,
 } from '@/components/ui/time-input-keys';
-import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 interface TimeInputProps extends Omit<React.ComponentProps<'div'>, 'onChange' | 'defaultValue' | 'value'> {
@@ -93,8 +92,8 @@ function timeInputClassName(
 }
 
 /** The separator divides the two full-height tap targets, even in a field with a leading icon. */
-function segmentAt(event: React.MouseEvent<HTMLDivElement>): Segment {
-  const minutes = event.currentTarget.querySelector('[data-segment="minutes"]');
+function segmentAt(event: React.MouseEvent<HTMLInputElement>): Segment {
+  const minutes = event.currentTarget.parentElement?.querySelector('[data-segment="minutes"]');
   return minutes && event.clientX >= minutes.getBoundingClientRect().left ? 'minutes' : 'hours';
 }
 
@@ -120,7 +119,6 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
       onBlur,
       onFocus,
       onKeyDown,
-      onClick,
       'aria-label': ariaLabel,
       'aria-labelledby': labelledBy,
       'aria-describedby': describedBy,
@@ -131,21 +129,19 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
     ref,
   ) => {
     const field = useFieldContext();
-    const input = React.useRef<HTMLInputElement>(null);
     const [selection, select] = React.useState<TimeSelection | null>(null);
     const edit = selection && { selection, select, value, onChange };
     const ariaInvalid = invalid ?? (field?.invalid || undefined);
 
     return (
-      // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the frame extends the input's click target over both segments and handles its bubbling keyboard events
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Enter uses the frame's data-form, and Tab and the arrow keys navigate the two parts of one textbox
       <div
         ref={ref}
+        role="group"
         data-active={selection ? true : undefined}
         data-invalid={ariaInvalid}
         className={timeInputClassName(disabled, field, className)}
         onFocus={(event) => {
-          // A phone can send only a backward deletion. Give it text before the caret.
-          input.current?.setSelectionRange(value.length, value.length);
           select({ segment: 'hours' });
           onFocus?.(event);
         }}
@@ -157,21 +153,17 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
           onKeyDown?.(event);
           if (!event.defaultPrevented && !disabled && edit) handleTimeSegmentKeyDown(event, edit);
         }}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={(event) => {
-          if (disabled) return;
-          input.current?.focus();
-          select({ segment: segmentAt(event) });
-          onClick?.(event);
-        }}
         {...props}
       >
-        <Input
-          ref={input}
+        <input
+          type="text"
           id={id ?? field?.controlId}
           inputMode="numeric"
           autoComplete="off"
-          className="pointer-events-none absolute inset-0 h-full opacity-0 disabled:opacity-0 md:h-full"
+          className={cn(
+            'absolute inset-0 size-full cursor-pointer bg-transparent text-transparent caret-transparent outline-none [&::selection]:bg-transparent! [&::selection]:text-transparent!',
+            FIELD_WORKER_TARGET_CLASS,
+          )}
           disabled={disabled}
           aria-label={ariaLabel ?? (field ? undefined : 'Uhrzeit')}
           aria-labelledby={labelledBy ?? (ariaLabel ? undefined : field?.labelId)}
@@ -182,6 +174,11 @@ export const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
           aria-invalid={ariaInvalid}
           aria-required={required ?? (field?.required || undefined)}
           value={value}
+          onClick={(event) => {
+            // Leave text before the caret for keyboards that delete without a Backspace key.
+            event.currentTarget.setSelectionRange(value.length, value.length);
+            select({ segment: segmentAt(event) });
+          }}
           onChange={(event) => {
             if (edit && !disabled) editTime(edit, insertedText(event));
           }}

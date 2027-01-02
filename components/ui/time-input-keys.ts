@@ -35,8 +35,16 @@ export function editTime(edit: TimeEdit, text: string | null) {
     parts[segment] = 0;
     first = undefined;
   } else {
-    const digits = text.replace(/\D/g, '');
+    const digits = text
+      .trim()
+      .replace(/^(\d):([0-5]\d)$/, '0$1$2')
+      .replace(/\D/g, '');
     if (!digits) return;
+    // A whole pasted time replaces both parts, even midway through another edit.
+    if (digits.length === 4) {
+      segment = 'hours';
+      first = undefined;
+    }
     for (const digit of digits) {
       const typed = Number((first ?? '') + digit);
       parts[segment] = typed < limits[segment] ? typed : Number(digit);
