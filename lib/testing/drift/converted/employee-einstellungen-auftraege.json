@@ -1,0 +1,32 @@
+{
+  "screens": ["employee-einstellungen-auftraege"],
+  "files": [
+    "app/(app)/einstellungen/auftraege-projekte/page.tsx",
+    "app/(app)/einstellungen/auftraege-projekte/loading.tsx",
+    "components/loading-states/job-preferences-skeleton.tsx",
+    "components/settings/job-preferences.tsx",
+    "components/settings/auftraege-column-settings-form.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "checkbox"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "checkbox"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "checkbox"]
+      }
+    }
+  },
+  "note": "Only an Admin sets the company's lead time, so a field worker has the columns alone."
+}

@@ -21,7 +21,7 @@ import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-set
 import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
 import { TimeSettingsSkeleton } from './time-settings-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
-import { WholesalerSettingsSkeleton } from './settings-section-skeletons';
+import { WholesalerSettingsSkeleton } from './wholesaler-settings-skeleton';
 import { KiOrganizationMemorySkeleton } from './ki-memory-skeleton';
 
 /** The billing page's next payment: due date, amount and payment method (components/settings/billing/). */

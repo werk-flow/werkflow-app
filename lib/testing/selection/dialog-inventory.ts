@@ -539,7 +539,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.responsibility' }],
     },
-  'components/settings/wholesaler-connection-card.tsx#RemoveConnectionButton|{`Zugang zu ${wholesaler.name} entfernen?`}':
+  'components/settings/wholesaler-connection-card.tsx#RemoveConnectionDialog|{`Zugang zu ${wholesaler.name} entfernen?`}':
     {
       audits: [
         { route: '/einstellungen/grosshaendler', role: 'admin', opener: 'settings.wholesaler-remove' },

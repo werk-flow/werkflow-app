@@ -361,12 +361,10 @@ test('the admin settings sheet returns focus or follows a link, and Back reveals
 test('Back in the settings moves only the link strip and keeps the page where it was read', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/abonnement-abrechnung');
+  await openSettings(page, 'admin', 375, '/einstellungen/grosshaendler', 'section', 'Großhändler');
   const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
-  const subscription = strip.getByRole('link', { name: 'Abonnement & Abrechnung' });
   const wholesaler = strip.getByRole('link', { name: 'Großhändler' });
-  await wholesaler.click();
-  await expect(wholesaler).toHaveAttribute('aria-current', 'page');
+  const neighbour = strip.getByRole('link', { name: 'Kalender' });
   const scrolled = () =>
     page.evaluate(() =>
       [...document.querySelectorAll('*')]
@@ -374,22 +372,19 @@ test('Back in the settings moves only the link strip and keeps the page where it
         .filter((node) => node.scrollTop !== 0 || node.scrollLeft !== 0)
         .map((node) => [node.hasAttribute('data-page-body'), node.scrollTop, node.scrollLeft]),
     );
-  await page
-    .getByRole('main')
-    .locator('[data-page-body]')
-    .evaluate((body) => {
-      // The section headings differ in height, for which the browser would correct the position itself.
-      body.style.overflowAnchor = 'none';
-      body.scrollTo(0, 400);
-    });
+  await scrollBody(page.getByRole('main').locator('[data-page-body]'), 400);
   expect(await scrolled()).toEqual([[true, 400, 0]]);
+  await neighbour.click();
+  await expect(neighbour).toHaveAttribute('aria-current', 'page');
   await page.goBack();
-  await expect(subscription).toHaveAttribute('aria-current', 'page');
-  await expect.poll(() => visibleInStrip(subscription)).toBe(true);
+  await expect(wholesaler).toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => visibleInStrip(wholesaler)).toBe(true);
   expect(await scrolled()).toEqual([[true, 400, 0]]);
 });
 
 const JOBS = 'Aufträge & Projekte';
+/** The one area that still stands in the frame shared by the settings. */
+const SUBSCRIPTION = 'Abonnement & Abrechnung';
 
 for (const [name, loadedControl, width] of [
   [JOBS, 'Ansicht speichern', 375],
@@ -558,10 +553,10 @@ test('unsaved entries and the scroll position survive a change between a page wi
   await days.fill('30');
   await body.evaluate((region) => region.scrollTo(0, 90));
 
-  await area('Großhändler').click();
+  await area(SUBSCRIPTION).click();
   await expect(title).toHaveText('Einstellungen');
   // The tapped link is a new element in the other frame and keeps the keyboard's place.
-  await expect(area('Großhändler')).toBeFocused();
+  await expect(area(SUBSCRIPTION)).toBeFocused();
   await firstName.fill('Mara');
   await area(JOBS).click();
   await expect(title).toHaveText(JOBS);
@@ -601,18 +596,17 @@ test('a settings page keeps its scroll position on every return, and another pag
     await expect(body, `${area} stands where the person left it`).toHaveJSProperty('scrollTop', top);
   };
   await scrollBody(body, 120);
-  await visit('Großhändler', 'Einstellungen', 0);
+  await visit(SUBSCRIPTION, 'Einstellungen', 0);
   await scrollBody(body, 200);
   // The router sorts the hidden pages anew from the second return on.
   for (let round = 0; round < 3; round += 1) {
     await visit(JOBS, JOBS, 120);
-    await visit('Großhändler', 'Einstellungen', 200);
+    await visit(SUBSCRIPTION, 'Einstellungen', 200);
   }
   await visit(JOBS, JOBS, 120);
-  await visit('Abonnement & Abrechnung', 'Einstellungen', 0);
-  // Both pages without a frame of their own take turns using the same body.
+  await visit('Großhändler', 'Großhändler', 0);
   await visit(JOBS, JOBS, 120);
-  await visit('Großhändler', 'Einstellungen', 200);
+  await visit(SUBSCRIPTION, 'Einstellungen', 200);
 });
 
 test('the settings navigation keeps the focus on the same control when the page or its frame arrives', async ({
@@ -985,8 +979,6 @@ test('the organization stays current on its knowledge page and Büro can edit no
   );
   await org.click();
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Organisation');
-  await column.getByRole('link', { name: 'Großhändler' }).click();
-  await expect(notice).toBeVisible();
   await column.getByRole('link', { name: 'Zeiterfassung' }).click();
   await expect(notice).toHaveCount(0);
 });
@@ -994,7 +986,7 @@ test('the organization stays current on its knowledge page and Büro can edit no
 test('a page scrolls in its body alone, though a control far down holds an unseen input', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/grosshaendler');
+  await openSettings(page, 'admin', 375, '/einstellungen/abonnement-abrechnung');
   const main = page.getByRole('main');
   await expect(main.getByRole('button', { name: 'Datei auswählen' })).toHaveCount(1);
   const scrolled = await main.locator('[data-page-body]').evaluate((body) => {

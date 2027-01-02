@@ -136,7 +136,7 @@ export const SETTINGS_OPENERS = {
   },
   'settings.wholesaler-remove': {
     trigger: async ({ page, world, route }) => {
-      await seedWholesalerConnection(world);
+      await seedWholesalerConnection({ organizationId: world.orgId, adminId: world.users.admin.id });
       await openSurface(page, { route });
       return page.getByRole('button', { name: 'Zugang entfernen', exact: true });
     },

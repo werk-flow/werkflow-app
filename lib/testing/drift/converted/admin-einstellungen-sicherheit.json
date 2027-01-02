@@ -1,5 +1,5 @@
 {
-  "screens": ["admin-einstellungen-sicherheit"],
+  "screens": ["admin-einstellungen-sicherheit", "employee-einstellungen-sicherheit"],
   "files": [
     "app/(app)/einstellungen/konto-sicherheit/page.tsx",
     "app/(app)/einstellungen/konto-sicherheit/loading.tsx",
@@ -18,8 +18,23 @@
   ],
   "layout": {
     "pattern": "form",
-    "375": { "rows": ["header", "fields"], "components": { "fields": ["form-group", "button"] } },
-    "1280": { "rows": ["header", "fields"], "components": { "fields": ["form-group", "button"] } },
-    "1920": { "rows": ["header", "fields"], "components": { "fields": ["form-group", "button"] } }
+    "375": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group", "button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group", "button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group", "button"]
+      }
+    }
   }
 }
