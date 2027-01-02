@@ -20,7 +20,7 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import type { ActionResult } from '@/lib/action-result';
 import { berlinToday } from '@/lib/clients/site-roles';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { recordCustomerCondition } from '@/lib/price-catalog/actions';
 import type { ConditionInput } from '@/lib/price-catalog/customer-condition-form';
@@ -101,7 +101,7 @@ function ConditionVersion({
                 label={`${price.number} · ${price.name}`}
                 archived={price.archived}
               >
-                {formatEuroCents(price.salePriceCents)}
+                {formatScreenEuroCents(price.salePriceCents)}
                 {unit ? ` je ${unit}` : ''}
               </PriceLine>
             );

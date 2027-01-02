@@ -5,7 +5,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { INVOICE_TAX_RATES } from '@/lib/invoices/types';
 import type { PositionFigures } from '@/lib/offers/calculation';
@@ -264,7 +264,7 @@ export function AdjustmentFields({
       />
       <p className="text-right text-sm font-medium tabular-nums">
         <span className="sr-only">Betrag netto: </span>
-        {figures === null ? '–' : formatEuroCents(figures.saleCents)}
+        {figures === null ? '–' : formatScreenEuroCents(figures.saleCents)}
       </p>
       {!fixed && (
         <p className="text-xs text-muted-foreground">

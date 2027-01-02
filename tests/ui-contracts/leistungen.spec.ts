@@ -236,9 +236,9 @@ test('a wide list previews a row with its recorded prices, and the name still op
   await expect(pane.getByRole('heading', { name: 'Arbeitszeit Monteur', exact: true })).toBeVisible();
   await expect(pane.getByText(DESCRIPTION)).toBeVisible();
   await expect(pane.getByRole('region', { name: 'Preisverlauf' }).getByRole('listitem')).toHaveText([
-    /^69,00 € \/ Std.*ab 01\.01\.2027.*Kommt$/,
-    /^65,00 € \/ Std.*ab 01\.01\.2026.*Gilt heute$/,
-    /^62,00 € \/ Std.*ab 01\.01\.2025.*Früher$/,
+    /^69,00\u00a0€ \/ Std.*ab 01\.01\.2027.*Kommt$/,
+    /^65,00\u00a0€ \/ Std.*ab 01\.01\.2026.*Gilt heute$/,
+    /^62,00\u00a0€ \/ Std.*ab 01\.01\.2025.*Früher$/,
   ]);
 
   const opener = page.getByRole('button', { name: 'Vorschau: L-200 Anfahrt Zone 1' });

@@ -909,6 +909,11 @@ export const markdownRendererPattern = {
   message:
     'Model and Markdown text render only through AiMarkdown (components/shared/ai-markdown.tsx): no HTML, no images, links only to same-origin paths. Another renderer can load or open an outside address.',
 };
+const printEuroPattern = {
+  regex: '/document-rendering/format(?:\\.[cm]?[jt]s)?$',
+  importNames: ['formatEuroCents'],
+  message: 'Use formatScreenEuroCents on screens to keep the euro sign with its amount.',
+};
 const radixPrimitivesPattern = {
   group: ['@radix-ui/*', 'radix-ui', 'radix-ui/*'],
   message:
@@ -934,6 +939,7 @@ const aiToolHelperPath = {
 };
 function importRestrictions({
   realtimeHooks = true,
+  screen = false,
   libLayer = false,
   radixPrimitives = true,
   aiSdk = true,
@@ -968,6 +974,7 @@ function importRestrictions({
               },
             ]
           : []),
+        ...(screen ? [printEuroPattern] : []),
         ...(libLayer ? [libToComponentsPattern] : []),
         ...(radixPrimitives ? [radixPrimitivesPattern] : []),
         ...(aiSdk ? [aiSdkPattern] : []),
@@ -1905,14 +1912,24 @@ const eslintConfig = defineConfig([
   // refetch).
   {
     files: productFiles,
-    ignores: [
-      'hooks/use-live-view.ts',
-      'hooks/use-realtime-router-refresh.ts',
+    ignores: ['hooks/use-live-view.ts', 'hooks/use-realtime-router-refresh.ts'],
+    rules: {
+      'no-restricted-imports': importRestrictions(),
+    },
+  },
+  {
+    files: ['app/**/*.{ts,tsx,js,jsx,mjs,cjs}', 'components/**/*.{ts,tsx,js,jsx,mjs,cjs}'],
+    rules: {
+      'no-restricted-imports': importRestrictions({ screen: true }),
+    },
+  },
+  {
+    files: [
       'components/realtime/realtime-provider.tsx',
       'components/auftraege/project-detail/use-project-detail-state.ts',
     ],
     rules: {
-      'no-restricted-imports': importRestrictions(),
+      'no-restricted-imports': importRestrictions({ screen: true, realtimeHooks: false }),
     },
   },
   // The layering rule for lib/, composed with the full import set above
@@ -1981,7 +1998,7 @@ const eslintConfig = defineConfig([
   {
     files: ['components/ui/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': importRestrictions({ radixPrimitives: false }),
+      'no-restricted-imports': importRestrictions({ screen: true, radixPrimitives: false }),
     },
   },
 ]);

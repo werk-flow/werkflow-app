@@ -25,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useStandbyDate } from '@/components/settings/standby-rule-card';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
 import {
   STANDBY_ALLOWANCE_MAX_CENTS,
@@ -69,7 +69,7 @@ const FIELD = {
 const DATE_REFUSALS: readonly string[] = ['invalid_date', 'period_closed'];
 
 function valueLabel(value: StandbyAllowanceHistoryLine['value']): string {
-  return value ? `${formatEuroCents(value.amountCents)} ${UNIT_LABELS[value.unit]}` : ALLOWANCE_OFF;
+  return value ? `${formatScreenEuroCents(value.amountCents)} ${UNIT_LABELS[value.unit]}` : ALLOWANCE_OFF;
 }
 
 function AllowanceHistoryEntry({ line }: { line: StandbyAllowanceHistoryLine }) {
@@ -110,7 +110,7 @@ function savedMessage(effectiveFrom: string, unit: UnitChoice, amountCents: numb
   const value =
     unit === 'off' || amountCents === null
       ? 'Bereitschaftspauschale aus'
-      : `Bereitschaftspauschale ${formatEuroCents(amountCents)} ${UNIT_LABELS[unit]}`;
+      : `Bereitschaftspauschale ${formatScreenEuroCents(amountCents)} ${UNIT_LABELS[unit]}`;
   return `Ab ${formatGermanDate(effectiveFrom)}: ${value}.`;
 }
 

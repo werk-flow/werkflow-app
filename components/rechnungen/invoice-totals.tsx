@@ -1,4 +1,4 @@
-import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import type { DraftAmounts } from '@/lib/invoices/amounts';
 import { taxRateBasisPoints } from '@/lib/invoicing/calculate';
 import { cn } from '@/lib/utils';
@@ -23,7 +23,7 @@ export function InvoiceTotals({
         <dl className="space-y-1">
           <div className="flex justify-between gap-4">
             <dt>Summe netto</dt>
-            <dd className="shrink-0">{formatEuroCents(amounts.totals.lineNetCents)}</dd>
+            <dd className="shrink-0">{formatScreenEuroCents(amounts.totals.lineNetCents)}</dd>
           </div>
           {amounts.taxSubtotals.map((row) => {
             const rate = taxRateBasisPoints(row.tax);
@@ -33,9 +33,9 @@ export function InvoiceTotals({
                 className="flex justify-between gap-4 text-muted-foreground"
               >
                 <dt>
-                  USt. {formatTaxRate(rate)} auf {formatEuroCents(row.basisCents)}
+                  USt. {formatTaxRate(rate)} auf {formatScreenEuroCents(row.basisCents)}
                 </dt>
-                <dd className="shrink-0">{formatEuroCents(row.taxCents)}</dd>
+                <dd className="shrink-0">{formatScreenEuroCents(row.taxCents)}</dd>
               </div>
             );
           })}
@@ -43,7 +43,7 @@ export function InvoiceTotals({
             className={cn('flex justify-between gap-4 border-t pt-1 font-semibold', record && 'text-base')}
           >
             <dt>Gesamt brutto</dt>
-            <dd className="shrink-0">{formatEuroCents(amounts.totals.grossCents)}</dd>
+            <dd className="shrink-0">{formatScreenEuroCents(amounts.totals.grossCents)}</dd>
           </div>
         </dl>
       )}

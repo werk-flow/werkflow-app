@@ -7,7 +7,7 @@ import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Marker } from '@/components/ui/marker';
 import { TableRow, TableCell } from '@/components/ui/table';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { incomingLabels, incomingRecordHref } from '@/lib/incoming-invoices/list';
 import type { IncomingPage } from '@/lib/incoming-invoices/page-read';
 import { formatGermanDate } from '@/lib/utils';
@@ -75,7 +75,7 @@ function incomingInvoiceRow(row: Invoice, today: string) {
   const amount =
     row.gross_cents === null
       ? null
-      : formatEuroCents(row.kind === 'credit_note' ? -row.gross_cents : row.gross_cents);
+      : formatScreenEuroCents(row.kind === 'credit_note' ? -row.gross_cents : row.gross_cents);
   const warnings = (
     <>
       {!row.kind && (

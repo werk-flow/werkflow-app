@@ -19,7 +19,7 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { stageDocumentUpload, type UploadFailureReason } from '@/lib/documents/upload-client';
 import {
   acceptedScopeTotals,
@@ -370,8 +370,8 @@ function AcceptanceFacts({
 function ScopeTotalsLine({ totals }: { totals: ScopeTotals }) {
   return (
     <p className="text-sm">
-      Auftragsumfang: <span className="tabular-nums">{formatEuroCents(totals.netCents)}</span> netto,{' '}
-      <span className="font-medium tabular-nums">{formatEuroCents(totals.grossCents)}</span> brutto
+      Auftragsumfang: <span className="tabular-nums">{formatScreenEuroCents(totals.netCents)}</span> netto,{' '}
+      <span className="font-medium tabular-nums">{formatScreenEuroCents(totals.grossCents)}</span> brutto
     </p>
   );
 }

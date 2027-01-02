@@ -2,7 +2,7 @@ import { SectionTitle } from '@/components/shared/section-title';
 import { OfferWorkLink } from '@/components/angebote/offer-work-link';
 import { TextLink } from '@/components/ui/text-link';
 import { Badge, StatusPill } from '@/components/ui/badge';
-import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import type { AcceptedScopeSection, ScopeTotals } from '@/lib/offers/accepted-scope';
 import { SKONTO_NONE_TICKED_LABEL, skontoTierText } from '@/lib/offers/skonto-tiers';
 import { ACCEPTANCE_CHANNEL_LABELS, type OfferAcceptance, type OfferDecisions } from '@/lib/offers/types';
@@ -131,11 +131,11 @@ export function ScopeTotalsList({ totals, title }: { totals: ScopeTotals; title?
     <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-t pt-3 tabular-nums">
       {title && <dt className="col-span-2 font-medium">{title}</dt>}
       <dt className="text-muted-foreground">Netto</dt>
-      <dd className="text-right">{formatEuroCents(totals.netCents)}</dd>
+      <dd className="text-right">{formatScreenEuroCents(totals.netCents)}</dd>
       <dt className="text-muted-foreground">Umsatzsteuer</dt>
-      <dd className="text-right">{formatEuroCents(totals.taxCents)}</dd>
+      <dd className="text-right">{formatScreenEuroCents(totals.taxCents)}</dd>
       <dt className="font-medium">Brutto</dt>
-      <dd className="text-right font-medium">{formatEuroCents(totals.grossCents)}</dd>
+      <dd className="text-right font-medium">{formatScreenEuroCents(totals.grossCents)}</dd>
     </dl>
   );
 }
@@ -149,7 +149,7 @@ function ScopeSection({ section }: { section: AcceptedScopeSection }) {
     <div className="space-y-1">
       <p className="flex justify-between gap-4 font-medium wrap-anywhere">
         <span>{`${section.number}. ${section.title}`}</span>
-        <span className="shrink-0 tabular-nums">{formatEuroCents(section.netCents)}</span>
+        <span className="shrink-0 tabular-nums">{formatScreenEuroCents(section.netCents)}</span>
       </p>
       <ul className="divide-y">
         {section.positions.map((position, index) =>
@@ -168,7 +168,7 @@ function ScopeSection({ section }: { section: AcceptedScopeSection }) {
                   </span>
                 )}
               </span>
-              <span className="shrink-0 tabular-nums">{formatEuroCents(position.amountCents)}</span>
+              <span className="shrink-0 tabular-nums">{formatScreenEuroCents(position.amountCents)}</span>
             </li>
           ) : position.kind === 'text' ? (
             <li key={`text-${index}`} className="py-1.5 wrap-anywhere">
@@ -198,7 +198,7 @@ function ScopeSection({ section }: { section: AcceptedScopeSection }) {
                   {`${formatQuantity(position.quantity)} ${position.unitLabel}`}
                 </span>
               </span>
-              <span className="shrink-0 tabular-nums">{formatEuroCents(position.amountCents)}</span>
+              <span className="shrink-0 tabular-nums">{formatScreenEuroCents(position.amountCents)}</span>
             </li>
           ),
         )}

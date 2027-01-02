@@ -2,7 +2,7 @@ import { InvoiceFromStepButton } from '@/components/rechnungen/invoice-from-step
 import { InvoiceStatusBadge } from '@/components/rechnungen/invoice-status-badge';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Button } from '@/components/ui/button';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type { InvoicedBillingStep, StepInvoice } from '@/lib/invoices/billing-step-lines';
 import { INVOICE_KIND_LABELS } from '@/lib/invoices/types';
 import { quantityLabel } from '@/lib/orders/billing-form';
@@ -45,9 +45,11 @@ function StepPositions({ positions }: { positions: readonly BillingStepPosition[
           name={`${[position.name, position.detail].filter(Boolean).join(' · ')}, ${quantityLabel(thousandthsOf(position.quantity), position.unitLabel)}`}
           note={position.decision === 'excluded' ? `Ausgeschlossen: ${position.exclusionReason ?? ''}` : null}
           amount={
-            position.decision === 'billable' ? formatEuroCents(position.amountCents) : 'Nicht berechnet'
+            position.decision === 'billable' ? formatScreenEuroCents(position.amountCents) : 'Nicht berechnet'
           }
-          amountNote={position.costCents === null ? null : `Kosten ${formatEuroCents(position.costCents)}`}
+          amountNote={
+            position.costCents === null ? null : `Kosten ${formatScreenEuroCents(position.costCents)}`
+          }
         />
       ))}
     </BillingPositions>
