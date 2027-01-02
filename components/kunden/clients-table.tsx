@@ -71,13 +71,13 @@ function ClientTableRow({
             {isBusy && <InlinePending active />}
           </div>
           {identity && (
-            <div title={identity} className="truncate text-xs text-muted-foreground">
+            <div title={identity} className="text-xs text-muted-foreground">
               <PreviewOpener
                 entry={client}
                 preview={preview}
                 label={`${client.name}, ${identity}`}
                 // On narrow screens, target the cell because hydration can replace this button mid-press.
-                className="max-w-full truncate max-2xl:pointer-events-none"
+                className="block max-w-full truncate max-2xl:pointer-events-none"
               >
                 {identity}
               </PreviewOpener>
