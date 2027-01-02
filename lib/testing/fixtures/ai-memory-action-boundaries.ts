@@ -3,15 +3,11 @@
 // organization it is a member of, as itself; a foreign organization's id, a
 // suspended member and a signed-out caller write nothing.
 import assert from 'node:assert/strict';
-import {
-  CALLER_ID,
-  ORGANIZATION_A,
-  ORGANIZATION_B,
-  installActionWorld,
-  signInAs,
-} from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { sortedTable } from './in-memory-admin';
+import { field, installPageWorld, renderTree } from './page-render';
 
-const world = installActionWorld({});
+const world = await installPageWorld({});
 world.rpc = ({ name }) => {
   assert.equal(name, 'save_person_memory');
   return { data: 2, error: null };
@@ -130,12 +126,58 @@ assert.equal(world.rpcCalls.length, before, 'a document over the cap must not be
 world.rpc = () => ({ data: null, error: { message: 'ai_memory_proposal_not_found' } });
 assert.deepEqual(await review(ORGANIZATION_A), { success: false, error: 'proposal_gone' });
 
-// Before approval the office must see which instruction the proposed rule replaces.
+// Before approval the office must see every waiting proposal, the next to expire first and two for one
+// document included, and which instruction a proposed rule replaces.
 const { readOrganizationMemoryPage } = await import('@/lib/ai/memory/organization-memory');
 const { resolveActionContext } = await import('@/lib/org/action-context');
-const caller = await resolveActionContext();
-assert.ok(caller.success);
-world.tables.ai_memory_proposals = [
+const keptVersion = (version: number, source: string, content: string) => ({
+  version,
+  source,
+  content,
+  created_at: `2026-12-0${version}T10:00:00Z`,
+});
+/** A document with a version of each source, which its page shows newest first and takes back. */
+const savedDocument = (document: string, userId: string | null, text: string) => ({
+  organization_id: ORGANIZATION_A,
+  document,
+  user_id: userId,
+  content: `${text} 3`,
+  version: 3,
+  ai_memory_versions: [
+    keptVersion(1, 'person', `${text} 1`),
+    keptVersion(3, 'revert', `${text} 3`),
+    keptVersion(2, 'ki', `${text} 2`),
+  ],
+});
+const shownDocument = (text: string) => ({
+  content: `${text} 3`,
+  version: 3,
+  versions: [
+    { version: 3, source: 'revert', content: `${text} 3`, createdAt: '2026-12-03T10:00:00Z' },
+    { version: 2, source: 'ki', content: `${text} 2`, createdAt: '2026-12-02T10:00:00Z' },
+    { version: 1, source: 'person', content: `${text} 1`, createdAt: '2026-12-01T10:00:00Z' },
+  ],
+});
+world.tables.ai_memories = [
+  savedDocument('person', CALLER_ID, 'Notiz'),
+  savedDocument('betrieb', null, 'Betrieb'),
+  savedDocument('regeln', null, 'Regel'),
+];
+world.tables.ai_memory_proposals = sortedTable([
+  {
+    id: 'ae710000-0000-4000-8000-0000000000a2',
+    organization_id: ORGANIZATION_A,
+    document: 'betrieb',
+    change: { aktion: 'hinzufuegen', neu: 'Samstags geschlossen.' },
+    expires_at: '2099-01-02T00:00:00Z',
+  },
+  {
+    id: 'ae710000-0000-4000-8000-0000000000a3',
+    organization_id: ORGANIZATION_A,
+    document: 'regeln',
+    change: { aktion: 'hinzufuegen', neu: 'Vor dem Termin anrufen.' },
+    expires_at: '2098-12-31T00:00:00Z',
+  },
   {
     id: PROPOSAL_ID,
     organization_id: ORGANIZATION_A,
@@ -143,8 +185,50 @@ world.tables.ai_memory_proposals = [
     change: { aktion: 'ersetzen', alt: 'Vor Ort Schuhe aus.', neu: 'Überschuhe tragen.' },
     expires_at: '2099-01-01T00:00:00Z',
   },
-];
-const page = await readOrganizationMemoryPage(caller.context);
-assert.ok(page !== 'load_failed');
-assert.equal(page.proposals[0]?.alt, 'Vor Ort Schuhe aus.');
-assert.equal(page.proposals[0]?.neu, 'Überschuhe tragen.');
+]);
+const { readOwnPersonMemory } = await import('@/lib/ai/memory/person-memory');
+const { default: KiMemoryPage } = await import('@/app/(app)/ki/gedaechtnis/page');
+const { KiMemory } = await import('@/components/ki/ki-memory');
+const { default: KiOrganizationMemoryPage } = await import(
+  '@/app/(app)/einstellungen/organisation/ki-wissen/page'
+);
+process.env.AI_ORGANIZATION_IDS = ORGANIZATION_A;
+/** The caller's own note as it is read, which their page must hand to its editor. */
+async function ownNote() {
+  const caller = await resolveActionContext();
+  assert.ok(caller.success);
+  const note = await readOwnPersonMemory(caller.context);
+  const editor = (await renderTree(KiMemoryPage)).find((element) => element.type === KiMemory);
+  assert.deepEqual(field(editor, 'props', 'note'), note);
+  return note;
+}
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  const caller = await resolveActionContext();
+  assert.ok(caller.success);
+  const page = await readOrganizationMemoryPage(caller.context);
+  assert.ok(page !== 'load_failed', `${role} must read the organization's memory`);
+  assert.deepEqual(
+    page.proposals.map(({ document, alt, neu }) => [document, alt, neu]),
+    [
+      ['regeln', null, 'Vor dem Termin anrufen.'],
+      ['regeln', 'Vor Ort Schuhe aus.', 'Überschuhe tragen.'],
+      ['betrieb', null, 'Samstags geschlossen.'],
+    ],
+  );
+  // Every kept version can be taken back, whoever wrote it: in the organization's documents and in the person's own note.
+  assert.deepEqual(page.documents, { betrieb: shownDocument('Betrieb'), regeln: shownDocument('Regel') });
+  assert.deepEqual(await ownNote(), shownDocument('Notiz'));
+  // The settings page hands both documents and every proposal to its editors.
+  const shown = (await renderTree(KiOrganizationMemoryPage)).find(
+    (element) => field(element, 'props', 'organizationId') === ORGANIZATION_A,
+  );
+  assert.deepEqual(field(shown, 'props', 'memory'), page);
+}
+
+// Whoever has no note yet gets an empty one to write, never a failed page.
+world.tables.ai_memories = [];
+for (const role of ['admin', 'buero', 'employee'] as const) {
+  signInAs(world, role);
+  assert.deepEqual(await ownNote(), { content: '', version: 0, versions: [] }, `${role} without a note`);
+}

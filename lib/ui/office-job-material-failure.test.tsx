@@ -48,10 +48,8 @@ const reservedLine: JobMaterialLine = {
 
 function Material({ reads }: { reads: JobServerReads }): ReactNode {
   return jobSideParts({
-    record: true,
     liveJob: job,
     projectInfo: null,
-    isAdminOrManager: true,
     reads: useJobReads(reads, job.id),
     setShowProjectDialog: () => {},
     workLeadSection: null,

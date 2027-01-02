@@ -198,7 +198,6 @@ function JobPage(): ReactElement {
     job,
     liveJob,
     displayTitle: job.title,
-    isAdminOrManager: true,
     applyLiveJobPatch: (patch) => setLiveJob((current) => ({ ...current, ...patch })),
   });
   return (

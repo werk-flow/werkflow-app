@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 
 import { useOfficeDownload, useOfficeRecord, type OfficeRecordProps } from '../job-detail/office-record-page';
 import { downloadOfficeProject, loadOfficeProject } from './office-project-download';
+import type { ProjectPageProps } from './use-project-detail-state';
 
 // An assigned employee opens the same address and gets another page, so the office's stays out of
 // what the address reaches statically (`../job-detail/job-detail-content-loader.tsx` says why).
@@ -13,13 +14,18 @@ const OfficeProjectContent = dynamic(() =>
 );
 
 type OfficeProjectPageProps = OfficeRecordProps<
-  Omit<ComponentProps<typeof OfficeProjectContent>, 'pageStale'>
+  Pick<ComponentProps<typeof OfficeProjectContent>, 'officeFacts' | 'originRequest'> & {
+    /** What the project's page shows for every role. */
+    content: ProjectPageProps;
+  }
 >;
 
 /** The office's project page. */
 export function OfficeProjectPage(props: OfficeProjectPageProps) {
   const { page, framed } = useOfficeRecord(props, loadOfficeProject);
-  return framed(page && <OfficeProjectContent {...page} />);
+  if (!page) return framed(null);
+  const { content, ...office } = page;
+  return framed(<OfficeProjectContent {...content} {...office} />);
 }
 
 export const ProjectOrdersSection = dynamic(() =>

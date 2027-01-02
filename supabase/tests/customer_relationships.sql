@@ -328,6 +328,110 @@ end;
 $$;
 grant execute on function pg_temp.owned_follow_up, pg_temp.move_follow_up, pg_temp.follow_up_writes,
   pg_temp.expect_no_takeover to service_role;
+
+-- One save and one history entry per change, even if the answer never arrives.
+insert into public.clients (id, organization_id, name) values
+('10100000-0000-0000-0000-000000000025', '10100000-0000-0000-0000-000000000010', 'SQL Nachbarkunde');
+insert into public.client_sites (id, organization_id, client_id, name, city) values
+('10100000-0000-0000-0000-000000000026', '10100000-0000-0000-0000-000000000010',
+ '10100000-0000-0000-0000-000000000025', 'SQL Nachbarhaus', 'Berlin');
+set local role service_role;
+do $$
+declare
+  org constant uuid := '10100000-0000-0000-0000-000000000010';
+  customer constant uuid := '10100000-0000-0000-0000-000000000020';
+  other_customer constant uuid := '10100000-0000-0000-0000-000000000030';
+  manager constant uuid := '10100000-0000-0000-0000-000000000001';
+  office constant uuid := '10100000-0000-0000-0000-000000000002';
+  worker constant uuid := '10100000-0000-0000-0000-000000000003';
+  outsider constant uuid := '10100000-0000-0000-0000-000000000004';
+  attempt constant uuid := '10100000-0000-4000-8000-000000000103';
+  free_key constant uuid := '10100000-0000-4000-8000-000000000104';
+  due constant timestamptz := '2037-09-01T08:00:00Z';
+  site constant uuid := '10100000-0000-0000-0000-000000000022';
+  neighbor_site constant uuid := '10100000-0000-0000-0000-000000000026';
+  payload constant jsonb := jsonb_build_object('title', ' Delta ', 'owner_user_id', office, 'due_at', due,
+    'source_type', 'site', 'source_id', site);
+  signature constant text := 'public.create_client_follow_up_once(uuid,uuid,uuid,uuid,jsonb)';
+  saved public.client_follow_ups;
+  repeated public.client_follow_ups;
+  refused record;
+  target text;
+begin
+  if has_function_privilege('anon', signature, 'EXECUTE')
+    or has_function_privilege('authenticated', signature, 'EXECUTE') then
+    raise exception 'a browser role can create a follow-up under a retry key';
+  end if;
+  saved := public.create_client_follow_up_once(org, manager, attempt, customer, payload);
+  repeated := public.create_client_follow_up_once(org, manager, attempt, customer, payload);
+  if saved.id is distinct from attempt or saved.title is distinct from 'Delta'
+    or repeated is distinct from saved or pg_temp.follow_up_writes() is distinct from '[2,2]'::jsonb then
+    raise exception 'a repeated follow-up did not leave one new row and one event under its key';
+  end if;
+  if (saved.source_type, saved.source_id) is distinct from ('site'::text, site)
+    or (select event_payload from public.client_follow_up_events
+        where organization_id = org and follow_up_id = attempt and event_type = 'created') is distinct from
+      jsonb_build_object('ownerUserId', office, 'dueAt', due, 'sourceType', 'site', 'sourceId', site) then
+    raise exception 'a follow-up lost its source in the row or in its history';
+  end if;
+
+  for refused in select * from (values
+    (manager, attempt, customer, payload || '{"note":"Delta"}', 'attempt_changed'),
+    (manager, attempt, other_customer, payload, 'attempt_changed'),
+    (office, attempt, customer, payload, 'attempt_changed'),
+    (worker, attempt, customer, payload, 'not_authorized'),
+    (outsider, free_key, customer, payload, 'not_authorized'),
+    (manager, free_key, other_customer, payload, 'follow-up customer organization mismatch'),
+    (manager, free_key, customer, jsonb_set(payload, '{source_id}', to_jsonb(neighbor_site)),
+      'follow-up site source mismatch')
+  ) as calls(actor, key, client, input, refusal) loop
+    if pg_temp.exception_refusal(format('select public.create_client_follow_up_once(%L,%L,%L,%L,%L)',
+      org, refused.actor, refused.key, refused.client, refused.input)) is distinct from refused.refusal then
+      raise exception 'follow-up for % by % with % was not refused with %',
+        refused.client, refused.actor, refused.input, refused.refusal;
+    end if;
+  end loop;
+
+  saved := public.update_client_follow_up(attempt, org, 'Delta', 'Beta', office, due, null, null, office);
+  repeated := public.update_client_follow_up(attempt, org, ' Delta ', ' Beta ', office, due, null, null, office);
+  if saved.note is distinct from 'Beta' or repeated is distinct from saved
+    or pg_temp.follow_up_writes() is distinct from '[2,3]'::jsonb then
+    raise exception 'a changed follow-up and its repeat did not write exactly one update';
+  end if;
+  perform public.update_client_follow_up(attempt, org, 'Delta', 'Beta', office, due, null, null, office, 'Review');
+  if pg_temp.follow_up_writes() is distinct from '[2,4]'::jsonb then
+    raise exception 'a reasoned follow-up update lost its history entry';
+  end if;
+
+  foreach target in array array['completed', 'cancelled'] loop
+    if target = 'cancelled' then
+      perform public.transition_client_follow_up(attempt, org, 'open', null, office, 'Review');
+    end if;
+    saved := public.transition_client_follow_up(attempt, org, target, 'Done', office);
+    repeated := public.transition_client_follow_up(attempt, org, target, ' Done ', office);
+    if saved.status is distinct from target or repeated is distinct from saved
+      or public.create_client_follow_up_once(org, manager, attempt, customer, payload) is distinct from saved
+      or (select count(*) from public.client_follow_up_events
+          where organization_id = org and follow_up_id = attempt and event_type = target) is distinct from 1 then
+      raise exception 'a repeated % or create changed the saved follow-up or its history', target;
+    end if;
+    for refused in select * from (values
+      (manager, target, 'Done', null),
+      (office, target, 'Other', null),
+      (office, target, 'Done', 'Review'),
+      (office, case target when 'cancelled' then 'completed' else 'cancelled' end, 'Done', null)
+    ) as calls(actor, status, note, reason) loop
+      if pg_temp.exception_refusal(format('select public.transition_client_follow_up(%L,%L,%L,%L,%L,%L)',
+        attempt, org, refused.status, refused.note, refused.actor, refused.reason))
+        is distinct from 'only open follow-ups can be completed or cancelled' then
+        raise exception 'a different transition passed on a % follow-up: %', target, refused;
+      end if;
+    end loop;
+  end loop;
+end;
+$$;
+reset role;
+
 create temporary table follow_up_owner (of_office uuid not null, of_admin uuid not null);
 grant select, insert on follow_up_owner to service_role;
 insert into public.clients (id, organization_id, name) values
@@ -365,6 +469,11 @@ reset role;
 do $$
 declare
   v_office constant uuid := '10100000-0000-0000-0000-000000000002';
+  v_admin constant uuid := '10100000-0000-0000-0000-000000000001';
+  v_org constant uuid := '10100000-0000-0000-0000-000000000010';
+  v_client constant uuid := '10100000-0000-0000-0000-000000000020';
+  v_key uuid;
+  v_payload jsonb;
   v_ids follow_up_owner := (select row(of_office, of_admin)::follow_up_owner from follow_up_owner);
   v_loss record;
   v_moves text[];
@@ -384,6 +493,17 @@ begin
     if not found then raise exception 'the Büro member has no employee record'; end if;
     set local role service_role;
     perform pg_temp.expect_no_takeover(v_loss.label, v_office, v_ids.of_admin);
+
+    v_key := gen_random_uuid();
+    v_payload := jsonb_build_object('owner_user_id', v_office, 'title', 'Delta', 'due_at', '2037-09-01T08:00:00Z');
+    if pg_temp.exception_refusal(format('select public.create_client_follow_up_once(%L,%L,%L,%L,%L)',
+      v_org, v_admin, v_key, v_client, v_payload)) is distinct from 'owner_not_found' then
+      raise exception '% can take over a new follow-up with a retry key', v_loss.label;
+    end if;
+    if (public.create_client_follow_up_once(v_org, v_admin, v_key, v_client,
+      v_payload || jsonb_build_object('owner_user_id', v_admin))).id is distinct from v_key then
+      raise exception 'a refused owner kept the follow-up key';
+    end if;
 
     -- What they already own can still be edited, completed, reopened and cancelled under their name.
     perform pg_temp.owned_follow_up(v_office, v_ids.of_office, v_loss.label);

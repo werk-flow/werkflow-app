@@ -52,7 +52,11 @@ test('entries become days of activities, the newest first; only the server’s t
 });
 
 test('a field of a newer server loses nothing, and a value that is missing or unknown fails the read', async () => {
-  expect(await read(withMore(ownTimeAnswer()))).toEqual(await read(ownTimeAnswer()));
+  const pendingCorrection = { requestId: 'r', kind: 'edit', awaitsAnswer: true };
+  const answer = ownTimeAnswer({
+    entries: [entryOf('a', 'clock_in', '2026-12-22T06:00:00Z', { pendingCorrection })],
+  });
+  expect(await read(withMore(answer))).toEqual(await read(answer));
   expect(await read({ ...ownTimeAnswer(), confirmedAt: undefined })).toEqual(FAILED);
   expect(await read(ownTimeAnswer({ entries: [entryOf('a', 'clock_nap', '2026-12-22T06:00:00Z')] }))).toEqual(
     FAILED,
@@ -64,16 +68,19 @@ test('another person’s or organization’s time is never shown', async () => {
   expect(await read(ownTimeAnswer({ organizationId: OTHER_ORGANIZATION }))).toEqual(FAILED);
 });
 
-test('an activity says that a correction of either edge waits, before it says that its month is closed', async () => {
+test('an activity says that the office asks about or checks a correction of either edge, before it says that its month is closed', async () => {
+  // As a server from before `awaitsAnswer` sends it.
   const pendingCorrection = { requestId: 'r', kind: 'edit' };
   const reviews = async (start: object, end: object) => {
-    const { days } = await timeOf({
+    const answer = await read({
+      ...ownTimeAnswer(),
       entries: [
-        entryOf('a', 'clock_in', '2026-12-22T06:00:00.000Z', start),
-        entryOf('b', 'clock_out', '2026-12-22T10:30:00.000Z', end),
+        { ...entryOf('a', 'clock_in', '2026-12-22T06:00:00.000Z'), ...start },
+        { ...entryOf('b', 'clock_out', '2026-12-22T10:30:00.000Z'), ...end },
       ],
     });
-    return days[0]?.intervals.map((activity) => reviewOf(activity));
+    if (answer.kind !== 'ok') throw new Error('No own time.');
+    return answer.value.days[0]?.intervals.map((activity) => reviewOf(activity));
   };
   expect(await reviews({}, {})).toEqual([null]);
   expect(await reviews({}, { pendingCorrection })).toEqual(['in_review']);
@@ -81,6 +88,12 @@ test('an activity says that a correction of either edge waits, before it says th
   expect(await reviews({ inClosedPeriod: true }, { inClosedPeriod: true, pendingCorrection })).toEqual([
     'in_review',
   ]);
+  // The office's question comes before a correction of the other edge that it checks.
+  const asked = { pendingCorrection: { ...pendingCorrection, awaitsAnswer: true } };
+  const checked = { pendingCorrection: { ...pendingCorrection, awaitsAnswer: false } };
+  expect(await reviews(asked, asked)).toEqual(['question']);
+  expect(await reviews(checked, asked)).toEqual(['question']);
+  expect(await reviews(checked, checked)).toEqual(['in_review']);
   // Rejected time never counted, so its closed month says nothing about it.
   const rejected = { status: 'rejected', inClosedPeriod: true };
   expect(await reviews(rejected, rejected)).toEqual([null]);
@@ -207,7 +220,7 @@ test('time that begins exactly where the range does may have begun before it, so
 test('nothing is offered that the server refuses', async () => {
   const [start, end] = ownTimeAnswer().entries;
   if (!start || !end) throw new Error('No entries.');
-  const pendingCorrection = { requestId: 'r', kind: 'edit' };
+  const pendingCorrection = { requestId: 'r', kind: 'edit', awaitsAnswer: false };
   for (const [change, offered] of [
     [{ pendingCorrection }, []],
     [{ inClosedPeriod: true }, ['a']],

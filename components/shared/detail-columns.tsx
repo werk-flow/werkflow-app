@@ -19,8 +19,6 @@ const DETAIL_COLUMN_LAYOUTS = {
   field: 'items-start gap-6 text-sm @4xl/detail:grid-cols-[minmax(0,1fr)_20rem] @7xl/detail:grid-cols-3',
   /** Two equal columns from a 56rem content width: the job detail. */
   halves: 'gap-6 @4xl/detail:grid-cols-2',
-  /** Facts beside a wider work column from 56rem: the project detail. */
-  'facts-and-work': 'gap-6 @4xl/detail:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]',
   /** Cards beside a wide history table from 80rem: the customer and member details. */
   'cards-and-table': 'gap-6 @7xl/detail:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]',
   /** A main column beside a 20rem side column from 56rem: the service case. */

@@ -16,7 +16,6 @@ import { ListRow } from '@/components/ui/list-row';
 
 type JobDetailAssigneesCardProps = {
   assignments: JobAssignmentWithProfile[];
-  isAdminOrManager: boolean;
   openAssignDialog: () => void;
   isUnassigning: (userId: string) => boolean;
   handleUnassign: (userId: string) => Promise<void>;
@@ -24,7 +23,6 @@ type JobDetailAssigneesCardProps = {
 
 export function JobDetailAssigneesCard({
   assignments,
-  isAdminOrManager,
   openAssignDialog,
   isUnassigning,
   handleUnassign,
@@ -34,7 +32,7 @@ export function JobDetailAssigneesCard({
       {jobSectionHeading({
         title: 'Zugewiesene Mitarbeiter',
         count: assignments.length,
-        children: isAdminOrManager && (
+        children: (
           <Button
             variant="ghost"
             size="sm"
@@ -53,7 +51,7 @@ export function JobDetailAssigneesCard({
           size="compact"
           title="Keine Mitarbeiter zugewiesen."
           reason="Niemand ist für diesen Auftrag eingeteilt."
-          nextStep={isAdminOrManager ? 'Teile Leute über „Zuweisen“ ein.' : 'Das Büro teilt die Leute ein.'}
+          nextStep="Teile Leute über „Zuweisen“ ein."
         />
       ) : (
         <div className="divide-y">
@@ -69,21 +67,17 @@ export function JobDetailAssigneesCard({
                 </Link>
                 {a.email && <p className="text-xs text-muted-foreground">{a.email}</p>}
               </div>
-              {isAdminOrManager && (
-                <>
-                  <InlinePending active={isUnassigning(a.userId)} label="Zuweisung wird entfernt" />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    label={`Zuweisung für ${getSessionPersonName(a)} entfernen`}
-                    className="shrink-0"
-                    onClick={() => handleUnassign(a.userId)}
-                    disabled={isUnassigning(a.userId)}
-                  >
-                    <X className="size-3" />
-                  </Button>
-                </>
-              )}
+              <InlinePending active={isUnassigning(a.userId)} label="Zuweisung wird entfernt" />
+              <Button
+                variant="ghost"
+                size="icon"
+                label={`Zuweisung für ${getSessionPersonName(a)} entfernen`}
+                className="shrink-0"
+                onClick={() => handleUnassign(a.userId)}
+                disabled={isUnassigning(a.userId)}
+              >
+                <X className="size-3" />
+              </Button>
             </ListRow>
           ))}
         </div>

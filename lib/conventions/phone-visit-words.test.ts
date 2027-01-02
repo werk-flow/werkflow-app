@@ -39,6 +39,7 @@ const WEB = [
 const PHONES_OWN = [
   'Diese Liste ist gekürzt.',
   'Einsatz öffnen',
+  'Weitere Auftragsangaben',
   'Dokumente kannst du nur mit Netz öffnen.',
   'Das Dokument konnte nicht geöffnet werden.',
   'Dieses Dokument gibt es hier nicht mehr.',

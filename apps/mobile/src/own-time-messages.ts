@@ -20,7 +20,13 @@ export const NO_ENTRIES = {
 };
 export const ENTRIES_FAILED = 'Die Einträge konnten nicht geladen werden';
 export const ADDED_LATER = 'Nachgetragen';
-export const REVIEW_LABELS = { in_review: 'Korrektur in Prüfung', month_closed: 'Monat abgeschlossen' };
+export const REVIEW_LABELS = {
+  question: 'Rückfrage',
+  in_review: 'Korrektur in Prüfung',
+  month_closed: 'Monat abgeschlossen',
+};
+/** New words: the web has the answer's field there, and the phone only leads to it. */
+export const ANSWER_ON_WEB = 'Im Browser antworten';
 /** A job as the web's Verlauf names it: by its number alone when it has no title (`jobOption` in lib/jobs/option-server.ts). */
 export const jobLabel = ({ jobNumber, title }: { jobNumber: string | null; title: string }): string =>
   [jobNumber, title].filter(Boolean).join(' · ') || '—';

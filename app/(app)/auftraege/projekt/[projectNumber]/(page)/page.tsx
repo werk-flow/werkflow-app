@@ -14,10 +14,8 @@ import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { readProjectOfficeFacts } from '@/lib/projects/project-office-facts';
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { UrlFlashBanner } from '@/components/ui/banner';
-import {
-  ProjectDetailContent,
-  type ProjectPageProps,
-} from '@/components/auftraege/project-detail/project-detail-content';
+import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
+import type { ProjectPageProps } from '@/components/auftraege/project-detail/use-project-detail-state';
 import {
   OfficeProjectDownload,
   OfficeProjectPage,
@@ -33,7 +31,7 @@ import { getWorkArtifacts } from '@/lib/work-artifacts/actions';
 import { getProjectInstructionItems } from '@/lib/jobs/instruction-items-actions';
 import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
 import { getLedProjectOverview, getWorkLead } from '@/lib/projects/work-lead-reads';
-import { LedProjectPage } from '@/components/auftraege/project-detail/led-project-overview';
+import { LedProjectPage } from '@/components/auftraege/project-detail/led-project-page';
 import type { LedProjectOverview } from '@/lib/projects/work-lead-types';
 import { readWorkOrders, readWorkScope } from '@/lib/orders/reads';
 import { extraOfferWork } from '@/lib/orders/extra-types';
@@ -375,10 +373,9 @@ async function readProjectOriginRequest({
     ? 'failed'
     : originRequestRow
       ? {
-          label: originRequestRow.request_number
-            ? `Anfrage ${originRequestRow.request_number}`
-            : `Anfrage „${originRequestRow.summary}“`,
-          href: `/anfragen/${originRequestRow.id}`,
+          id: originRequestRow.id,
+          number: originRequestRow.request_number,
+          summary: originRequestRow.summary,
         }
       : null;
 }
@@ -447,7 +444,7 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
   }
 
   const { project, client, jobs, derivedStatus } = result.details;
-  const page = {
+  const content = {
     project,
     client,
     jobs,
@@ -456,14 +453,19 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
     ...projectDetailRegions(reads, isAdminOrManager),
   };
   if (!readKey) {
-    return <ProjectDetailContent {...page} ledOverview={ledOverview} />;
+    return <ProjectDetailContent content={content} ledOverview={ledOverview} />;
   }
   const [officeFacts, originRequest] = await Promise.all([
     readProjectOfficeFacts(membership, result.details),
     readProjectOriginRequest({ admin: createSupabaseAdminClient(), activeOrgId, projectId: project.id }),
   ]);
   return (
-    <OfficeProjectPage {...page} readKey={readKey} officeFacts={officeFacts} originRequest={originRequest} />
+    <OfficeProjectPage
+      content={content}
+      readKey={readKey}
+      officeFacts={officeFacts}
+      originRequest={originRequest}
+    />
   );
 }
 

@@ -93,7 +93,7 @@ async function readAssignedJobs(admin: AdminClient, caller: Caller, jobIds: stri
       admin
         .from('jobs')
         .select(
-          'id, job_number, title, description, planned_working_minutes, location, client_id, project_id, site_id, contact_id',
+          'id, job_number, status, title, description, planned_working_minutes, location, client_id, project_id, site_id, contact_id',
         )
         .eq('organization_id', caller.organizationId)
         .in('id', batch),
@@ -114,7 +114,7 @@ async function readAssignedJobs(admin: AdminClient, caller: Caller, jobIds: stri
   ]);
   const assigned = new Set(assignments.data.map((row) => row.job_id));
   return {
-    jobs: jobs.data.filter((job) => assigned.has(job.id)),
+    jobs: jobs.data.filter((job) => job.status !== 'geparkt' && assigned.has(job.id)),
     instructions: instructions.data,
     error: assignments.error ?? jobs.error ?? instructions.error,
   };

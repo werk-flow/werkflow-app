@@ -12,6 +12,8 @@ import { acceptanceSet, type SetCapture } from '../acceptance-sets';
 import type { SurfaceDestination } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
 
+// Stays after its review: the owner kept this money set on 1 January 2027 (werk-flow/werkflow-planning#1565).
+//
 // werk-flow/werkflow-planning#758: „Abrechnung prüfen“ and „Alles Offene
 // abrechnen“ on a job without an offer, by its Abrechnungsgrundlage. Each
 // state owns its job, named after a street no other set uses.

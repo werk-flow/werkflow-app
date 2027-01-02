@@ -92,12 +92,26 @@ for (const error of [
   });
 }
 world.rpc = () => ({ data: 5, error: null });
-await assertRefused(world, calls(), { success: false, error: 'unconfirmed' }, 'one-call');
+const unconfirmed = { success: false, error: 'unconfirmed' };
+await assertRefused(world, calls(), unconfirmed, 'one-call');
+const logged = spyOn(console, 'error').mockImplementation(() => {});
+world.rpc = () => {
+  throw new Error('connection lost');
+};
+await assertRefused(world, calls(), unconfirmed, 'one-call');
+world.rpc = () => ({ data: base.version + 1, error: null });
+mock.module('next/cache', () => ({
+  revalidatePath: () => {
+    throw new Error('refresh failed');
+  },
+}));
+await assertRefused(world, calls(), unconfirmed, 'one-call');
+assert.equal(logged.mock.calls.length, 2 * calls().length);
+logged.mockClear();
 mock.module('@/lib/data/cached', () => ({
   getUserWithMemberships: async () => {
     throw new Error('identity_failed');
   },
 }));
-const logged = spyOn(console, 'error').mockImplementation(() => {});
 await assertRefused(world, calls(), { success: false, error: 'unexpected_error' }, 'none');
 assert.equal(logged.mock.calls.length, calls().length);

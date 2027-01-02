@@ -224,6 +224,7 @@ try {
         correctionSourceFingerprint: 'fingerprint-one',
         pendingCorrectionRequestId: 'correction-one',
         pendingCorrectionKind: 'edit',
+        pendingCorrectionAwaitsCaller: true,
         isProvisionalCorrection: true,
         activitySelection: { kind: 'work', allocationKind: 'unallocated', jobId: null },
         standbyContext: 'remote',

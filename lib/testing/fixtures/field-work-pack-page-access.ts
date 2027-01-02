@@ -585,13 +585,13 @@ for (const role of ['buero', 'admin'] as const) {
     );
     const office = elements.find((element) => element.type === OfficeJobPage);
     assert.deepEqual(
-      field(office, 'props', 'projectLead'),
+      field(office, 'props', 'content', 'projectLead'),
       label === 'projectJob' ? { name: officeOnly.leadName } : undefined,
       `${role} on ${label}: only a project job carries its parent's current lead name`,
     );
     assert.ok(!elements.some(isFieldWorkPack), `${role} on ${label}: the office gets the field work pack`);
     assert.equal(
-      field(office, 'props', 'members', 'length'),
+      field(office, 'props', 'content', 'members', 'length'),
       1,
       `${role} on ${label}: the office view offers no member to assign`,
     );
@@ -611,11 +611,19 @@ assert.equal(leadReads, 0, 'a mismatched route read the project lead');
 const failedLead = (await renderPage(pages.projectJob)).elements.find(
   (entry) => entry.type === OfficeJobPage,
 );
-assert.equal(field(failedLead, 'props', 'projectLead'), 'failed', 'a failed lead read looks like a vacancy');
+assert.equal(
+  field(failedLead, 'props', 'content', 'projectLead'),
+  'failed',
+  'a failed lead read looks like a vacancy',
+);
 world.readAnswers.delete('work_leads');
 world.tables.work_leads = [];
 const vacant = (await renderPage(pages.projectJob)).elements.find((entry) => entry.type === OfficeJobPage);
-assert.deepEqual(field(vacant, 'props', 'projectLead'), { name: null }, 'a vacancy lost its empty state');
+assert.deepEqual(
+  field(vacant, 'props', 'content', 'projectLead'),
+  { name: null },
+  'a vacancy lost its empty state',
+);
 const officeEquipment = renderedValues(await getInstalledEquipmentDetailByNumber('ANL-0118'));
 for (const secret of [officeOnly.serialNumber, officeOnly.warrantyProvider])
   assertCarries(officeEquipment, secret, 'buero on the equipment');

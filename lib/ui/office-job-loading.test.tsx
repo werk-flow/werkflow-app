@@ -8,6 +8,7 @@ import ProjectDetailLoading from '@/app/(app)/auftraege/projekt/[projectNumber]/
 import { RecordLoadingFrame } from '@/components/shared/record-loading-frame';
 import * as download from '@/components/auftraege/job-detail/job-detail-content-download';
 import * as projectDownload from '@/components/auftraege/project-detail/office-project-download';
+import { JOB_BACK } from '@/components/auftraege/job-detail/job-record-labels';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
 import { inertRouter } from '@/lib/testing/inert-router';
@@ -66,6 +67,9 @@ const FRAMES = [
   <RecordLoadingFrame key="project" record="project" />,
 ].map((frame) => renderToStaticMarkup(frame));
 
+// A field worker's project page uses the record's columns too, so only the way back tells the two apart.
+const OFFICE_BACK = `>${JOB_BACK.label}<`;
+
 async function finished(View: () => ReactElement) {
   const markup = await renderToReadableStream(shownTo('buero', View));
   await markup.allReady;
@@ -80,7 +84,7 @@ test.skipIf(COURSE !== 'arrives')(
     const field = views.map((View) => renderToStaticMarkup(shownTo('employee', View)));
     for (const load of [loadJob, loadProject])
       expect(load, 'downloads started for a field worker').not.toHaveBeenCalled();
-    for (const markup of field) expect(markup).not.toContain('record-standard');
+    for (const markup of field) expect(markup).not.toContain(OFFICE_BACK);
 
     // React marks a view that still waits, so only the frame inside is compared.
     const waiting = views.map((View) => renderToStaticMarkup(shownTo('buero', View)));
@@ -90,7 +94,11 @@ test.skipIf(COURSE !== 'arrives')(
       expect(markup).not.toContain(field[index] ?? 'missing');
     }
 
-    for (const View of views) expect(await finished(View), 'the finished view').toContain('Material planen');
+    for (const View of views) {
+      const markup = await finished(View);
+      for (const part of [OFFICE_BACK, 'Material planen'])
+        expect(markup, 'the finished view').toContain(part);
+    }
   },
 );
 

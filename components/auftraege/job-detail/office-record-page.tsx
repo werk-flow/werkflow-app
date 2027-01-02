@@ -32,7 +32,7 @@ export function useOfficeRecord<Page extends ReadKey & { failure?: undefined }>(
     page: shown && { ...shown, pageStale: stale.stale },
     framed: (content: ReactElement | null) =>
       content ? (
-        <StaleRegion key={props.readKey} fill {...stale}>
+        <StaleRegion key={props.readKey} fill stale={stale.stale} onRetry={stale.onRetry}>
           <ServerHtmlUntilLoaded load={load}>{content}</ServerHtmlUntilLoaded>
         </StaleRegion>
       ) : (

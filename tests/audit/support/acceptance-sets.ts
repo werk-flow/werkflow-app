@@ -41,7 +41,7 @@ export type SetCapture = CaptureSpec & {
   account?: (world: TestWorld) => Promise<{ user: TestUser; organizationId: string }>;
 };
 
-export type OpenSet = AcceptanceSet<SetCapture> & { standalone: readonly StandaloneCapture[] };
+type OpenSet = AcceptanceSet<SetCapture> & { standalone: readonly StandaloneCapture[] };
 
 /** The directory of the set files, which selection reads as inputs of every group that reaches this module. */
 const ACCEPTANCE_SET_DIRECTORY = join(__dirname, 'acceptance-sets');

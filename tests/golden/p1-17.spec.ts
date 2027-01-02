@@ -25,7 +25,6 @@ import {
   workArtifactOption,
   fillWorkArtifactVisit,
 } from './support/spec-helpers/work-artifact-dialog';
-import { createPlannedCalendarEntry } from './support/steps/calendar';
 import {
   addContactOnCustomerDetail,
   addSiteOnCustomerDetail,
@@ -36,6 +35,7 @@ import {
   acknowledgeDispatchOnJobPage,
   dispatchParkedJobFromParkplatz,
   openParkplatzPanel,
+  scheduleParkedJobFromParkplatz,
 } from './support/steps/dispatch';
 import { uploadDocumentOnJobPage } from './support/steps/documents';
 import { planMaterialOnJobPage, takeMaterialOnJobPage } from './support/steps/inventory';
@@ -60,11 +60,7 @@ import {
   workHandoverSection,
 } from './support/steps/work-handover';
 import { setInstructionCompletionOnJobPage } from './support/steps/work-instructions';
-import {
-  completeExecutionAsManager,
-  confirmLifecycleReason,
-  transitionWork,
-} from './support/steps/work-lifecycle';
+import { completeExecutionAsManager, transitionWork } from './support/steps/work-lifecycle';
 
 async function completeWithManagerOverride(page: Page, jobNumber: string): Promise<void> {
   await page.goto(`/auftraege/${encodeURIComponent(jobNumber)}`);
@@ -180,22 +176,16 @@ test.describe('P1-17 field execution and office handover @P1-17 @GG-04', () => {
         jobTitle,
         recipientName: employeeName,
       });
-      await createPlannedCalendarEntry(adminPage, {
-        kind: 'job_visit',
-        jobSearch: jobNumber,
+      await scheduleParkedJobFromParkplatz(adminPage, {
+        orgId: world.orgId,
+        jobNumber,
+        jobTitle,
         date: visitDate,
         time: '06:00',
-        employeeNames: [employeeName],
+        employeeName,
         overrideReason: 'P1-17 deterministischer Einsatztermin.',
       });
       await acknowledgeDispatchOnJobPage(employeePage, jobNumber);
-      await adminPage.goto(`/auftraege/${jobNumber}`);
-      const unparkDialog = await confirmLifecycleReason(
-        adminPage,
-        'continuePlanning',
-        'Einsatz ist disponiert und kann ausgeführt werden.',
-      );
-      await expect(unparkDialog).toHaveCount(0);
 
       const [dispatch, handover] = await Promise.all([
         getDispatchState(world.orgId, jobNumber),

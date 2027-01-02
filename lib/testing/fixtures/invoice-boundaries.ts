@@ -351,9 +351,16 @@ assert.deepEqual(
 );
 
 const { InvoiceDraft } = await import('@/components/rechnungen/invoice-draft');
+const { InvoiceEditor } = await import('@/components/rechnungen/invoice-editor-lazy');
 assert.ok(Array.isArray(prefilled));
 const depositLines: unknown[] = prefilled;
-for (const stored of [[], depositLines]) {
+for (const [role, stored] of [
+  ['admin', []],
+  ['admin', depositLines],
+  ['buero', []],
+  ['buero', depositLines],
+] as const) {
+  signInAs(world, role);
   const draft = { id: ownInvoiceId, invoiceNumber: null, issueDate: null, status: 'entwurf' };
   const client = { id: ownClientId, name: 'Erika Muster' };
   world.rpc = ({ name }) => {
@@ -413,4 +420,14 @@ for (const stored of [[], depositLines]) {
         ]
       : [],
   );
+
+  // The draft's page shows the editor with this invoice, whichever kind it is: without it nobody could
+  // check or complete the prefilled line.
+  assert.ok(editor);
+  const draftPage = await renderTree(() => editor, new Set([InvoiceDraft]));
+  const shownEditor = draftPage.find((element) => element.type === InvoiceEditor);
+  assert.ok(shownEditor, `${role}: the draft has no editor`);
+  assert.deepEqual(field(shownEditor, 'props', 'invoice'), field(editor, 'props', 'invoice'));
+  assert.equal(field(shownEditor, 'props', 'invoice', 'kind'), 'anzahlungsrechnung');
+  assert.equal(field(shownEditor, 'props', 'submits'), false, `${role}: the draft cannot be issued`);
 }

@@ -4,13 +4,12 @@ import { Camera, Upload } from 'lucide-react';
 import { useRef, useState, type ReactElement } from 'react';
 
 import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
-import { useFieldTab } from '@/components/shared/field-record-slots';
 import { PhotoGrid } from '@/components/shared/photo-grid';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { OrganizationDocument } from '@/lib/documents/types';
+import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { cn } from '@/lib/utils';
 import { ContextualDocumentsEmptyState } from '@/components/dokumente/contextual-documents-empty-state';
-import { CONTEXTUAL_DOCUMENTS_FRAME_CLASS } from '@/components/dokumente/contextual-documents-layout';
 import {
   ContextualDocumentList,
   documentDialogIntent,
@@ -70,16 +69,33 @@ function otherFiles({ section, documents, canUpload, isRowBusy }: FileListInput)
 type JobFilesSectionProps = {
   jobId: string;
   documents: OrganizationDocument[];
+  /** What the steps of the job ask for, or null when they could not be read. */
+  evidenceRequirements: JobInstructionItemWithDetails['evidenceRequirements'] | null;
   /** The work is closed: its files stay readable, and no new one is taken. */
   readOnly: boolean;
 };
 
 /**
+ * How many of the photos the office asked for are there. A job that asks for none counts its photos,
+ * and unread steps give no count: a plain number would say that none are asked for.
+ */
+function photoCount(requirements: JobFilesSectionProps['evidenceRequirements'], photos: number) {
+  if (!requirements) return '';
+  const asked = requirements.filter((requirement) => requirement.documentCategory === 'photo');
+  if (asked.length === 0) return photos;
+  return `${asked.filter((requirement) => requirement.fulfillment).length} von ${asked.length}`;
+}
+
+/**
  * The files of a job as the field worker needs them: the photos as tiles with the camera beside them,
  * then every other file. Both buttons lead to the same upload dialog.
  */
-export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionProps): ReactElement {
-  const field = useFieldTab();
+export function JobFilesSection({
+  jobId,
+  documents,
+  evidenceRequirements,
+  readOnly,
+}: JobFilesSectionProps): ReactElement {
   const canUpload = !readOnly;
   const documentTarget = { kind: 'job', jobId } as const;
   const section = useContextualDocumentsSectionState({
@@ -102,11 +118,7 @@ export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionP
       role="region"
       aria-label="Dokumente & Bilder"
       data-testid="contextual-documents-section"
-      className={cn(
-        !field && CONTEXTUAL_DOCUMENTS_FRAME_CLASS,
-        'grid gap-6',
-        section.isDragActive && 'border-primary-text bg-panel',
-      )}
+      className={cn('grid min-w-0 gap-6 rounded-lg transition-colors', section.isDragActive && 'bg-panel')}
       onDragOver={section.handleDragOver}
       onDragLeave={() => section.setIsDragActive(false)}
       onDrop={section.handleDrop}
@@ -116,7 +128,7 @@ export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionP
         {jobSectionHeading({
           title: 'Fotos',
           focusKey: 'job-photos',
-          count: photos.length,
+          count: photoCount(evidenceRequirements, photos.length),
           action: canUpload ? { label: 'Foto', icon: Camera, ...camera.step } : undefined,
         })}
         {photoTiles({ section, documents: photos, canUpload, isRowBusy })}
@@ -132,7 +144,7 @@ export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionP
       </section>
       {canUpload && camera.input}
       {canUpload && picker.input}
-      <DocumentReadDialogs section={section} documentTarget={documentTarget} />
+      <DocumentReadDialogs section={section} documentTarget={documentTarget} retryStale={undefined} />
     </div>
   );
 }

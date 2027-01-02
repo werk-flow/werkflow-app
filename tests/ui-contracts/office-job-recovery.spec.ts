@@ -67,11 +67,14 @@ async function expectHeld(content: Locator) {
 test('an ordered job links its waiting basket and focuses a blank Nachtrag price without writing', async ({
   page,
 }) => {
-  await openJob(page, { failed: [], reportedExtra: true });
+  await openJob(page, { failed: [], reportedExtra: true, noMaterial: true });
   const basket = page.getByRole('link', {
     name: 'Warenkorb von Rohrhandel Weserland wartet auf Übernahme',
     exact: true,
   });
+  await expect(basket).toBeVisible();
+  await refreshWith(page, { failed: [], reportedExtra: true });
+  await expect(row(page, 'Erster', 'Heizkörper')).toBeVisible();
   await expect(basket).toBeVisible();
   await expect(basket).toHaveAttribute('href', '/inventar/warenkoerbe/basket');
   const price = { name: 'Preis erfassen', exact: true };
@@ -179,6 +182,71 @@ test('an outdated Arbeitsstand advises no start until its retry succeeds', async
   expect(await routeReads(page)).toBe(1);
 });
 
+test('the request a job came from stays as outdated after a failed refresh', async ({ page }) => {
+  await openJob(page);
+  const request = main(page).getByRole('link', { name: 'Anfrage AN-2026-041', includeHidden: true });
+  const kept = staleRegions(page, 'Anfrage AN-2026-041');
+  await expect(request).toBeVisible();
+  await refreshWith(page, { failed: ['originRequest'] });
+  await expect(kept).toHaveCount(1);
+  await expectHeld(request);
+  // The page's own reads of the billing parties and the qualifications have no answer in this fixture.
+  await expect(main(page).getByRole('alert').filter({ hasText: 'Die Anfrage, aus der' })).toHaveCount(0);
+
+  await answerWith(page, { failed: [] });
+  await kept.getByRole('button', RETRY).click();
+  await expect(kept).toHaveCount(0);
+  await expect(request).toBeVisible();
+});
+
+test('an outdated Übergabe stays below and is no next step until its retry succeeds', async ({ page }) => {
+  await openJob(page, { failed: [], handoverDue: true });
+  const review = nextStepPanel(page).getByRole('link', { name: 'Übergabe prüfen', includeHidden: true });
+  await expect(review).toBeVisible();
+  await refreshWith(page, { failed: ['handoverWorkspace'], handoverDue: true });
+  await expect(review).toHaveCount(0);
+  const kept = staleRegions(page, 'Übergabe an das Büro');
+  await expect(kept).toHaveCount(1);
+
+  await answerWith(page, { failed: [], handoverDue: true });
+  await kept.getByRole('button', RETRY).click();
+  await expect(review).toBeVisible();
+});
+
+test('a failed Übergabe shows its failure and retry where the last read had none to show', async ({
+  page,
+}) => {
+  await openJob(page);
+  const failure = main(page)
+    .getByRole('alert')
+    .filter({ hasText: 'Die Übergabe konnte nicht geladen werden' });
+  await refreshWith(page, { failed: ['handoverWorkspace'] });
+  await expect(failure).toBeVisible();
+  await answerWith(page, { failed: [] });
+  await failure.getByRole('button', RETRY).click();
+  await expect(failure).toHaveCount(0);
+});
+
+for (const failed of ['documents', 'job'] as const) {
+  test(`an open delete question waits while a failed ${failed} read leaves the files outdated`, async ({
+    page,
+  }) => {
+    await openJob(page);
+    const files = main(page).getByTestId('contextual-documents-section');
+    await files.getByRole('button', { name: 'Dateiaktionen öffnen' }).click();
+    await page.getByRole('menuitem', { name: 'In Papierkorb verschieben' }).click();
+    const question = page.getByRole('alertdialog');
+    const confirm = question.getByRole('button', { name: 'In Papierkorb verschieben' });
+    await expect(confirm).toBeEnabled();
+    await refreshWith(page, { failed: [failed] });
+    await expect(confirm).toBeDisabled();
+
+    await answerWith(page, { failed: [] });
+    await question.getByRole('button', RETRY).click();
+    await expect(confirm).toBeEnabled();
+  });
+}
+
 test('a retry at the unread material check also recovers the material rows', async ({ page }) => {
   await openJob(page);
   await refreshWith(page, { failed: ['materialLines'] });
@@ -266,13 +334,4 @@ test('a failed document read keeps the link action of a report and its retry ins
   await answerWith(page, { failed: [] });
   await page.getByRole('button', RETRY).click();
   await expect(page.getByRole('option', { name: 'Erster Plan.pdf' })).toBeVisible();
-});
-
-test('a role without the permission sees neither the action nor a failure in its place', async ({ page }) => {
-  await openJob(page, { failed: ['members', 'inventoryItems', 'inventoryLocations'], employee: true });
-  await expect(row(page, 'Erster', 'Heizkörper')).toBeVisible();
-  for (const action of ['Zuweisen', 'Material planen', 'Reservieren'])
-    await expect(page.getByRole('button', { name: action, exact: true })).toHaveCount(0);
-  for (const failure of [PEOPLE_FAILED, MATERIAL_FAILED])
-    await expect(textInDom(page, failure)).toHaveCount(0);
 });

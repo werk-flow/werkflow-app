@@ -10,11 +10,3 @@ export async function updateJob(...[jobId, input]: Parameters<typeof updateWarne
   const refusal = await holdWrite('update-job', { jobId, input });
   return { success: false, error: refusal ?? 'update_failed' };
 }
-
-// The job header's handles on its lazily loaded dialogs: the contract renders
-// the edit dialog itself, so the handles neither download nor wait.
-export const lazyEditJobDialog = {
-  useWaiting: (): boolean => false,
-  preload: (): void => undefined,
-};
-export const lazyDeleteJobDialog = { preload: (): void => undefined };
