@@ -91,6 +91,7 @@ type NoteProps = { note: Note; onSave: NoteSave; copy: NoteCopy };
  * edited stays, says that the note changed, and its save is refused as stale.
  */
 function useNoteEditor({ note, onSave, copy }: NoteProps, settings?: { saved: () => void }) {
+  const { showBanner } = useBanner();
   const settle = useSettleOnChange(note.version);
   const failures = saveFailures(copy.noun);
   const save = useServerAction(async (input: { expectedVersion: number; content: string }) => {
@@ -121,11 +122,17 @@ function useNoteEditor({ note, onSave, copy }: NoteProps, settings?: { saved: ()
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (focusFirstInvalidField({ [copy.id]: tooLong })) return;
-    const content = draft;
     // Typing during the save is an edit of the saved text; a refused save leaves the draft edited.
     setEdited(false);
-    const result = await save.run({ expectedVersion: base.version, content });
-    if (result.success) setBase({ content, version: result.version });
+    if (draft === base.content) {
+      setFailure(null);
+      if (newer) showBanner({ variant: 'success', message: 'Die neuere Fassung wurde geladen.' });
+      else if (settings) settings.saved();
+      else showBanner({ variant: 'success', message: 'Die Notiz ist gespeichert.' });
+      return;
+    }
+    const result = await save.run({ expectedVersion: base.version, content: draft });
+    if (result.success) setBase({ content: draft, version: result.version });
     else setEdited(true);
     setFailure(result.success ? null : describeFailure(result.error, failures, failures.update_failed));
   }

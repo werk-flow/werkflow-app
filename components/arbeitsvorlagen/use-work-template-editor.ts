@@ -110,6 +110,7 @@ export function useWorkTemplateEditor({
   function save() {
     if (!detail || !activeDraft) return;
     if (hasInvalidName()) return;
+    setError(null);
     void state.runSave(async () => {
       const failure = await saveDraftFailure(detail.id, activeDraft);
       if (failure) {
@@ -122,6 +123,7 @@ export function useWorkTemplateEditor({
   function publish() {
     if (!detail) return;
     if (hasInvalidName()) return;
+    setError(null);
     void state.runPublish(async () => {
       if (draft && activeDraft) {
         const saveFailure = await saveDraftFailure(detail.id, activeDraft);
@@ -141,6 +143,7 @@ export function useWorkTemplateEditor({
   }
   function createNextDraft() {
     if (!detail) return;
+    setError(null);
     void state.runNextDraft(async () => {
       const result = await createNextWorkTemplateDraft(detail.id).catch(() => null);
       if (!result?.success) {

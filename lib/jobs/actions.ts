@@ -101,7 +101,8 @@ export type UpdateJobInput = Omit<
   plannedWorkingMinutes?: number | null;
   /**
    * For each edited field the value the form opened with; the save is refused when the job holds another
-   * one. A link to a project, a calendar move and an older tab send none and write as they are.
+   * one. Project pickers send the previous project and the customer when known. Calendar moves
+   * and older tabs can still omit these values.
    */
   expected?: OpenedJobValues;
 };

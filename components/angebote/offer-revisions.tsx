@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { OfferRevisionDelivery } from '@/components/angebote/offer-revision-delivery';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { OFFER_CHANNEL_LABELS, type OfferRevision } from '@/lib/offers/types';
 import { formatGermanDate } from '@/lib/utils';
 
@@ -52,7 +52,7 @@ export function OfferRevisions({
                 </p>
                 <p className="text-muted-foreground">
                   An {revision.recipientName} · gültig bis {formatGermanDate(revision.validUntil)} ·{' '}
-                  <span className="tabular-nums">{formatEuroCents(revision.grossCents)}</span> brutto
+                  <span className="tabular-nums">{formatScreenEuroCents(revision.grossCents)}</span> brutto
                 </p>
               </div>
             </div>

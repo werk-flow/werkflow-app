@@ -115,7 +115,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'ki-navigation',
       'ki-memory',
       'ki-start',
-      'auth-url-session',
+      'auth-url-',
       'company-',
       'join-requests',
       'member-role',
@@ -144,8 +144,10 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'whole-height',
       'skeleton-geometry',
       'foundation',
+      'list-row-fill',
       'presentation',
       'record-compare-facts',
+      'record-path',
       'table-columns',
       'weekly-numbers',
     ],
@@ -154,7 +156,16 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
   // Fields, dialogs and where the focus goes.
   [
     'fields',
-    ['controls', 'focus', 'return-focus', 'return-focus-month', 'forgiving-field', 'lazy-dialog', 'options'],
+    [
+      'controls',
+      'focus',
+      'return-focus',
+      'return-focus-month',
+      'forgiving-field',
+      'lazy-dialog',
+      'options',
+      'dialog-',
+    ],
     ['*'],
   ],
   [

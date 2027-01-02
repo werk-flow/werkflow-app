@@ -72,6 +72,7 @@ export type AttentionTask =
       sourceId: string;
       personName: string;
       date: string;
+      time: string | null;
       jobTitle: string | null;
       openSinceDays: number;
     }

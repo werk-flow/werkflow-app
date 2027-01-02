@@ -75,7 +75,7 @@ function useAuftraegeProjectCreate({
       const showError = (message: string) => showBanner({ variant: 'error', message });
       insertProject(tempId, buildProjectDraft(tempId, submission.input));
       // Linked jobs stop being entries of their own, and the page may not hold them all.
-      if (submission.linkedJobIds.length === 0) noteCreate(tempId);
+      if (submission.selected.length === 0) noteCreate(tempId);
       try {
         const result = await createProject(submission.input);
         if (!result.success) {
@@ -86,14 +86,14 @@ function useAuftraegeProjectCreate({
           );
           return;
         }
-        const failedLinkCount = await linkJobsToProject(result.project.id, submission.linkedJobIds);
+        const { linkedJobIds, failedJobIds } = await linkJobsToProject(
+          result.project.id,
+          submission.selected,
+        );
         discardProject(tempId);
         noteConfirmed(tempId, result.project.id);
-        handleProjectCreated({
-          project: result.project,
-          linkedJobIds: submission.linkedJobIds,
-        });
-        showBanner(projectCreatedBanner(failedLinkCount));
+        handleProjectCreated({ project: result.project, linkedJobIds });
+        showBanner(projectCreatedBanner(failedJobIds.length));
       } catch {
         revertProject(
           tempId,

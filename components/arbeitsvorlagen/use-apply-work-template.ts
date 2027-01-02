@@ -48,6 +48,7 @@ type ApplyWorkTemplateState = {
   allowAdditional: boolean;
   setAllowAdditional: (allowAdditional: boolean) => void;
   versionError: string | undefined;
+  additionalError: string | undefined;
   error: string | null;
   qualificationWarning: AssignmentEvaluation | null;
   setQualificationWarning: (evaluation: AssignmentEvaluation | null) => void;
@@ -165,15 +166,17 @@ export function useApplyWorkTemplate({
   const previewPending =
     Boolean(versionId) && preview === null && error === null && previewRead.failure === null;
 
+  const additionalError =
+    preview?.hasExistingApplication && !allowAdditional
+      ? APPLY_ERROR_MESSAGES.work_template_additional_confirmation_required
+      : undefined;
+
   function submit(approval?: AssignmentApproval) {
     setAttempted(true);
     if (focusFirstInvalidField({ 'apply-work-template-version': versionId ? undefined : VERSION_REQUIRED }))
       return;
     if (!preview || preview.hasSameVersionApplication) return;
-    if (preview.hasExistingApplication && !allowAdditional) {
-      setError('Bestätige zuerst, dass du eine weitere Vorlage ergänzen möchtest.');
-      return;
-    }
+    if (focusFirstInvalidField({ 'apply-work-template-additional': additionalError })) return;
     setError(null);
     // Close the warning first so a failure message is not hidden behind it.
     setQualificationWarning(null);
@@ -221,6 +224,7 @@ export function useApplyWorkTemplate({
     previewFailure: previewRead.failure,
     allowAdditional,
     setAllowAdditional,
+    additionalError: attempted ? additionalError : undefined,
     versionError: attempted && !versionId ? VERSION_REQUIRED : undefined,
     error,
     qualificationWarning,

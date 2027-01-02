@@ -3,7 +3,7 @@
 import { StatusPill } from '@/components/ui/badge';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { festpreisKey, festpreisOpenCents, rowFieldId } from '@/lib/orders/billing-form';
 import type { FestpreisSource } from '@/lib/orders/billing-types';
 import { AMOUNT_KIND } from '@/lib/ui/amount-input';
@@ -36,15 +36,15 @@ export function FestpreisRow({
             ? 'Mehr geprüft als vereinbart'
             : open === 0
               ? 'Vollständig geprüft'
-              : `Offen ${formatEuroCents(open)}`}
+              : `Offen ${formatScreenEuroCents(open)}`}
         </StatusPill>
       }
       figures={
         <BillingFigures
           figures={[
-            `Festpreis ${formatEuroCents(festpreis.fixedPriceCents)} netto, Fassung ${festpreis.version}`,
-            `davon abrechenbar ${formatEuroCents(billable)}`,
-            `ausgeschlossen ${formatEuroCents(excluded)}`,
+            `Festpreis ${formatScreenEuroCents(festpreis.fixedPriceCents)} netto, Fassung ${festpreis.version}`,
+            `davon abrechenbar ${formatScreenEuroCents(billable)}`,
+            `ausgeschlossen ${formatScreenEuroCents(excluded)}`,
           ]}
         />
       }

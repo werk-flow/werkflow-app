@@ -3,7 +3,7 @@
 import { StatusPill } from '@/components/ui/badge';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { openOf, overReviewed, quantityLabel, rowFieldId, sourceKey } from '@/lib/orders/billing-form';
 import { hasFixedPrice, isTimeKind, type BillingPrice, type BillingSource } from '@/lib/orders/billing-types';
 import { AMOUNT_KIND } from '@/lib/ui/amount-input';
@@ -11,7 +11,7 @@ import { BillingFigures, BillingStepRow, BillingRowFields } from './billing-row'
 import { ChoiceField, ReasonField, type RowFieldProps } from './billing-row-fields';
 
 function priceLabel(price: Pick<BillingPrice, 'priceQuantity'> & { amountCents: number }, unitLabel: string) {
-  return `${formatEuroCents(price.amountCents)} je ${price.priceQuantity === 1 ? '' : `${price.priceQuantity} `}${unitLabel}`;
+  return `${formatScreenEuroCents(price.amountCents)} je ${price.priceQuantity === 1 ? '' : `${price.priceQuantity} `}${unitLabel}`;
 }
 
 type RowProps = RowFieldProps & { source: BillingSource };

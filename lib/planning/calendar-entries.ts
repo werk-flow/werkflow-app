@@ -3,6 +3,7 @@ import { z } from '@/lib/zod';
 import { parseIsoDateRange } from '@/lib/calendar/date-range';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
+import { jobSiteAddress } from '@/lib/jobs/field-work-pack';
 import { logError } from '@/lib/logging';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
@@ -48,6 +49,14 @@ const calendarOccurrenceRowSchema = z.object({
       location: z.string().nullable(),
       execution_version: z.number(),
       execution_state: z.enum(WORK_EXECUTION_STATES).nullable(),
+      site: z
+        .object({
+          name: z.string(),
+          street: z.string().nullable(),
+          postalCode: z.string().nullable(),
+          city: z.string().nullable(),
+        })
+        .nullable(),
       client: z.object({ id: z.string(), name: z.string(), address: z.string().nullable() }).nullable(),
       project: z
         .object({ id: z.string(), name: z.string(), project_number: z.string().nullable() })
@@ -61,7 +70,7 @@ type CalendarOccurrenceRow = z.infer<typeof calendarOccurrenceRowSchema>;
 const CALENDAR_OCCURRENCE_SELECT = [
   'id, series_id, series_lineage_id, job_id, entry_kind, internal_type, time_kind, status, is_exception, title, description, location, start_at, end_at, start_date, end_date_exclusive, version',
   'assignments:planning_occurrence_assignments(employee_record_id, employee_records(user_id))',
-  'job:jobs!planning_occurrences_job_id_fkey(id, title, description, job_number, status, priority, location, execution_version, execution_state, client:clients(id, name, address), project:projects(id, name, project_number))',
+  'job:jobs!planning_occurrences_job_id_fkey(id, title, description, job_number, status, priority, location, execution_version, execution_state, site:client_sites(name, street, postalCode:postal_code, city), client:clients(id, name, address), project:projects(id, name, project_number))',
 ].join(', ');
 
 /**
@@ -109,6 +118,8 @@ export async function loadPlanningCalendarEntries(input: {
     (visits, from, to) =>
       visits
         .select(CALENDAR_OCCURRENCE_SELECT)
+        .eq('job.organization_id', input.orgId)
+        .eq('job.site.organization_id', input.orgId)
         // Skipped/cancelled occurrences stay traceably visible in the calendar;
         // overlap/capacity checks keep their own scheduled-only query.
         .in('status', ['scheduled', 'skipped', 'cancelled'])
@@ -167,7 +178,7 @@ function toPlanningCalendarEntry(occurrence: CalendarOccurrenceRow): PlanningCal
     isException: occurrence.is_exception,
     title: job?.title.trim() || job?.description?.trim() || occurrence.title || '—',
     description: occurrence.description,
-    location: occurrence.location ?? job?.location ?? null,
+    location: job ? (jobSiteAddress(job.site, job.location) ?? job.site?.name ?? null) : occurrence.location,
     plannedDate: startLocal?.slice(0, 10) ?? occurrence.start_date,
     plannedTime: startLocal?.slice(11, 16) ?? null,
     startAt: occurrence.start_at,

@@ -99,7 +99,7 @@ test('an accepted use keeps the new facts once the line is read again', async ({
 // The use dialog names its article from the line when the loaded catalog page
 // lacks it. A take on the same line afterwards still reads the article's stock,
 // so the dialog offers the Lager to take from.
-test('a take after a use on an article off the loaded page still offers its Lager', async ({ page }) => {
+async function openOffPageTake(page: import('@playwright/test').Page, catalogFailed: boolean) {
   await openContractFixture(page, 'material-use-off-page');
   const line = page.getByTestId('job-material-line');
   await line.getByRole('button', { name: 'Verbraucht', exact: true }).click();
@@ -111,11 +111,58 @@ test('a take after a use on an article off the loaded page still offers its Lage
   await answerHeldWrite(page, null);
   await expect(line.getByRole('status', { name: 'Wird gespeichert', exact: true })).toHaveCount(0);
 
+  await page.evaluate(
+    ({ event, catalogFailed }) => {
+      window.uiContractMaterial.pickerIssue = 'failed';
+      window.uiContractMaterial.catalogFailed = catalogFailed;
+      window.dispatchEvent(new Event(event));
+    },
+    { event: ROUTE_REFRESH_EVENT, catalogFailed },
+  );
   await line.getByRole('button', { name: 'Aktionen für Kupferrohr 15 mm', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Plan entfernen' })).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'Entnahme buchen', exact: true }).click();
-  const takeDialog = page.getByRole('dialog', { name: 'Entnahme buchen', exact: true });
+  return page.getByRole('dialog', { name: 'Entnahme buchen', exact: true });
+}
+
+test('a take after a use on an article off the loaded page still offers its Lager', async ({ page }) => {
+  const takeDialog = await openOffPageTake(page, true);
+  const catalogError = takeDialog.getByRole('alert').filter({ hasText: 'Der Katalog' });
+  await catalogError.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(catalogError).toHaveCount(0);
+  await expect(takeDialog.getByRole('alert')).toContainText('Der Bestand konnte nicht geladen werden');
+  await expect(takeDialog).not.toContainText('Kein Lager');
+  await expect(takeDialog.getByRole('button', { name: 'Entnahme buchen' })).toHaveCount(0);
+  const amount = takeDialog.getByRole('textbox', { name: 'Menge' });
+  const note = takeDialog.getByRole('textbox', { name: 'Notiz' });
+  await amount.fill('3');
+  await note.fill('Für den Keller');
+  await page.evaluate(() => {
+    delete window.uiContractMaterial.pickerIssue;
+  });
+  await takeDialog.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(takeDialog.locator('button[id$="-location"]')).toContainText('Hauptlager · 20 Stück');
+  await expect(takeDialog).toContainText('Kupferrohr 15 mm');
+  await expect(amount).toHaveValue('3');
+  await expect(note).toHaveValue('Für den Keller');
+  await expect(takeDialog.getByRole('button', { name: 'Entnahme buchen' })).toBeEnabled();
+});
+
+test('a successful stock retry that finds no article ends the retry without offering a take', async ({
+  page,
+}) => {
+  const dialog = await openOffPageTake(page, false);
+  await page.evaluate(() => {
+    window.uiContractMaterial.pickerIssue = 'missing';
+  });
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Der Artikel zu dieser Materialposition wurde nicht gefunden',
+  );
+  await expect(dialog).not.toContainText('Kein Lager');
+  await expect(retry).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Entnahme buchen' })).toHaveCount(0);
 });
 
 test('the office can put back an open take and edit its plan from the row menu', async ({ page }) => {

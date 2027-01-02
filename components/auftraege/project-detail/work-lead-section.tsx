@@ -181,11 +181,13 @@ function useWorkLeadWrites(target: WorkLeadTarget, panel: WorkLeadPanel, onClose
     error,
     namePending: naming.isPending,
     endPending: ending.isPending,
-    name: (userId: string) =>
+    name: (userId: string) => {
+      setError(null);
       void naming
         .run({ ...target, userId, expectedLeadId: current?.id ?? null })
         .catch(() => UNCONFIRMED)
-        .then((result) => finish(result, 'Projektleitung gespeichert.')),
+        .then((result) => finish(result, 'Projektleitung gespeichert.'));
+    },
     end: (leadId: string) => {
       setError(null);
       void ending

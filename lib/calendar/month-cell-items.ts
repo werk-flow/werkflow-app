@@ -1,5 +1,5 @@
 import { minutesIntoDay } from './day-layout';
-import { formatMinutesOfDay } from './drag-math';
+import { formatRecordedMinute } from './drag-math';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
@@ -83,12 +83,8 @@ export function monthCellItemsByDate(input: {
       });
     }
   }
-  for (const list of byDate.values()) {
-    list.sort((a, b) =>
-      (a.kind === 'job' ? (a.job.plannedTime ?? '') : formatMinutesOfDay(a.startMinutes)).localeCompare(
-        b.kind === 'job' ? (b.job.plannedTime ?? '') : formatMinutesOfDay(b.startMinutes),
-      ),
-    );
-  }
+  const startLabel = (item: MonthCellItem) =>
+    item.kind === 'job' ? (item.job.plannedTime ?? '') : formatRecordedMinute(item.startMinutes);
+  for (const list of byDate.values()) list.sort((a, b) => startLabel(a).localeCompare(startLabel(b)));
   return { itemsByDate: byDate, blocksByUserDate: byUserDate };
 }

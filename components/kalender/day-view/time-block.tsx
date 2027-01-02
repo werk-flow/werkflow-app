@@ -15,7 +15,7 @@ import type { EntryChangeRequestMap } from '@/lib/time-tracking/types';
 import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
 import { timelineBox, timelineExtent, timelineHandle } from '@/components/shared/calendar-timeline';
 import type { TimeBlockSegment } from '@/lib/calendar/day-rows';
-import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
+import { formatRecordedMinute } from '@/lib/calendar/drag-math';
 import { figureClass } from '@/components/ui/figure';
 
 export type TimeBlockProps = {
@@ -102,8 +102,8 @@ function blockText(facts: {
       {!compact && (
         <span className="truncate">
           <span className={figureClass('entry')}>
-            {formatMinutesOfDay(startMinutes)}–
-            {block.isOpen ? 'jetzt' : formatMinutesOfDay(recordedEndMinutes)}
+            {formatRecordedMinute(startMinutes)}–
+            {block.isOpen ? 'jetzt' : formatRecordedMinute(recordedEndMinutes)}
           </span>
           <span className="ml-1 opacity-80">
             {pendingDelete ? 'Löschen' : isOnlyBreak ? `Pause ${duration}` : duration}
@@ -166,7 +166,7 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
     (latest, segment) => Math.max(latest, segment.endMinutes),
     startMinutes,
   );
-  const span = `${formatMinutesOfDay(startMinutes)} bis ${block.isOpen ? 'jetzt' : formatMinutesOfDay(recordedEndMinutes)}`;
+  const span = `${formatRecordedMinute(startMinutes)} bis ${block.isOpen ? 'jetzt' : formatRecordedMinute(recordedEndMinutes)}`;
   const counted = isOnlyBreak
     ? `${span}, Pause ${duration}`
     : `Arbeitszeit ${span}, ${activityLabel}, ${duration}${breakMinutes > 0 ? `, Pause ${formatDuration(breakMinutes)}` : ''}`;

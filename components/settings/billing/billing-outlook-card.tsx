@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import { formatGermanDate } from '@/lib/utils';
 import { readWerkflowBillingOutlook } from '@/lib/werkflow-billing/billing-page';
 import type { StripePaymentMethodSummary } from '@/lib/werkflow-billing/stripe-subscriptions';
@@ -66,7 +66,7 @@ export async function BillingOutlookCard({ organizationId }: { organizationId: s
           {outlook.upcoming ? (
             <>
               <OutlookFact label="Fällig am">{formatGermanDate(outlook.upcoming.dueAt)}</OutlookFact>
-              <OutlookFact label="Betrag">{formatEuroCents(outlook.upcoming.amountCents)}</OutlookFact>
+              <OutlookFact label="Betrag">{formatScreenEuroCents(outlook.upcoming.amountCents)}</OutlookFact>
             </>
           ) : (
             // A cancelled or ended subscription renews no more.

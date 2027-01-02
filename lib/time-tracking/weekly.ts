@@ -55,7 +55,7 @@ export function getTodayIndex(baseDate = new Date()): number {
 
 export function computeWeekLabel(monday: Date): WeeklyTimeLabel {
   const mondayKey = formatBerlinLocalDate(monday);
-  const fridayKey = addLocalDays(mondayKey, 4);
+  const sundayKey = addLocalDays(mondayKey, DAY_LABELS.length - 1);
   const rangeDay = (dateKey: string) => ({ day: dateKey.slice(8, 10), month: dateKey.slice(5, 7) });
 
   const isoWeekDate = new Date(`${mondayKey}T00:00:00Z`);
@@ -64,7 +64,7 @@ export function computeWeekLabel(monday: Date): WeeklyTimeLabel {
   const weekNum = Math.ceil(((isoWeekDate.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
 
   return {
-    dateRange: `Diese Woche (${formatDayRange(rangeDay(mondayKey), rangeDay(fridayKey), 'numbers')})`,
+    dateRange: `Diese Woche (${formatDayRange(rangeDay(mondayKey), rangeDay(sundayKey), 'numbers')})`,
     kw: `KW ${weekNum}`,
   };
 }

@@ -5,7 +5,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { Marker } from '@/components/ui/marker';
 import type { ApproverVacationRequest } from '@/lib/vacation/actions';
 import { remainingAfterApproval } from '@/lib/vacation/approval-preview';
-import { formatVacationDays } from '@/lib/vacation/balance';
+import { formatVacationDays, formatVacationShare } from '@/lib/vacation/balance';
 import { VACATION_PORTION_LABELS } from '@/lib/vacation/types';
 import { formatGermanDate, formatGermanDateRange } from '@/lib/utils';
 import type { VacationReasonDialogState } from './use-vacation-approvals';
@@ -32,9 +32,7 @@ function RequestFacts({ item, pending }: { item: ApproverVacationRequest; pendin
           </p>
         ) : (
           <p className="text-xs text-muted-foreground tabular-nums">
-            Resturlaub {balance.year}:{' '}
-            {balance.remainingDays === null ? '—' : formatVacationDays(balance.remainingDays)} von{' '}
-            {formatVacationDays(balance.entitlementDays)}
+            Resturlaub {balance.year}: {formatVacationShare(balance.remainingDays, balance.entitlementDays)}
           </p>
         ))}
       {after !== null &&

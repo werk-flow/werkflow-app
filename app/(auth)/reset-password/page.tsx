@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
-import { StandaloneTitle } from '@/components/shared/standalone-screen';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+
+import { RESET_CONFIRM_LEAD, RESET_TITLE, resetLead } from '@/components/auth/entry-words';
+import { StandaloneForm } from '@/components/shared/standalone-form';
 import { getCachedUser } from '@/lib/data/cached';
 import { getSupabaseServerSession } from '@/lib/supabase/server';
 
@@ -21,19 +22,9 @@ export default async function ResetPasswordPage({
   const { step } = await searchParams;
   if (step === 'confirm') {
     return (
-      <Card>
-        <CardHeader>
-          <StandaloneTitle>Neues Passwort festlegen</StandaloneTitle>
-          <CardDescription>
-            Du hast den Link aus der E-Mail zum Zurücksetzen deines Passworts geöffnet. Bestätige, dass du
-            jetzt ein neues Passwort festlegen willst. Hast du das nicht angefordert, schließ diese Seite
-            einfach.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ConfirmRecoveryLink />
-        </CardContent>
-      </Card>
+      <StandaloneForm title={RESET_TITLE} description={RESET_CONFIRM_LEAD}>
+        <ConfirmRecoveryLink />
+      </StandaloneForm>
     );
   }
 
@@ -41,18 +32,8 @@ export default async function ResetPasswordPage({
   const { session } = await getSupabaseServerSession();
   const email = session ? (await getCachedUser()).data.user?.email : undefined;
   return (
-    <Card>
-      <CardHeader>
-        <StandaloneTitle>Neues Passwort festlegen</StandaloneTitle>
-        <CardDescription>
-          {email
-            ? `Gib das neue Passwort für das Konto ${email} ein.`
-            : 'Gib dein neues Passwort ein, um den Zurücksetzungsvorgang abzuschließen.'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ResetPasswordForm />
-      </CardContent>
-    </Card>
+    <StandaloneForm title={RESET_TITLE} description={resetLead(email)}>
+      <ResetPasswordForm expectsForm={email !== undefined} />
+    </StandaloneForm>
   );
 }
