@@ -73,16 +73,29 @@ test('without a stored login Büro learns who sets it up, with no link', async (
   await expect(dialog.getByRole('button', { name: /^(Im Shop bestellen|Shop öffnen)$/ })).toHaveCount(0);
 });
 
-test('the order sheet keeps its height when no wholesaler is connected', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await switchScheme(page, 'light', { reducedMotion: 'reduce' });
-  const dialog = await openShop(page, { role: 'admin', choices: 'held' }, 'orders');
-  await expect(dialog.locator('form')).toHaveAttribute('aria-busy', 'true');
-  const before = await dialog.boundingBox();
-  await page.evaluate(() => window.releaseShop?.());
-  await expect(dialog.getByText('Kein Großhandelszugang eingerichtet')).toBeVisible();
-  expect(await dialog.boundingBox()).toEqual(before);
-});
+for (const width of [375, 700, 1280]) {
+  for (const result of ['connected', 'empty', 'failed'] as const) {
+    test(`the order sheet keeps its position and height at ${width}px when the read returns ${result}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+      await switchScheme(page, 'light', { reducedMotion: 'reduce' });
+      const dialog = await openShop(page, { role: 'admin', choices: 'held' }, 'orders');
+      await expect(dialog.locator('form')).toHaveAttribute('aria-busy', 'true');
+      const before = await dialog.boundingBox();
+      await page.evaluate(
+        (choices) => window.releaseShop?.(choices),
+        result === 'failed' ? 'failed' : result === 'connected' ? [NORDROHR] : [],
+      );
+      if (result === 'failed')
+        await expect(dialog.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+      else if (result === 'connected')
+        await expect(dialog.getByRole('combobox', { name: 'Großhändler' })).toHaveText(NORDROHR.name);
+      else await expect(dialog.getByText('Kein Großhandelszugang eingerichtet')).toBeVisible();
+      expect(await dialog.boundingBox()).toEqual(before);
+    });
+  }
+}
 
 test('the choices show a skeleton while they load and a retry when they fail', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });

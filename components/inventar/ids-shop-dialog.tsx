@@ -59,23 +59,28 @@ export function IdsShopDialog({
   const connected = choices.data?.wholesalers.filter((wholesaler) => wholesaler.connected) ?? null;
   const close = () => onOpenChange(false);
   const form = useShopForm({ open, wholesalers: connected ?? [], target, locations, onOpened: close });
-  // Bestellungen asks for a target too. Hold that space even when the read finds no connected shop.
   return (
     <DialogLayout
       open={open}
       onOpenChange={onOpenChange}
       size="md"
-      workspace={!target}
       title="Im Shop bestellen"
       description="Der Shop deines Großhändlers öffnet sich in einem neuen Fenster. Den Warenkorb schickst du von dort an WerkFlow zurück."
       state={
         choices.failure || connected?.length === 0
           ? {
               kind: 'ready',
+              // Match the order form including the extra phone footer row. A failed read has no footer.
               content: choices.failure ? (
-                <SectionError failure={choices.failure} />
+                <SectionError
+                  failure={choices.failure}
+                  className={target ? undefined : 'min-h-98.5 sm:min-h-[--spacing(82.375)] md:min-h-57.5'}
+                />
               ) : (
-                <NoConnection isAdmin={activeOrg ? canAdminister(activeOrg.role) : false} />
+                <NoConnection
+                  isAdmin={activeOrg ? canAdminister(activeOrg.role) : false}
+                  asksTarget={!target}
+                />
               ),
               ...(!choices.failure && { secondaryActions: [{ label: 'Schließen', onClick: close }] }),
             }
@@ -112,9 +117,10 @@ function loadingForm(asksTarget: boolean): EmbeddedFormState {
   };
 }
 
-function NoConnection({ isAdmin }: { isAdmin: boolean }) {
+function NoConnection({ isAdmin, asksTarget }: { isAdmin: boolean; asksTarget: boolean }) {
   return (
     <EmptyState
+      className={asksTarget ? 'min-h-79.25 sm:min-h-[--spacing(65.125)] md:min-h-40.25' : ''}
       title="Kein Großhandelszugang eingerichtet"
       reason="Ohne gespeicherten Login öffnet sich hier kein Shop."
       // Only an Admin manages wholesaler logins; Büro learns who does.

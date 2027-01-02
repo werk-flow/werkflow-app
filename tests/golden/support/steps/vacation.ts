@@ -1,5 +1,12 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { SHARED_COPY, confirmed, expectBannerAfter, typeIntoDatePicker, visibleText } from './shared';
+import {
+  SHARED_COPY,
+  confirmed,
+  expectBannerAfter,
+  expectGone,
+  typeIntoDatePicker,
+  visibleText,
+} from './shared';
 import {
   clockInConfirmationButton,
   clockInLauncher,
@@ -173,7 +180,7 @@ export async function expectVacationOverlapRejectedViaDialog(
 export async function withdrawOwnPendingVacationRequest(page: Page, germanDate?: string): Promise<void> {
   await openOwnVacationSection(page);
   const section = page.getByRole('region', { name: 'Urlaub & Abwesenheit' });
-  const rows = section.getByRole('listitem');
+  const rows = confirmed(section.getByRole('listitem'));
   const target = germanDate ? rows.filter({ hasText: germanDate }) : rows;
   const withdrawal = /^Urlaubsantrag vom (.+) zurückziehen$/;
   const withdraw = target.getByRole('button', { name: withdrawal });
@@ -183,7 +190,7 @@ export async function withdrawOwnPendingVacationRequest(page: Page, germanDate?:
   const all = section.getByRole('button', { name: 'Weniger anzeigen' });
   const expanded = await all.isVisible();
   await withdraw.click();
-  await expect(withdraw).toHaveCount(0);
+  await expectGone(withdraw);
   // A collapsed list would also hide the action. Check the same dates in the open history.
   if (expanded) await expect(all).toHaveAttribute('aria-expanded', 'true');
   await expect(rows.filter({ hasText: range }).getByText('Zurückgezogen', { exact: true })).toBeVisible();

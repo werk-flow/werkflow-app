@@ -140,6 +140,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'field-record-sections',
       'drift-fonts',
       'whole-height',
+      'section-count',
       'skeleton-geometry',
       'foundation',
       'presentation',
