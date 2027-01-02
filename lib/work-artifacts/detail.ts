@@ -251,7 +251,7 @@ export function refuseHiddenCoworkerDraft(
   context: AuthContext,
   { artifact, currentRevision }: OpenedArtifact,
 ): ActionFailure | null {
-  if (context.isManagerOrAbove || artifact.status !== 'draft' || !artifact.current_revision_id) return null;
+  if (context.isManagerOrAbove || !artifact.current_revision_id) return null;
   if (!currentRevision) return { success: false, error: 'work_artifact_load_failed' };
   return isHiddenCoworkerDraft(context, artifact, currentRevision)
     ? { success: false, error: 'not_authorized' }

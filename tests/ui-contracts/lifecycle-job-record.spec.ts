@@ -338,3 +338,28 @@ test('a failed refresh retains the last project lead until a new read succeeds',
   await expect(stale).toHaveCount(0);
   await expect(lead).toBeVisible();
 });
+
+test('a past visit still counts as planned but neither check claims another visit', async ({ page }) => {
+  const { dimensions, unplannedReason } = composeReadiness({
+    planning: { state: 'no_visit' },
+    site: { known: false, reason: 'missing' },
+    travelNotes: [],
+    material: { state: 'no_demand' },
+  });
+  await page.clock.setFixedTime(new Date('2027-01-16T10:00:00Z'));
+  await page.addInitScript(
+    (readiness) => {
+      window.uiContractJobRecord = 'ready';
+      window.uiContractVisit = { plannedDate: '2027-01-15', scheduledVisitCount: 1 };
+      window.uiContractLifecycleSeed = { executionState: 'handed_over', isPlanned: true, readiness };
+    },
+    { dimensions, unplannedReason, snapshot: [] },
+  );
+  await openContractFixture(page, 'edit-job', { stylesheet: true, extraCss: appFonts() });
+  await expect(page.getByRole('main').getByText('Geplant', { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Einsatzbereitschaft', exact: true })
+      .getByText('Kein weiterer Termin geplant.'),
+  ).toHaveCount(2);
+});

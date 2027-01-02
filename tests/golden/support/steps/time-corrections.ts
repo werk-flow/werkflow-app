@@ -4,7 +4,6 @@ import {
   type TimeCorrectionStatus,
 } from '../../../../lib/time-corrections/types';
 import { expectReadyWithin, TIME_CORRECTION_READY_MS } from '../live';
-import { pressKey } from './interaction';
 import {
   confirmed,
   selectFromSearchable,
@@ -211,21 +210,6 @@ const CALENDAR_CORRECTION_COPY = {
   correctWorkTime: 'Arbeitszeit korrigieren',
   submitCorrection: 'Korrektur einreichen',
 } as const;
-
-/**
- * Types a time into a segmented time group (hours, then minutes). Each key goes
- * into the group through pressKey, which settles the dialog first.
- */
-export async function typeIntoTimeGroup(dialog: Locator, group: Locator, digits: string): Promise<void> {
-  if (!/^\d{4}$/.test(digits)) throw new Error('typeIntoTimeGroup requires exactly four HHMM digits');
-  await group.focus();
-  await pressKey(dialog, 'ArrowLeft', { into: group });
-  await pressKey(dialog, 'Delete', { into: group });
-  await group.pressSequentially(digits.slice(0, 2), { delay: 50 });
-  await pressKey(dialog, 'ArrowRight', { into: group });
-  await pressKey(dialog, 'Delete', { into: group });
-  await group.pressSequentially(digits.slice(2), { delay: 50 });
-}
 
 /** The correction dialog that a calendar move or resize opens. */
 export function calendarTimeCorrectionDialog(page: Page): Locator {

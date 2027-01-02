@@ -875,11 +875,11 @@ for (const { shift, role, name } of [
   { shift: SHIFT_CHANGE, role: 'button', name: 'Speichern' },
   { shift: SHIFT_CHANGE, role: 'textbox', name: 'Bereich' },
   { shift: SHIFT_CHANGE, role: 'group', name: 'Datum des Endes' },
-  { shift: SHIFT_CHANGE, role: 'group', name: 'Ende' },
+  { shift: SHIFT_CHANGE, role: 'textbox', name: 'Ende' },
   { shift: HANDOVER, role: 'button', name: 'Jetzt übergeben' },
   { shift: HANDOVER, role: 'textbox', name: 'Bereich' },
   { shift: HANDOVER, role: 'group', name: 'Datum des Endes' },
-  { shift: HANDOVER, role: 'group', name: 'Bis' },
+  { shift: HANDOVER, role: 'textbox', name: 'Bis' },
 ] as const) {
   test(`${shift.title}: a second Enter after „${name}“ plans no second shift, the pressed button does`, async ({
     page,

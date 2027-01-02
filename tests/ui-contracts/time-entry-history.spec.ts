@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { timeInput } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
@@ -33,7 +34,7 @@ test('an employee corrects the start and the end of an applied correction separa
   ]);
   await page.setViewportSize({ width: 375, height: 800 });
   await row(page, 'correction:day:start').getByRole('button', { name: 'Ende korrigieren' }).click();
-  await expect(page.getByRole('group', { name: 'Neue Zeit', exact: true })).toHaveText('08:45');
+  await expect(timeInput(page, 'Neue Zeit')).toHaveValue('08:45');
 });
 
 for (const role of ['admin', 'buero', 'employee'] as const) {
@@ -103,18 +104,18 @@ for (const role of ['admin', 'buero'] as const) {
     await openChoices('end', 'Korrigieren');
     await expect(choices).toHaveText(officeChoices);
     await page.getByRole('option', { name: 'Zeit ändern' }).click();
-    const time = (name: string) => page.getByRole('group', { name, exact: true });
-    await expect(time('Neue Zeit')).toHaveText('12:00');
+    const time = (name: string) => timeInput(page, name);
+    await expect(time('Neue Zeit')).toHaveValue('12:00');
     await kind.click();
     await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
     // The recorded start and end stand as facts: only „Zeit ändern“ moves them.
     await expect(page.getByRole('definition')).toHaveText(['07.09.2026, 10:00', '07.09.2026, 12:00']);
     await expect(time('Beginn')).toHaveCount(0);
     await expect(time('Ende')).toHaveCount(0);
-    await expect(time('Trennzeit')).toHaveText('11:00');
+    await expect(time('Trennzeit')).toHaveValue('11:00');
     await kind.click();
     await page.getByRole('option', { name: 'Zeit ändern' }).click();
-    await expect(time('Neue Zeit')).toHaveText('12:00');
+    await expect(time('Neue Zeit')).toHaveValue('12:00');
   });
 }
 
@@ -410,7 +411,7 @@ test('added time on a closed day takes its error back with the next change of an
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   const closed = dialog.getByText(SHARED_FAILURE_MESSAGES.period_closed, { exact: true });
   await expect(closed).toBeVisible();
-  await dialog.getByRole('group', { name: 'Bis', exact: true }).focus();
+  await timeInput(dialog, 'Bis').focus();
   await page.keyboard.press('ArrowUp');
   await expect(closed).toHaveCount(0);
   await expect(dialog.getByRole('alert')).toHaveCount(0);

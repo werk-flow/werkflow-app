@@ -112,13 +112,26 @@ export function useIssueConfirmation({
 export function IssueInvoiceButton(props: {
   invoice: IssuedInvoice;
   unsaved: boolean;
-  onFindings: (findings: IssueFinding[]) => void;
+  onFindings: (findings: IssueFinding[], close?: Event) => void;
 }) {
+  // Only a completed check with findings moves focus out of the dialog, once its focus trap has closed.
+  const pending = useRef<IssueFinding[]>([]);
+  const confirmation = useIssueConfirmation({
+    ...props,
+    onFindings: (next) => {
+      pending.current = next;
+      if (!next.length) props.onFindings(next);
+    },
+  });
   return (
     <ConfirmActionDialog
-      {...useIssueConfirmation(props)}
+      {...confirmation}
+      onCloseAutoFocus={(event) => {
+        if (pending.current.length) props.onFindings(pending.current, event);
+        pending.current = [];
+      }}
       trigger={
-        <Button type="button" variant="outline">
+        <Button type="button" variant="outline" data-focus-key="invoice-original">
           <Stamp className="size-4" />
           Ausstellen
         </Button>
@@ -173,7 +186,11 @@ export function InvoiceOriginalRow({ issueDate, href }: { issueDate: string | nu
       icon="original"
       title={`Ausgestellt am ${formatGermanDate(issueDate, { empty: '' })}.`}
       meta="Das Original ist abgelegt und wird zehn Jahre aufbewahrt."
-      below={<TextLink href={href}>Original öffnen</TextLink>}
+      below={
+        <TextLink href={href} data-focus-key="invoice-original">
+          Original öffnen
+        </TextLink>
+      }
     />
   );
 }
@@ -197,6 +214,7 @@ export function useOriginalStep(invoice: Pick<InvoiceDetail, 'id' | 'issueDate'>
     detail: `Die Rechnung ist am ${formatGermanDate(invoice.issueDate, { empty: '' })} ausgestellt, ihr Original ist aber noch nicht abgelegt. Erstelle es jetzt; Nummer und Inhalt bleiben gleich.`,
     action: {
       id: 'file-original',
+      focusKey: 'invoice-original',
       label: 'Beleg erstellen',
       icon: FileCheck2,
       pending: isPending,

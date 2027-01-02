@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { timeInput } from '../golden/support/steps/shared';
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -85,7 +86,7 @@ for (const [device, width] of [
     await expect.poll(() => segmentLines(dialog)).toEqual(oneLineEach);
 
     for (const name of times) {
-      const field = dialog.getByRole('group', { name, exact: true });
+      const field = timeInput(dialog, name).locator('..');
       const { inner, content } = await field.evaluate((element) => ({
         inner: element.clientWidth,
         content: element.scrollWidth,
@@ -94,7 +95,7 @@ for (const [device, width] of [
     }
 
     // Also in a field that is far too narrow, the digits stay together.
-    for (const field of await dialog.getByRole('group').all())
+    for (const field of await dialog.locator('div:has(> [data-segment])').all())
       await field.evaluate((element) => element.style.setProperty('width', '3rem'));
     expect(await segmentLines(dialog)).toEqual(oneLineEach);
   });
@@ -283,14 +284,14 @@ test('the focus goes on to the next control when the pressed button leaves the d
 test('a refused save keeps the typed times, and the next change takes the reason back', async ({ page }) => {
   const dialog = await openDetails(page, SHIFT);
   await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
-  const end = dialog.getByRole('group', { name: 'Arbeitsende', exact: true });
+  const end = timeInput(dialog, 'Arbeitsende');
   await end.focus();
   await page.keyboard.press('ArrowUp');
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expectHeldWrite(page, 'save-entry-block');
   await answerHeldWrite(page, 'validation_failed');
   await expect(dialog.getByRole('alert')).toBeVisible();
-  await expect(end).toHaveText('17:00');
+  await expect(end).toHaveValue('17:00');
   await end.focus();
   await page.keyboard.press('ArrowUp');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
@@ -325,11 +326,11 @@ test('editing a shift keeps both breaks and the worked time', async ({ page }) =
     laterBreak: { start: '2026-10-01T10:00:00.000Z', end: '2026-10-01T10:30:00.000Z' },
   });
   await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
-  const time = (name: string) => dialog.getByRole('group', { name, exact: true });
-  await expect(time('Pausenbeginn')).toHaveText('10:00');
-  await expect(time('Pausenende')).toHaveText('10:15');
-  await expect(time('Pausenbeginn 2')).toHaveText('12:00');
-  await expect(time('Pausenende 2')).toHaveText('12:30');
+  const time = (name: string) => timeInput(dialog, name);
+  await expect(time('Pausenbeginn')).toHaveValue('10:00');
+  await expect(time('Pausenende')).toHaveValue('10:15');
+  await expect(time('Pausenbeginn 2')).toHaveValue('12:00');
+  await expect(time('Pausenende 2')).toHaveValue('12:30');
   await expect(dialog.getByText('7 Std. 15 Min.', { exact: true })).toBeVisible();
 });
 

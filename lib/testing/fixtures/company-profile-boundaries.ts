@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 
-import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
+import { EMPTY_COMPANY_PROFILE_DETAILS, saveCompanyProfileInputSchema } from '@/lib/company-profile/profile';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -176,6 +176,21 @@ assert.equal(world.rpcCalls.at(-1)?.name, 'save_company_document_profile');
 assert.equal(world.rpcCalls.at(-1)?.args.p_organization_id, ORGANIZATION_A);
 assert.equal(world.rpcCalls.at(-1)?.args.p_actor_id, CALLER_ID);
 assert.equal(world.rpcCalls.at(-1)?.args.p_attempt_key, saveKey);
+
+// Existing details, including those in an issue snapshot, stay readable. A new save must fix the address.
+const oldDetails = { ...EMPTY_COMPANY_PROFILE_DETAILS, email: 'falsch' };
+assert.deepEqual(saveCompanyProfileInputSchema.shape.details.parse(oldDetails), oldDetails);
+world.rpcCalls.length = 0;
+assert.deepEqual(
+  await actions.saveCompanyDocumentProfile({
+    organizationId: ORGANIZATION_A,
+    expectedVersion: 1,
+    details: oldDetails,
+    attemptKey: saveKey,
+  }),
+  { success: false, error: 'invalid_input' },
+);
+assert.equal(world.rpcCalls.length, 0);
 
 // Margins that leave the content no room never reach the database.
 world.rpcCalls.length = 0;

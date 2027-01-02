@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { timeInput } from '../golden/support/steps/shared';
 import { MAX_TIMELINE_ROWS } from '@/lib/time-corrections/timeline';
 import type { PlannedVisitsAnswer } from './correction-timeline-boundaries';
 import { openContractFixture } from './open-fixture';
@@ -41,10 +42,10 @@ test('the planned visit prefills the timeline, and another person never inherits
   await expect(timeline).toHaveAttribute('aria-busy', 'false');
   await expect(timeline.getByText('Tätigkeit 1')).toBeVisible();
   // Person A's visit, 07:00 to 15:30 Berlin, stands in the first row.
-  const from = timeline.getByRole('group', { name: 'Von' });
-  const to = timeline.getByRole('group', { name: 'Bis' });
-  await expect(from).toHaveText(/^\s*07\s*:\s*00\s*$/);
-  await expect(to).toHaveText(/^\s*15\s*:\s*30\s*$/);
+  const from = timeInput(timeline, 'Von');
+  const to = timeInput(timeline, 'Bis');
+  await expect(from).toHaveValue(/^\s*07\s*:\s*00\s*$/);
+  await expect(to).toHaveValue(/^\s*15\s*:\s*30\s*$/);
   // The host offers no job names, so the selected job shows its id.
   const job = timeline.getByRole('combobox', { name: 'Auftrag der Tätigkeit 1' });
   await expect(job).toContainText('000000000153');
@@ -61,8 +62,8 @@ test('the planned visit prefills the timeline, and another person never inherits
   const loading = timeline.getByText('Geplante Einsätze werden geladen …');
   await expect(loading).toBeVisible();
   // Person B never sees person A's job or times while B's visits load.
-  await expect(from).not.toContainText('07');
-  await expect(to).not.toContainText('15');
+  await expect(from).not.toHaveValue(/07/);
+  await expect(to).not.toHaveValue(/15/);
   await expect(job).not.toContainText('000000000153');
   await check.click();
   await expect(result).toHaveText('unvollständig');
@@ -71,8 +72,8 @@ test('the planned visit prefills the timeline, and another person never inherits
   await expect(timeline).toHaveAttribute('aria-busy', 'false');
   await expect(loading).toHaveCount(0);
   // Nor after B's read failed.
-  await expect(from).not.toContainText('07');
-  await expect(to).not.toContainText('15');
+  await expect(from).not.toHaveValue(/07/);
+  await expect(to).not.toHaveValue(/15/);
   await expect(job).not.toContainText('000000000153');
   await expect(timeline.getByText('Die geplanten Einsätze konnten nicht geladen werden')).toBeVisible();
   await check.click();
@@ -152,7 +153,7 @@ test('returning to a day waits for its new visits and keeps the settled time fie
   await page.getByRole('button', { name: 'Zeit nachtragen', exact: true }).click();
   const day = page.getByRole('group', { name: 'Datum' });
   const timeline = page.getByRole('region', { name: 'Ablauf des Tages' });
-  const from = timeline.getByRole('group', { name: 'Von' });
+  const from = timeInput(timeline, 'Von');
   await day.press('ArrowDown');
   await answerPlannedVisits(page, visitOfPersonA);
   await expect(timeline).toHaveAttribute('aria-busy', 'false');
@@ -170,7 +171,7 @@ test('returning to a day waits for its new visits and keeps the settled time fie
   const settled = await from.elementHandle();
   await from.focus();
   await answerPlannedVisits(page, { success: true, visits: [] });
-  await expect(from).toHaveText('07:00');
+  await expect(from).toHaveValue('07:00');
   await expect(from).toBeFocused();
   expect(await from.evaluate((field, original) => field === original, settled)).toBe(true);
 });

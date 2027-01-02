@@ -21,6 +21,7 @@ import { OrganizationSettings } from '@/components/settings/organization-setting
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
 import { SettingsFrame } from '@/components/settings/settings-frame';
 import { SettingsLoadError } from '@/components/settings/settings-load-error';
+import { SettingsWithoutOptions } from '@/components/settings/settings-without-options';
 import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
 import { UserProfileProvider } from '@/components/user/user-profile-provider';
@@ -317,6 +318,7 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   if (ownsFrame && section.slug === 'zeiterfassung')
     return loading ? <TimeSettingsSkeleton /> : <TimeRoute />;
   if (ownsFrame && section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;
+  if (!section.implemented) return <SettingsWithoutOptions slug={section.slug} loading={loading} />;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')
     return (

@@ -513,6 +513,7 @@ export const COLUMN_LABELS_N_TO_Z = {
   visit_ended_at: 'Besuch beendet am',
   visit_started_at: 'Besuch begonnen am',
   void_reason: 'Grund der Ungültigkeit',
+  voided_as_draft: 'Als Entwurf ungültig gemacht',
   voided_at: 'Ungültig seit',
   voided_by: 'Ungültig gemacht von (ID)',
   wanted: 'Was fehlt',
