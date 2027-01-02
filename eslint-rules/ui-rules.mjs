@@ -2502,6 +2502,24 @@ const patternPartsOnlyRule = {
   },
 };
 
+// Copy such as „1 Datei(en)“ leaves readers to supply the noun and verb.
+const noPlaceholderPluralRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: { plural: 'Use the singular or plural noun and verb for the actual count.' },
+  },
+  create(context) {
+    function check(node) {
+      const text = node.type === 'TemplateElement' ? node.value.cooked : node.value;
+      if (typeof text === 'string' && /\p{L}\((?:e|n|en|er)\)/u.test(text)) {
+        context.report({ node, messageId: 'plural' });
+      }
+    }
+    return { JSXText: check, Literal: check, TemplateElement: check };
+  },
+};
+
 export const uiRules = {
   rules: {
     'hover-apart-from-selected': hoverApartFromSelectedRule,
@@ -2512,6 +2530,7 @@ export const uiRules = {
     'no-raw-heading-classes': noRawHeadingClassesRule,
     'pattern-parts-only': patternPartsOnlyRule,
     'no-nested-card': noNestedCardRule,
+    'no-placeholder-plural': noPlaceholderPluralRule,
     'no-raw-code-fallback': noRawCodeFallbackRule,
     'label-in-spaced-container': labelInSpacedContainerRule,
     'no-lucide-stroke-width': noLucideStrokeWidthRule,

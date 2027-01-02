@@ -1,13 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import { toggleMember } from '@/lib/calendar/member-scope';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SearchInput } from '@/components/ui/search-input';
 import { MemberFilterLabel } from '@/components/shared/calendar-page';
-import { memberDisplayName, type CalendarMember } from './members';
+import type { CalendarViewScope } from './use-calendar-view-scope';
 
 /** Both ends of the team filter's selection; null means every member. */
 function MemberSelectionActions({ onChange }: { onChange: (members: string[] | null) => void }) {
@@ -26,7 +27,7 @@ function MemberSelectionActions({ onChange }: { onChange: (members: string[] | n
 export const layerClass = 'flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:min-h-0';
 
 type MemberFilterProps = {
-  members: CalendarMember[];
+  members: CalendarViewScope['filterMembers'];
   selectedMemberIds: string[] | null;
   onSelectedMemberIdsChange: (members: string[] | null) => void;
 };
@@ -38,13 +39,12 @@ export function CalendarMemberFilter({
   onSelectedMemberIdsChange,
 }: MemberFilterProps) {
   const [search, setSearch] = useState('');
-  const selected = members
-    .map((member) => member.user_id)
-    .filter((id) => !selectedMemberIds || selectedMemberIds.includes(id));
-  const count = selected.length;
+  const visible = members.map((member) => member.id);
+  const selected = selectedMemberIds ?? visible;
+  const count = visible.filter((id) => selected.includes(id)).length;
   const query = search.trim().toLocaleLowerCase('de');
   const matches = members.filter((member) =>
-    [memberDisplayName(member), member.email].some((value) => value.toLocaleLowerCase('de').includes(query)),
+    [member.name, member.email].some((value) => value.toLocaleLowerCase('de').includes(query)),
   );
   return (
     <Popover onOpenChange={() => setSearch('')}>
@@ -71,19 +71,16 @@ export function CalendarMemberFilter({
         <MemberSelectionActions onChange={onSelectedMemberIdsChange} />
         <div className="max-h-64 space-y-2 overflow-y-auto p-1">
           {matches.map((member) => (
-            <label key={member.user_id} className={layerClass}>
+            <label key={member.id} className={layerClass}>
               <Checkbox
-                checked={selected.includes(member.user_id)}
-                onCheckedChange={(checked) => {
-                  const next = checked
-                    ? [...selected, member.user_id]
-                    : selected.filter((id) => id !== member.user_id);
-                  onSelectedMemberIdsChange(next.length === members.length ? null : next);
-                }}
+                checked={selected.includes(member.id)}
+                onCheckedChange={() =>
+                  onSelectedMemberIdsChange(toggleMember(selectedMemberIds, visible, member.id))
+                }
               />
               <span className="min-w-0 wrap-anywhere">
-                {memberDisplayName(member)}
-                {memberDisplayName(member) !== member.email && (
+                {member.name}
+                {member.email && member.name !== member.email && (
                   <span className="block text-xs text-muted-foreground">{member.email}</span>
                 )}
               </span>

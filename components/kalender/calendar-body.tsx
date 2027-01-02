@@ -18,7 +18,7 @@ import { useServerAction } from '@/hooks/use-server-action';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
 import { boardColumns } from '@/lib/calendar/board-layout';
 import { schoolCalendarEntries } from '@/lib/calendar/board-model';
-import { scopedEntries, scopedJobs } from '@/lib/calendar/member-scope';
+import { scopedBoard, scopedEntries, scopedJobs } from '@/lib/calendar/member-scope';
 import { CALENDAR_FILTER_RESET } from '@/lib/calendar/preferences';
 import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
@@ -329,7 +329,9 @@ function dayContent({
   const hideJobs = phone && !viewState.preferences.showJobs;
   const hideHours = phone && !viewState.showWorkingHours;
   return {
-    jobs: hideJobs ? scopedJobs(data.range.jobs, true, { ...scope, view: 'day' }) : filteredJobs,
+    jobs: hideJobs
+      ? scopedJobs(data.range.jobs, true, { ...scope, view: 'day', people: viewScope.people })
+      : filteredJobs,
     entries: hideHours ? scopedEntries(data.range.entries, true, scope) : filteredEntries,
     hiddenLayers: {
       ...(hideJobs && { job: () => viewState.updatePreferences({ showJobs: true }) }),
@@ -386,6 +388,11 @@ function CalendarSurface({ surface }: { surface: CalendarSurfaceProps }): React.
   const { handleParkedContextMissing } = surface.parkFlow;
   // The Berufsschule days come with the board's capacity days, so they need no read of their own.
   const school = useMemo(() => schoolCalendarEntries(board), [board]);
+  const selected = viewScope.selectedMemberIds;
+  const scoped = useMemo(
+    () => scopedBoard({ rows: board.rows, vacation, sickness, school }, view === 'week' ? null : selected),
+    [board.rows, vacation, sickness, school, view, selected],
+  );
   if (view === 'week') return <WeekSurface surface={surface} school={school} />;
   if (view === 'day') {
     const day = dayContent(surface);
@@ -406,7 +413,7 @@ function CalendarSurface({ surface }: { surface: CalendarSurfaceProps }): React.
         zoom={viewState.dayZoom}
         onZoomChange={viewState.setDayZoom}
         members={viewScope.filteredMembers}
-        board={board}
+        board={{ ...board, rows: scoped.rows }}
         organizationSettings={organizationSettings}
         currentUserId={currentUserId}
         currentUserRole={currentUserRole}
@@ -431,9 +438,9 @@ function CalendarSurface({ surface }: { surface: CalendarSurfaceProps }): React.
       date={currentDate}
       entries={viewScope.filteredEntries}
       members={viewScope.filteredMembers}
-      vacation={vacation}
-      sickness={sickness}
-      school={school}
+      vacation={scoped.vacation}
+      sickness={scoped.sickness}
+      school={scoped.school}
       organizationSettings={organizationSettings}
       currentUserId={currentUserId}
       currentUserRole={currentUserRole}

@@ -164,6 +164,11 @@ describe('day rows', () => {
     expect(rows[2]?.items.map((item) => item.key)).toEqual(['o-lea']);
   });
 
+  test('a selected board row with a login survives a missing membership in the day', () => {
+    const rows = deriveDayRows(input({ boardRows: [sven], members: [], jobs: [] }));
+    expect(rows.map((row) => row.model.name)).toContain(sven.displayName);
+  });
+
   test('a manager sees „Ohne Zuweisung“ first; the member scope keeps rows without a login', () => {
     expect(deriveDayRows(input({ jobs: [openVisit] })).map((row) => row.model.key)).toEqual([
       // „Ohne Zuweisung“ has a key no employee record can have.
