@@ -895,8 +895,9 @@ begin
       if (select count(artifact_id) from public.work_artifact_revisions where artifact_id = artifact)
         is distinct from (case when not history_visible then 0 when scenario = 'correction' then 2 else 1 end)
       then raise exception 'wrong visibility for the % revisions for %', scenario, reader; end if;
-      if exists (select artifact_id from public.work_artifact_actions where artifact_id = artifact)
-        is distinct from (history_visible and scenario <> 'draft')
+      if (select count(artifact_id) from public.work_artifact_actions where artifact_id = artifact)
+        is distinct from (case when not history_visible or scenario = 'draft' then 0
+          when scenario = 'voided draft' then 1 when scenario = 'withdrawn' then 3 else 2 end)
       then raise exception 'wrong visibility for the % actions for %', scenario, reader; end if;
       reset role;
     end loop;
