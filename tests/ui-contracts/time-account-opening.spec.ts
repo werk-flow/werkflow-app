@@ -79,16 +79,13 @@ test('a missing date or reason marks and focuses its field and sends nothing', a
   await reason(page).fill('K');
   await expect(page.getByRole('alert')).toHaveCount(0);
 
-  const pickDay = async (day: Locator): Promise<void> => {
-    await date(page).getByRole('button', { name: 'Kalender öffnen' }).click();
-    await day.getByRole('button').click();
-  };
-  await pickDay(page.getByRole('gridcell', { selected: true }));
+  await date(page).dispatchEvent('contract-missing-date');
   await submit.click();
   await expect(dialog(page).getByRole('alert')).toHaveText('Wähle das Eröffnungsdatum.');
   await expect(date(page)).toBeFocused();
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
-  await pickDay(page.getByRole('gridcell', { name: '15' }));
+  await date(page).getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page.getByRole('gridcell', { name: '15' }).getByRole('button').click();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
@@ -153,11 +150,11 @@ test('an opening date before 1900 stays in the dialog with its reason, and nothi
   const submit = await openDialog(page);
   await reason(page).fill('Konto ab August führen');
   // The dialog names an emptied date itself; the date field names a year before 1900. One shows at a time.
-  await date(page).getByRole('button', { name: 'Kalender öffnen' }).click();
-  await page.getByRole('gridcell', { selected: true }).getByRole('button').click();
+  await date(page).dispatchEvent('contract-missing-date');
   await submit.click();
   await expect(dialog(page).getByRole('alert')).toHaveText('Wähle das Eröffnungsdatum.');
   await expect(date(page)).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
 
   await page.keyboard.type('1508202');
   await submit.click();

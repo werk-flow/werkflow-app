@@ -517,6 +517,14 @@ export const contractReplacements: BunPlugin = {
       )
         return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
     });
+    builder.onResolve({ filter: /^@\/components\/ui\/date-picker$/ }, (args) => {
+      if (
+        /\/(client-site-roles-dialog|sickness-report-record-dialog|time-account-date-field)\.tsx$/.test(
+          args.importer,
+        )
+      )
+        return { path: join(import.meta.dir, 'missing-date-boundary.tsx') };
+    });
     builder.onResolve({ filter: /^@\/lib\/ui\/module-download$/ }, (args) => {
       if (
         args.importer.endsWith('metadata-section.tsx') ||

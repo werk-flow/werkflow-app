@@ -104,14 +104,11 @@ export function jobEditSave(dialog: Locator): Locator {
   return dialog.getByRole('button', { name: SHARED_COPY.action.save, exact: true });
 }
 
-/**
- * Empties the edit dialog's planned date: the segmented picker has no keyboard
- * path to an empty value, so the chosen day is deselected in its calendar.
- */
+/** Clears the optional planned date in the edit dialog. */
 export async function clearPlannedDateInJobEditDialog(dialog: Locator): Promise<void> {
   const picker = dialog.getByRole('group', { name: JOB_DETAIL_COPY.field.plannedDate, exact: true });
   await picker.getByRole('button').click();
-  await dialog.page().getByRole('gridcell', { selected: true }).getByRole('button').click();
+  await dialog.page().getByRole('button', { name: 'Datum entfernen', exact: true }).click();
   // An empty segmented date shows its placeholders („––.––.––––“), no digit.
   await expect(picker).not.toContainText(/\d/);
 }
