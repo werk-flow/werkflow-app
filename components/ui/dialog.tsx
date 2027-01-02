@@ -210,16 +210,18 @@ function useEditEvents(edited: () => void, pending: boolean) {
     },
     onClickCapture(event: React.MouseEvent<HTMLElement>) {
       focus.onClickCapture(event);
-      if (local(event)?.closest('[role=checkbox], [role=switch]')) edited();
-    },
-    onClick(event: React.MouseEvent) {
-      const button = local(event)?.closest('[aria-pressed]');
+      const target = local(event);
+      if (target?.closest('[role=checkbox], [role=switch]')) edited();
+      const button = target?.closest('[aria-pressed]');
       if (!button) return;
-      // The child's click has queued its update. A selected option may stay selected.
+      // Capture precedes the child's click. Watch only this press, so even an
+      // immediate Escape sees the change and a later default cannot count.
       const was = button.ariaPressed;
-      queueMicrotask(() => {
+      const observer = new MutationObserver(() => {
         if (button.ariaPressed !== was) edited();
       });
+      observer.observe(button, { attributeFilter: ['aria-pressed'] });
+      setTimeout(() => observer.disconnect(), 0);
     },
     onKeyDownCapture(event: React.KeyboardEvent<HTMLElement>) {
       focus.onKeyDownCapture(event);

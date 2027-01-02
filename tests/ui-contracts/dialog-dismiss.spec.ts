@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
+import { interactionRoot } from '../../lib/testing/interaction-audit/measure';
 import { openContractFixture } from './open-fixture';
 
 const title = 'Ungespeicherte Änderungen verwerfen?';
@@ -24,6 +26,19 @@ test('one Escape closes a saved result even if the question started loading befo
 
 test.describe('phone sheet', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
+
+  test('the interaction audit presses the controls inside the sheet and leaves the sheet itself alone', async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'dialog-dismiss', { stylesheet: true });
+    await page.getByRole('button', { name: 'Bearbeiten' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Filter')).toBeFocused();
+    const root = interactionRoot(page);
+    const targets = await interactionTargets(root);
+    expect(targets.some(({ name }) => name === 'Speichern')).toBe(true);
+    for (const { path } of targets) await expect(root.locator(path).and(dialog)).toHaveCount(0);
+  });
 
   test('a tap above the edited phone sheet asks, returns focus and discards only on request', async ({
     page,
