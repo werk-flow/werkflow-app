@@ -595,7 +595,7 @@ test('Büro reads who submitted a waiting invoice and gets no step', async ({ pa
 const showPath = (page: Page, path: string) =>
   page.evaluate((href) => window.uiContractDraftPath?.(href), path);
 
-async function followInvoiceLink(page: Page, name: string) {
+async function followInvoiceLink(page: Page, name: string | RegExp) {
   const link = page.getByRole('link', { name, exact: true });
   const href = await link.getAttribute('href');
   if (!href) throw new Error('Missing invoice destination');
@@ -656,6 +656,23 @@ for (const [label, field] of [
     await followInvoiceLink(page, label);
     if (field === 'Freigeben') await expectWaitingPreview(page, 'Schlussrechnung');
     else if (field) await expect(main(page).getByText(field, { exact: true })).toBeVisible();
+    else await expect(main(page).getByRole('heading', { name: 'Versand', exact: true })).toBeVisible();
+  });
+}
+
+for (const [state, label] of [
+  ['a draft with its form', /^Ohne Nummer.*Entwurf/],
+  ['a waiting draft with its release', /^Ohne Nummer · Schlussrechnung/],
+  ['an issued invoice with its record', /^RE-2037-101/],
+] as const) {
+  test(`the customer page opens ${state} before its read answers`, async ({ page }) => {
+    await openDraft(page, 'openers', { heading: 'RE-2037-101' });
+    await showPath(page, '/kunden/95600000-0000-4000-8000-000000000301');
+    await followInvoiceLink(page, label);
+    if (state === 'a draft with its form')
+      await expect(main(page).getByText('Zahlungsziel in Tagen', { exact: true })).toBeVisible();
+    else if (state === 'a waiting draft with its release')
+      await expectWaitingPreview(page, 'Schlussrechnung');
     else await expect(main(page).getByRole('heading', { name: 'Versand', exact: true })).toBeVisible();
   });
 }

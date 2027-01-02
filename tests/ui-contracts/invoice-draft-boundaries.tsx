@@ -3,6 +3,7 @@ import { useEffect, useState, type ComponentProps } from 'react';
 
 import { StepHistory } from '@/components/auftraege/billing/billing-step-history';
 import { InvoiceFromWorkButton } from '@/components/auftraege/billing/invoice-from-work-button';
+import { ClientInvoicesSection } from '@/components/kunden/client-invoices-section';
 import { PresetCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-dialog';
 import { PressNoticeList } from '@/components/rechnungen/release-queue-rows';
 import { KeptRecord } from '@/components/shared/kept-record';
@@ -239,6 +240,36 @@ function BillingOpeners() {
   );
 }
 
+/** The customer page's invoices: a draft, one that waits for its release, and an issued one. */
+function CustomerOpeners() {
+  return (
+    <ClientInvoicesSection
+      clientId="95600000-0000-4000-8000-000000000301"
+      invoices={{
+        entries: [
+          { invoice: DRAFT, submitted: false },
+          { invoice: FINAL_DRAFT, submitted: true },
+          { invoice: PLAIN, submitted: false },
+        ].map(({ invoice: { id, invoiceNumber, status, kind }, submitted }) => ({
+          id,
+          invoiceNumber,
+          status,
+          submitted,
+          kind,
+          clientName: 'Familie Sommer',
+          recipientName: null,
+          grossCents: 123_456,
+          updatedAt: '2037-09-01T00:00:00Z',
+          refersTo: null,
+        })),
+        total: 3,
+        hasAnyInvoice: true,
+        waitingCount: 1,
+      }}
+    />
+  );
+}
+
 function DraftOpeners() {
   const [path, setPath] = useState('/rechnungen');
   useEffect(() => {
@@ -252,6 +283,8 @@ function DraftOpeners() {
       <RecordNavigation>
         {path.startsWith('/rechnungen/') ? (
           <InvoiceLoading />
+        ) : path.startsWith('/kunden/') ? (
+          <CustomerOpeners />
         ) : (
           <>
             <KeptRecord recordId={PLAIN.id} failed={false}>
