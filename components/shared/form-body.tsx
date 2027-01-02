@@ -118,6 +118,8 @@ export type FormGroupProps<Id extends string = string> = {
   id: Id;
   /** Names the form and heads its first section, unless that section has a title of its own. */
   title: string;
+  /** Stands in the title's place: the name with its state, or a placeholder while the name is still unknown. */
+  heading?: ReactElement;
   description?: string;
   state: GroupState;
   /** The group's own failed refresh: its content stays and turns inert, the other groups stay usable. */
@@ -383,11 +385,22 @@ export function FormBody({ header, cancel, dialog, record, state }: Frame) {
  * The group's heading: its title, or its first section's own, with the description right below. Both are
  * known before the read answers, so they are words in every state.
  */
-function GroupHeading({ title, description }: { title: string; description: string | undefined }) {
+function GroupHeading({
+  title,
+  heading,
+  description,
+}: {
+  title: string;
+  heading: ReactElement | undefined;
+  description: string | undefined;
+}) {
   return (
     <div className="mb-3.5">
-      <SectionTitle as="h2" className="text-foreground">
-        {title}
+      <SectionTitle
+        as="h2"
+        className={cn('text-foreground', heading && 'flex-wrap gap-x-2.5 gap-y-1.5 wrap-anywhere')}
+      >
+        {heading ?? title}
       </SectionTitle>
       {description && <p className="mt-1 text-action text-muted-foreground">{description}</p>}
     </div>
@@ -405,7 +418,7 @@ function groupSections(state: GroupState): readonly FormSection[] {
  * this form. `primary` fills its button, on a screen where no other one is filled.
  */
 export function FormGroupBody({ primary, ...group }: FormGroupProps & { primary: boolean }) {
-  const { title, description, state, stale } = group;
+  const { title, heading, description, state, stale } = group;
   const reasonId = useId();
   const loading = state.kind === 'loading';
   const saving = state.kind === 'ready' || (state.kind === 'loading' && state.submit) ? state : undefined;
@@ -413,7 +426,7 @@ export function FormGroupBody({ primary, ...group }: FormGroupProps & { primary:
   const content = (
     <>
       <div inert={loading}>
-        <GroupHeading title={first?.title ?? title} description={description} />
+        <GroupHeading title={first?.title ?? title} heading={heading} description={description} />
         {/* Never `loading`: that would grey the titles, and the fields are placeholders by themselves. */}
         <SectionStack loading={false} sections={first ? [{ fields: first.fields }, ...rest] : []} />
       </div>

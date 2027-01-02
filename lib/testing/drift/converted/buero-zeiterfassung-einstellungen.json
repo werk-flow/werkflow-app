@@ -1,0 +1,32 @@
+{
+  "screens": ["buero-zeiterfassung-einstellungen"],
+  "files": [
+    "app/(app)/zeiterfassung/einstellungen/page.tsx",
+    "app/(app)/zeiterfassung/einstellungen/loading.tsx",
+    "components/zeiterfassung/time-account-settings.tsx",
+    "components/loading-states/time-account-settings-skeleton.tsx",
+    "components/zeiterfassung/time-account-settings-sections.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "results"],
+      "components": {
+        "results": ["list-row", "button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "results"],
+      "components": {
+        "results": ["list-row", "button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "results"],
+      "components": {
+        "results": ["list-row", "button"]
+      }
+    }
+  },
+  "note": "Only an Admin changes the time rules, so Büro has the accounts alone."
+}

@@ -1,0 +1,31 @@
+{
+  "screens": ["employee-projekt"],
+  "files": [
+    "app/(app)/auftraege/projekt/[projectNumber]/(page)/page.tsx",
+    "app/(app)/auftraege/projekt/[projectNumber]/(page)/loading.tsx",
+    "components/auftraege/project-detail/project-detail-content.tsx",
+    "components/auftraege/project-detail/led-project-page.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": {
+      "rows": ["header", "main", "facts"],
+      "components": {
+        "main": ["list-row"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["facts", "main"]],
+      "components": {
+        "main": ["list-row"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["facts", "main", "side"]],
+      "components": {
+        "main": ["list-row"]
+      }
+    }
+  },
+  "note": "The office page without a next step: a field worker reads the project and opens their own jobs in it."
+}

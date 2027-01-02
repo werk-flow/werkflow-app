@@ -1017,6 +1017,10 @@ export const contractReplacements: BunPlugin = {
       },
       () => ({ path: join(import.meta.dir, 'time-settings-service-boundaries.ts') }),
     );
+    // The logins of Einstellungen → Großhändler wait there as well.
+    builder.onResolve({ filter: /^@\/lib\/wholesaler-access\/connection-actions$/ }, () => ({
+      path: join(import.meta.dir, 'wholesaler-settings-service-boundaries.ts'),
+    }));
     // The writes of Einstellungen → Mitarbeiter wait there too, and its refresh names its tables.
     builder.onResolve(
       {

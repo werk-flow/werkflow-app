@@ -1,5 +1,4 @@
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { WholesalerAccessFlags } from '@/components/settings/wholesaler-connection-flags';
 import { WholesalerConnectionList } from '@/components/settings/wholesaler-connection-list';
 import {
@@ -25,16 +24,14 @@ export default async function GrosshaendlerSettingsPage() {
   // A save or removal in another session reads the route again; the signal carries no login data.
   if (!canAdminister(membership.role)) {
     const flags = await readWholesalerAccessFlags(context).catch(() => null);
-    if (!flags) return <LoadError />;
     return (
       <>
         <LiveRouteRefresh tables={['inventory_supplier_connection_signals']} />
-        <WholesalerAccessFlags flags={flags} />
+        <WholesalerAccessFlags key={membership.orgId} flags={flags} />
       </>
     );
   }
   const settings = await readWholesalerConnectionSettings(context).catch(() => null);
-  if (!settings) return <LoadError />;
   return (
     <>
       {/* The supplier choice follows suppliers created elsewhere, such as in Inventar. */}
@@ -42,14 +39,9 @@ export default async function GrosshaendlerSettingsPage() {
       <WholesalerConnectionList
         key={membership.orgId}
         organizationId={membership.orgId}
-        wholesalers={settings.wholesalers}
-        suppliers={settings.suppliers}
+        settings={settings}
         canStoreSecrets={hasWholesalerAccessKey()}
       />
     </>
   );
-}
-
-function LoadError() {
-  return <RegionLoadError title="Großhändler-Zugänge nicht geladen" />;
 }

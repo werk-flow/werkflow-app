@@ -1,16 +1,35 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactElement, type ReactNode } from 'react';
 
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Unseen } from '@/components/settings/settings-unseen';
+import { FormPair } from '@/components/shared/form-layout';
+import { StatusPill } from '@/components/ui/badge';
+import { ListRow } from '@/components/ui/list-row';
+import type { WholesalerAccessFlag } from '@/lib/wholesaler-access/connection-input';
 
-// The layout and fixed words of the Admin's card for one wholesaler, shared by
-// the card (wholesaler-connection-card.tsx) and the loading screen. A module
-// of its own, so the loading screen loads no server action.
+// The layout and fixed words of Einstellungen → Großhändler, shared by the page and its loading screen.
+// A module of its own, so the loading screen loads no server action.
 
-/** What the pill beside the name says. */
-export const WHOLESALER_CONNECTION_STATE = {
-  setUp: 'Zugang eingerichtet',
-  missing: 'Nicht eingerichtet',
-} as const;
+/** A wholesaler's name with the state of its login. */
+export function WholesalerHeading({
+  name,
+  connected,
+  loading = false,
+}: {
+  name: string;
+  connected: boolean;
+  loading?: boolean;
+}) {
+  return (
+    <>
+      <Unseen loading={loading}>{name}</Unseen>
+      <Unseen loading={loading}>
+        <StatusPill domain="wholesalerAccess" state={connected ? 'set_up' : 'missing'}>
+          {connected ? 'Zugang eingerichtet' : 'Nicht eingerichtet'}
+        </StatusPill>
+      </Unseen>
+    </>
+  );
+}
 
 /** What WerkFlow keeps of this wholesaler's secrets, and the safeguard where it keeps the password. */
 export function secretsNote(passwordNeeded: boolean): string {
@@ -19,7 +38,7 @@ export function secretsNote(passwordNeeded: boolean): string {
     : 'Das Passwort fragt der Shop selbst ab, WerkFlow speichert keins. Ein Client-Secret wird verschlüsselt gespeichert und nie wieder angezeigt.';
 }
 
-/** Label, required marker and helper text of the card's fields. */
+/** Label, required marker and helper text of the form's fields. */
 export const WHOLESALER_CONNECTION_FIELDS = {
   supplier: {
     label: 'Lieferant',
@@ -41,34 +60,96 @@ export const WHOLESALER_CONNECTION_FIELDS = {
   },
 } as const;
 
-/** The card: the wholesaler's name with its pill, the note on its secrets, then the body. */
-export function WholesalerConnectionFrame({
-  title,
-  description,
-  children,
+export const WHOLESALER_CONNECTION_SUBMIT = { label: 'Zugang speichern' } as const;
+
+/** The supplier, then the login and the secrets side by side from `md` on. */
+export function WholesalerConnectionFields({
+  supplier,
+  login,
+  password,
+  clientSecret,
 }: {
-  /** The name, the pill and the card's pending state. */
-  title: ReactNode;
-  description: ReactNode;
-  children: ReactNode;
+  supplier: ReactElement;
+  login: readonly [ReactElement, ReactElement];
+  /** Null where the shop asks for the password itself. */
+  password: ReactElement | null;
+  clientSecret: ReactElement;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      {children}
-    </Card>
+    <>
+      {supplier}
+      <FormPair>{login}</FormPair>
+      <FormPair>{password ? [password, clientSecret] : [clientSecret, false]}</FormPair>
+    </>
   );
 }
 
-/** The fields in two columns from `sm` on, and the footer with the save. */
-export function WholesalerConnectionBody({ fields, footer }: { fields: ReactNode; footer: ReactNode }) {
+/** What the form keeps without a field for it, and below it what the Admin can do with it. */
+export function StoredValue({
+  label,
+  value,
+  actions,
+}: {
+  label: string;
+  value: string;
+  actions?: ReactNode;
+}) {
+  const labelId = useId();
   return (
-    <>
-      <CardContent className="grid gap-4 pb-6 sm:grid-cols-2">{fields}</CardContent>
-      <CardFooter className="flex flex-wrap gap-2 border-t">{footer}</CardFooter>
-    </>
+    <div className="grid min-w-0 content-start gap-1.5" role="group" aria-labelledby={labelId}>
+      <p id={labelId} className="text-action font-medium">
+        {label}
+      </p>
+      <p className="text-sm text-muted-foreground wrap-anywhere">{value}</p>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/** An input with the way back to the stored secret beside it, on a phone below it. */
+export function ReplacedSecret({ input, back }: { input: ReactElement; back: ReactElement }) {
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1">{input}</div>
+      <div>{back}</div>
+    </div>
+  );
+}
+
+export const WHOLESALER_ACCESS_GROUP = {
+  id: 'grosshaendler-zugaenge',
+  title: 'Großhändler-Zugänge',
+  description: 'Die Zugangsdaten richtet ein Admin ein.',
+} as const;
+
+/** Büro's rows: each wholesaler, and whether a login is stored. On a phone every state stands below its name. */
+export function WholesalerAccessRows({
+  rows,
+  loading = false,
+}: {
+  rows: readonly WholesalerAccessFlag[];
+  loading?: boolean;
+}) {
+  return (
+    <ul className="divide-y">
+      {rows.map(({ key, name, connected }) => (
+        <li key={key}>
+          <ListRow
+            variant="result"
+            skeleton={loading}
+            className="flex flex-col items-start gap-1.5 md:flex-row md:items-center md:justify-between md:gap-4"
+          >
+            <span className="flex min-w-0 text-sm font-semibold wrap-anywhere">
+              <Unseen loading={loading}>{name}</Unseen>
+            </span>
+            <Unseen loading={loading}>
+              <StatusPill domain="wholesalerAccess" state={connected ? 'set_up' : 'missing'}>
+                {`Zugang eingerichtet: ${connected ? 'ja' : 'nein'}`}
+              </StatusPill>
+            </Unseen>
+          </ListRow>
+        </li>
+      ))}
+    </ul>
   );
 }
