@@ -1,6 +1,11 @@
 import { parseHoursInputToMinutes } from '@/lib/jobs/planned-working';
 
-import type { MaintenanceMissedVisitReason, MaintenanceNextAction, MaintenanceScopeOutcome } from './types';
+import type {
+  MaintenanceDueItem,
+  MaintenanceMissedVisitReason,
+  MaintenanceNextAction,
+  MaintenanceScopeOutcome,
+} from './types';
 
 // The due action dialog's field rules: which fields an action needs, so the
 // user sees the missing field instead of the server's invalid_input.
@@ -14,6 +19,10 @@ export type MaintenanceDueActionKind =
   | 'skipped'
   | 'cancelled'
   | 'superseded';
+
+/** Whether the office can plan the visit of a due item: its job has none yet and is not parked. */
+export const takesVisit = (due: MaintenanceDueItem): boolean =>
+  due.status === 'visit_created' && !due.hasScheduledVisit && !due.jobParked;
 
 /** What the dialog has collected for the chosen action. */
 export type MaintenanceDueActionValues = {

@@ -46,6 +46,10 @@ test('a due row says its state, its overdue mark and its one next step', async (
     await expect(unplanned.getByText('Auftrag AUF-2037-10042', { exact: true })).toBeVisible();
     await expect(unplanned.getByRole('button')).toHaveText(['Termin planen', 'Weitere Aktionen']);
 
+    const parked = shown(page, 'maintenance-due-row', '17.12.2037');
+    await expect(parked.getByText('Geparkt', { exact: true })).toBeVisible();
+    await expect(parked.getByRole('button')).toHaveText(['Weitere Aktionen']);
+
     const saving = shown(page, 'maintenance-due-row', '10.12.2037');
     await expect(saving.getByRole('button', { name: 'Abschließen', exact: true })).toBeDisabled();
     await expect(saving.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toBeDisabled();

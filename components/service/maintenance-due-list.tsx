@@ -12,6 +12,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { Marker } from '@/components/ui/marker';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TableRow } from '@/components/ui/table';
+import { takesVisit } from '@/lib/maintenance/due-action-fields';
 import { MAINTENANCE_DUE_STATUS_LABELS, type MaintenanceDueItem } from '@/lib/maintenance/types';
 import {
   formatMaintenanceDate,
@@ -87,7 +88,7 @@ function MaintenanceDueRowActions({ due, isBusy, onDueActionClick }: DueRowProps
         >
           Auftrag anlegen
         </Button>
-      ) : !due.planningOccurrenceId ? (
+      ) : takesVisit(due) ? (
         <Button
           type="button"
           size="sm"
@@ -96,7 +97,7 @@ function MaintenanceDueRowActions({ due, isBusy, onDueActionClick }: DueRowProps
         >
           Termin planen
         </Button>
-      ) : (
+      ) : due.hasScheduledVisit ? (
         <Button
           type="button"
           size="sm"
@@ -105,7 +106,7 @@ function MaintenanceDueRowActions({ due, isBusy, onDueActionClick }: DueRowProps
         >
           Abschließen
         </Button>
-      )}
+      ) : null}
       {due.status === 'visit_created' && (
         <Button
           type="button"
@@ -122,9 +123,16 @@ function MaintenanceDueRowActions({ due, isBusy, onDueActionClick }: DueRowProps
 }
 
 export const duePill = (due: MaintenanceDueItem): ReactElement => (
-  <StatusPill domain="maintenanceDue" state={due.status}>
-    {MAINTENANCE_DUE_STATUS_LABELS[due.status]}
-  </StatusPill>
+  <>
+    {due.jobParked && (
+      <StatusPill domain="job" state="geparkt">
+        Geparkt
+      </StatusPill>
+    )}
+    <StatusPill domain="maintenanceDue" state={due.status}>
+      {MAINTENANCE_DUE_STATUS_LABELS[due.status]}
+    </StatusPill>
+  </>
 );
 
 export function OverdueMarker({ secondary = false }: { secondary?: boolean }): ReactElement {
