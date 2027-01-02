@@ -9626,6 +9626,104 @@ export type Database = {
           },
         ];
       };
+      message_deliveries: {
+        Row: {
+          attempt_key: string;
+          case_id: string | null;
+          channel: string;
+          created_at: string;
+          failure_code: string | null;
+          id: string;
+          organization_id: string;
+          parts: number;
+          provider_id: string | null;
+          purpose: string;
+          reserved_micro_usd: number;
+          state: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempt_key: string;
+          case_id?: string | null;
+          channel: string;
+          created_at?: string;
+          failure_code?: string | null;
+          id?: string;
+          organization_id: string;
+          parts: number;
+          provider_id?: string | null;
+          purpose?: string;
+          reserved_micro_usd: number;
+          state?: string;
+          updated_at?: string;
+        };
+        Update: {
+          attempt_key?: string;
+          case_id?: string | null;
+          channel?: string;
+          created_at?: string;
+          failure_code?: string | null;
+          id?: string;
+          organization_id?: string;
+          parts?: number;
+          provider_id?: string | null;
+          purpose?: string;
+          reserved_micro_usd?: number;
+          state?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "message_deliveries_case_id_organization_id_fkey";
+            columns: ["case_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "photo_case_progress";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "message_deliveries_case_id_organization_id_fkey";
+            columns: ["case_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "photo_cases";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "message_deliveries_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      message_senders: {
+        Row: {
+          organization_id: string;
+          sms_sender: string | null;
+          whatsapp_sender: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          organization_id: string;
+          sms_sender?: string | null;
+          whatsapp_sender?: string | null;
+        };
+        Update: {
+          organization_id?: string;
+          sms_sender?: string | null;
+          whatsapp_sender?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "message_senders_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       offer_acceptance_documents: {
         Row: {
           acceptance_id: string;
@@ -28254,6 +28352,16 @@ export type Database = {
         };
         Returns: string;
       };
+      record_message_result: {
+        Args: {
+          p_delivery_id: string;
+          p_failure_code: string;
+          p_organization_id: string;
+          p_outcome: string;
+          p_provider_id: string;
+        };
+        Returns: string;
+      };
       record_open_item_payment: {
         Args: {
           p_actor_id: string;
@@ -29131,6 +29239,22 @@ export type Database = {
         Returns: {
           run_id: string;
           verdict: string;
+        }[];
+      };
+      reserve_message_delivery: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_case_id: string;
+          p_channel: string;
+          p_link_hash: string;
+          p_organization_id: string;
+          p_parts: number;
+        };
+        Returns: {
+          delivery_id: string;
+          outcome: string;
+          sender: string;
         }[];
       };
       reserve_payroll_export: {
