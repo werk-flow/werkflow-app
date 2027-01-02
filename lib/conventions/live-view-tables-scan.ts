@@ -48,6 +48,32 @@ function stepViewsWithoutVisit(program: ts.Program): string[] {
   return sites;
 }
 
+function routeFindings(program: ts.Program, readers: LiveReadDependencies): LiveTableFinding[] {
+  const findings: LiveTableFinding[] = [];
+  for (const source of program.getSourceFiles()) {
+    if (!/\/page\.tsx$/.test(source.fileName)) continue;
+    const root = liveRouteRoot(source);
+    if (!root) continue;
+    for (const page of jobPages(source)) {
+      const { role, hidden } = page;
+      const coverage = routeSubscriptions(program, root, hidden);
+      if (!coverage.refreshes && !role) continue;
+      const tables = readers.tables(root, page);
+      const missing = missingLiveSources(tables, coverage.tables, role);
+      if (!missing.length) continue;
+      findings.push({
+        file: source.fileName,
+        role,
+        line: 1,
+        hook: 'route',
+        site: withoutInnerGroups(source.fileName),
+        missing,
+      });
+    }
+  }
+  return findings;
+}
+
 /** Tier 2 dependency probe. It reads source only, never the database. */
 export function liveTableProbe(input: {
   files: readonly string[];
@@ -104,31 +130,7 @@ export function liveTableProbe(input: {
     });
     return findings;
   }
-  function scanRoutes(): LiveTableFinding[] {
-    const findings: LiveTableFinding[] = [];
-    for (const source of program.getSourceFiles()) {
-      if (!/\/page\.tsx$/.test(source.fileName)) continue;
-      const root = liveRouteRoot(source);
-      if (!root) continue;
-      for (const page of jobPages(source)) {
-        const { role, hidden } = page;
-        const coverage = routeSubscriptions(program, root, hidden);
-        if (!coverage.refreshes && !role) continue;
-        const tables = readers.tables(root, page);
-        const missing = missingLiveSources(tables, coverage.tables, role);
-        if (!missing.length) continue;
-        findings.push({
-          file: source.fileName,
-          role,
-          line: 1,
-          hook: 'route',
-          site: withoutInnerGroups(source.fileName),
-          missing,
-        });
-      }
-    }
-    return findings;
-  }
+  const scanRoutes = () => routeFindings(program, readers);
   return {
     scan,
     scanRoutes,
