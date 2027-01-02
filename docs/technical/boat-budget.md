@@ -29,7 +29,11 @@ A run on a workstation is `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify --group <
 
 Boat bills each second a machine runs, so fewer and fuller runs cost less.
 
-- **One run per finished head, with all its groups.** The design skill's sweeps follow in one second run, because `--group` replaces the selection. Never two runs of one PR side by side. Only a plan longer than a machine's life is split.
+- **One run per finished head, with all its groups.** The design skill's sweeps follow in one second run, because `--group` replaces the selection. Only a plan longer than a machine's life is split, and only its parts may run side by side:
+  1. Split the plan on one commit, with no group in two parts. The PR checkout runs the first part.
+  2. Give each further part its own worktree at that commit, with a copy of the PR checkout's `.env.local`: a proof counts only under the same settings. Both now name one test server address, so this worktree only starts its Boat run. Start no local test server or local test run there.
+  3. When all parts have ended, copy their new folders from `.agent-logs/verification` and `.agent-logs/playwright-runs` into the PR checkout, before any further run there and before the worktree goes.
+  4. Before the PR enters the merge queue, `bun run test:plan --group <ids of all parts>` in the PR checkout shows `REUSE` for every group. A group it shows as `RUN` runs again. Nobody vouches for it by hand.
 - **Never the same commit twice.** After a failure, fix it, then `test:verify` runs only what selection asks for. A merge of `origin/main` without a conflict keeps a passed proof when the PR's own diff is unchanged ([the comparison](../../.claude/skills/astra-loop/SKILL.md#4-next-round)). Name both SHAs in the PR. Repeat a passed group only for a count that must be measured.
 - **Static gates first.** Typecheck and lint pass on the exact head before the run. The machine would find the same error at a price.
 - **Captures together.** Collect a PR's captures and reference updates into one run.
