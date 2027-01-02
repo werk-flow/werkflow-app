@@ -141,7 +141,7 @@ export const contractReplacements: BunPlugin = {
       },
     );
     builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
-      if (/\/(?:unified-auftraege-desktop-rows|clients-table)\.tsx$/.test(args.importer))
+      if (/\/(?:unified-auftraege-desktop-rows|clients-table|invoices-list)\.tsx$/.test(args.importer))
         return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
     });
     // The work list's project menu and create form write through these; no contract answers them.
@@ -456,6 +456,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('on-call-week-switch.tsx') ||
         args.importer.endsWith('service-case-detail-sections.tsx') ||
         args.importer.endsWith('clients-table.tsx') ||
+        args.importer.endsWith('customer-preview.tsx') ||
         args.importer.endsWith('client-offers-section.tsx') ||
         args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
         args.importer.endsWith('billing-row.tsx') ||

@@ -23,22 +23,27 @@ type IssuedTerms = Pick<
 
 const inOneLine = (...parts: (string | false)[]) => parts.filter(Boolean).join(' ');
 
+/** „01.03.2027“ or „01.03.2027 bis 05.03.2027“. One day is stored as a period that ends on its start. */
+export function serviceDates({
+  serviceStart,
+  serviceEnd,
+}: Pick<InvoiceDetail, 'serviceStart' | 'serviceEnd'>): string {
+  return inOneLine(
+    serviceStart !== null && formatGermanDate(serviceStart),
+    serviceEnd !== null && serviceEnd !== serviceStart && `bis ${formatGermanDate(serviceEnd)}`,
+  );
+}
+
 /**
- * „Leistung und Zahlung“ of an issued invoice in words. One day is stored as a period that ends on its
- * start. Every stored value shows, also one half of a pair alone; a term the invoice does not state is left out.
+ * „Leistung und Zahlung“ of an issued invoice in words. Every stored value shows, also one half of a
+ * pair alone; a term the invoice does not state is left out.
  * As on its PDF, only an invoice that asks for money says by when: a Storno or a credit has nothing to pay.
  */
 export function issuedTerms(invoice: IssuedTerms): { label: string; value: string }[] {
-  const { serviceStart, serviceEnd, paymentDueDays, discountBasisPoints, discountDays } = invoice;
+  const { paymentDueDays, discountBasisPoints, discountDays } = invoice;
   const asksForMoney = balanceOf({ paidCents: 0, dueCents: invoice.grossCents }) === 'due';
   return [
-    {
-      label: 'Leistung',
-      value: inOneLine(
-        serviceStart !== null && formatGermanDate(serviceStart),
-        serviceEnd !== null && serviceEnd !== serviceStart && `bis ${formatGermanDate(serviceEnd)}`,
-      ),
-    },
+    { label: 'Leistung', value: serviceDates(invoice) },
     ...(asksForMoney
       ? [
           { label: 'Zahlungsziel', value: paymentDueDays === 0 ? 'sofort' : daysText(paymentDueDays, false) },

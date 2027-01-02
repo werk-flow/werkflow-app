@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { ListPageRows } from '@/components/shared/list-page';
+import { PreviewOpener, type RowPreview } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { useRecordNavigation } from '@/components/shared/record-title';
 import { FigureMarker } from '@/components/ui/figure-marker';
@@ -23,22 +24,22 @@ import { formatGermanDate } from '@/lib/utils';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 import { INVOICE_COLUMNS } from './invoices-columns';
 
-const invoicePath = (entry: InvoiceListEntry) => `/rechnungen/${entry.id}`;
+export const invoicePath = (entry: InvoiceListEntry) => `/rechnungen/${entry.id}`;
 
 /** A draft has no number until it is issued. */
-function numberLabel(entry: InvoiceListEntry): string {
+export function numberLabel(entry: InvoiceListEntry): string {
   return entry.invoiceNumber ?? 'Ohne Nummer';
 }
 
 /** „Storno zu RE-2026-001“ or „Korrektur zu RE-2026-001“; null for an invoice that refers to none. */
-function refersToLabel(entry: InvoiceListEntry): string | null {
+export function refersToLabel(entry: InvoiceListEntry): string | null {
   if (!entry.refersTo) return null;
   const number = entry.refersTo.invoiceNumber ?? 'Ohne Nummer';
   return `${entry.refersTo.kind === 'storno' ? 'Storno' : 'Korrektur'} zu ${number}`;
 }
 
 /** „Anzahlungsrechnung“, „Abschlagsrechnung“ or „Schlussrechnung“; null for a plain Rechnung. */
-function kindLabel(entry: InvoiceListEntry): string | null {
+export function kindLabel(entry: InvoiceListEntry): string | null {
   return billsWorkChain(entry.kind) ? INVOICE_KIND_LABELS[entry.kind] : null;
 }
 
@@ -61,15 +62,25 @@ export function WaitingInvoicesLink({ count }: { count: number }) {
   );
 }
 
-/** Desktop table; a row opens the invoice and prefetches it on intent. */
-export function InvoiceRows({ entries }: { entries: readonly InvoiceListEntry[] }) {
-  const router = useRouter();
+/** An invoice without a number is a form, or a record of its own while it waits for its release. */
+export function useInvoiceOpening() {
   const remember = useRecordNavigation();
-  /** An invoice without a number is a form, or a record of its own while it waits for its release. */
-  const onOpen = ({ id, status, kind, submitted }: InvoiceListEntry) => {
+  return ({ id, status, kind, submitted }: InvoiceListEntry) => {
     if (status === 'entwurf')
       remember?.(`/rechnungen/${id}`, invoiceDraftTitle(kind), submitted ? 'waiting' : 'form');
   };
+}
+
+/** Desktop table; a row shows its invoice beside the list, or opens it where no preview fits. */
+export function InvoiceRows({
+  entries,
+  preview,
+}: {
+  entries: readonly InvoiceListEntry[];
+  preview: RowPreview<InvoiceListEntry>;
+}) {
+  const router = useRouter();
+  const onOpen = useInvoiceOpening();
   return (
     <>
       <ListPageRows composed>
@@ -86,13 +97,15 @@ export function InvoiceRows({ entries }: { entries: readonly InvoiceListEntry[] 
                 key={entry.id}
                 rowId={entry.id}
                 interactive
+                open={preview.current === entry}
                 onClick={() => {
+                  if (preview.preview?.(entry.id)) return;
                   onOpen(entry);
                   router.push(`/rechnungen/${entry.id}`);
                 }}
                 {...rowIntentPrefetch(() => router.prefetch(`/rechnungen/${entry.id}`))}
               >
-                <TableCell className="wrap-anywhere tabular-nums">
+                <TableCell identity className="wrap-anywhere tabular-nums">
                   {/* A real link inside the clickable row for keyboard users and middle-click. */}
                   <Link
                     href={invoicePath(entry)}
@@ -107,7 +120,20 @@ export function InvoiceRows({ entries }: { entries: readonly InvoiceListEntry[] 
                   {entry.refersTo && <p className="text-xs text-muted-foreground">{refersToLabel(entry)}</p>}
                 </TableCell>
                 <TableCell className="max-w-0" title={customerLabel(entry)}>
-                  <ClientRecipientLine clientName={entry.clientName} recipientName={entry.recipientName} />
+                  <ClientRecipientLine
+                    clientName={
+                      <PreviewOpener
+                        entry={entry}
+                        preview={preview}
+                        label={`${entry.clientName}, ${numberLabel(entry)}`}
+                        // On narrow screens, target the cell because hydration can replace this button mid-press.
+                        className="block max-w-full truncate max-2xl:pointer-events-none"
+                      >
+                        {entry.clientName}
+                      </PreviewOpener>
+                    }
+                    recipientName={entry.recipientName}
+                  />
                 </TableCell>
                 <TableCell>
                   <InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />

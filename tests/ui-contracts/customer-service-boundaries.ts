@@ -18,7 +18,9 @@ declare global {
   interface Window {
     /** The contact links the guard opened. */
     uiContractOpenedLinks?: string[];
-    uiContractGuidance?: 'lost' | 'refused' | 'clear' | undefined;
+    uiContractGuidance?: 'lost' | 'refused' | 'clear' | 'held' | undefined;
+    /** Clears the contact check a spec holds with `held`. */
+    uiContractClearHeldGuidance?: () => void;
   }
 }
 
@@ -78,8 +80,9 @@ export async function updateClient(clientId: string, input: UpdateClientInput) {
 export async function deleteClient(): Promise<never> {
   throw new Error('Unexpected customer mutation in read contract');
 }
-export async function archiveClient(): Promise<never> {
-  throw new Error('Unexpected customer mutation in read contract');
+export async function archiveClient(clientId: string) {
+  const refusal = await holdWrite('archiveClient', { clientId });
+  return refusal === null ? { success: true as const } : { success: false as const, error: refusal };
 }
 export async function restoreClient(): Promise<never> {
   throw new Error('Unexpected customer mutation in read contract');
@@ -136,7 +139,9 @@ export async function evaluateCustomerCommunicationGuidance(): Promise<
 > {
   if (window.uiContractGuidance === 'lost') throw new TypeError('Failed to fetch');
   if (window.uiContractGuidance === 'refused') return { success: false, error: 'load_failed' };
-  if (window.uiContractGuidance === 'clear')
+  if (window.uiContractGuidance === 'held')
+    await new Promise<void>((resolve) => (window.uiContractClearHeldGuidance = resolve));
+  if (window.uiContractGuidance === 'clear' || window.uiContractGuidance === 'held')
     return { success: true, data: { state: 'allowed', source: 'contact', warnings: [] } };
   return {
     success: true,

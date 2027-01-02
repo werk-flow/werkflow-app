@@ -16,6 +16,7 @@ import { ListPage, ListPagePager } from '@/components/shared/list-page';
 import { PageActionProvider, usePageAction } from '@/components/shared/page-action';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useListNavigation } from '@/hooks/use-list-navigation';
+import type { RowPreview } from '@/components/shared/list-preview';
 import { CUSTOMER_PRIMARY, CustomerResults } from './clients-table-frame';
 import { ClientsEmptyState, ClientsTable } from './clients-table';
 import { clientCreations, CreateClientDialog } from './create-client-dialog';
@@ -35,6 +36,7 @@ import { UsableContent } from '@/components/shared/usable-content';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { restoreClient } from '@/lib/clients/actions';
 import type { Client } from '@/lib/jobs/types';
+import { useCustomerPreview, type PreviewedCustomers } from './use-customer-preview';
 
 interface KundenContentProps {
   organizationId: string;
@@ -49,6 +51,16 @@ interface KundenContentProps {
 
 const getClientId = (client: CustomerListItem) => client.id;
 // The server orders by name; the optimistic row lands where the real one will.
+
+/** Keeps the last good rows on a failed refresh, never across queries or scopes. */
+function useLastGoodPage(snapshot: KundenContentProps['snapshot'], key: string) {
+  const initial = { key, source: snapshot, ...snapshot, refreshFailed: false };
+  const [current, setCurrent] = useState(initial);
+  if (current.key !== key || (!current.clients && snapshot.clients)) setCurrent(initial);
+  else if (!snapshot.clients && current.source !== snapshot)
+    setCurrent({ ...current, source: snapshot, refreshFailed: true });
+  return [current, setCurrent] as const;
+}
 
 /**
  * The tabs, the search and the pager outlive the keyed rows below. Each
@@ -73,14 +85,9 @@ export function KundenContent(props: KundenContentProps) {
     navigation.navigate({ ansicht: value === 'aktiv' ? null : value, page: 1 });
   };
   const key = `${scopeKey}:${view}:${page}:${searchQuery}`;
-  // Keep the editor and the last good rows on a failed refresh, never across queries or scopes.
-  const { snapshot } = props;
-  const initial = { key, source: snapshot, ...snapshot, refreshFailed: false };
-  const [current, setCurrent] = useState(initial);
-  if (current.key !== key || (!current.clients && snapshot.clients)) setCurrent(initial);
-  else if (!snapshot.clients && current.source !== snapshot)
-    setCurrent({ ...current, source: snapshot, refreshFailed: true });
+  const [current, setCurrent] = useLastGoodPage(props.snapshot, key);
   const { clients, total } = current;
+  const { preview, detail, onListed } = useCustomerPreview(clients, key, view === 'archiviert');
   return (
     <KundenFrame
       summary={
@@ -109,9 +116,12 @@ export function KundenContent(props: KundenContentProps) {
                     data={{
                       ...props,
                       clients,
-                      onCommit: (next) => setCurrent({ ...current, total: next, refreshFailed: false }),
+                      onCommit: (next) => setCurrent({ ...current, ...next, refreshFailed: false }),
                       refreshFailed: current.refreshFailed,
+                      scope: key,
                     }}
+                    preview={preview}
+                    onListed={onListed}
                     replaceRows={replaceRows}
                     onResetSearch={() => onChange('')}
                   />
@@ -119,6 +129,7 @@ export function KundenContent(props: KundenContentProps) {
               }
             : { kind: 'failed', message: 'Kunden konnten nicht geladen werden' }
         }
+        detail={detail}
         pagination={
           clients && (
             <ListPagePager
@@ -137,8 +148,11 @@ export function KundenContent(props: KundenContentProps) {
 
 type LoadedProps = KundenContentProps & {
   clients: CustomerListItem[];
-  onCommit: (total: number) => void;
+  /** The rows and the count of the last good read, which the pager shows. */
+  onCommit: (page: { clients: CustomerListItem[]; total: number }) => void;
   refreshFailed: boolean;
+  /** The view, page and search these rows belong to. */
+  scope: string;
 };
 
 /** The live page read plus the creations a read started after their save has settled. */
@@ -167,7 +181,7 @@ function useKundenLivePage({
       return {
         ok: true,
         data: { clients: data.clients, settledCreations },
-        onCommit: () => onCommit(data.total),
+        onCommit: () => onCommit({ clients: data.clients, total: data.total }),
       };
     },
   });
@@ -347,10 +361,15 @@ export function KundenFrame({ children, summary }: { children: ReactNode; summar
 
 function KundenList({
   data,
+  preview,
+  onListed,
   replaceRows,
   onResetSearch,
 }: {
   data: LoadedProps;
+  preview: RowPreview<CustomerListItem>;
+  /** What stands in the list now, for the preview beside it. */
+  onListed: (listed: PreviewedCustomers) => void;
   /** The refresh button outlives these rows; it reads through the instance on screen. */
   replaceRows: RefObject<LiveViewState<KundenLivePage>['replace'] | null>;
   onResetSearch: () => void;
@@ -380,16 +399,27 @@ function KundenList({
   );
   const rowActions = useKundenRowActions(list, view, live, handleClientSaved, showBanner);
   const { removalTarget } = rowActions;
+  const stale = data.refreshFailed || live.isStale;
+  // A removed customer leaves the preview with its row, and a new one enters once the server has it.
+  useEffect(() => {
+    const visible = new Set(filteredRows.map(({ item }) => item.id));
+    onListed({
+      scope: data.scope,
+      clients: clients.filter((client) => visible.has(client.id)),
+      stale,
+      onRetry: replace,
+    });
+  }, [onListed, data.scope, clients, filteredRows, stale, replace]);
 
   return (
     <UsableContent name="kunden" count={filteredRows.length}>
       <StaleRegion
-        stale={data.refreshFailed || live.isStale}
+        stale={stale}
         onRetry={replace}
         notice="Die Kundenliste konnte nicht aktualisiert werden. Bitte versuche es erneut."
       >
         {filteredRows.length ? (
-          <ClientsTable rows={filteredRows} isBusy={isBusy} actions={rowActions.actions} />
+          <ClientsTable rows={filteredRows} isBusy={isBusy} actions={rowActions.actions} preview={preview} />
         ) : (
           <ClientsEmptyState
             isArchivedView={view === 'archiviert'}

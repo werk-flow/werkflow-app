@@ -2,7 +2,7 @@ import { CircleDashed } from 'lucide-react';
 import type { ComponentProps, ReactElement } from 'react';
 import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
-import { ListResultSkeleton } from '@/components/shared/list-result-frame';
+import { ListPreviewSkeleton, ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
@@ -37,9 +37,11 @@ type Content = ComponentProps<typeof ListContentFrame>;
 export function InvoiceResults({
   figures,
   search,
+  detail,
   ...content
 }: Pick<Content, 'results' | 'resetKey' | 'pagination' | 'phoneFilter' | 'filters' | 'chips'> & {
   figures?: ReactElement | null;
+  detail?: ReactElement | undefined;
   search: { loading: true } | { value: string; onChange: (value: string) => void };
 }) {
   return (
@@ -51,6 +53,7 @@ export function InvoiceResults({
         ...search,
       }}
       {...(figures && { figures })}
+      {...(detail && { detail })}
       {...content}
     />
   );
@@ -85,6 +88,7 @@ export function InvoicesListSkeleton() {
       filters={<ListFiltersSkeleton filters={[INVOICE_STATUS_BUTTON]} />}
       search={{ loading: true }}
       results={{ kind: 'loading', skeleton: rows }}
+      detail={<ListPreviewSkeleton />}
     />
   );
 }

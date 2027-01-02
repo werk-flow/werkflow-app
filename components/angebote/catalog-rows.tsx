@@ -6,9 +6,7 @@ import { ListEndControl } from '@/components/shared/list-result-frame';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow } from '@/components/ui/list-row';
 import { ListTableFrame, type SkeletonColumn } from '@/components/ui/skeleton-table';
-import type { useRowPreview } from '@/components/shared/list-preview';
-
-export type RowPreview<T> = ReturnType<typeof useRowPreview<T>>;
+import type { RowPreview } from '@/components/shared/list-preview';
 
 /** One catalog record on a phone: the whole row opens it, and its menu has a target of its own. */
 export function CatalogPhoneRow({

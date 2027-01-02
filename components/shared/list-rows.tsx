@@ -116,6 +116,8 @@ type PreviewProps = {
       number?: string;
       /** Missing for a record without a page of its own. */
       href?: string;
+      /** Runs as „Öffnen“ leads to that page. */
+      onOpen?: () => void;
       onClose: () => void;
     }
   | { heading: ReactNode; loading?: boolean }
@@ -154,7 +156,7 @@ export function ListPreview(props: PreviewProps) {
             </span>
             {props.href && (
               <Button variant="outline" size="sm" asChild>
-                <Link href={props.href}>
+                <Link href={props.href} {...(props.onOpen && { onNavigate: props.onOpen })}>
                   <ArrowUpRight />
                   Öffnen
                 </Link>
