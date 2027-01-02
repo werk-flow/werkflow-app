@@ -109,7 +109,7 @@ function ContractPlanRow({
     plan.nextDueDate && isMaintenanceDueOverdue({ dueDate: plan.nextDueDate, status: 'open' }, today);
   return (
     <ListRow asChild interactive variant="record" className="block">
-      <Link href={maintenancePlanSearchHref(plan.planNumber)}>
+      <Link href={maintenancePlanSearchHref(plan.planNumber, 'plans')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-semibold">{plan.planNumber}</span>
           <StatusPill domain="maintenancePlan" state={plan.archivedAt ? 'archived' : plan.status}>

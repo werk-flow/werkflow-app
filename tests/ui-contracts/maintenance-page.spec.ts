@@ -599,3 +599,20 @@ test.describe('on a device ahead of Berlin', () => {
     await keepsTheTypedDay(page, 'maintenance-first-due');
   });
 });
+
+test('a plan search from a contract opens Pläne, including when there are no due visits', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (location.pathname === '/ui-contracts')
+      history.replaceState(null, '', '/service/wartung?q=WPL-2037-1045&tab=plans');
+  });
+  await openPage(page);
+  await expect(tab(page, 'Pläne')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('textbox', { name: 'Wartung durchsuchen' })).toHaveValue('WPL-2037-1045');
+  await expect(region(page, 'results')).toContainText('WPL-2037-1045');
+  await expect(region(page, 'results')).toContainText('Archiviert');
+  await tab(page, 'Fälligkeiten').click();
+  await expect(tab(page, 'Fälligkeiten')).toHaveAttribute('aria-selected', 'true');
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([]);
+});

@@ -7,7 +7,7 @@ export const PURCHASE_ORDER_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'order',
     header: 'Bestellung',
-    className: 'sticky left-0 w-56 bg-background',
+    className: 'sticky left-0 w-50 bg-background',
     skeleton: (
       <div className="space-y-1">
         <Skeleton className="h-4 w-40 max-w-full" />
@@ -15,7 +15,7 @@ export const PURCHASE_ORDER_COLUMNS: readonly SkeletonColumn[] = [
       </div>
     ),
   },
-  { id: 'target', header: 'Für', className: 'w-28', skeleton: <Skeleton className="h-4 w-20" /> },
+  { id: 'target', header: 'Für', className: 'w-34', skeleton: <Skeleton className="h-4 w-20" /> },
   { id: 'kommission', header: 'Kommission', className: 'w-28', skeleton: <Skeleton className="h-4 w-20" /> },
   {
     id: 'lines',

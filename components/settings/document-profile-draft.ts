@@ -1,3 +1,4 @@
+import { contactEmailError } from '@/lib/clients/contact-email';
 import { COMPANY_TEXT_LIMITS, type CompanyProfileDetails } from '@/lib/company-profile/profile';
 import { stationeryPageShortages, type MarginShortage } from '@/lib/document-rendering/page-geometry';
 import { parseWholeNumberInput } from '@/lib/ui/decimal';
@@ -193,6 +194,8 @@ export function parseDraft(draft: ProfileDraft): ParsedDraft {
   const errors: Record<string, string> = {};
   // In the order of the form, so an invalid submit focuses the first marked field.
   for (const { key } of TEXT_FIELD_SECTIONS.flatMap((section) => section.rows.flat())) {
+    const emailError = key === 'email' && contactEmailError(draft.email);
+    if (emailError) errors[fieldId(key)] = emailError;
     const limit = COMPANY_TEXT_LIMITS[key];
     if (draft[key].trim().length > limit) errors[fieldId(key)] = `Höchstens ${limit} Zeichen.`;
   }

@@ -31,6 +31,8 @@ test('a mapped code counts in its unit under the unit list label', () => {
 });
 
 test('an unmapped code keeps its German label and counts in no unit, never Stück', () => {
+  expect(tradeUnitOf('HUR')).toEqual({ unit: null, label: 'Std.' });
+  expect(tradeUnitOf('XPK')).toEqual({ unit: null, label: 'Packung' });
   expect(tradeUnitOf('DZN')).toEqual({ unit: null, label: 'Dutzend' });
   expect(tradeUnitOf('GRM')).toEqual({ unit: null, label: 'Gramm' });
   // A code nobody named stays as the shop sent it.
@@ -38,7 +40,7 @@ test('an unmapped code keeps its German label and counts in no unit, never Stüc
   expect(tradeUnitOf('constructor')).toEqual({ unit: null, label: 'constructor' });
 });
 
-test('the table the database reads holds every named code and agrees with the mapping', () => {
+test('the database keeps its comparison codes and never receives display-only labels', () => {
   const table = tradeUnitCodeTable();
   expect(Object.keys(table).sort()).toEqual(
     [

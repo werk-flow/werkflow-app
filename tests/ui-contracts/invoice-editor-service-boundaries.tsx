@@ -131,9 +131,21 @@ export async function fileInvoiceOriginal(input: { invoiceId: string }) {
   };
 }
 
+const incompleteDraft = {
+  success: false,
+  error: 'invoice_check_failed',
+  findings: [
+    { label: 'Leistungsdatum oder Leistungszeitraum', href: null },
+    { label: 'Anschrift des Rechnungsempfängers mit Straße, Postleitzahl und Ort', href: '/kunden/kunde-1' },
+  ],
+} as const;
+
 /** `findings` is the server's check that keeps the invoice a draft; any other code refuses the press. */
 export async function issueInvoice(input: { invoiceId: string; expectedVersion: number }) {
   const refusal = (await holdWrite('issueInvoice', input)) ?? 'issue_failed';
+  if (refusal === 'issued')
+    return { success: true as const, originalFiled: true, invoiceNumber: 'RE-2037-101' };
+  if (refusal === 'incomplete') return incompleteDraft;
   return refusal === 'findings'
     ? {
         success: false as const,
@@ -144,10 +156,8 @@ export async function issueInvoice(input: { invoiceId: string; expectedVersion: 
     : { success: false as const, error: refusal };
 }
 export async function submitInvoiceForRelease(input: { invoiceId: string; expectedVersion: number }) {
-  return {
-    success: false as const,
-    error: (await holdWrite('submitInvoiceForRelease', input)) ?? 'submit_failed',
-  };
+  const error = (await holdWrite('submitInvoiceForRelease', input)) ?? 'submit_failed';
+  return error === 'incomplete' ? incompleteDraft : { success: false as const, error };
 }
 export async function returnInvoiceToDraft(input: { invoiceId: string; note: string }) {
   return {

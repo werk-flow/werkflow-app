@@ -42,7 +42,7 @@ export function parseMaintenanceWorkspaceQuery(
   };
 }
 
-/** The Wartung workspace searched for one plan: its due items lead the due list, by due date. */
-export function maintenancePlanSearchHref(planNumber: string): string {
-  return `/service/wartung?q=${encodeURIComponent(planNumber)}`;
+/** Aufgaben opens the plan's due work. A contract opens the plan itself, even after archival. */
+export function maintenancePlanSearchHref(planNumber: string, tab: 'due' | 'plans' = 'due'): string {
+  return `/service/wartung?q=${encodeURIComponent(planNumber)}${tab === 'plans' ? '&tab=plans' : ''}`;
 }
