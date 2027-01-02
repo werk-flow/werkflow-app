@@ -4,6 +4,7 @@ import { ReceiptText } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { useRecordNavigation } from '@/components/shared/record-navigation';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -79,6 +80,7 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
   // A press before hydration would run no action.
   const hydrated = useHydrated();
   const router = useRouter();
+  const remember = useRecordNavigation();
   const { showBanner } = useBanner();
   const [attempt, setAttempt] = useState(newAttempt);
   const [error, setError] = useState<string | null>(null);
@@ -118,6 +120,7 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
           onAction: () => router.push(omittedTime.href),
         });
       }
+      remember?.(page, 'Rechnungsentwurf', 'form');
       router.push(page);
       return untilPageLeaves();
     });

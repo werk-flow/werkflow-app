@@ -24,6 +24,7 @@ import type { UserProfile } from '@/lib/profile-reference';
 import { getAuthenticatedRedirectPath } from '@/lib/auth/redirects';
 import { CURRENT_ORG_COOKIE, resolveActiveOrgId } from '@/lib/org/cookies';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
+import { RecordNavigation } from '@/components/shared/record-navigation';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { automationsNavEntry } from '@/components/sidebar/automations-nav-entry';
 
@@ -89,7 +90,7 @@ async function AppProviders({ children }: { children: React.ReactNode }) {
                         button, with padding and border), so the first paint already leaves it free and hydration
                         moves nothing. */}
                       <div className="h-full pb-[var(--clock-dock-height,2.75rem)] md:pb-[var(--clock-dock-height,calc(4.5rem_+_1px))]">
-                        {children}
+                        <RecordNavigation>{children}</RecordNavigation>
                       </div>
                     </AppShell>
                     <ClockFAB />

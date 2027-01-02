@@ -1,19 +1,24 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ComponentProps } from 'react';
 
+import { StepHistory } from '@/components/auftraege/billing/billing-step-history';
+import { InvoiceFromWorkButton } from '@/components/auftraege/billing/invoice-from-work-button';
+import { PresetCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-dialog';
+import { PressNoticeList } from '@/components/rechnungen/release-queue-rows';
 import { KeptRecord } from '@/components/shared/kept-record';
 import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
 import { InvoiceLoading } from '@/components/rechnungen/invoice-draft-skeleton';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { InvoiceWaiting } from '@/components/rechnungen/invoice-waiting';
 import { OrganizationProvider } from '@/components/organization/organization-context';
-import { RecordNavigation, useRecordNavigation } from '@/components/shared/record-title';
+import { RecordNavigation, useRecordNavigation } from '@/components/shared/record-navigation';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import type { InvoiceDetail } from '@/lib/invoices/types';
 import { CalendarOrganizationContext } from './calendar-service-boundaries';
 import { answeredRead } from './invoice-editor-boundaries';
 import { balance, FINAL, INSTALMENT, JOB, PLAIN } from './invoice-record-boundaries';
+import { ContractPathname } from './service-boundaries';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // An invoice before its issue as its page reads it: the draft of whoever issues invoices, of Büro while a
@@ -143,6 +148,7 @@ export type DraftExample =
   | keyof typeof EXAMPLES
   | keyof typeof WAITING_EXAMPLES
   | 'issued'
+  | 'openers'
   | 'loading'
   | 'waiting-loading';
 
@@ -151,6 +157,7 @@ const isWaiting = (example: DraftExample): example is keyof typeof WAITING_EXAMP
 
 declare global {
   interface Window {
+    uiContractDraftPath?: (path: string) => void;
     uiContractInvoiceDraft?: DraftExample;
     /**
      * Renders the page as its next read does: with another session's save, unchanged, or failed. The page's
@@ -171,6 +178,100 @@ function DraftLoading({ shape }: { shape: 'form' | 'waiting' }) {
       <InvoiceLoading />
       <Button onClick={() => remember?.(pathname, 'Rechnungsentwurf', shape)}>Entwurf öffnen</Button>
     </>
+  );
+}
+
+/** A route change between the opening control and the invoice page, before its read answers. */
+function BillingOpeners() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <InvoiceFromWorkButton work={{ targetType: 'job', targetId: '95600000-0000-4000-8000-000000000201' }} />
+      <StepHistory
+        disabled={false}
+        onCorrectIntent={() => {}}
+        onCorrect={() => {}}
+        steps={[
+          {
+            id: '95600000-0000-4000-8000-000000000402',
+            number: 1,
+            correctsStepId: null,
+            createdAt: '2037-09-01T00:00:00Z',
+            createdBy: null,
+            positions: [],
+            draftKinds: ['abschlagsrechnung'],
+            invoices: [
+              {
+                invoiceId: DRAFT.id,
+                kind: DRAFT.kind,
+                status: 'entwurf',
+                invoiceNumber: null,
+                submitted: false,
+              },
+              {
+                invoiceId: FINAL_DRAFT.id,
+                kind: FINAL_DRAFT.kind,
+                status: 'entwurf',
+                invoiceNumber: null,
+                submitted: true,
+              },
+              {
+                invoiceId: PLAIN.id,
+                kind: PLAIN.kind,
+                status: 'ausgestellt',
+                invoiceNumber: PLAIN.invoiceNumber,
+                submitted: false,
+              },
+            ],
+          },
+        ]}
+      />
+      <Button onClick={() => setOpen(true)}>Rechnung erstellen</Button>
+      <PresetCreateInvoiceDialog
+        open={open}
+        onOpenChange={setOpen}
+        preset={{
+          client: { id: '95600000-0000-4000-8000-000000000301', name: 'Familie Sommer' },
+          work: { kind: 'service_case', id: '95600000-0000-4000-8000-000000000302' },
+        }}
+      />
+    </>
+  );
+}
+
+function DraftOpeners() {
+  const [path, setPath] = useState('/rechnungen');
+  useEffect(() => {
+    window.uiContractDraftPath = setPath;
+    return () => {
+      delete window.uiContractDraftPath;
+    };
+  }, []);
+  return (
+    <ContractPathname.Provider value={path}>
+      <RecordNavigation>
+        {path.startsWith('/rechnungen/') ? (
+          <InvoiceLoading />
+        ) : (
+          <>
+            <KeptRecord recordId={PLAIN.id} failed={false}>
+              <IssuedInvoice />
+            </KeptRecord>
+            <BillingOpeners />
+            <PressNoticeList
+              entries={[{ id: DRAFT.id, kind: DRAFT.kind }]}
+              notices={{
+                failed: [
+                  { id: DRAFT.id, clientName: 'Familie Frühlingsfeld', reason: 'Prüfe die Beträge.' },
+                  { id: FINAL_DRAFT.id, clientName: 'Familie Winter', reason: 'Rechnung geändert.' },
+                ],
+                unfiled: [{ id: PLAIN.id, clientName: 'Familie Herbst' }],
+              }}
+            />
+          </>
+        )}
+      </RecordNavigation>
+    </ContractPathname.Provider>
   );
 }
 
@@ -247,7 +348,7 @@ export function InvoiceDraftContractFixture() {
     <CalendarOrganizationContext.Provider value={ORGANIZATION_ID}>
       <BannerProvider>
         <main>
-          {example === 'loading' || example === 'waiting-loading' ? (
+          {example === 'openers' || example === 'loading' || example === 'waiting-loading' ? (
             <OrganizationProvider
               initialMemberships={[
                 {
@@ -261,9 +362,13 @@ export function InvoiceDraftContractFixture() {
               initialActiveOrgId={ORGANIZATION_ID}
               initialActiveOrgCookieNeedsSync={false}
             >
-              <RecordNavigation>
-                <DraftLoading shape={example === 'loading' ? 'form' : 'waiting'} />
-              </RecordNavigation>
+              {example === 'openers' ? (
+                <DraftOpeners />
+              ) : (
+                <RecordNavigation>
+                  <DraftLoading shape={example === 'loading' ? 'form' : 'waiting'} />
+                </RecordNavigation>
+              )}
             </OrganizationProvider>
           ) : isWaiting(example) ? (
             <WaitingRecord page={WAITING_EXAMPLES[example]} />

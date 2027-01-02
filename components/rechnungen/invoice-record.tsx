@@ -83,7 +83,7 @@ function useCancelTools(invoice: InvoiceDetail, modes: readonly CancelMode[]) {
     },
     dialog: open && invoice.invoiceNumber && (
       <CancelInvoiceDialog
-        invoice={{ id: invoice.id, invoiceNumber: invoice.invoiceNumber }}
+        invoice={{ id: invoice.id, invoiceNumber: invoice.invoiceNumber, kind: invoice.kind }}
         mode={open}
         attemptKey={attemptKey}
         onClose={() => setOpen(null)}

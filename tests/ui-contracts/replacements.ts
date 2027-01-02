@@ -890,7 +890,7 @@ export const contractReplacements: BunPlugin = {
     }));
     // The two buttons that draft an invoice from a billing step open it through held stand-ins.
     builder.onResolve({ filter: /^(?:@\/lib\/invoices\/billing-step-actions|next\/navigation)$/ }, (args) => {
-      if (/invoice-from-(?:work|step)-button\.tsx$/.test(args.importer))
+      if (/(?:invoice-from-(?:work|step)-button|create-invoice-dialog)\.tsx$/.test(args.importer))
         return { path: join(import.meta.dir, 'work-invoice-from-remaining-service-boundaries.ts') };
     });
     builder.onResolve({ filter: /^@\/lib\/qualifications\/actions$/ }, () => ({

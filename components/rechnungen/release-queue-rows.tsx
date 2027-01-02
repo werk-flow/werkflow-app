@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { ListPageRows } from '@/components/shared/list-page';
 import { ListResultRow } from '@/components/shared/list-rows';
-import { useRecordNavigation } from '@/components/shared/record-title';
+import { useRecordNavigation } from '@/components/shared/record-navigation';
 import { AlertDialogBody } from '@/components/ui/alert-dialog';
 import { Marker } from '@/components/ui/marker';
 import { SectionError } from '@/components/ui/section-error';
@@ -214,7 +214,19 @@ export function BatchSkontoConfirmation({ entries }: { entries: readonly Release
 }
 
 /** The drafts the last press did not issue, with why, and the issued ones still without their original. */
-export function PressNoticeList({ notices }: { notices: PressNotices }) {
+export function PressNoticeList({
+  notices,
+  entries,
+}: {
+  notices: PressNotices;
+  entries: readonly Pick<ReleaseQueueEntry, 'id' | 'kind'>[];
+}) {
+  const remember = useRecordNavigation();
+  function openFailure(id: string) {
+    // A previous press can outlive its entry in the refreshed queue.
+    const entry = entries.find((item) => item.id === id);
+    if (entry) remember?.(`/rechnungen/${id}`, invoiceDraftTitle(entry.kind), 'waiting');
+  }
   return (
     <div className="mb-7.5 space-y-4">
       {notices.failed.length > 0 && (
@@ -222,7 +234,10 @@ export function PressNoticeList({ notices }: { notices: PressNotices }) {
           <ul className="list-disc space-y-1 pl-5">
             {notices.failed.map((failure) => (
               <li key={failure.id}>
-                <TextLink href={`/rechnungen/${failure.id}`}>{failure.clientName}</TextLink>: {failure.reason}
+                <TextLink href={`/rechnungen/${failure.id}`} onNavigate={() => openFailure(failure.id)}>
+                  {failure.clientName}
+                </TextLink>
+                : {failure.reason}
               </li>
             ))}
           </ul>
