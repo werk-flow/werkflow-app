@@ -8,7 +8,6 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { XIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { moduleDownload } from '@/lib/ui/module-download';
 import { Spinner } from '@/components/ui/spinner';
 import { ErrorText } from '@/components/ui/error-text';
 import { DialogEditContext, RegisterOpenDialog } from '@/components/ui/open-dialog-context';
@@ -171,14 +170,21 @@ function dialogContentClassName({ placement, workspace, size, className }: Dialo
   );
 }
 
-const question = moduleDownload(() => import('@/components/shared/metadata-discard-question'));
+type Question = typeof import('@/components/shared/metadata-discard-question') | 'loading' | 'failed';
 
-function AskBeforeDiscard({ back, discard }: { back: () => void; discard: () => void }) {
-  const download = question.useDownload();
-  if (download.status === 'failed')
+function AskBeforeDiscard({
+  question,
+  back,
+  discard,
+}: {
+  question: Question;
+  back: () => void;
+  discard: () => void;
+}) {
+  if (question === 'loading') return <Spinner label="Rückfrage wird geladen" />;
+  if (question === 'failed')
     return <ErrorText>Die Rückfrage konnte nicht geladen werden. Versuche es erneut.</ErrorText>;
-  if (download.status !== 'loaded') return <Spinner label="Rückfrage wird geladen" />;
-  return <download.module.DiscardQuestion open onOpenChange={back} onDiscard={discard} />;
+  return <question.DiscardQuestion open onOpenChange={back} onDiscard={discard} />;
 }
 
 // A portal also sends its events up the React tree. Only count controls in this
@@ -230,16 +236,19 @@ type Dismissal = 'keeps-draft' | 'asks-itself' | 'saved' | { keepsDraft: () => P
 
 function useDialogEdits(pending: boolean, dismissal: Dismissal | undefined, close: () => void) {
   const dirty = React.useRef<boolean | Promise<boolean>>(false);
-  const [asking, setAsking] = React.useState(false);
+  const [question, setQuestion] = React.useState<Question | null>(null);
   React.useLayoutEffect(() => {
     if (dismissal === 'saved') dirty.current = false;
   }, [dismissal]);
   const edited = React.useCallback(() => {
     dirty.current = true;
   }, []);
-  const ask = () => {
-    question.preload();
-    setAsking(true);
+  const ask = async () => {
+    if (question === 'loading') return;
+    setQuestion('loading');
+    const loaded = await import('@/components/shared/metadata-discard-question').catch(() => null);
+    // A reopening resets the question while the file may still be on its way.
+    setQuestion((current) => (current === 'loading' ? (loaded ?? 'failed') : current));
   };
   const dismiss = (event: Event, outside?: Event) => {
     if (pending) event.preventDefault();
@@ -248,7 +257,7 @@ function useDialogEdits(pending: boolean, dismissal: Dismissal | undefined, clos
     event.preventDefault();
     // A mouse press would otherwise blur the question's safe answer.
     outside?.preventDefault();
-    if (!dismissal) return ask();
+    if (!dismissal) return void ask();
     // A later edit or reopening cancels this attempt to leave.
     const check = dismissal.keepsDraft();
     dirty.current = check;
@@ -256,7 +265,7 @@ function useDialogEdits(pending: boolean, dismissal: Dismissal | undefined, clos
       if (dirty.current !== check) return;
       dirty.current = !stored;
       if (stored) close();
-      else ask();
+      else void ask();
     });
   };
   return {
@@ -265,10 +274,10 @@ function useDialogEdits(pending: boolean, dismissal: Dismissal | undefined, clos
     events: useEditEvents(edited, pending),
     reset: () => {
       dirty.current = false;
-      setAsking(false);
+      setQuestion(null);
     },
-    asking: asking && !pending,
-    back: () => setAsking(false),
+    question: pending ? null : question,
+    back: () => setQuestion(null),
   };
 }
 
@@ -367,7 +376,9 @@ const DialogContent = React.forwardRef<
           {/* Mobile drag handle */}
           <div className="mx-auto h-1.5 w-12 shrink-0 rounded-full bg-muted sm:hidden" />
           <DialogEditContext.Provider value={edits.edited}>{children}</DialogEditContext.Provider>
-          {edits.asking && <AskBeforeDiscard back={edits.back} discard={discard} />}
+          {edits.question && (
+            <AskBeforeDiscard question={edits.question} back={edits.back} discard={discard} />
+          )}
           <DialogPrimitive.Close
             ref={close}
             data-slot="dialog-close"
